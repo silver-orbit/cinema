@@ -14,7 +14,7 @@ const sharedDependencies = ['backend', 'contracts'].flatMap((name) => {
 
 // Migrations and seeds are separate entries: Knex loads them from disk at runtime.
 export default defineConfig({
-  entry: ['src/server.ts'],
+  entry: ['src/server.ts', 'src/db/cli.ts', 'src/db/migrations/*.ts', 'src/db/seeds/*.ts'],
   format: 'esm',
   platform: 'node',
   noExternal: [/^@repo\//],
