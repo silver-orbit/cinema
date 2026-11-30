@@ -1,0 +1,68 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createTestApp } from './helpers';
+
+const app = createTestApp();
+
+describe('app', () => {
+  it('GET /health returns ok', async () => {
+    const res = await request(app).get('/health');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok', service: 'api' });
+  });
+
+  it('echoes a valid x-request-id and creates one otherwise', async () => {
+    const given = await request(app).get('/health').set('x-request-id', 'abc-123');
+    const created = await request(app).get('/health').set('x-request-id', 'bad id!');
+
+    expect(given.headers['x-request-id']).toBe('abc-123');
+    expect(created.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('returns the error contract for unknown routes', async () => {
+    const res = await request(app).get('/api/v1/nope').set('x-request-id', 'req-1');
+
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ success: false, code: 'NOT_FOUND', requestId: 'req-1' });
+    expect(Date.parse(res.body.timestamp)).not.toBeNaN();
+  });
+
+  it('rejects bodies over the limit with 413', async () => {
+    const res = await request(app)
+      .post('/api/v1/users')
+      .set('content-type', 'application/json')
+      .send(JSON.stringify({ name: 'x'.repeat(200_000) }));
+
+    expect(res.status).toBe(413);
+    expect(res.body.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('rejects malformed JSON with 400', async () => {
+    const res = await request(app)
+      .post('/api/v1/users')
+      .set('content-type', 'application/json')
+      .send('{');
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('BAD_REQUEST');
+  });
+
+  it('limits requests per minute', async () => {
+    const limited = createTestApp({ RATE_LIMIT_PER_MINUTE: '1' });
+
+    await request(limited).get('/api/v1/nope');
+    const res = await request(limited).get('/api/v1/nope');
+
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('TOO_MANY_REQUESTS');
+    expect(res.headers['retry-after']).toBe('60');
+  });
+
+  it('sets security headers', async () => {
+    const res = await request(app).get('/health');
+
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+});
