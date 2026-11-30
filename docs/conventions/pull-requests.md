@@ -2,10 +2,10 @@
 
 ## Loại PR
 
-| Loại PR | Nhánh đích | Cách merge | Liên kết issue | Mô tả |
+| Loại PR | Base branch | Cách merge | Liên kết issue | Mô tả |
 | --- | --- | --- | --- | --- |
 | PR từ nhánh làm việc | `develop` | Squash merge | `Closes #N` (issue hoặc sub-issue) | Nêu thay đổi và lý do |
-| Phát hành | `main` | Merge commit | Để trống | Liệt kê các PR trong sprint |
+| Release | `main` | Merge commit | Để trống | Liệt kê các PR trong sprint |
 | Hotfix | `main` | Squash merge | `Fixes #N` | Nêu thay đổi và lý do |
 | Đồng bộ từ `main` về `develop` | `develop` | Merge commit | Để trống | Để trống |
 

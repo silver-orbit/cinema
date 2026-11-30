@@ -34,7 +34,7 @@ Dùng chung cấu hình với `develop` và chọn **merge commit** cho PR vào 
 
 | Cài đặt | Giá trị | Ghi chú |
 | --- | --- | --- |
-| Allowed merge methods | Merge commit | PR phát hành giữ lịch sử commit của `develop` |
+| Allowed merge methods | Merge commit | PR release giữ lịch sử commit của `develop` |
 
 CI chỉ chấp nhận PR vào `main` từ `develop` hoặc `fix/*`.
 
@@ -42,7 +42,7 @@ CI chỉ chấp nhận PR vào `main` từ `develop` hoặc `fix/*`.
 
 | Cài đặt | Giá trị | Ghi chú |
 | --- | --- | --- |
-| Restrict updates | Bật | Giữ tag phát hành ở commit ban đầu |
+| Restrict updates | Bật | Giữ tag release ở commit ban đầu |
 | Restrict deletions | Bật | |
 
 ## Ngoại lệ
