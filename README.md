@@ -1,1 +1,68 @@
 # cinema
+
+Hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp.
+
+## Cấu trúc
+
+| Thư mục | Vai trò |
+| --- | --- |
+| `apps/web` | SPA viết bằng React 19, Vite và TypeScript |
+| `apps/api` | API chính cho xác thực, quản lý phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo |
+| `apps/payment` | Dịch vụ thanh toán qua payOS, có chế độ giả lập khi chạy local |
+| `apps/notification` | Dịch vụ thông báo, gửi email qua outbox |
+| `packages/backend` | HTTP middleware, exception, logger và công cụ Knex dùng chung cho ba backend |
+| `packages/contracts` | Response, schema Zod và kiểu dữ liệu dùng chung giữa các backend và web |
+| `docs` | Tài liệu dự án |
+
+Các app và package dùng chung thuộc npm workspaces, dùng một `package-lock.json` ở gốc. Mỗi app có `package.json`, `.env.example` và README riêng. Các dịch vụ giao tiếp qua REST theo đặc tả OpenAPI và được đóng gói, triển khai riêng.
+
+## Bắt đầu
+
+Cài Node.js 24, Docker và các dependency, rồi tạo file `.env` theo [hướng dẫn chạy local](docs/setup/local-development.md). Sau đó, dùng Docker để chạy Postgres và Mailpit, rồi khởi động các app trên máy.
+
+```bash
+npm run docker:infra
+npm run db:setup
+npm run dev
+```
+
+## Script
+
+Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. Khi chỉ làm trên một app, chạy lệnh trong thư mục app đó hoặc dùng `npm test -w apps/web` từ thư mục gốc.
+
+| Script | Dùng để |
+| --- | --- |
+| `dev` | Chạy đồng thời cả bốn app |
+| `install:all` | Chạy `npm ci` ở gốc để cài tất cả workspace |
+| `build` | Build cả bốn app bằng Turbo |
+| `check` | Chạy lint, typecheck, test và build bằng Turbo |
+| `lint`, `typecheck`, `test` | Chạy riêng từng bước kiểm tra |
+| `docker:infra` | Khởi động Postgres và Mailpit, tạo user Postgres cho từng service |
+| `db:setup` | Migrate và seed database của cả ba backend |
+| `docker:local` | Chạy dev trong container có hot reload |
+| `docker:up` | Build image và chạy cả hệ thống bằng Docker |
+| `docker:down`, `docker:logs` | Dừng hệ thống hoặc xem log |
+| `format`, `format:check` | Format hoặc kiểm tra format bằng Prettier |
+| `prepare` | Cài Git hooks tự động khi cài dependency ở thư mục gốc |
+
+## Docker
+
+Chạy `npm run docker:up` để khởi động cả sáu dịch vụ ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
+
+Chạy `npm run docker:local` để dev trong container có hot reload. Xem thêm [lệnh Compose tương đương](docs/setup/local-development.md#dev-trong-docker).
+
+| Dịch vụ | Địa chỉ trên máy | Chạy khi |
+| --- | --- | --- |
+| Postgres | `127.0.0.1:5432` | Chạy hạ tầng hoặc cả hệ thống |
+| Mailpit SMTP | `localhost:1025` | Chạy hạ tầng hoặc cả hệ thống |
+| Mailpit UI | `http://localhost:8025` | Chạy hạ tầng hoặc cả hệ thống |
+| API | `http://localhost:3000` | Cả hệ thống |
+| Payment | `http://localhost:3001` | Cả hệ thống |
+| Notification | `http://localhost:3002` | Cả hệ thống |
+| Web (Nginx) | `http://localhost:8080` | Cả hệ thống |
+
+Xem cách cấu hình hạ tầng, thử image và reset database local trong [hướng dẫn Docker](docs/infra/docker.md).
+
+## Tài liệu
+
+Xem hướng dẫn cài đặt, Docker, CI, kiến trúc và quy ước làm việc trong [mục lục tài liệu](docs/README.md).
