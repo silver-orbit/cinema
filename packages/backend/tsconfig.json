@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      // Resolve the Express peer type for dependencies in npm's linked store.
+      "express": [
+        "./node_modules/@types/express/index.d.ts",
+        "../../node_modules/@types/express/index.d.ts"
+      ]
+    }
+  },
+  "include": ["src", "test"]
+}
