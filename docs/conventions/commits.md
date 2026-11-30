@@ -22,10 +22,10 @@ docs: describe release flow
 | `refactor` | Sắp xếp lại code, giữ nguyên cách chương trình hoạt động |
 | `test` | Chỉ thêm hoặc sửa test |
 | `docs` | Chỉ sửa tài liệu |
-| `ci` | Sửa GitHub Actions hoặc quy trình triển khai |
-| `chore` | Bảo trì, chỉnh cấu hình hoặc cập nhật gói phụ thuộc |
-| `build` | Chỉnh quy trình build, Dockerfile hoặc cách đóng gói |
-| `revert` | Hoàn tác một commit trước đó |
+| `ci` | Sửa GitHub Actions hoặc quy trình deploy |
+| `chore` | Bảo trì, chỉnh cấu hình hoặc cập nhật dependency |
+| `build` | Chỉnh quy trình build hoặc Dockerfile |
+| `revert` | Revert một commit trước đó |
 
 ## Scope
 

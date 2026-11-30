@@ -23,13 +23,13 @@ Dùng mẫu `[<Component>] <Type>: <summary>`, ví dụ `[Movie] Feat: movie imp
 - Sub-issue chỉ một cấp: không tạo sub-issue cho sub-issue. Nếu sub-issue lại phát sinh việc, tạo thêm sub-issue dưới issue gốc.
 - Dùng checklist cho các đầu việc nhỏ trong issue.
 - Nếu phát hiện vấn đề ở phần khác, mở issue mới và chọn Component tương ứng. Ghi “blocked by” nếu issue hiện tại phải chờ issue mới.
-- Có thể mở PR trực tiếp khi phát hành hoặc cập nhật một dependency. Các chỉnh sửa nhỏ trong docs có thể đi cùng PR khác.
+- Có thể mở PR trực tiếp khi release hoặc cập nhật một dependency. Các chỉnh sửa nhỏ trong docs có thể đi cùng PR khác.
 
 ## Nội dung issue
 
-Nêu mục tiêu, phạm vi, điều kiện để coi issue là hoàn thành và ghi chú kiểm thử nếu phù hợp. Dùng mẫu tương ứng trong [thư mục mẫu issue](../../.github/ISSUE_TEMPLATE/).
+Nêu mục tiêu, phạm vi, điều kiện để coi issue là hoàn thành và ghi chú test nếu phù hợp. Dùng mẫu tương ứng trong [issue template](../../.github/ISSUE_TEMPLATE/).
 
-## Nhãn và trường trên board
+## Label và trường trên board
 
 - Dùng label để biết issue thuộc mảng nào hoặc ảnh hưởng đến môi trường nào. Các label hiện có gồm `backend`, `frontend`, `database`, `devops`, `docs`, `security`, `staging` và `production`.
 - Board có các trường Status, Priority, Component, Estimate, Start date và Target date.
@@ -48,7 +48,7 @@ Nêu mục tiêu, phạm vi, điều kiện để coi issue là hoàn thành và
 | `Backlog` | Chưa lên kế hoạch |
 | `Todo` | Đã đưa vào sprint, chưa ai làm |
 | `In Progress` | Đã có người nhận và đang làm |
-| `In Review` | Đã mở PR, đang review và kiểm thử |
+| `In Review` | Đã mở PR, đang review và test |
 | `Done` | PR đã merge |
 | `Blocked` | Đang chờ công việc khác |
 

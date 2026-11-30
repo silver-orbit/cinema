@@ -7,14 +7,14 @@ Hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp.
 | Thư mục | Vai trò |
 | --- | --- |
 | `apps/web` | SPA viết bằng React 19, Vite và TypeScript |
-| `apps/api` | API chính cho xác thực, quản lý phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo |
+| `apps/api` | API chính cho auth, quản lý phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo |
 | `apps/payment` | Dịch vụ thanh toán qua payOS, có chế độ giả lập khi chạy local |
 | `apps/notification` | Dịch vụ thông báo, gửi email qua outbox |
 | `packages/backend` | HTTP middleware, exception, logger và công cụ Knex dùng chung cho ba backend |
 | `packages/contracts` | Response, schema Zod và kiểu dữ liệu dùng chung giữa các backend và web |
 | `docs` | Tài liệu dự án |
 
-Các app và package dùng chung thuộc npm workspaces, dùng một `package-lock.json` ở gốc. Mỗi app có `package.json`, `.env.example` và README riêng. Các dịch vụ giao tiếp qua REST theo đặc tả OpenAPI và được đóng gói, triển khai riêng.
+Các app và package dùng chung thuộc npm workspaces, dùng một `package-lock.json` ở gốc. Mỗi app có `package.json`, `.env.example` và README riêng. Các dịch vụ giao tiếp qua REST theo spec OpenAPI, mỗi dịch vụ build và deploy riêng.
 
 ## Bắt đầu
 

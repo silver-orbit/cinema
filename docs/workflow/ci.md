@@ -6,7 +6,7 @@ Workflow [CI](../../.github/workflows/ci.yml) chạy khi có pull request vào `
 | --- | --- | --- |
 | `changes` | Mọi PR | Trả về danh sách app cần kiểm tra dưới dạng JSON |
 | `lint` | Mọi PR | Kiểm tra tiêu đề, format và quy tắc nhánh vào `main`. Khi có app thay đổi, chạy audit và ESLint (`turbo --affected`) |
-| `test` | Có app bị ảnh hưởng | Chạy test qua `turbo --affected`: chỉ package đổi so với nhánh đích và package phụ thuộc vào nó |
+| `test` | Có app bị ảnh hưởng | Chạy test qua `turbo --affected`: chỉ package đổi so với base branch và package phụ thuộc vào nó |
 | `build` | Có app bị ảnh hưởng | Chạy build và typecheck qua `turbo --affected` |
 | `ci` | Luôn chạy | Tổng hợp kết quả. Job bị skip theo điều kiện vẫn được tính là hợp lệ |
 
@@ -20,4 +20,4 @@ Script [detect-changes.sh](../../.github/scripts/detect-changes.sh) chọn app t
 
 - Kiểm tra danh sách ứng dụng bằng `bash .github/scripts/detect-changes.sh <base-sha> <head-sha>`.
 - Từ gốc repo, chạy `npm run check` để chạy lint, typecheck, test và build.
-- Sau khi cài các gói phụ thuộc ở thư mục gốc, kiểm tra tiêu đề bằng `echo 'feat(api): add seat hold endpoint' | npx commitlint`.
+- Sau khi cài dependency ở thư mục gốc, kiểm tra tiêu đề bằng `echo 'feat(api): add seat hold endpoint' | npx commitlint`.
