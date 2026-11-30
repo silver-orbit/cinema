@@ -65,4 +65,13 @@ describe('app', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
+
+  it('serves the OpenAPI document', async () => {
+    const res = await request(app).get('/docs/openapi.json');
+
+    expect(res.status).toBe(200);
+    expect(res.body.openapi).toBe('3.1.0');
+    expect(res.body.servers).toEqual([{ url: '/api/v1' }]);
+    expect(res.body.paths).toHaveProperty('/users');
+  });
 });

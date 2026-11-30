@@ -8,9 +8,9 @@ import {
   createErrorHandler,
   createHttpLogger,
   createLogger,
-  ResourceNotFoundException,
 } from '@repo/backend';
 import { ERROR_CODE_HTTP_STATUS, MODULE_ERROR_HTTP_STATUS } from '@/common/errors/http-status';
+import { USER_ERROR_CODE, UserNotFoundException } from '@/modules/users/users.errors';
 
 describe('error codes', () => {
   it('maps every common code to a status', () => {
@@ -19,8 +19,20 @@ describe('error codes', () => {
     }
   });
 
+  it('maps module codes', () => {
+    expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.NOT_FOUND]).toBe(404);
+  });
+
+  it('module exceptions carry their code and a default message', () => {
+    const error = new UserNotFoundException();
+
+    expect(error.code).toBe('USER.NOT_FOUND');
+    expect(error.name).toBe('UserNotFoundException');
+    expect(error.message).toBe('User not found');
+  });
+
   it.each([
-    [new ResourceNotFoundException(), 404],
+    [new UserNotFoundException(), 404],
     [
       new (class extends AppException {
         readonly code = 'constructor';

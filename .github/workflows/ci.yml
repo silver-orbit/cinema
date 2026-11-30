@@ -62,6 +62,9 @@ jobs:
       - name: Audit production dependencies
         if: needs.changes.outputs.apps != '[]'
         run: npm audit --omit=dev --audit-level=high
+      - name: Check OpenAPI
+        if: contains(fromJSON(needs.changes.outputs.apps), 'api')
+        run: npm run openapi:check
       - if: needs.changes.outputs.apps != '[]'
         run: npm run lint -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
 

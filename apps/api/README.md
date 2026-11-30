@@ -9,9 +9,11 @@ Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt 
 | `npm run dev` | Chạy với `tsx watch` |
 | `npm run build` | Bundle bằng tsup vào `dist/` (`server.js`, `db/cli.js`, migration) |
 | `npm run db:setup` | Tạo schema `api`, chạy migration và seed (`db:migrate`, `db:seed`, `db:rollback` chạy riêng từng bước) |
+| `npm run openapi:generate` | Sinh `openapi.json` từ schema zod |
+| `npm run openapi:lint` | Kiểm tra spec bằng Redocly |
 | `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
 
-Cần Postgres có schema và user `api` (mỗi dịch vụ một user, một schema).
+Cần chạy `npm run docker:infra` ở thư mục gốc trước để có Postgres và user `api`.
 
 ## Cấu trúc
 
@@ -19,17 +21,22 @@ Cần Postgres có schema và user `api` (mỗi dịch vụ một user, một sc
 src/
   app.ts, server.ts   dựng app (middleware, router), listen và tắt êm
   config/             đọc và kiểm env bằng zod
-  common/             mã lỗi của API
+  common/             mã lỗi của API, middleware auth, request schema và response schema OpenAPI
   db/                 cli.ts (migrate, rollback, seed, setup), migrations/, seeds/
+  openapi/            zod mở rộng .openapi(), registry, sinh spec
+  modules/<tên>/      routes → controller → service → repository, schemas (zod), openapi
 ```
 
-Import dùng alias `@/` (trỏ tới `src/`) và không ghi đuôi file; trong cùng thư mục dùng `./`. HTTP middleware chung (request id, logger, rate limit, error handler), exception và helper gọi dịch vụ khác nằm trong `@repo/backend`. Hàm kết nối Knex và phần thực thi lệnh database nằm trong `@repo/backend/database`; migration lưu tên không có đuôi file nên bản `.ts` (tsx) và `.js` (đã build) dùng chung lịch sử. Response dùng chung nằm trong `@repo/contracts`. Lỗi trả về theo [hợp đồng API](../../docs/architecture/api-contract.md).
+Import dùng alias `@/` (trỏ tới `src/`) và không ghi đuôi file; trong cùng thư mục dùng `./`. HTTP middleware chung và logger nằm trong `@repo/backend`. Hàm kết nối Knex và phần thực thi lệnh database nằm trong `@repo/backend/database`. Response và schema dùng chung nằm trong `@repo/contracts`. Controller parse input bằng schema zod; lỗi zod được error handler đổi thành `400 VALIDATION` theo [hợp đồng API](../../docs/architecture/api-contract.md). Module `users` là module mẫu: route bị chặn bằng middleware `authenticate` tạm (luôn trả 401) cho tới khi có JWT ở Sprint 1.
 
 ## Endpoint
 
 | Phương thức | Đường dẫn | Mô tả |
 | --- | --- | --- |
 | GET | `/health` | Trạng thái dịch vụ |
+| GET | `/docs` | Swagger UI (`/docs/openapi.json` là spec) |
+| GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
+| GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
 ## Bảng dữ liệu (schema `api`)
 
@@ -39,4 +46,4 @@ Import dùng alias `@/` (trỏ tới `src/`) và không ghi đuôi file; trong c
 
 ## Test
 
-`npm test` chạy Vitest và Supertest.
+`npm test` chạy Vitest và Supertest. Các test hiện tại không cần Postgres vì Knex chỉ kết nối khi có truy vấn.
