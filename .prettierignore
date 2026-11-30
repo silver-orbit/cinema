@@ -1,0 +1,11 @@
+node_modules
+.turbo
+dist
+build
+coverage
+package-lock.json
+*.md
+
+# Generated
+apps/*/openapi.json
+apps/web/src/api/generated/
