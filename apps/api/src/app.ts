@@ -1,0 +1,40 @@
+import { ErrorResponse } from '@repo/contracts';
+import compression from 'compression';
+import cors from 'cors';
+import express, { Router } from 'express';
+import helmet from 'helmet';
+import type { Logger } from 'pino';
+import {
+  createErrorHandler,
+  createHttpLogger,
+  createRateLimit,
+  notFoundHandler,
+} from '@repo/backend';
+import { MODULE_ERROR_HTTP_STATUS } from './common/errors/http-status';
+import { SERVICE_NAME, type Env } from './config';
+
+export type AppDeps = { env: Env; logger: Logger };
+
+export function createApp({ env, logger }: AppDeps) {
+  const app = express();
+
+  app.set('trust proxy', env.TRUST_PROXY);
+  app.use(createHttpLogger(logger));
+  app.use(helmet());
+  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  app.use(compression());
+  app.use(express.json({ limit: '100kb' }));
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', service: SERVICE_NAME });
+  });
+
+  // Module routers are mounted on this router.
+  const api = Router();
+  app.use('/api/v1', createRateLimit(env.RATE_LIMIT_PER_MINUTE), api);
+
+  app.use(notFoundHandler);
+  app.use(createErrorHandler(ErrorResponse, MODULE_ERROR_HTTP_STATUS));
+
+  return app;
+}
