@@ -93,10 +93,26 @@ jobs:
       - run: npm run build -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
       - run: npm run typecheck -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
 
+  docker:
+    name: docker (${{ matrix.app }})
+    needs: changes
+    if: github.base_ref == 'main' && needs.changes.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.changes.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-build
+        with:
+          app: ${{ matrix.app }}
+
   # The only check the ruleset requires. Skipped jobs count as passed, so docs-only PRs still go green.
   ci:
     name: ci
-    needs: [changes, lint, test, build]
+    needs: [changes, lint, test, build, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,16 @@
+*
+!package.json
+!package-lock.json
+!.npmrc
+!turbo.json
+!apps/
+!apps/**
+!packages/
+!packages/**
+**/node_modules
+**/dist
+**/coverage
+**/.turbo
+**/.env*
+**/*.log
+apps/web/src/api/generated

@@ -9,7 +9,7 @@ describe('app', () => {
     const res = await request(app).get('/health');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok', service: 'notification' });
+    expect(res.body).toEqual({ status: 'ok', service: 'notification', revision: 'dev' });
   });
 
   it('echoes x-request-id', async () => {
