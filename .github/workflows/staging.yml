@@ -1,0 +1,140 @@
+name: Staging
+
+# Every merge into develop ships the changed apps to staging. Secrets and variables come from
+# the GitHub environment `staging`; a step whose secret is missing is skipped with a warning,
+# so the pipeline stays green until the cloud services are set up.
+on:
+  push:
+    branches: [develop]
+  # Redeploys every app (no base to compare against).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deploy in progress; GitHub keeps only the newest pending run behind it.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backends: ${{ steps.plan.outputs.backends }}
+      web: ${{ steps.plan.outputs.web }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # `before` is the previous develop commit, so only apps touched by this merge ship.
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: bash .github/scripts/detect-changes.sh "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          APPS: ${{ steps.detect.outputs.apps }}
+        run: |
+          echo "backends=$(jq -c '[.[] | select(. != "web") | {app: ., key: ascii_upcase}]' <<< "$APPS")" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "web=$(jq -c 'index("web") != null' <<< "$APPS")" >> "$GITHUB_OUTPUT"
+
+  # Tags: sha-<7 chars> for history, `staging` for the image currently on staging.
+  # Production later retags the `staging` image instead of rebuilding it.
+  publish:
+    name: publish (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.backends != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.backends) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: ./.github/actions/docker-build
+        with:
+          app: ${{ matrix.app }}
+          push: 'true'
+          tags: |
+            ghcr.io/${{ github.repository }}/${{ matrix.app }}:${{ needs.changes.outputs.tag }}
+            ghcr.io/${{ github.repository }}/${{ matrix.app }}:staging
+
+  # The image migrates its own schema on start (Dockerfile CMD), so this job only tells Render
+  # which image to run.
+  backend:
+    name: deploy (${{ matrix.app }})
+    needs: [changes, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    strategy:
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.backends) }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.app }}:${{ needs.changes.outputs.tag }}
+      DEPLOY_HOOK: ${{ secrets[format('RENDER_DEPLOY_HOOK_{0}', matrix.key)] }}
+    steps:
+      - name: Trigger Render deploy
+        run: |
+          if [[ -z "$DEPLOY_HOOK" ]]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_${{ matrix.key }} is not set; skipping deploy."
+            exit 0
+          fi
+          image=$(jq -rn --arg v "$IMAGE" '$v | @uri')
+          curl -fsS -X POST "${DEPLOY_HOOK}&imgURL=${image}" > /dev/null
+
+  web:
+    needs: [changes, backend]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      WEB_DOMAIN: ${{ vars.WEB_DOMAIN }}
+    steps:
+      - name: Check Vercel settings
+        id: vercel
+        run: |
+          if [[ -z "$VERCEL_TOKEN" || -z "$VERCEL_ORG_ID" || -z "$VERCEL_PROJECT_ID" ]]; then
+            echo "::warning::VERCEL_TOKEN, VERCEL_ORG_ID or VERCEL_PROJECT_ID is not set; skipping web deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The whole repo is needed: the web build generates its client from apps/api/openapi.json.
+      - uses: actions/checkout@v4
+        if: steps.vercel.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.vercel.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.vercel.outputs.ready == 'true'
+        run: LEFTHOOK=0 npm ci --workspace apps/web && npm install --global vercel@63
+
+      - name: Deploy
+        if: steps.vercel.outputs.ready == 'true'
+        working-directory: apps/web
+        run: |
+          vercel pull --yes --environment=preview --git-branch=develop --token "$VERCEL_TOKEN"
+          vercel build --token "$VERCEL_TOKEN"
+          url=$(vercel deploy --prebuilt --token "$VERCEL_TOKEN")
+          if [[ -n "$WEB_DOMAIN" ]]; then
+            vercel alias set "$url" "$WEB_DOMAIN" --token "$VERCEL_TOKEN"
+          fi
