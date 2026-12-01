@@ -42,11 +42,20 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.10",
+    "@radix-ui/react-label": "^2.1.17",
+    "@radix-ui/react-select": "^2.4.1",
+    "@radix-ui/react-slot": "^1.5.0",
     "@repo/contracts": "*",
     "@tanstack/react-query": "^5.108.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.85.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
     "react-router": "^8.5.3",
+    "tailwind-merge": "^3.7.2",
     "zod": "^4.6.7"
   }
 }
