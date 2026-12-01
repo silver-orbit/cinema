@@ -61,7 +61,32 @@ Chạy `npm run docker:local` để dev trong container có hot reload. Xem thê
 | Notification | `http://localhost:3002` | Cả hệ thống |
 | Web (Nginx) | `http://localhost:8080` | Cả hệ thống |
 
-Xem cách cấu hình hạ tầng, thử image và reset database local trong [hướng dẫn Docker](docs/infra/docker.md).
+Xem cách build và chạy thử image trong [hướng dẫn Docker](docs/infra/docker.md).
+
+## CI/CD
+
+```mermaid
+flowchart LR
+  pr[Pull request] -->|ci.yml: lint, test, build| develop
+  develop -->|staging.yml| ghcr[(GHCR image sha-7)]
+  ghcr -->|deploy hook| render[Render: api, payment, notification]
+  develop -->|staging.yml| vercel[Vercel: web]
+  render -->|/health revision OK| tag[tag staging]
+  develop -->|PR, merge commit| main
+  main -.->|Sprint 1: release vX.Y.Z, retag staging| prod[Production]
+```
+
+| Bước | Khi nào | Làm gì |
+| --- | --- | --- |
+| [CI](docs/workflow/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format, audit; lint, test, build, typecheck cho app bị ảnh hưởng (`turbo --affected`); build image khi PR vào `main` |
+| [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ `/health` trả đúng commit, gắn tag `staging`; deploy web lên Vercel |
+| [Production](docs/workflow/deploy.md#production-sprint-1) | Manual (Sprint 1) | Tạo `vX.Y.Z`, dùng lại image `staging` đã chạy, không build lại; cần người duyệt |
+
+| Môi trường | Backend | Web | Database |
+| --- | --- | --- | --- |
+| Local | `npm run dev` hoặc Docker Compose | Vite hoặc Nginx | Postgres trong Compose |
+| Staging | Render (`api-staging.<domain>`…) | Vercel (`staging.<domain>`) | Supabase |
+| Production | Render (`api.<domain>`…) | Vercel (`<domain>`) | Supabase |
 
 ## Tài liệu
 
