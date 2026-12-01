@@ -21,3 +21,6 @@ AGENTS.md
 .agents/
 
 .DS_Store
+
+# Vercel CLI (vercel pull / build)
+/.vercel/
