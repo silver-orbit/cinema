@@ -35,7 +35,7 @@ jobs:
           echo "::error::Staging deploys only from develop (got: $GITHUB_REF)."
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -79,8 +79,8 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.changes.outputs.backends) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -143,13 +143,13 @@ jobs:
           echo "::error::$SERVICE_URL did not report revision $GITHUB_SHA in time. Check the Render logs."
           exit 1
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: steps.deploy.outputs.deployed == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         if: steps.deploy.outputs.deployed == 'true'
       - name: Tag the deployed image as staging
         if: steps.deploy.outputs.deployed == 'true'
@@ -179,9 +179,9 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.vercel.outputs.ready == 'true'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.vercel.outputs.ready == 'true'
         with:
           node-version-file: .nvmrc
@@ -192,8 +192,9 @@ jobs:
           LEFTHOOK: '0'
         run: |
           npx --yes vercel@63 pull --yes --environment=preview --git-branch=develop --token "$VERCEL_TOKEN"
-          npx --yes vercel@63 build --token "$VERCEL_TOKEN"
-          url=$(npx --yes vercel@63 deploy --prebuilt --token "$VERCEL_TOKEN")
+          # Staging is a preview deployment; without --target the CLI ships to production.
+          npx --yes vercel@63 build --target=preview --token "$VERCEL_TOKEN"
+          url=$(npx --yes vercel@63 deploy --prebuilt --target=preview --token "$VERCEL_TOKEN")
           if [[ -n "$WEB_DOMAIN" ]]; then
             npx --yes vercel@63 alias set "$url" "$WEB_DOMAIN" --token "$VERCEL_TOKEN"
           fi
