@@ -34,6 +34,9 @@ COPY --from=pruner /repo/out/json/ ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --omit=dev --install-strategy=hoisted --workspace apps/payment
 COPY --from=build /repo/apps/payment/dist ./apps/payment/dist
 WORKDIR /repo/apps/payment
+# Commit of this build; /health reports it so deploys can be verified.
+ARG GIT_SHA=dev
+ENV GIT_SHA=${GIT_SHA}
 
 USER node
 EXPOSE ${PORT}

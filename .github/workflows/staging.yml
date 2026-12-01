@@ -6,7 +6,7 @@ name: Staging
 on:
   push:
     branches: [develop]
-  # Redeploys every app (no base to compare against).
+  # Redeploys every app (no base to compare against). Only allowed on develop.
   workflow_dispatch:
 
 permissions:
@@ -21,19 +21,41 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       backends: ${{ steps.plan.outputs.backends }}
       web: ${{ steps.plan.outputs.web }}
       tag: ${{ steps.plan.outputs.tag }}
     steps:
+      - name: Require develop
+        if: github.ref != 'refs/heads/develop'
+        run: |
+          echo "::error::Staging deploys only from develop (got: $GITHUB_REF)."
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # `before` is the previous develop commit, so only apps touched by this merge ship.
+
+      # Compare with the last successful staging run, not the previous commit, so changes from a
+      # failed or superseded run still ship. No successful run yet (or a manual run): every app.
+      - name: Find base commit
+        id: base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh run list -R "$GITHUB_REPOSITORY" -w staging.yml -b develop -s success -L 1 \
+            --json headSha -q '.[0].headSha // ""')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - id: detect
         env:
-          BASE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: bash .github/scripts/detect-changes.sh "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
       - id: plan
         env:
           APPS: ${{ steps.detect.outputs.apps }}
@@ -42,8 +64,8 @@ jobs:
           echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "web=$(jq -c 'index("web") != null' <<< "$APPS")" >> "$GITHUB_OUTPUT"
 
-  # Tags: sha-<7 chars> for history, `staging` for the image currently on staging.
-  # Production later retags the `staging` image instead of rebuilding it.
+  # Builds push only the immutable sha-<7> tag. `staging` moves after the deploy is verified,
+  # so it always points at an image that runs on staging (production retags it later).
   publish:
     name: publish (${{ matrix.app }})
     needs: changes
@@ -67,34 +89,74 @@ jobs:
         with:
           app: ${{ matrix.app }}
           push: 'true'
-          tags: |
-            ghcr.io/${{ github.repository }}/${{ matrix.app }}:${{ needs.changes.outputs.tag }}
-            ghcr.io/${{ github.repository }}/${{ matrix.app }}:staging
+          tags: ghcr.io/${{ github.repository }}/${{ matrix.app }}:${{ needs.changes.outputs.tag }}
 
-  # The image migrates its own schema on start (Dockerfile CMD), so this job only tells Render
-  # which image to run.
+  # Render's hook answers before the deploy finishes, so the job waits until /health reports
+  # the new revision. The image migrates its own schema on start (Dockerfile CMD).
   backend:
     name: deploy (${{ matrix.app }})
     needs: [changes, publish]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: staging
+    permissions:
+      contents: read
+      packages: write
     strategy:
+      fail-fast: false
       matrix:
         include: ${{ fromJson(needs.changes.outputs.backends) }}
     env:
-      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.app }}:${{ needs.changes.outputs.tag }}
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.app }}
+      TAG: ${{ needs.changes.outputs.tag }}
       DEPLOY_HOOK: ${{ secrets[format('RENDER_DEPLOY_HOOK_{0}', matrix.key)] }}
+      SERVICE_URL: ${{ vars[format('{0}_URL', matrix.key)] }}
     steps:
       - name: Trigger Render deploy
+        id: deploy
         run: |
           if [[ -z "$DEPLOY_HOOK" ]]; then
             echo "::warning::RENDER_DEPLOY_HOOK_${{ matrix.key }} is not set; skipping deploy."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          image=$(jq -rn --arg v "$IMAGE" '$v | @uri')
+          if [[ -z "$SERVICE_URL" ]]; then
+            echo "::error::Variable ${{ matrix.key }}_URL is required to verify the deploy."
+            exit 1
+          fi
+          image=$(jq -rn --arg v "$IMAGE:$TAG" '$v | @uri')
           curl -fsS -X POST "${DEPLOY_HOOK}&imgURL=${image}" > /dev/null
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
 
+      # Free instances cold start slowly, so allow up to 15 minutes.
+      - name: Wait for the new revision
+        if: steps.deploy.outputs.deployed == 'true'
+        run: |
+          for _ in $(seq 1 60); do
+            revision=$(curl -fsS --max-time 10 "$SERVICE_URL/health" | jq -r '.revision // empty' || true)
+            if [[ "$revision" == "$GITHUB_SHA" ]]; then
+              echo "$SERVICE_URL runs $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$SERVICE_URL did not report revision $GITHUB_SHA in time. Check the Render logs."
+          exit 1
+
+      - uses: docker/login-action@v3
+        if: steps.deploy.outputs.deployed == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v3
+        if: steps.deploy.outputs.deployed == 'true'
+      - name: Tag the deployed image as staging
+        if: steps.deploy.outputs.deployed == 'true'
+        run: docker buildx imagetools create -t "$IMAGE:staging" "$IMAGE:$TAG"
+
+  # Runs from the repo root: the Vercel project's Root Directory is apps/web, and the build needs
+  # apps/api/openapi.json. `vercel build` runs the install itself.
   web:
     needs: [changes, backend]
     if: ${{ !cancelled() && !failure() && needs.changes.outputs.web == 'true' }}
@@ -117,24 +179,21 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # The whole repo is needed: the web build generates its client from apps/api/openapi.json.
       - uses: actions/checkout@v4
         if: steps.vercel.outputs.ready == 'true'
       - uses: actions/setup-node@v4
         if: steps.vercel.outputs.ready == 'true'
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - if: steps.vercel.outputs.ready == 'true'
-        run: LEFTHOOK=0 npm ci --workspace apps/web && npm install --global vercel@63
 
       - name: Deploy
         if: steps.vercel.outputs.ready == 'true'
-        working-directory: apps/web
+        env:
+          LEFTHOOK: '0'
         run: |
-          vercel pull --yes --environment=preview --git-branch=develop --token "$VERCEL_TOKEN"
-          vercel build --token "$VERCEL_TOKEN"
-          url=$(vercel deploy --prebuilt --token "$VERCEL_TOKEN")
+          npx --yes vercel@63 pull --yes --environment=preview --git-branch=develop --token "$VERCEL_TOKEN"
+          npx --yes vercel@63 build --token "$VERCEL_TOKEN"
+          url=$(npx --yes vercel@63 deploy --prebuilt --token "$VERCEL_TOKEN")
           if [[ -n "$WEB_DOMAIN" ]]; then
-            vercel alias set "$url" "$WEB_DOMAIN" --token "$VERCEL_TOKEN"
+            npx --yes vercel@63 alias set "$url" "$WEB_DOMAIN" --token "$VERCEL_TOKEN"
           fi
