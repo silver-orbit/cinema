@@ -1,4 +1,3 @@
-import { ErrorResponse } from '@repo/contracts';
 import express from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
@@ -28,7 +27,7 @@ export function createApp({ env, logger }: AppDeps) {
   app.use('/api/v1', createRateLimit(env.RATE_LIMIT_PER_MINUTE));
 
   app.use(notFoundHandler);
-  app.use(createErrorHandler(ErrorResponse));
+  app.use(createErrorHandler());
 
   return app;
 }

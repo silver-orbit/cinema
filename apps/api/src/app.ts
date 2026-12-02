@@ -1,4 +1,3 @@
-import { ErrorResponse } from '@repo/contracts';
 import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
@@ -42,7 +41,7 @@ export function createApp({ env, db, logger }: AppDeps) {
   app.use('/api/v1', createRateLimit(env.RATE_LIMIT_PER_MINUTE), createApiRouter(db));
 
   app.use(notFoundHandler);
-  app.use(createErrorHandler(ErrorResponse, MODULE_ERROR_HTTP_STATUS));
+  app.use(createErrorHandler(MODULE_ERROR_HTTP_STATUS));
 
   return app;
 }
