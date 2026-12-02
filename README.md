@@ -85,8 +85,8 @@ flowchart LR
 | Môi trường | Backend | Web | Database |
 | --- | --- | --- | --- |
 | Local | `npm run dev` hoặc Docker Compose | Vite hoặc Nginx | Postgres trong Compose |
-| Staging | Render (`api-staging.<domain>`…) | Vercel (`staging.<domain>`) | Supabase |
-| Production | Render (`api.<domain>`…) | Vercel (`<domain>`) | Supabase |
+| Staging | Render (`api-staging.<domain>`, còn lại `*.onrender.com`) | Vercel (`staging.<domain>`) | Supabase |
+| Production | Render (`api.<domain>`, còn lại `*.onrender.com`) | Vercel (`<domain>`) | Supabase |
 
 ## Tài liệu
 
