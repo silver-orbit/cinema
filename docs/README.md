@@ -6,6 +6,7 @@ Khi làm việc trên máy, chạy `npm run docker:infra`, `npm run db:setup` r�
 - [Docker](infra/docker.md)
 - [CI](workflow/ci.md)
 - [Deploy](workflow/deploy.md)
+- Package dùng chung: [`@repo/backend`](../packages/backend/README.md), [`@repo/contracts`](../packages/contracts/README.md)
 - [Tổng quan kiến trúc](architecture/overview.md)
   - [Hợp đồng API](architecture/api-contract.md)
   - [OpenAPI](architecture/openapi.md)

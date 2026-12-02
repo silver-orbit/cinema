@@ -23,5 +23,6 @@
 
 - [ ] Đã tự review phần code thay đổi
 - [ ] Có test hoặc đã ghi lý do bỏ qua
+- [ ] Đã cập nhật README của app/package nếu đổi cách dùng
 - [ ] Không commit secret
 - [ ] CI đã pass

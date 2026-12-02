@@ -11,7 +11,7 @@ Mỗi app trong `apps/` là một npm workspace. Ba dịch vụ backend dùng ch
 
 ## Phụ thuộc workspace
 
-Các workspace trong `packages/` không phụ thuộc hoặc import lẫn nhau, kể cả import kiểu. Khi một tính năng cần nhiều package, app trong `apps/` import trực tiếp từng package và nối chúng tại điểm cấu hình của app. Quy ước này giữ ranh giới phụ thuộc rõ ràng khi thêm package dùng chung.
+Phụ thuộc chỉ đi một chiều: `apps/` → `@repo/backend` → `@repo/contracts`. Web chỉ dùng `@repo/contracts`, nên contracts không import package nào khác ngoài `zod`. Package không import code trong `apps/`. Cách dùng từng package xem README của nó: [`@repo/backend`](../../packages/backend/README.md), [`@repo/contracts`](../../packages/contracts/README.md).
 
 ## Giao tiếp và dữ liệu
 

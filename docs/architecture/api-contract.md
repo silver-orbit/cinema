@@ -44,7 +44,7 @@ Trong code:
 
 | File | Nội dung |
 | --- | --- |
-| `@repo/contracts` | `SuccessResponse.of(data)`, `PaginatedResponse.of(page)`, `Page<T>`, `ErrorResponse` và schema Zod dùng chung. Web dùng schema này để đọc nội dung lỗi |
+| [`@repo/contracts`](../../packages/contracts/README.md) | `SuccessResponse.of(data)`, `PaginatedResponse.of(page)`, `Page<T>`, `ErrorResponse` và schema Zod dùng chung. Web dùng schema này để đọc nội dung lỗi |
 | `src/common/responses/` của API | Schema OpenAPI cho response thành công, phân trang và lỗi |
 | `src/common/requests/page.query.ts` | `pageQuerySchema`, kiểu `Page<T>`, `toOffset()` |
 | `src/common/requests/sort.query.ts` | `sortQuerySchema(fields, fallback)` và `toOrderBy(sort, columns)` |
@@ -83,7 +83,7 @@ Mỗi endpoint khai báo danh sách trường được phép sắp xếp (spec l
 
 ### Exception trong code
 
-Code nghiệp vụ không tự trả status mà ném exception kế thừa `AppException` từ `@repo/backend`. Error handler đổi mã lỗi sang status theo bảng `ERROR_CODE_HTTP_STATUS`, đổi lỗi zod thành `VALIDATION`, lỗi body thành `BAD_REQUEST` hoặc `PAYLOAD_TOO_LARGE`, và mọi lỗi còn lại thành `INTERNAL`.
+Code nghiệp vụ không tự trả status mà ném exception kế thừa `AppException` từ [`@repo/backend`](../../packages/backend/README.md#exception). Error handler đổi mã lỗi sang status theo bảng `ERROR_CODE_HTTP_STATUS`, đổi lỗi zod thành `VALIDATION`, lỗi body thành `BAD_REQUEST` hoặc `PAYLOAD_TOO_LARGE`, và mọi lỗi còn lại thành `INTERNAL`.
 
 - Mã chung (`COMMON_ERROR_CODE`) không có tiền tố và có sẵn exception: `ValidationException`, `UnauthorizedException`, `ForbiddenException`, `ResourceNotFoundException`, `ConflictException`, `TooManyRequestsException`…
 - Mỗi module có file `<module>.errors.ts` khai báo mã dạng `MODULE.CODE` (ví dụ `GENRE.NOT_FOUND`) và exception tương ứng (`GenreNotFoundException`). Thêm mã mới thì thêm vào `ERROR_CODE_HTTP_STATUS`; TypeScript báo lỗi nếu thiếu.

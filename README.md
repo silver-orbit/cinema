@@ -6,12 +6,12 @@ Hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp.
 
 | Thư mục | Vai trò |
 | --- | --- |
-| `apps/web` | SPA viết bằng React 19, Vite và TypeScript |
-| `apps/api` | API chính cho auth, quản lý phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo |
-| `apps/payment` | Dịch vụ thanh toán qua payOS, có chế độ giả lập khi chạy local |
-| `apps/notification` | Dịch vụ thông báo, gửi email qua outbox |
-| `packages/backend` | HTTP middleware, exception, logger và công cụ Knex dùng chung cho ba backend |
-| `packages/contracts` | Response, schema Zod và kiểu dữ liệu dùng chung giữa các backend và web |
+| [`apps/web`](apps/web) | SPA viết bằng React 19, Vite và TypeScript |
+| [`apps/api`](apps/api) | API chính cho auth, quản lý phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo |
+| [`apps/payment`](apps/payment) | Dịch vụ thanh toán qua payOS, có chế độ giả lập khi chạy local |
+| [`apps/notification`](apps/notification) | Dịch vụ thông báo, gửi email qua outbox |
+| [`packages/backend`](packages/backend) | HTTP middleware, exception, logger, client gọi dịch vụ khác và công cụ Knex dùng chung cho ba backend |
+| [`packages/contracts`](packages/contracts) | Response, schema Zod và kiểu dữ liệu dùng chung giữa các backend và web |
 | `docs` | Tài liệu dự án |
 
 Các app và package dùng chung thuộc npm workspaces, dùng một `package-lock.json` ở gốc. Mỗi app có `package.json`, `.env.example` và README riêng. Các dịch vụ giao tiếp qua REST theo spec OpenAPI, mỗi dịch vụ build và deploy riêng.
@@ -69,9 +69,9 @@ Xem cách cấu hình hạ tầng, thử image và reset database local trong [h
 flowchart LR
   pr[Pull request] -->|ci.yml: lint, test, build| develop
   develop -->|staging.yml| ghcr[(GHCR image sha-7)]
-  ghcr -->|deploy hook| render[Render: api, payment, notification]
+  ghcr -->|Render API: deploy| render[Render: api, payment, notification]
   develop -->|staging.yml| vercel[Vercel: web]
-  render -->|/health revision OK| tag[tag staging]
+  render -->|Render API: deploy live| tag[tag staging]
   develop -->|PR, merge commit| main
   main -.->|Sprint 1: release vX.Y.Z, retag staging| prod[Production]
 ```
@@ -79,7 +79,7 @@ flowchart LR
 | Bước | Khi nào | Làm gì |
 | --- | --- | --- |
 | [CI](docs/workflow/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format, audit; lint, test, build, typecheck cho app bị ảnh hưởng (`turbo --affected`); build image khi PR vào `main` |
-| [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ `/health` trả đúng commit, gắn tag `staging`; deploy web lên Vercel |
+| [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
 | [Production](docs/workflow/deploy.md#production-sprint-1) | Manual (Sprint 1) | Tạo `vX.Y.Z`, dùng lại image `staging` đã chạy, không build lại; cần người duyệt |
 
 | Môi trường | Backend | Web | Database |
