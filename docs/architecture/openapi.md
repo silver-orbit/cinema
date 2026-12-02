@@ -10,7 +10,7 @@ apps/api/src/modules/*/*.schemas.ts (zod)
 
 ## Backend
 
-- Mỗi module có `<module>.schemas.ts` cho schema zod và `<module>.openapi.ts` để đăng ký endpoint vào registry. Thêm module mới thì import file `.openapi.ts` của module trong `src/modules/openapi.ts`.
+- Mỗi module có `<module>.schemas.ts` cho schema zod và `<module>.openapi.ts` export hàm `register<Module>OpenApi(registry)` để đăng ký endpoint. Thêm module mới thì gọi hàm này trong `registerModulesOpenApi` (`src/modules/openapi.ts`). Mỗi lần sinh spec dùng một registry mới (`createRegistry()`), nên gọi nhiều lần không bị đăng ký trùng.
 - Import `z` từ `src/openapi/zod.ts` để dùng được `.openapi(...)`. Mô tả trong spec và thông báo lỗi viết tiếng Anh như mọi phần code khác.
 - Endpoint công khai khai báo `security: publicAccess`. Endpoint cần đăng nhập khai báo `security: [{ bearerAuth: [] }]`.
 - Sau khi sửa schema hoặc endpoint, chạy `npm run openapi:generate` rồi commit `openapi.json`. CI sinh lại file này và báo lỗi nếu có khác biệt.

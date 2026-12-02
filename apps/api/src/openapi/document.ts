@@ -1,8 +1,11 @@
 import { OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
-import { registry } from './registry';
-import '@/modules/openapi';
+import { registerModulesOpenApi } from '@/modules/openapi';
+import { createRegistry } from './registry';
 
 export function buildOpenApiDocument() {
+  const registry = createRegistry();
+  registerModulesOpenApi(registry);
+
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',
     info: {
