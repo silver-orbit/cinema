@@ -16,4 +16,5 @@ Khi làm việc trên máy, chạy `npm run docker:infra`, `npm run db:setup` r�
   - [Issue](conventions/issues.md)
   - [Pull request](conventions/pull-requests.md)
   - [GitHub Rulesets](conventions/rulesets.md)
+  - [Viết code](conventions/code-style.md)
   - [Viết test](conventions/testing.md)
