@@ -38,7 +38,7 @@ export function createApp({ env, db, logger }: AppDeps) {
   });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
-  app.use('/api/v1', createRateLimit(env.RATE_LIMIT_PER_MINUTE), createApiRouter(db));
+  app.use('/api/v1', createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }), createApiRouter(db));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(MODULE_ERROR_HTTP_STATUS));

@@ -1,2 +1,2 @@
 export { createErrorHandler, notFoundHandler } from './error-handler';
-export { createRateLimit } from './rate-limit';
+export { createRateLimit, type RateLimitOptions } from './rate-limit';

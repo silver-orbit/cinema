@@ -24,7 +24,7 @@ export function createApp({ env, logger }: AppDeps) {
     res.json({ status: 'ok', service: SERVICE_NAME, revision: env.GIT_SHA });
   });
 
-  app.use('/api/v1', createRateLimit(env.RATE_LIMIT_PER_MINUTE));
+  app.use('/api/v1', createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler());
