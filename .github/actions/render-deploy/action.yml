@@ -1,0 +1,27 @@
+name: Render deploy
+description: Deploy an image to a Render service through the Render API and wait until it is live.
+
+inputs:
+  service:
+    description: Name of the Render service, for example cinema-api-staging
+    required: true
+  image:
+    description: Image to deploy, for example ghcr.io/owner/repo/api:sha-1234567
+    required: true
+  api-key:
+    description: Render API key of the workspace (secret RENDER_API_KEY)
+    required: true
+  timeout-minutes:
+    description: How long to wait for the deploy to go live. Free instances start slowly.
+    default: '15'
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SERVICE: ${{ inputs.service }}
+        IMAGE: ${{ inputs.image }}
+        RENDER_API_KEY: ${{ inputs.api-key }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"

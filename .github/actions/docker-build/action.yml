@@ -23,7 +23,6 @@ runs:
         file: apps/${{ inputs.app }}/Dockerfile
         push: ${{ inputs.push == 'true' }}
         tags: ${{ inputs.tags || format('cinema-{0}:ci', inputs.app) }}
-        build-args: GIT_SHA=${{ github.sha }}
         labels: |
           org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           org.opencontainers.image.revision=${{ github.sha }}

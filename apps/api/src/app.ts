@@ -30,7 +30,7 @@ export function createApp({ env, db, logger }: AppDeps) {
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: SERVICE_NAME, revision: env.GIT_SHA });
+    res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
   app.get('/docs/openapi.json', (_req, res) => {
