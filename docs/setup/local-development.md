@@ -1,0 +1,57 @@
+# Chạy local
+
+## Yêu cầu
+
+- Node.js 24 theo `.nvmrc`. Nếu dùng nvm, chạy `nvm install` rồi `nvm use`.
+- Docker và Docker Compose v2 để chạy hạ tầng hoặc cả hệ thống.
+
+## Cài đặt lần đầu
+
+Từ thư mục gốc, chạy `npm ci` hoặc `npm run install:all` để cài dependency cho tất cả workspace. Script `prepare` dùng Lefthook để cài Git hooks.
+
+Chép file mẫu thành `.env` ở những thư mục chưa có file này.
+
+```bash
+cp docker/.env.example docker/.env
+cp apps/api/.env.example apps/api/.env
+cp apps/payment/.env.example apps/payment/.env
+cp apps/notification/.env.example apps/notification/.env
+cp apps/web/.env.example apps/web/.env
+```
+
+Compose dùng `docker/.env`. Khi chạy trực tiếp trên máy, mỗi ứng dụng đọc file `.env` trong thư mục riêng. Backend mặc định dùng chế độ `development` khi chưa đặt `NODE_ENV`.
+
+## Chạy app trên máy
+
+Chạy `npm run docker:infra` để khởi động hạ tầng và tạo user cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy cả bốn app. Mỗi khi pull về có migration mới, chạy lại `npm run db:setup`. Nếu chỉ cần một app, chạy `npm run dev` trong thư mục app đó.
+
+Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
+
+## Dev trong Docker
+
+Để dev trong container với hot reload, dừng các app đang chạy trên máy rồi chạy lệnh sau từ thư mục gốc.
+
+```bash
+npm run docker:local
+```
+
+Có thể chạy lệnh Compose tương đương từ thư mục gốc.
+
+```bash
+docker compose -f docker/compose.yaml -f docker/compose.local.yaml up --build --watch
+```
+
+Mở web tại `http://localhost:5173`. Vite gọi API qua mạng Compose. Compose Watch đồng bộ code web và `packages/contracts/src/` vào container, rồi khởi động lại web khi spec OpenAPI đổi. Orval sinh client trong container. Backend đọc code qua bind mount và tự khởi động lại khi code app hoặc code trong `packages/backend/src/`, `packages/contracts/src/` thay đổi. Docker local dùng stage `dev` trong cùng Dockerfile với bản build thông thường. Khi đổi dependency hoặc cấu hình app, dừng rồi chạy lại lệnh trên để build lại image. Dùng `npm run docker:down` để dừng và gỡ container.
+
+## Chạy cả hệ thống bằng Docker
+
+Khi muốn thử image dùng để publish, dừng các app đang chạy trực tiếp trên máy rồi chạy `npm run docker:up`. Mở web tại `http://localhost:8080`.
+
+## Kiểm tra
+
+- Trong thư mục app, chạy `npm run lint`, `npm run typecheck`, `npm test` và `npm run build`.
+- `npm run build`, `npm run lint`, `npm run typecheck` và `npm test` ở thư mục gốc chạy qua Turbo.
+- `npm run format:check` kiểm tra format bằng Prettier.
+- `npm run check` chạy lint, typecheck, test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
+
+Xem thêm [Docker](../infra/docker.md) và [CI](../workflow/ci.md).

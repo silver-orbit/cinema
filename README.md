@@ -61,7 +61,7 @@ Chạy `npm run docker:local` để dev trong container có hot reload. Xem thê
 | Notification | `http://localhost:3002` | Cả hệ thống |
 | Web (Nginx) | `http://localhost:8080` | Cả hệ thống |
 
-Xem cách build và chạy thử image trong [hướng dẫn Docker](docs/infra/docker.md).
+Xem cách cấu hình hạ tầng, thử image và reset database local trong [hướng dẫn Docker](docs/infra/docker.md).
 
 ## CI/CD
 

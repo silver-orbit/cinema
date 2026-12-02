@@ -25,5 +25,5 @@ Merge vào `develop` tự deploy staging. Luồng deploy, môi trường, secret
 
 - Kiểm tra danh sách ứng dụng bằng `bash .github/scripts/detect-changes.sh <base-sha> <head-sha>`.
 - Từ gốc repo, chạy `npm run check` để chạy lint, typecheck, test và build. Dùng `npm run openapi:check` để chạy lại bước kiểm tra spec trong CI.
-- Thử build một image bằng `docker build -f apps/api/Dockerfile -t cinema-api .` từ gốc repo (build context luôn là gốc repo).
+- Thử build một image bằng `docker build -f apps/api/Dockerfile -t cinema-api .` từ gốc repo (build context luôn là gốc repo), hoặc build cả bốn bằng `docker compose -f docker/compose.yaml build`.
 - Sau khi cài dependency ở thư mục gốc, kiểm tra tiêu đề bằng `echo 'feat(api): add seat hold endpoint' | npx commitlint`.

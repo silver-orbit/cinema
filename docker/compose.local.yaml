@@ -1,0 +1,52 @@
+x-backend-dev: &backend-dev
+  build:
+    target: dev
+  command: sh -c "npm run db:setup && exec npm run dev"
+
+services:
+  api:
+    <<: *backend-dev
+    image: cinema-api:local
+    volumes:
+      - ../apps/api/src:/repo/apps/api/src:ro
+      - ../packages/backend/src:/repo/packages/backend/src:ro
+      - ../packages/contracts/src:/repo/packages/contracts/src:ro
+
+  payment:
+    <<: *backend-dev
+    image: cinema-payment:local
+    volumes:
+      - ../apps/payment/src:/repo/apps/payment/src:ro
+      - ../packages/backend/src:/repo/packages/backend/src:ro
+      - ../packages/contracts/src:/repo/packages/contracts/src:ro
+
+  notification:
+    <<: *backend-dev
+    image: cinema-notification:local
+    volumes:
+      - ../apps/notification/src:/repo/apps/notification/src:ro
+      - ../packages/backend/src:/repo/packages/backend/src:ro
+      - ../packages/contracts/src:/repo/packages/contracts/src:ro
+
+  web:
+    image: cinema-web:local
+    init: true
+    build:
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://api:3000
+    ports: !override
+      - '5173:5173'
+    develop:
+      watch:
+        - action: sync
+          path: ../apps/web/src
+          target: /repo/apps/web/src
+          ignore:
+            - api/generated/
+        - action: sync
+          path: ../packages/contracts/src
+          target: /repo/packages/contracts/src
+        - action: sync+restart
+          path: ../apps/api/openapi.json
+          target: /repo/apps/api/openapi.json
