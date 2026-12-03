@@ -26,5 +26,19 @@ export default defineConfig([
     files: ['**/*.{js,cjs,mjs}'],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ['**/index.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          // Only `export ... from '...'` and `export * from '...'` are allowed.
+          selector: 'Program > :not(ExportNamedDeclaration[source], ExportAllDeclaration)',
+          message:
+            'index.ts is for re-exports only. Move the code to its own file and re-export it here.',
+        },
+      ],
+    },
+  },
   prettier,
 ]);

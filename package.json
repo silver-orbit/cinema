@@ -7,6 +7,9 @@
   },
   "scripts": {
     "dev": "turbo run dev --env-mode=loose",
+    "dev:api": "turbo run dev --env-mode=loose --filter=cinema-api",
+    "dev:be": "turbo run dev --env-mode=loose --filter=cinema-api --filter=cinema-payment --filter=cinema-notification",
+    "dev:web": "turbo run dev --env-mode=loose --filter=cinema-api --filter=cinema-web",
     "install:all": "npm ci",
     "build": "turbo run build",
     "db:setup": "npm run db:setup -w apps/api -w apps/payment -w apps/notification",

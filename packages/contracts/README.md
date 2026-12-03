@@ -1,0 +1,93 @@
+# @repo/contracts
+
+Hình dạng response JSON mà mọi backend trả về và web đọc: class để dựng response và schema zod tương ứng. Đây là chỗ duy nhất định nghĩa envelope, nên backend và web không lệch nhau. Quy tắc của hợp đồng API (status, phân trang, mã lỗi) xem [hợp đồng API](../../docs/architecture/api-contract.md).
+
+Package xuất thẳng mã TypeScript (`src/`), không có bước build. Chỉ phụ thuộc `zod`.
+
+## Dùng
+
+Thêm vào `package.json` của app (backend hoặc web):
+
+```json
+{ "dependencies": { "@repo/contracts": "*", "zod": "^4.6.7" } }
+```
+
+| Export | Loại | Dùng để |
+| --- | --- | --- |
+| `SuccessResponse.of(data, message?)` | Class | Response một đối tượng: `{ success: true, data, message, timestamp }` |
+| `PaginatedResponse.of(page, message?)` | Class | Response danh sách: `data` là mảng, kèm `meta` phân trang |
+| `Page<T>` | Kiểu | Repository trả về `{ items, page, limit, total }`, `PaginatedResponse.of` đổi thành `data` và `meta` |
+| `PaginationMeta` | Class | `total`, `page`, `limit`, `totalPages`, `hasNextPage`, `hasPreviousPage` (tự tính) |
+| `ErrorResponse` | Class | Response lỗi. Error handler của `@repo/backend` dựng, code nghiệp vụ không tự tạo |
+| `ErrorDetail` | Kiểu | Một lỗi theo trường: `field`, `message`, `code` |
+| `successResponseSchema(data)` | Schema | Envelope thành công với schema của `data` |
+| `paginatedResponseSchema(item)` | Schema | Envelope danh sách với schema của một phần tử |
+| `paginationMetaSchema` | Schema | `meta` của danh sách |
+| `errorResponseSchema`, `errorDetailSchema` | Schema | Response lỗi và lỗi theo trường |
+
+### Backend: trả response
+
+```ts
+import { PaginatedResponse, SuccessResponse } from '@repo/contracts';
+
+res.json(SuccessResponse.of(user));
+res.json(PaginatedResponse.of(await service.list(query))); // service trả Page<User>
+```
+
+```json
+{
+  "success": true,
+  "data": [{ "id": "…" }],
+  "meta": {
+    "total": 41,
+    "page": 2,
+    "limit": 20,
+    "totalPages": 3,
+    "hasNextPage": true,
+    "hasPreviousPage": true
+  },
+  "message": "OK",
+  "timestamp": "2026-12-20T12:30:00.000Z"
+}
+```
+
+Lỗi không trả bằng tay: ném exception của `@repo/backend`, error handler dựng `ErrorResponse`.
+
+### Backend: kiểm tra response của dịch vụ khác
+
+`createServiceClient` của `@repo/backend` dùng `successResponseSchema` và `errorResponseSchema` để kiểm tra envelope trước khi trả `data`.
+
+### API: sinh OpenAPI
+
+Schema ở đây không gắn tên OpenAPI. API bọc lại trong `src/common/responses/` để thêm `.openapi(name)` trước khi đăng ký vào spec, ví dụ:
+
+```ts
+import { successResponseSchema as responseSchema } from '@repo/contracts';
+
+export function successResponseSchema(data: z.ZodType, name: string) {
+  return z.object(responseSchema(data).shape).openapi(name);
+}
+```
+
+### Web: đọc lỗi
+
+```ts
+import { errorResponseSchema, type ErrorDetail } from '@repo/contracts';
+
+const parsed = errorResponseSchema.safeParse(await res.json());
+if (parsed.success) showError(parsed.data.code, parsed.data.errors);
+```
+
+Kiểu của dữ liệu nghiệp vụ (phim, suất chiếu…) không nằm ở đây. Web lấy từ client Orval sinh từ `apps/api/openapi.json`.
+
+## Quy tắc
+
+- Chạy được cả trên trình duyệt lẫn Node: không dùng API riêng của Node (`fs`, `process`, `Buffer`…), không thêm dependency ngoài `zod`.
+- Không import `@repo/backend` hay code trong `apps/`. Chiều ngược lại (`@repo/backend` import package này) được phép.
+- Chỉ chứa thứ mà ít nhất hai app dùng chung. Schema riêng của một endpoint để trong app.
+- Đổi hình dạng envelope là đổi hợp đồng API: cập nhật [hợp đồng API](../../docs/architecture/api-contract.md), chạy `npm run openapi:generate` ở `apps/api` và kiểm tra web.
+- Sửa package này thì CI kiểm tra lại cả bốn app.
+
+## Kiểm tra
+
+Trong thư mục package: `npm run typecheck`, `npm test` (Vitest).

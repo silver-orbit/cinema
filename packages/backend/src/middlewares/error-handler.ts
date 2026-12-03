@@ -1,4 +1,5 @@
-import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
+import { ErrorResponse } from '@repo/contracts';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import {
   AppException,
@@ -10,10 +11,6 @@ import {
   ResourceNotFoundException,
   ValidationException,
 } from '../errors';
-import type { ExceptionDetail } from '../errors/app.exception';
-
-type BodyParserError = Error & { type?: string };
-type PgError = Error & { code?: string };
 
 /** Turns anything thrown into an AppException; unknown errors become InternalException. */
 function toAppException(err: unknown): AppException {
@@ -29,52 +26,42 @@ function toAppException(err: unknown): AppException {
     });
   }
 
-  const type = (err as BodyParserError)?.type;
-  if (type === 'entity.too.large') return new PayloadTooLargeException();
-  if (type === 'entity.parse.failed')
-    return new BadRequestException({ message: 'Malformed JSON body' });
+  // express.json() marks its errors with `type`.
+  if (err instanceof Error && 'type' in err) {
+    if (err.type === 'entity.too.large') return new PayloadTooLargeException();
+    if (err.type === 'entity.parse.failed') {
+      return new BadRequestException({ message: 'Malformed JSON body' });
+    }
+  }
 
-  // Unique violation that a module did not turn into its own exception.
-  if ((err as PgError)?.code === '23505')
+  // Postgres unique violation that a module did not turn into its own exception.
+  if (err instanceof Error && 'code' in err && err.code === '23505') {
     return new ConflictException({ message: 'Resource already exists' });
+  }
 
   return new InternalException({ cause: err });
-}
-
-function setRetryAfter(res: Response, exception: AppException) {
-  const seconds = (exception as { retryAfterSeconds?: unknown }).retryAfterSeconds;
-  if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) {
-    res.setHeader('Retry-After', String(Math.ceil(seconds)));
-  }
 }
 
 export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(new ResourceNotFoundException({ message: 'Route not found' }));
 };
 
-type ErrorResponseConstructor = new (
-  code: string,
-  message: string,
-  details: ExceptionDetail[] | undefined,
-  requestId: string,
-) => object;
-
 export function createErrorHandler(
-  ErrorResponse: ErrorResponseConstructor,
   moduleStatuses: Readonly<Record<string, number>> = {},
 ): ErrorRequestHandler {
-  const statuses: Readonly<Record<string, number>> = {
-    ...moduleStatuses,
-    ...COMMON_ERROR_HTTP_STATUS,
-  };
+  // Common codes win, so a module cannot remap them.
+  const statuses = new Map(Object.entries({ ...moduleStatuses, ...COMMON_ERROR_HTTP_STATUS }));
 
   return (err, req, res, _next) => {
     const exception = toAppException(err);
-    const status = Object.hasOwn(statuses, exception.code) ? statuses[exception.code] : 500;
+    const status = statuses.get(exception.code) ?? 500;
 
     if (status >= 500) req.log.error({ err }, 'unhandled error');
 
-    setRetryAfter(res, exception);
+    const { retryAfterSeconds } = exception;
+    if (retryAfterSeconds && retryAfterSeconds > 0) {
+      res.setHeader('Retry-After', String(Math.ceil(retryAfterSeconds)));
+    }
     res
       .status(status)
       .json(

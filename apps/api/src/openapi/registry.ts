@@ -1,14 +1,17 @@
 import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { errorResponseSchema } from '@/common/responses/error.response';
 
-export const registry = new OpenAPIRegistry();
-
-registry.register('ErrorResponse', errorResponseSchema);
-registry.registerComponent('securitySchemes', 'bearerAuth', {
-  type: 'http',
-  scheme: 'bearer',
-  bearerFormat: 'JWT',
-});
+/** A new registry with the shared components. Each document build starts from its own registry. */
+export function createRegistry() {
+  const registry = new OpenAPIRegistry();
+  registry.register('ErrorResponse', errorResponseSchema);
+  registry.registerComponent('securitySchemes', 'bearerAuth', {
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'JWT',
+  });
+  return registry;
+}
 
 /** Use on endpoints anyone can call. Protected endpoints use `[{ bearerAuth: [] }]`. */
 export const publicAccess: Record<string, string[]>[] = [];

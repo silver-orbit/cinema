@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "tsx watch --include '../../packages/backend/src/**/*.ts' --include '../../packages/contracts/src/**/*.ts' --env-file-if-exists=.env src/server.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "tsup",
     "start": "node dist/server.js",
     "lint": "eslint .",
@@ -39,6 +39,7 @@
   "dependencies": {
     "@repo/backend": "*",
     "@repo/contracts": "*",
+    "axios": "^1.21.1",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",

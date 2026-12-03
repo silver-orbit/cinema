@@ -1,6 +1,7 @@
-import { GatewayTimeoutException, ServiceUnavailableException } from '../errors';
-
-const REQUEST_ID_HEADER = 'x-request-id';
+import { errorResponseSchema, successResponseSchema } from '@repo/contracts';
+import axios, { isAxiosError, type AxiosRequestConfig } from 'axios';
+import { z } from 'zod';
+import { AppException, GatewayTimeoutException, ServiceUnavailableException } from '../errors';
 
 export type ServiceClientOptions = {
   /** Base URL of the other service, for example http://payment:3001/api/v1 */
@@ -10,56 +11,62 @@ export type ServiceClientOptions = {
   headers?: Record<string, string>;
 };
 
-export type ServiceRequest = {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  body?: unknown;
-  headers?: Record<string, string>;
+export type ServiceRequest = AxiosRequestConfig & {
   /** Request id of the incoming request (`req.id`), forwarded so logs of both services match. */
   requestId?: string;
 };
 
-export type ServiceResponse<T> = { ok: boolean; status: number; body: T };
+export type ServiceErrorBody = z.infer<typeof errorResponseSchema>;
+
+/** The other service answered with an error envelope. Unhandled, it becomes a 503. */
+export class ServiceCallException extends ServiceUnavailableException {
+  readonly status: number;
+  readonly body: ServiceErrorBody;
+
+  constructor(status: number, body: ServiceErrorBody, cause: unknown) {
+    super({ cause });
+    this.status = status;
+    this.body = body;
+  }
+}
+
+// The envelope is checked first, then `data` with the caller's schema so its type is inferred.
+const envelopeSchema = successResponseSchema(z.unknown());
 
 /**
- * Small fetch wrapper for calls between services. Non-2xx answers are returned, not thrown, so
- * the caller decides what each error code means. Only transport failures throw:
- * timeout → GatewayTimeoutException (504), unreachable → ServiceUnavailableException (503).
+ * Calls another service and returns `data` of its success envelope, checked against `schema`.
+ * Throws ServiceCallException for an error envelope (check `body.code`), GatewayTimeoutException
+ * on timeout and ServiceUnavailableException for anything else (unreachable, unexpected shape).
  */
 export function createServiceClient({ baseUrl, timeoutMs = 5000, headers }: ServiceClientOptions) {
-  return async function call<T>(
-    path: string,
-    { method = 'GET', body, headers: extra, requestId }: ServiceRequest = {},
-  ): Promise<ServiceResponse<T>> {
-    const requestHeaders: Record<string, string> = {
-      accept: 'application/json',
-      ...headers,
-      ...extra,
-    };
-    if (body !== undefined) requestHeaders['content-type'] = 'application/json';
-    if (requestId) requestHeaders[REQUEST_ID_HEADER] = requestId;
+  const http = axios.create({ baseURL: baseUrl, timeout: timeoutMs, headers });
 
-    let response: Response;
+  return async function call<S extends z.ZodType>(
+    schema: S,
+    { requestId, ...config }: ServiceRequest,
+  ): Promise<z.output<S>> {
+    const headers = requestId ? { ...config.headers, 'x-request-id': requestId } : config.headers;
     try {
-      response = await fetch(`${baseUrl}${path}`, {
-        method,
-        headers: requestHeaders,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const response = await http.request<unknown>({ ...config, headers });
+      return schema.parse(envelopeSchema.parse(response.data).data);
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'TimeoutError') {
-        throw new GatewayTimeoutException({ cause: error });
-      }
-      throw new ServiceUnavailableException({ cause: error });
+      throw toServiceException(error);
     }
-
-    const text = await response.text();
-    return {
-      ok: response.ok,
-      status: response.status,
-      body: (text ? JSON.parse(text) : null) as T,
-    };
   };
+}
+
+function toServiceException(error: unknown): AppException {
+  if (isAxiosError(error)) {
+    if (error.code === 'ECONNABORTED') return new GatewayTimeoutException({ cause: error });
+
+    const { response } = error;
+    const body = errorResponseSchema.safeParse(response?.data);
+    if (response && body.success) {
+      return new ServiceCallException(response.status, body.data, error);
+    }
+  }
+  // Unreachable service, an answer in another shape (HTML 502, wrong data) or anything else.
+  return new ServiceUnavailableException({ cause: error });
 }
 
 export type ServiceClient = ReturnType<typeof createServiceClient>;

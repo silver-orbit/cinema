@@ -1,4 +1,3 @@
-import { ErrorResponse } from '@repo/contracts';
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -45,7 +44,7 @@ describe('error codes', () => {
     app.get('/', () => {
       throw error;
     });
-    app.use(createErrorHandler(ErrorResponse, MODULE_ERROR_HTTP_STATUS));
+    app.use(createErrorHandler(MODULE_ERROR_HTTP_STATUS));
 
     const res = await request(app).get('/');
     expect(res.status).toBe(status);
