@@ -265,6 +265,7 @@ await runDatabaseCommand(DB_SCHEMA, import.meta.dirname, () => createDb(DB_SCHEM
 - Migration và seed đọc từ `<thư mục cli>/migrations` và `/seeds`, chấp nhận `.ts` (dev) và `.js` (image). Tên lưu trong bảng lịch sử bỏ đuôi file, nên chạy bằng `tsx` và bằng image dùng chung một lịch sử.
 - Đặt tên migration `YYYYMMDDHHMMSS_<việc>.ts`, ví dụ `20261129000000_create_users.ts`. Bảng lịch sử nằm trong schema của dịch vụ.
 - Image chỉ chạy `migrate` khi khởi động. Seed chỉ dùng cho local và demo.
+- `migrate` không báo lỗi khi bảng lịch sử có migration mà thư mục không có file (`disableMigrationsListValidation`). Nhờ vậy image của version cũ vẫn khởi động được trên database đã chạy migration mới, và production rollback được. Đổi lại, migration phải tương thích ngược: thêm bảng hoặc cột trước, bỏ cột cũ ở lần release sau. `rollback` vẫn kiểm đủ file.
 
 ## Phụ thuộc
 
