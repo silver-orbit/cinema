@@ -1,6 +1,6 @@
 # Deploy
 
-Backend chạy trên Render bằng image Docker lấy từ GHCR, web chạy trên Vercel, database dùng Supabase. GitHub Actions build image, gọi Render deploy rồi kiểm tra bản mới đã chạy. Production chỉ chạy image đã chạy trên staging. Kiểm tra PR trước khi merge xem ở [CI](ci.md).
+Backend chạy trên Render bằng image Docker lấy từ GHCR, web chạy trên Vercel, database dùng Supabase. GitHub Actions build image, gọi Render deploy rồi kiểm tra bản mới đã chạy. Production chỉ chạy image đã chạy trên staging. Kiểm tra PR trước khi merge xem ở [CI](ci.md). Tạo tài khoản, key và cấu hình cloud từ đầu xem [Dựng môi trường cloud](../setup/cloud.md).
 
 ```mermaid
 flowchart LR
