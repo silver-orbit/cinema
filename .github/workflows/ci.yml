@@ -51,8 +51,9 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [[ "$HEAD_REF" != "develop" && "$HEAD_REF" != fix/* ]]; then
-            echo "::error::Pull requests into main must be from develop or fix/* (got: $HEAD_REF)."
+          # Release only tags images that ran on staging, so everything reaches main through develop.
+          if [[ "$HEAD_REF" != "develop" ]]; then
+            echo "::error::Pull requests into main must be from develop (got: $HEAD_REF)."
             exit 1
           fi
       - uses: ./.github/actions/setup

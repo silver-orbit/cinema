@@ -19,7 +19,7 @@ if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]] || ! git cat-file -e "$base_sha^{
   apps=("${all[@]}")
   run_all=true
 else
-  changed_files=$(git diff --name-only "$base_sha" "$head_sha")
+  changed_files=$(git diff --name-only --no-renames "$base_sha" "$head_sha")
 
   if grep -qE '^(\.github/|\.npmrc$|\.nvmrc$|packages/contracts/|\.dockerignore$|package(-lock)?\.json$|turbo\.json$)' <<< "$changed_files"; then
     apps=("${all[@]}")

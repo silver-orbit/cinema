@@ -1,6 +1,6 @@
 # Deploy
 
-Backend chạy trên Render bằng image Docker lấy từ GHCR, web chạy trên Vercel, database dùng Supabase. GitHub Actions build image, gọi Render deploy rồi kiểm tra bản mới đã chạy. Kiểm tra PR trước khi merge xem ở [CI](ci.md).
+Backend chạy trên Render bằng image Docker lấy từ GHCR, web chạy trên Vercel, database dùng Supabase. GitHub Actions build image, gọi Render deploy rồi kiểm tra bản mới đã chạy. Production chỉ chạy image đã chạy trên staging. Kiểm tra PR trước khi merge xem ở [CI](ci.md).
 
 ```mermaid
 flowchart LR
@@ -11,10 +11,13 @@ flowchart LR
     develop[develop]
     main[main]
     actions[Actions: staging.yml]
+    release[Actions: release.yml<br/>production.yml]
     ghcr[(GHCR<br/>private images)]
     develop -->|push| actions
     actions -->|build, push sha-7| ghcr
     develop -->|PR, merge commit| main
+    main -->|manual| release
+    release -->|tag vX.Y.Z| ghcr
   end
 
   subgraph cloud[Cloud]
@@ -29,6 +32,8 @@ flowchart LR
   actions -->|vercel deploy --prebuilt| vercel
   render -->|migrate on start| supabase
   actions -.->|Render API: deploy live?<br/>then tag staging| render
+  release -->|Render API: deploy vX.Y.Z| render
+  release -->|vercel deploy --prod| vercel
   vercel -->|VITE_API_BASE| render
 ```
 
@@ -42,14 +47,14 @@ flowchart LR
 | Image | GitHub Container Registry | `ghcr.io/silver-orbit/cinema/<app>`, package private. Render kéo bằng Registry Credential (PAT classic chỉ có `read:packages`) |
 | DNS | Cloudflare | Subdomain cho web và api, bản ghi để DNS only |
 | Email | Resend qua SMTP | Local dùng Mailpit |
-| CI/CD | GitHub Actions | `ci.yml` cho PR, `staging.yml` cho deploy |
+| CI/CD | GitHub Actions | `ci.yml` cho PR, `staging.yml` cho staging, `release.yml` và `production.yml` cho production |
 
 ## Môi trường
 
 | Môi trường | Domain | Deploy |
 | --- | --- | --- |
 | Staging | `staging.<domain>`, `api-staging.<domain>`, payment và notification dùng `cinema-<app>-staging.onrender.com` | Tự động sau mỗi lần merge vào `develop`, image tag `sha-<7>` |
-| Production | `<domain>`, `api.<domain>`, payment và notification dùng `cinema-<app>.onrender.com` | Manual, tag `vX.Y.Z`, cần người duyệt (Sprint 1) |
+| Production | `<domain>`, `api.<domain>`, payment và notification dùng `cinema-<app>.onrender.com` | Manual: Release tạo version `vX.Y.Z`, Production deploy version đã chọn sau khi lead duyệt |
 
 ## Staging
 
@@ -64,32 +69,50 @@ Workflow [staging.yml](../../.github/workflows/staging.yml) chạy khi push vào
 
 Deploy lỗi thì job đỏ, tag `staging` giữ bản cũ. Xem log của service trên Render (`render logs`) để biết lý do.
 
-## Production (Sprint 1)
+## Release
 
-- Workflow manual từ `main`, chỉ chạy khi lần Staging gần nhất đã xanh.
-- Tạo tag `vX.Y.Z` và GitHub Release, gắn tag `vX.Y.Z` cho image `staging` của từng backend (`imagetools create`, không build lại), rồi deploy bằng cùng action `render-deploy` với service `cinema-<app>` và cùng `RENDER_API_KEY`.
-- Web phải build lại với env Production, vì `VITE_API_BASE` được nhúng vào bundle lúc build.
-- Rollback: deploy lại image `vX.Y.Z` trước đó bằng action `render-deploy`. Migration phải tương thích ngược nên bản cũ vẫn chạy được trên schema mới.
+Workflow [release.yml](../../.github/workflows/release.yml) chạy tay trên `main` (Actions → Release → Run workflow), chọn `patch`, `minor` hoặc `major`. Release chỉ tạo version, không deploy.
+
+1. **Chờ staging** ([wait-for-staging.sh](../../.github/scripts/wait-for-staging.sh)). Lần Staging gần nhất trên `develop` đang chạy thì chờ; không xanh thì dừng.
+2. **Lập kế hoạch** ([release-plan.sh](../../.github/scripts/release-plan.sh)). Code trên `main` phải giống hệt commit staging đang chạy, nên chạy Release ngay sau khi merge PR `develop` → `main`; nếu `develop` đã có merge mới thì Release dừng, mở lại PR rồi chạy lại. Version mới là tag `v*` mới nhất tăng theo lựa chọn; chưa có tag thì tính từ `0.0.0`, nên `minor` ra `v0.1.0`.
+3. **Gắn tag `vX.Y.Z`** cho image `staging` của cả ba backend, kể cả app không đổi. Không build lại, nên production chạy đúng image đã chạy trên staging.
+4. **Tạo tag git `vX.Y.Z` và GitHub Release** (ghi chú sinh tự động từ các PR). Bước này chạy cuối, nên version chỉ xuất hiện khi cả ba image đã có tag, và lần chạy lỗi giữa chừng chạy lại được.
+
+## Production
+
+Workflow [production.yml](../../.github/workflows/production.yml) chạy tay trên `main`, nhập version, ví dụ `v0.1.0`.
+
+1. **Kiểm version.** Phải có GitHub Release `vX.Y.Z` (chỉ có khi cả ba image đã có tag). Nhập sai thì dừng trước khi hỏi duyệt.
+2. **Chờ duyệt.** Job `deploy` dùng GitHub Environment `production` có required reviewer, nên dừng tới khi lead bấm Approve (Actions → lần chạy → Review deployments).
+3. **Deploy backend.** Action `render-deploy` lần lượt deploy `cinema-api`, `cinema-payment`, `cinema-notification` với image `vX.Y.Z` và chờ từng service báo `live`.
+4. **Gắn tag `production`** cho ba image để biết production đang chạy bản nào.
+5. **Deploy web.** Checkout đúng tag `vX.Y.Z`, Vercel CLI pull env Production, build rồi deploy `--prod`. Web phải build lại vì `VITE_API_BASE` được nhúng lúc build; code lấy từ tag nên khớp version.
+
+Deploy lỗi giữa chừng thì các service trước đó đã chạy version mới, service lỗi và các bước sau vẫn chạy bản cũ (Render giữ bản cũ khi deploy lỗi). Xem log, sửa nguyên nhân rồi chạy lại cùng version, hoặc chạy version cũ để đưa tất cả về bản trước.
+
+Rollback: chạy Production với version cũ. Image cũ vẫn khởi động trên database đã có migration mới, vì `migrate` bỏ qua migration lạ (xem README của [`@repo/backend`](../../packages/backend/README.md)). Điều kiện là migration tương thích ngược.
+
+Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../conventions/branching.md#hotfix).
 
 ## Secret và biến
 
-Đặt trong GitHub Environment `staging` (sau này thêm `production`). Thiếu `RENDER_API_KEY` hoặc thông tin Vercel thì bước tương ứng bị bỏ qua kèm cảnh báo, nên pipeline vẫn xanh khi chưa setup cloud.
+Đặt trong GitHub Environment `staging` và `production`, cùng tên ở cả hai. Ở staging, thiếu `RENDER_API_KEY` hoặc thông tin Vercel thì bước tương ứng bị bỏ qua kèm cảnh báo. Ở production, thiếu thì workflow dừng. Environment `production` có required reviewer là lead và chỉ cho chạy từ `main`.
 
 | Tên | Loại | Dùng cho |
 | --- | --- | --- |
 | `RENDER_API_KEY` | Secret | Tìm service, tạo deploy và đọc trạng thái deploy qua API của Render. Một key cho cả workspace, dùng chung cho staging và production. Tạo ở Render: Account Settings → API Keys |
 | `VERCEL_TOKEN` | Secret | Vercel CLI |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Variable | Project Vercel của web |
-| `WEB_DOMAIN` | Variable | Domain gắn cho bản staging, ví dụ `staging.<domain>` |
+| `WEB_DOMAIN` | Variable | Chỉ staging. Domain gắn cho bản Preview, ví dụ `staging.<domain>`. Production dùng domain Production của project Vercel |
 
 Biến môi trường của từng app đặt trên Render và Vercel, không đặt trên GitHub. Ý nghĩa và giá trị mặc định của mọi biến xem `.env.example` của app đó. Trên cloud chỉ đặt những biến khác mặc định:
 
 | Service | Biến đặt trên cloud |
 | --- | --- |
-| api (Render) | `DATABASE_URL`, `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` |
+| api (Render) | `DATABASE_URL`, `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` (production: `https://<domain>`) |
 | payment (Render) | `DATABASE_URL`, `TRUST_PROXY=1` |
 | notification (Render) | `DATABASE_URL`, `TRUST_PROXY=1`, sau này thêm `SMTP_*` và `MAIL_FROM` của Resend |
-| web (Vercel) | `VITE_API_BASE` cho từng env (Preview là staging, Production) |
+| web (Vercel) | `VITE_API_BASE`: Preview `https://api-staging.<domain>/api/v1`, Production `https://api.<domain>/api/v1` |
 
 `PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image.
 

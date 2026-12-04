@@ -36,7 +36,7 @@ Dùng chung cấu hình với `develop` và chọn **merge commit** cho PR vào 
 | --- | --- | --- |
 | Allowed merge methods | Merge commit | PR release giữ lịch sử commit của `develop` |
 
-CI chỉ chấp nhận PR vào `main` từ `develop` hoặc `fix/*`.
+CI chỉ chấp nhận PR vào `main` từ `develop`. Hotfix cũng đi qua `develop`, xem [quy ước nhánh](branching.md#hotfix).
 
 ## Tag `v*`
 
