@@ -54,7 +54,7 @@ flowchart LR
 | Môi trường | Domain | Deploy |
 | --- | --- | --- |
 | Staging | `staging.<domain>`, `api-staging.<domain>`, payment và notification dùng `cinema-<app>-staging.onrender.com` | Tự động sau mỗi lần merge vào `develop`, image tag `sha-<7>` |
-| Production | `<domain>`, `api.<domain>`, payment và notification dùng `cinema-<app>.onrender.com` | Manual: Release tạo version `vX.Y.Z`, Production deploy version đã chọn sau khi lead duyệt |
+| Production | `<domain>`, `api.<domain>`, payment và notification dùng URL `onrender.com` Render cấp cho service (có hậu tố ngẫu nhiên vì tên `cinema-<app>` đã có người dùng) | Manual: Release tạo version `vX.Y.Z`, Production deploy version đã chọn sau khi lead duyệt |
 
 ## Staging
 
