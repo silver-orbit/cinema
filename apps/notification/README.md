@@ -1,0 +1,29 @@
+# notification
+
+Dịch vụ thông báo: nhận yêu cầu từ `api` (token Ed25519), ghi vào outbox rồi gửi email qua SMTP (Mailpit khi chạy local, Resend trên cloud). Cổng mặc định `3002`.
+
+Express 5, TypeScript, ESM, Knex. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Biến đặt trên Render xem [Deploy](../../docs/workflow/deploy.md#secret-và-biến).
+
+## Lệnh
+
+| Lệnh | Dùng để |
+| --- | --- |
+| `npm run dev` | Chạy với `tsx watch` |
+| `npm run build` | Bundle bằng tsup vào `dist/` |
+| `npm run db:setup` | Tạo schema `notification`, chạy migration và seed |
+| `npm run mail:test -- [người nhận]` | Gửi một email thử; local xem ở Mailpit `http://localhost:8025` |
+| `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
+
+Cấu trúc thư mục giống [`api`](../api/README.md#cấu-trúc). Dịch vụ chỉ nhận request từ dịch vụ khác nên không bật CORS.
+
+## Endpoint
+
+| Phương thức | Đường dẫn | Mô tả |
+| --- | --- | --- |
+| GET | `/health` | Trạng thái dịch vụ |
+
+## Bảng dữ liệu (schema `notification`)
+
+| Bảng | Mô tả |
+| --- | --- |
+| `outbox_messages` | Email chờ gửi, số lần thử, lỗi gần nhất |

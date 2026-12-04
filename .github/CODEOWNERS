@@ -1,0 +1,10 @@
+# Apps
+/apps/web/ @silver-orbit/fe
+/apps/api/ @silver-orbit/be
+/apps/payment/ @silver-orbit/be
+/apps/notification/ @silver-orbit/be
+
+/.github/ @silver-orbit/devops
+
+# Skip automatic review requests for Markdown, including app READMEs.
+*.md

@@ -1,0 +1,89 @@
+name: Release
+
+# Creates version vX.Y.Z from what staging runs: the backend images are re-tagged, never rebuilt,
+# and a GitHub Release is created. Nothing is deployed; production.yml deploys a version.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: minor
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Releases only from main, and only while staging is green: the `staging` tags must be what runs.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Release from main, not $GITHUB_REF_NAME."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Wait for the last staging run
+        run: bash .github/scripts/wait-for-staging.sh
+
+      - name: Plan release
+        id: plan
+        run: bash .github/scripts/release-plan.sh "${{ inputs.bump }}"
+
+  retag:
+    name: retag (${{ matrix.app }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        app: [api, payment, notification]
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Tag staging as ${{ needs.plan.outputs.version }}
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.app }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:staging"
+
+  # Last, so a failed run can be repeated and the version only appears once every image has it.
+  github-release:
+    needs: [plan, retag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

@@ -1,0 +1,12 @@
+node_modules
+.turbo
+.vercel
+dist
+build
+coverage
+package-lock.json
+*.md
+
+# Generated
+apps/*/openapi.json
+apps/web/src/api/generated/

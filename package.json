@@ -1,0 +1,41 @@
+{
+  "name": "cinema",
+  "private": true,
+  "description": "Cinema applications and shared packages.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev --env-mode=loose",
+    "dev:api": "turbo run dev --env-mode=loose --filter=cinema-api",
+    "dev:be": "turbo run dev --env-mode=loose --filter=cinema-api --filter=cinema-payment --filter=cinema-notification",
+    "dev:web": "turbo run dev --env-mode=loose --filter=cinema-api --filter=cinema-web",
+    "install:all": "npm ci",
+    "build": "turbo run build",
+    "db:setup": "npm run db:setup -w apps/api -w apps/payment -w apps/notification",
+    "docker:infra": "docker compose -f docker/compose.yaml up -d --wait postgres mailpit && docker compose -f docker/compose.yaml run --rm db-init",
+    "docker:local": "docker compose -f docker/compose.yaml -f docker/compose.local.yaml up --build --watch",
+    "docker:up": "docker compose -f docker/compose.yaml up -d --build",
+    "docker:down": "docker compose -f docker/compose.yaml down",
+    "docker:logs": "docker compose -f docker/compose.yaml logs -f",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "if [ -e .git ] && [ \"${LEFTHOOK:-1}\" != 0 ]; then lefthook install; fi",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "openapi:check": "npm run openapi:generate -w apps/api && git diff --exit-code -- apps/api/openapi.json && npm run openapi:lint -w apps/api"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "lefthook": "^2.2.4",
+    "prettier": "^3.10.1",
+    "turbo": "2.11.13"
+  },
+  "packageManager": "npm@11.19.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}
