@@ -1,0 +1,100 @@
+name: Production
+
+# Deploys a version created by release.yml. Running it with an older version rolls back.
+# The `production` environment requires a reviewer, so the deploy job waits for approval.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to deploy, for example v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+env:
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # Catches a mistyped version before anyone is asked to approve. A release exists only after
+  # every image got the version.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Production from main, not $GITHUB_REF_NAME."
+          exit 1
+
+      - name: Check the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release view "$VERSION" > /dev/null
+
+  # Backends first, then web, so the new web never calls an API that is not live yet.
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # The web build and the deploy action come from the version being deployed.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version }}
+
+      - uses: ./.github/actions/render-deploy
+        with:
+          service: cinema-api
+          image: ${{ env.IMAGE_PREFIX }}/api:${{ inputs.version }}
+          api-key: ${{ secrets.RENDER_API_KEY }}
+      - uses: ./.github/actions/render-deploy
+        with:
+          service: cinema-payment
+          image: ${{ env.IMAGE_PREFIX }}/payment:${{ inputs.version }}
+          api-key: ${{ secrets.RENDER_API_KEY }}
+      - uses: ./.github/actions/render-deploy
+        with:
+          service: cinema-notification
+          image: ${{ env.IMAGE_PREFIX }}/notification:${{ inputs.version }}
+          api-key: ${{ secrets.RENDER_API_KEY }}
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v4
+      - name: Tag the images as production
+        run: |
+          for app in api payment notification; do
+            docker buildx imagetools create --tag "$IMAGE_PREFIX/$app:production" "$IMAGE_PREFIX/$app:$VERSION"
+          done
+
+      # VITE_API_BASE is baked in at build time, so web is built again with the Production env.
+      # Runs from the repo root (Root Directory is apps/web); `vercel build` runs the install itself.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Deploy web
+        env:
+          LEFTHOOK: '0'
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes vercel@63 pull --yes --environment=production --token "$VERCEL_TOKEN"
+          npx --yes vercel@63 build --prod --token "$VERCEL_TOKEN"
+          npx --yes vercel@63 deploy --prebuilt --prod --token "$VERCEL_TOKEN"

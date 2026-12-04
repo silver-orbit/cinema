@@ -73,14 +73,16 @@ flowchart LR
   develop -->|staging.yml| vercel[Vercel: web]
   render -->|Render API: deploy live| tag[tag staging]
   develop -->|PR, merge commit| main
-  main -.->|Sprint 1: release vX.Y.Z, retag staging| prod[Production]
+  main -->|release.yml: tag staging images vX.Y.Z| release[GitHub Release]
+  release -->|production.yml: chọn version, duyệt| prod[Production]
 ```
 
 | Bước | Khi nào | Làm gì |
 | --- | --- | --- |
 | [CI](docs/workflow/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format, audit; lint, test, build, typecheck cho app bị ảnh hưởng (`turbo --affected`); build image khi PR vào `main` |
 | [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
-| [Production](docs/workflow/deploy.md#production-sprint-1) | Manual (Sprint 1) | Tạo `vX.Y.Z`, dùng lại image `staging` đã chạy, không build lại; cần người duyệt |
+| [Release](docs/workflow/deploy.md#release) | Manual trên `main` | Tạo version `vX.Y.Z`: gắn tag cho image `staging` đang chạy (không build lại), tạo GitHub Release. Không deploy |
+| [Production](docs/workflow/deploy.md#production) | Manual, nhập version | Deploy version có sẵn lên Render và Vercel sau khi lead duyệt. Chạy với version cũ để rollback |
 
 | Môi trường | Backend | Web | Database |
 | --- | --- | --- | --- |

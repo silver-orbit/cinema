@@ -13,7 +13,7 @@ Mọi thay đổi vào `main` và `develop` đều đi qua PR theo [ruleset](rul
 ## Quy trình
 
 ```text
-<type>/<issue>/<summary> --PR, squash--> develop --PR, merge commit--> main --manual--> production
+<type>/<issue>/<summary> --PR, squash--> develop --PR, merge commit--> main --Release--> vX.Y.Z --Production--> production
                                             |
                                             +--> staging (auto deploy)
 ```
@@ -22,12 +22,18 @@ Mọi thay đổi vào `main` và `develop` đều đi qua PR theo [ruleset](rul
 2. Mở PR vào `develop` và dùng **squash merge**. Commit trên `develop` lấy tiêu đề của PR.
 3. Merge vào `develop` chạy workflow `staging` để tự deploy staging.
 4. Cuối sprint, mở PR từ `develop` vào `main` và dùng **merge commit** để giữ lịch sử commit khi release.
-5. Deploy production bằng workflow manual: tạo tag `vX.Y.Z` và dùng lại image đã chạy trên staging (workflow sẽ có từ Sprint 1).
+5. Chạy workflow Release trên `main` để tạo version `vX.Y.Z` từ image đang chạy trên staging, rồi chạy workflow Production với version đó. Xem [Deploy](../workflow/deploy.md#release).
 
 Vì `develop` là nhánh mặc định, GitHub tự đóng issue khi merge PR có `Closes #N` vào nhánh này.
 
 ## Hotfix
 
-Khi cần sửa lỗi gấp trên production, tạo nhánh `fix/<issue>/<summary>` từ `main` rồi mở PR vào `main`. Sau khi merge PR, release hotfix rồi merge `main` về `develop`.
+Hotfix đi như mọi thay đổi, vì Release chỉ gắn tag cho image đã chạy trên staging:
 
-CI chỉ chấp nhận PR vào `main` từ `develop` hoặc `fix/*`.
+1. Tạo nhánh `fix/<issue>/<summary>` từ `develop`, mở PR vào `develop`. Staging tự deploy bản sửa.
+2. Mở PR từ `develop` vào `main` (merge commit).
+3. Chạy Release với `patch`, rồi Production với version mới.
+
+Bản hotfix mang theo mọi thứ đã merge vào `develop`. Vì vậy chỉ merge vào `develop` những tính năng đã xong.
+
+CI chỉ chấp nhận PR vào `main` từ `develop`.

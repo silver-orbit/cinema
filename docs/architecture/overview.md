@@ -31,7 +31,7 @@ Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần d�
 | --- | --- | --- | --- | --- | --- |
 | Local | `npm run dev` trực tiếp trên máy hoặc chạy image bằng Docker Compose | Vite trực tiếp trên máy hoặc Nginx trong Compose | Docker Compose | Mailpit qua SMTP | Chạy local |
 | Staging | Render, dùng image từ GHCR | Vercel, gọi thẳng API qua `VITE_API_BASE` | Supabase Postgres | Resend qua SMTP | Workflow `staging` tự chạy từ `develop` |
-| Production | Render, dùng image từ GHCR | Vercel, gọi thẳng API qua `VITE_API_BASE` | Supabase Postgres | Resend qua SMTP | Workflow manual tạo tag `vX.Y.Z` và dùng lại image staging (có từ Sprint 1) |
+| Production | Render, dùng image từ GHCR | Vercel, gọi thẳng API qua `VITE_API_BASE` | Supabase Postgres | Resend qua SMTP | Workflow Release tạo version `vX.Y.Z` từ image staging, workflow Production deploy version đã chọn |
 
 Trên cloud, web và API dùng subdomain của cùng domain, môi trường staging thêm hậu tố `-staging` (ví dụ `api.<domain>` và `api-staging.<domain>`). Payment và notification không phục vụ trình duyệt nên dùng URL mặc định của Render. Vì web và API cùng site, trình duyệt vẫn gửi cookie refresh `SameSite=Strict` khi web gọi thẳng API. API chỉ cho phép origin của web qua CORS và kiểm tra `Origin` ở các endpoint dùng cookie. Khi chạy local, Vite hoặc Nginx chuyển tiếp `/api` nên web và API cùng origin.
 

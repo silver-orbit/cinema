@@ -5,7 +5,7 @@ Workflow [CI](../../.github/workflows/ci.yml) chạy khi có pull request vào `
 | Job | Khi chạy | Công việc |
 | --- | --- | --- |
 | `changes` | Mọi PR | Trả về danh sách app cần kiểm tra dưới dạng JSON |
-| `lint` | Mọi PR | Kiểm tra tiêu đề, format, cấu hình Compose và quy tắc nhánh vào `main`. Khi có app thay đổi, chạy audit và ESLint (`turbo --affected`). Với thay đổi ảnh hưởng API, kiểm tra OpenAPI |
+| `lint` | Mọi PR | Kiểm tra tiêu đề, format, cấu hình Compose và quy tắc nhánh vào `main` (chỉ từ `develop`). Khi có app thay đổi, chạy audit và ESLint (`turbo --affected`). Với thay đổi ảnh hưởng API, kiểm tra OpenAPI |
 | `test` | Có app bị ảnh hưởng | Chạy test qua `turbo --affected`: chỉ package đổi so với base branch và package phụ thuộc vào nó |
 | `build` | Có app bị ảnh hưởng | Chạy build và typecheck qua `turbo --affected` |
 | `docker` | PR vào `main` có app cần kiểm tra | Build image bằng action `.github/actions/docker-build` |
