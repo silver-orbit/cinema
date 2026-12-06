@@ -10,7 +10,7 @@ export function RouteError() {
       <h1 className="text-2xl font-semibold">
         {notFound ? 'Page Not Found' : 'Something Went Wrong'}
       </h1>
-      <Link to="/" className="mt-3 inline-block text-red-600 underline">
+      <Link to="/" className="mt-3 inline-block text-primary underline">
         Back to Home
       </Link>
     </main>

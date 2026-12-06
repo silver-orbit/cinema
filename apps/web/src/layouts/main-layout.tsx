@@ -4,7 +4,7 @@ export function MainLayout() {
   return (
     <>
       <header className="border-b px-4 py-3">
-        <Link to="/" className="text-xl font-bold text-red-600">
+        <Link to="/" className="text-xl font-bold text-primary">
           Cinema
         </Link>
       </header>

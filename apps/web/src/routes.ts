@@ -21,6 +21,15 @@ export const routes: RouteObject[] = [
             index: true,
             lazy: () => import('@/features/public/home').then((m) => ({ Component: m.Home })),
           },
+          ...(import.meta.env.DEV
+            ? [
+                {
+                  path: 'dev/ui',
+                  lazy: () =>
+                    import('@/features/dev/ui-demo').then((m) => ({ Component: m.UiDemo })),
+                },
+              ]
+            : []),
           { path: '*', Component: NotFound },
         ],
       },
