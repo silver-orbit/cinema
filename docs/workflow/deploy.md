@@ -118,6 +118,8 @@ Biến môi trường của từng app đặt trên Render và Vercel, không đ
 
 `PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image. Khi smoke test login, kiểm IP trong log khớp client qua ingress Render và header chuyển tiếp do client tự gửi không thay đổi IP dùng cho rate limit. Image chỉ chạy migration. Nếu cần tài khoản quản trị thử, chạy seed riêng theo [hướng dẫn seed](../guides/write-migration.md#seed).
 
+`CORS_ORIGINS` dùng cho cả CORS và kiểm `Origin` của refresh/logout. Trên staging, thử login rồi refresh và logout từ origin web đã cấu hình, kiểm trình duyệt gửi hoặc xóa cookie qua HTTPS và API trả 403 cho origin ngoài danh sách.
+
 ## Lưu ý
 
 - Render Free chỉ cho mỗi workspace 2 custom domain nếu chưa có thẻ thanh toán, nên chỉ api có domain riêng (`api-staging.` và `api.`). Web cần api cùng site để gửi cookie. Payment và notification chỉ được api và webhook gọi, nên dùng URL `onrender.com`. Cần đổi sang domain riêng thì chỉ sửa biến URL, không sửa code.

@@ -107,6 +107,11 @@ export class AuthRepository {
     return toSession(row);
   }
 
+  async lockSession(id: string): Promise<AuthSession | undefined> {
+    const row = await this.sessions().where({ id }).forUpdate().first();
+    return row && toSession(row);
+  }
+
   /** Oldest refresh first. */
   async listActiveSessions(userId: string, now: Date): Promise<AuthSession[]> {
     const rows = await this.activeSessionsOf(userId, now).orderBy([
@@ -114,6 +119,12 @@ export class AuthRepository {
       { column: 'id', order: 'asc' },
     ]);
     return rows.map(toSession);
+  }
+
+  async markSessionRefreshed(id: string, at: Date, idleExpiresAt: Date): Promise<void> {
+    await this.sessions()
+      .where({ id })
+      .update({ last_refreshed_at: at, idle_expires_at: idleExpiresAt });
   }
 
   async revokeSessionsByIds(ids: string[], reason: SessionRevokedReason, at: Date): Promise<void> {
@@ -147,6 +158,34 @@ export class AuthRepository {
 
   async addRefreshToken(sessionId: string, digest: string, at: Date): Promise<void> {
     await this.tokens().insert({ session_id: sessionId, token_digest: digest, created_at: at });
+  }
+
+  /** Matches consumed tokens too. Takes no lock. */
+  async findRefreshTokenOwner(
+    digest: string,
+  ): Promise<{ sessionId: string; userId: string } | undefined> {
+    const row = await this.tokens()
+      .join('auth_sessions', 'auth_sessions.id', 'auth_refresh_tokens.session_id')
+      .where('auth_refresh_tokens.token_digest', digest)
+      .first<{ session_id: string; user_id: string } | undefined>(
+        'auth_refresh_tokens.session_id',
+        'auth_sessions.user_id',
+      );
+    return row && { sessionId: row.session_id, userId: row.user_id };
+  }
+
+  async lockRefreshToken(
+    digest: string,
+  ): Promise<{ id: string; sessionId: string; consumedAt: Date | null } | undefined> {
+    const row = await this.tokens()
+      .where({ token_digest: digest })
+      .forUpdate()
+      .first('id', 'session_id', 'consumed_at');
+    return row && { id: row.id, sessionId: row.session_id, consumedAt: row.consumed_at };
+  }
+
+  async consumeRefreshToken(id: string, at: Date): Promise<void> {
+    await this.tokens().where({ id }).update({ consumed_at: at });
   }
 }
 

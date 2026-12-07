@@ -1,9 +1,11 @@
 import { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import type { DocumentedErrorStatus } from '@/common/http';
 import { errorResponseSchema } from '@/common/responses';
+import { REFRESH_COOKIE } from '@/modules/auth';
 
 export const SECURITY_SCHEME = {
   BEARER: 'bearerAuth',
+  REFRESH_COOKIE: 'refreshCookie',
 } as const;
 
 export function createRegistry() {
@@ -13,6 +15,11 @@ export function createRegistry() {
     type: 'http',
     scheme: 'bearer',
     bearerFormat: 'JWT',
+  });
+  registry.registerComponent('securitySchemes', SECURITY_SCHEME.REFRESH_COOKIE, {
+    type: 'apiKey',
+    in: 'cookie',
+    name: REFRESH_COOKIE,
   });
   return registry;
 }

@@ -9,10 +9,11 @@ import { createUsersModule } from '@/modules/users';
 export function createRouteGroups(
   db: Db,
   accessTokens: AccessTokenService,
+  allowedOrigins: readonly string[],
   rateLimitStore?: RateLimitStore,
 ) {
   const users = createUsersModule(db);
-  const auth = createAuthModule(db, users.repository, accessTokens, rateLimitStore);
+  const auth = createAuthModule(db, users.repository, accessTokens, allowedOrigins, rateLimitStore);
   const routeGroups = [users.routes, auth.routes];
   checkRouteGroups(routeGroups);
   return routeGroups;
@@ -21,7 +22,7 @@ export function createRouteGroups(
 export function createAppModule(config: ConfigService, db: Db, rateLimitStore?: RateLimitStore) {
   const accessTokens = new AccessTokenService(config.auth.jwt);
   return {
-    routeGroups: createRouteGroups(db, accessTokens, rateLimitStore),
+    routeGroups: createRouteGroups(db, accessTokens, config.app.corsOrigins, rateLimitStore),
     authenticate: createAuthenticate(accessTokens),
   };
 }

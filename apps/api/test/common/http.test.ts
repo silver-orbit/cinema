@@ -1,4 +1,5 @@
 import { createErrorHandler, createHttpLogger, createLogger } from '@repo/backend';
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -12,6 +13,16 @@ import { bearer, TEST_USER_ID, testConfig, testEnv } from '../helpers';
 const received: unknown[] = [];
 
 const items = defineRoutes('/items', 'Items', [
+  route({
+    method: 'get',
+    path: '/visits',
+    operationId: 'getVisits',
+    summary: 'Read the visitor counter',
+    access: 'public',
+    request: { cookies: z.object({ visits: z.coerce.number().default(0) }) },
+    response: z.object({ visits: z.number() }),
+    handler: async ({ cookies }) => cookies,
+  }),
   route({
     method: 'get',
     path: '/me',
@@ -71,6 +82,7 @@ const items = defineRoutes('/items', 'Items', [
 const app = express();
 app.use(createHttpLogger(createLogger(testEnv(), 'test')));
 app.use(express.json());
+app.use(cookieParser());
 app.use(
   '/items',
   mountRoutes(items, createAuthenticate(new AccessTokenService(testConfig().auth.jwt))),
@@ -113,6 +125,7 @@ describe('route', () => {
       body: z.object({ name: z.string().default('Item') }),
       query: z.object({ page: z.coerce.number().default(1) }),
       params: z.object({ id: z.coerce.number() }),
+      cookies: z.object({ visits: z.coerce.number().default(0) }),
     };
 
     route({
@@ -120,10 +133,11 @@ describe('route', () => {
       path: '/:id',
       request: schemas,
       status: 204,
-      handler: async ({ body, query, params }) => {
+      handler: async ({ body, query, params, cookies }) => {
         expectTypeOf(body).toEqualTypeOf<z.output<typeof schemas.body>>();
         expectTypeOf(query).toEqualTypeOf<z.output<typeof schemas.query>>();
         expectTypeOf(params).toEqualTypeOf<z.output<typeof schemas.params>>();
+        expectTypeOf(cookies).toEqualTypeOf<z.output<typeof schemas.cookies>>();
       },
     });
   });
@@ -132,10 +146,11 @@ describe('route', () => {
     route({
       ...base,
       status: 204,
-      handler: async ({ body, query, params }) => {
+      handler: async ({ body, query, params, cookies }) => {
         expectTypeOf(body).toEqualTypeOf<undefined>();
         expectTypeOf(query).toEqualTypeOf<undefined>();
         expectTypeOf(params).toEqualTypeOf<undefined>();
+        expectTypeOf(cookies).toEqualTypeOf<undefined>();
       },
     });
   });
@@ -163,6 +178,12 @@ describe('route', () => {
 });
 
 describe('mountRoutes', () => {
+  it('passes parsed cookies to the handler', async () => {
+    const res = await request(app).get('/items/visits').set('cookie', 'visits=3');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ visits: 3 });
+  });
+
   it('passes parsed params and query to the handler', async () => {
     const res = await request(app)
       .get(`/items/${ID}?page=3`)
@@ -311,6 +332,15 @@ describe('registerRoutes', () => {
     expect(Object.keys(byId('whoAmI').responses)).toEqual(['200', '401', '429', '500']);
     expect(byId('whoIsVisiting').security).toEqual([{}, { bearerAuth: [] }]);
     expect(Object.keys(byId('whoIsVisiting').responses)).toEqual(['200', '401', '429', '500']);
+  });
+
+  it('documents an ordinary cookie without changing route security', () => {
+    const visits = byId('getVisits');
+    expect(visits.security).toEqual([]);
+    expect(visits.request?.cookies?.safeParse({ visits: '3' })).toMatchObject({
+      success: true,
+      data: { visits: 3 },
+    });
   });
 
   it('documents the headers of the success response', () => {

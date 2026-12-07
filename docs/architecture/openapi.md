@@ -16,7 +16,8 @@ flowchart LR
 - Khai báo sai thì app báo lỗi ngay khi khởi động (và khi sinh spec): `defineRoutes` kiểm cú pháp path, route 204 có schema body (hoặc route khác thiếu), tham số trên path không khớp schema `params`; `checkRouteGroups` kiểm trùng route (cùng method và path, bất kể tên tham số) và trùng `operationId` trên toàn API.
 - Import `z` từ `src/openapi/zod.ts` để dùng được `.openapi(...)`. Mô tả trong spec và thông báo lỗi viết tiếng Anh như mọi phần code khác.
 - `access` của route quyết định `security`: `public` không cần token; `optional` là `[{}, { bearerAuth: [] }]` (có hoặc không token); `authenticated` hoặc một quyền (`users:read`) cần `bearerAuth`.
-- Login khai báo `Set-Cookie` trong `responseHeaders`. Swagger UI mô tả cookie ở response, còn JSON response chỉ chứa access token và thông tin về hạn token.
+- `request.cookies` mô tả cookie đầu vào. Route khai báo `cookieAuth: 'required'` hoặc `'optional'` để dùng scheme `refreshCookie`. Refresh yêu cầu cookie, logout chấp nhận cả trường hợp thiếu cookie. Logout-all dùng `bearerAuth` và có tham số cookie tùy chọn.
+- Login, refresh và logout khai báo `Set-Cookie` trong `responseHeaders`. Logout-all có thể trả header này khi cookie thuộc người gọi. JSON response của login và refresh chỉ chứa access token và thông tin về hạn token.
 - Sau khi sửa schema hoặc endpoint, chạy `npm run openapi:generate` rồi commit `openapi.json`. CI sinh lại file này và báo lỗi nếu có khác biệt.
 - `npm run openapi:lint` kiểm tra spec bằng Redocly.
 - Khi chạy, Swagger UI ở `/docs` và spec ở `/docs/openapi.json`. Dùng `operationId` để tìm endpoint trong [spec lưu trong repo](../../apps/api/openapi.json).

@@ -1,10 +1,13 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import type { AuthMode, DocumentedErrorStatus, Route, RouteGroup } from '@/common/http';
+import { REFRESH_COOKIE } from '@/modules/auth';
 import { errorResponses, SECURITY_SCHEME } from './registry';
 
 type Security = Record<string, string[]>[];
 
 const BEARER: Security = [{ [SECURITY_SCHEME.BEARER]: [] }];
+
+const REFRESH_COOKIE_SECURITY: Security = [{ [SECURITY_SCHEME.REFRESH_COOKIE]: [] }];
 
 const SECURITY: Record<AuthMode, Security> = {
   public: [],
@@ -31,7 +34,9 @@ function errorStatusesOf(route: Route): DocumentedErrorStatus[] {
 
 export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
   for (const route of group.routes) {
-    const { body, query, params } = route.request ?? {};
+    const { body, query, params, cookies } = route.request ?? {};
+    // The security scheme already documents the credential cookie.
+    const cookieParams = route.cookieAuth ? cookies?.omit({ [REFRESH_COOKIE]: true }) : cookies;
 
     registry.registerPath({
       method: route.method,
@@ -40,10 +45,11 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
       summary: route.summary,
       description: route.description,
       tags: [group.tag],
-      security: SECURITY[route.access.mode],
+      security: securityOf(route),
       request: route.request && {
         params,
         query,
+        cookies: cookieParams,
         body: body && { required: true, content: { 'application/json': { schema: body } } },
       },
       responses: {
@@ -56,4 +62,10 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
       },
     });
   }
+}
+
+function securityOf(route: Route): Security {
+  if (route.cookieAuth === 'required') return REFRESH_COOKIE_SECURITY;
+  if (route.cookieAuth === 'optional') return [{}, ...REFRESH_COOKIE_SECURITY];
+  return SECURITY[route.access.mode];
 }

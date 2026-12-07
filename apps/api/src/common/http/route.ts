@@ -13,6 +13,7 @@ type RequestSchemas = {
   body?: z.ZodType;
   query?: z.ZodObject;
   params?: z.ZodObject;
+  cookies?: z.ZodObject;
 };
 
 type RequestPart = keyof RequestSchemas;
@@ -30,6 +31,8 @@ type RouteSpec = {
   /** Name of the generated web client function. */
   operationId: string;
   summary: string;
+  /** Refresh-cookie security in OpenAPI. Runtime cookie checks belong to the handler. */
+  cookieAuth?: 'required' | 'optional';
   description?: string;
   /** Runs before authentication. */
   before?: RequestHandler[];
@@ -85,5 +88,6 @@ function parseRequest<S extends RequestSchemas>(schemas: S | undefined, req: Req
     body: schemas?.body?.parse(req.body),
     query: schemas?.query?.parse(req.query),
     params: schemas?.params?.parse(req.params),
+    cookies: schemas?.cookies?.parse(req.cookies ?? {}),
   } as Parsed<S>;
 }

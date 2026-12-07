@@ -17,8 +17,9 @@ export function createAuthModule(
   db: Db,
   users: UsersRepository,
   accessTokens: AccessTokenService,
+  allowedOrigins: readonly string[],
   rateLimitStore?: RateLimitStore,
 ): AuthModule {
   const auth = new AuthService(db, users, new AuthRepository(db), accessTokens);
-  return { routes: authRoutes(new AuthController(auth), rateLimitStore), auth };
+  return { routes: authRoutes(new AuthController(auth), allowedOrigins, rateLimitStore), auth };
 }

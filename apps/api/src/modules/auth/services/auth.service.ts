@@ -6,10 +6,16 @@ import {
   AccountBannedException,
   EmailNotVerifiedException,
   InvalidCredentialsException,
+  InvalidRefreshTokenException,
 } from '../auth.errors';
 import type { AuthSession, ClientInfo, SessionRevokedReason } from '../model/auth.model';
 import type { AuthRepository } from '../model/auth.repository';
-import { MAX_ACTIVE_SESSIONS, newSessionExpiry } from './auth.policy';
+import {
+  isSessionActive,
+  MAX_ACTIVE_SESSIONS,
+  newSessionExpiry,
+  nextIdleExpiry,
+} from './auth.policy';
 import { verifyPassword } from './password';
 import { digestRefreshToken, newRefreshToken } from './refresh-token';
 
@@ -69,6 +75,71 @@ export class AuthService {
     });
   }
 
+  async refresh(refreshToken: string | undefined): Promise<SignInResult> {
+    if (!refreshToken) throw new InvalidRefreshTokenException();
+    const digest = digestRefreshToken(refreshToken);
+    const owner = await this.repository.findRefreshTokenOwner(digest);
+    if (!owner) throw new InvalidRefreshTokenException();
+
+    const result = await this.db.transaction(async (trx) => {
+      const user = await this.users.with(trx).lockById(owner.userId);
+      if (!user) return null;
+
+      const auth = this.repository.with(trx);
+      const session = await auth.lockSession(owner.sessionId);
+      if (!session || session.userId !== user.id) return null;
+
+      const storedToken = await auth.lockRefreshToken(digest);
+      if (!storedToken || storedToken.sessionId !== session.id) return null;
+      const now = new Date();
+
+      // Commit the revocation before throwing the HTTP error.
+      if (storedToken.consumedAt) {
+        await auth.revokeSessionsByIds([session.id], 'replay', now);
+        return null;
+      }
+      if (!isSessionActive(session, now) || user.status !== 'active') return null;
+
+      const idleExpiresAt = nextIdleExpiry(session, now);
+      await auth.consumeRefreshToken(storedToken.id, now);
+      await auth.markSessionRefreshed(session.id, now, idleExpiresAt);
+      const nextRefreshToken = newRefreshToken();
+      await auth.addRefreshToken(session.id, digestRefreshToken(nextRefreshToken), now);
+
+      return this.issueTokens(
+        user,
+        { ...session, lastRefreshedAt: now, idleExpiresAt },
+        nextRefreshToken,
+      );
+    });
+
+    if (!result) throw new InvalidRefreshTokenException();
+    return result;
+  }
+
+  /** A rotated token still identifies the session to revoke. */
+  async logout(refreshToken: string | undefined): Promise<void> {
+    if (!refreshToken) return;
+    const owner = await this.repository.findRefreshTokenOwner(digestRefreshToken(refreshToken));
+    if (!owner) return;
+
+    await this.db.transaction(async (trx) => {
+      const user = await this.users.with(trx).lockById(owner.userId);
+      if (!user) return;
+      await this.repository.with(trx).revokeSessionsByIds([owner.sessionId], 'logout', new Date());
+    });
+  }
+
+  async logoutAll(userId: string): Promise<void> {
+    await this.db.transaction((trx) => this.revokeSessions(trx, userId, 'logout_all'));
+  }
+
+  async ownsRefreshToken(userId: string, refreshToken: string | undefined): Promise<boolean> {
+    if (!refreshToken) return false;
+    const owner = await this.repository.findRefreshTokenOwner(digestRefreshToken(refreshToken));
+    return owner?.userId === userId;
+  }
+
   /** Opens a session for a user whose identity the caller has authenticated. */
   async createSession(
     trx: Knex.Transaction,
@@ -120,6 +191,14 @@ export class AuthService {
     const refreshToken = newRefreshToken();
     await auth.addRefreshToken(session.id, digestRefreshToken(refreshToken), now);
 
+    return this.issueTokens(user, session, refreshToken);
+  }
+
+  private async issueTokens(
+    user: User,
+    session: AuthSession,
+    refreshToken: string,
+  ): Promise<SignInResult> {
     const accessToken = await this.accessTokens.issue({
       userId: user.id,
       sessionId: session.id,

@@ -5,7 +5,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, TEST_REDIS_URL, testEnv } from './helpers';
 
-describe('login rate limits in Redis', () => {
+describe('auth rate limits in Redis', () => {
   const logger = createLogger(testEnv(), 'test');
   const redis = createRedis({ REDIS_URL: TEST_REDIS_URL }, logger);
   let prefix: string;
@@ -66,5 +66,25 @@ describe('login rate limits in Redis', () => {
     }
     expect((await attempt(1, 'different@example.com')).status).toBe(429);
     expect((await attempt(1, 'different@example.com', '203.0.113.2')).status).toBe(400);
+  });
+
+  it('shares the refresh limit across instances and checks Origin first', async () => {
+    const ip = '203.0.113.1';
+    const attempt = (instance: number, origin = 'http://localhost:5173') =>
+      request(instances[instance])
+        .post('/api/v1/auth/refresh')
+        .set('origin', origin)
+        .set('x-forwarded-for', ip);
+
+    expect((await attempt(0, 'https://other.example')).status).toBe(403);
+    expect(await redis.keys(`${prefix}:rl:refresh:*`)).toEqual([]);
+    for (let i = 0; i < 30; i++) expect((await attempt(i % 2)).status).toBe(401);
+
+    const blocked = await attempt(1);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.code).toBe('TOO_MANY_REQUESTS');
+    expect(blocked.headers['retry-after']).toBe('60');
+    expect(blocked.headers['cache-control']).toBe('no-store');
+    expect(await redis.keys(`${prefix}:rl:refresh:*`)).toEqual([`${prefix}:rl:refresh:${ip}`]);
   });
 });

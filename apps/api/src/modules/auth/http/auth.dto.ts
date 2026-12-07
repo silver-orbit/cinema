@@ -1,6 +1,8 @@
 import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
 import { PASSWORD_MAX_BYTES } from '../services/password';
+import { REFRESH_TOKEN_PATTERN } from '../services/refresh-token';
+import { REFRESH_COOKIE } from './refresh-cookie';
 import type { SignInResult } from '../services/auth.service';
 
 export const loginEmailSchema = z
@@ -21,6 +23,16 @@ export const loginBodySchema = z.object({
   remember: z.boolean().default(false),
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
+
+/** A malformed cookie reads as absent. */
+export const refreshCookiesSchema = z.object({
+  [REFRESH_COOKIE]: z
+    .string()
+    .regex(REFRESH_TOKEN_PATTERN)
+    .optional()
+    .catch(undefined)
+    .openapi({ type: 'string', description: 'Refresh token set by login and refresh' }),
+});
 
 const BEARER_TOKEN_TYPE = 'Bearer';
 

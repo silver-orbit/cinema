@@ -25,6 +25,10 @@ describe('error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.ACCOUNT_BANNED]).toBe(403);
   });
 
+  it('maps invalid refresh tokens to 401', () => {
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.INVALID_REFRESH_TOKEN]).toBe(401);
+  });
+
   it('module exceptions carry their code and a default message', () => {
     const error = new UserNotFoundException();
 
