@@ -1,3 +1,5 @@
+import type { AuthSession } from '../model/auth.model';
+
 const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
 
@@ -19,4 +21,16 @@ export function newSessionExpiry(remember: boolean, now: Date) {
     idleExpiresAt: addSeconds(now, ttl.idle),
     absoluteExpiresAt: addSeconds(now, ttl.absolute),
   };
+}
+
+/** Never past the absolute expiry. */
+export function nextIdleExpiry(session: AuthSession, now: Date): Date {
+  const idle = addSeconds(now, ttlOf(session.remember).idle);
+  return idle < session.absoluteExpiresAt ? idle : session.absoluteExpiresAt;
+}
+
+export function isSessionActive(session: AuthSession, now: Date): boolean {
+  return (
+    session.revokedAt === null && now < session.idleExpiresAt && now < session.absoluteExpiresAt
+  );
 }
