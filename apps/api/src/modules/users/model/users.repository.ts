@@ -1,0 +1,98 @@
+import type { Db } from '@repo/backend/database';
+import type { Page } from '@repo/contracts';
+import { toOffset, toOrderBy } from '@/common/requests';
+import type { ListUsersParams, User, UserSortField } from './users.model';
+
+type UserRow = {
+  id: string;
+  email: string;
+  email_verified_at: Date | null;
+  full_name: string;
+  phone: string | null;
+  date_of_birth: string | null;
+  role: User['role'];
+  status: User['status'];
+  created_at: Date;
+  updated_at: Date;
+};
+
+const USER_COLUMNS: (keyof UserRow)[] = [
+  'id',
+  'email',
+  'email_verified_at',
+  'full_name',
+  'phone',
+  'date_of_birth',
+  'role',
+  'status',
+  'created_at',
+  'updated_at',
+];
+
+const SORT_COLUMNS: Record<UserSortField, string> = {
+  createdAt: 'created_at',
+  email: 'email',
+  fullName: 'full_name',
+};
+
+export class UsersRepository {
+  constructor(private readonly db: Db) {}
+
+  private users() {
+    return this.db<UserRow>('users');
+  }
+
+  async list(query: ListUsersParams): Promise<Page<User>> {
+    const filtered = this.users();
+    if (query.q) {
+      const pattern = `%${escapeLike(query.q)}%`;
+      filtered.where((w) => w.whereILike('email', pattern).orWhereILike('full_name', pattern));
+    }
+    if (query.role) filtered.where('role', query.role);
+    if (query.status) filtered.where('status', query.status);
+    const { limit, offset } = toOffset(query);
+
+    const [rows, total] = await Promise.all([
+      filtered
+        .clone()
+        .select<UserRow[]>(USER_COLUMNS)
+        // `id` last keeps paging stable.
+        .orderBy([...toOrderBy(query.sort, SORT_COLUMNS), { column: 'id', order: 'asc' }])
+        .limit(limit)
+        .offset(offset),
+      filtered.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+
+    return {
+      items: rows.map(toUser),
+      page: query.page,
+      limit: query.limit,
+      total: Number(total?.count ?? 0),
+    };
+  }
+
+  async findById(id: string): Promise<User | undefined> {
+    const row = await this.users().where({ id }).first(USER_COLUMNS);
+    return row && toUser(row);
+  }
+}
+
+function toUser(row: UserRow): User {
+  return {
+    id: row.id,
+    email: row.email,
+    emailVerifiedAt: row.email_verified_at,
+    fullName: row.full_name,
+    phone: row.phone,
+    dateOfBirth: row.date_of_birth,
+    role: row.role,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** `%` and `_` in a search term match literally. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}

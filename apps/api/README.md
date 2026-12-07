@@ -13,23 +13,18 @@ Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt 
 | `npm run openapi:lint` | Kiểm tra spec bằng Redocly |
 | `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
 
-Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này.
+Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này. Điền `JWT_SECRET` theo [file mẫu](.env.example) trước khi chạy server.
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
 ## Cấu trúc
 
-```text
-src/
-  app.ts, server.ts   dựng app (middleware, router), listen và tắt êm
-  config/             đọc và kiểm env bằng zod
-  common/             mã lỗi của API, middleware auth, request schema và response schema OpenAPI
-  db/                 cli.ts (migrate, rollback, seed, setup), migrations/, seeds/
-  openapi/            zod mở rộng .openapi(), registry, sinh spec
-  modules/<tên>/      routes → controller → service → repository, schemas (zod), openapi
-```
-
-Import dùng alias `@/` (trỏ tới `src/`) và không ghi đuôi file; trong cùng thư mục dùng `./`. HTTP middleware chung và logger nằm trong `@repo/backend`. Hàm kết nối Knex và phần thực thi lệnh database nằm trong `@repo/backend/database`. Response và schema dùng chung nằm trong `@repo/contracts`. Controller parse input bằng schema zod; lỗi zod được error handler đổi thành `400 VALIDATION` theo [hợp đồng API](../../docs/architecture/api-contract.md). Module `users` là module mẫu: route bị chặn bằng middleware `authenticate` tạm (luôn trả 401) cho tới khi có JWT ở Sprint 1.
+- `src/server.ts`, `src/app.ts`, `src/app.module.ts`: khởi động server, dựng app và nối module.
+- `src/config/`, `src/common/`, `src/types/`: cấu hình, phần dùng chung và khai báo kiểu toàn cục.
+- `src/modules/`: các module nghiệp vụ. Xem [kiến trúc backend](../../docs/architecture/backend.md), [thêm module](../../docs/guides/add-module.md) và [thêm endpoint](../../docs/guides/add-endpoint.md).
+- `src/db/`: CLI, migration và seed. Xem [schema API](../../docs/architecture/database.md#schema-api).
+- `src/openapi/`: công cụ sinh spec.
+- `test/`: xem [quy ước viết test](../../docs/conventions/testing.md).
 
 ## Endpoint
 
@@ -53,4 +48,4 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 ## Test
 
-`npm test` chạy Vitest và Supertest. Test migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test HTTP hiện tại dùng kết nối Knex lazy và có thể chạy riêng khi không có Postgres.
+`npm test` chạy Vitest và Supertest. Test migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Các case chỉ kiểm JWT, quyền hoặc schema dùng Knex lazy và không mở kết nối DB. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ.

@@ -142,6 +142,9 @@
             "type": "string",
             "format": "email"
           },
+          "emailVerified": {
+            "type": "boolean"
+          },
           "fullName": {
             "type": "string"
           },
@@ -150,6 +153,13 @@
               "string",
               "null"
             ]
+          },
+          "dateOfBirth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           },
           "role": {
             "type": "string",
@@ -167,9 +177,6 @@
               "banned"
             ]
           },
-          "emailVerified": {
-            "type": "boolean"
-          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -182,11 +189,12 @@
         "required": [
           "id",
           "email",
+          "emailVerified",
           "fullName",
           "phone",
+          "dateOfBirth",
           "role",
           "status",
-          "emailVerified",
           "createdAt",
           "updatedAt"
         ]
@@ -256,10 +264,10 @@
     "/users": {
       "get": {
         "operationId": "listUsers",
+        "summary": "List users (admin)",
         "tags": [
           "Users"
         ],
-        "summary": "List users (admin)",
         "security": [
           {
             "bearerAuth": []
@@ -386,6 +394,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -393,10 +421,11 @@
     "/users/{id}": {
       "get": {
         "operationId": "getUser",
+        "summary": "Get a user (admin)",
+        "description": "Returns USER.NOT_FOUND when the user does not exist.",
         "tags": [
           "Users"
         ],
-        "summary": "Get a user (admin)",
         "security": [
           {
             "bearerAuth": []
@@ -456,6 +485,26 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
             "content": {
               "application/json": {
                 "schema": {

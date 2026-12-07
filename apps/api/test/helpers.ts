@@ -1,15 +1,44 @@
-import { createApp } from '@/app';
+import { randomUUID } from 'node:crypto';
 import { createLogger } from '@repo/backend';
-import { DB_SCHEMA, loadEnv, SERVICE_NAME } from '@/config';
-import { createDb } from '@repo/backend/database';
+import { createDb, type Db } from '@repo/backend/database';
+import type { Role } from '@repo/contracts';
+import { createApp } from '@/app';
+import { AccessTokenService } from '@/common/auth';
+import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME, type Env } from '@/config';
 
-export function createTestApp(overrides: Record<string, string> = {}) {
-  const env = loadEnv({
+export const TEST_JWT_SECRET = 'test-only-jwt-key-with-at-least-32-characters';
+export const TEST_USER_ID = '00000000-0000-4000-8000-0000000000aa';
+
+export function testEnv(overrides: Record<string, string> = {}): Env {
+  return loadEnv({
     NODE_ENV: 'test',
+    LOG_LEVEL: 'silent',
+    DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://api:api@localhost:5432/cinema',
     REDIS_URL: 'redis://localhost:6379',
-    DATABASE_URL: 'postgres://api:api@localhost:5432/cinema_test',
+    JWT_SECRET: TEST_JWT_SECRET,
     ...overrides,
   });
-  // Knex connects lazily, so tests that never reach the database run without Postgres.
-  return createApp({ env, db: createDb(DB_SCHEMA, env), logger: createLogger(env, SERVICE_NAME) });
+}
+
+export function testConfig(): ConfigService {
+  return new ConfigService(testEnv());
+}
+
+/** Knex connects lazily, so tests that never query run without Postgres. */
+export function createTestApp({ env = {}, db }: { env?: Record<string, string>; db?: Db } = {}) {
+  const parsedEnv = testEnv(env);
+  return createApp({
+    config: new ConfigService(parsedEnv),
+    db: db ?? createDb(DB_SCHEMA, parsedEnv),
+    logger: createLogger(parsedEnv, SERVICE_NAME),
+  });
+}
+
+export async function bearer(role: Role, userId = TEST_USER_ID): Promise<string> {
+  const token = await new AccessTokenService(testConfig().auth.jwt).issue({
+    userId,
+    sessionId: randomUUID(),
+    role,
+  });
+  return `Bearer ${token}`;
 }

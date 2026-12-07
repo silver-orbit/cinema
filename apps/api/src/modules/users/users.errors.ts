@@ -7,6 +7,11 @@ export const USER_ERROR_CODE = {
 
 export type UserErrorCode = (typeof USER_ERROR_CODE)[keyof typeof USER_ERROR_CODE];
 
+export const USER_ERROR_HTTP_STATUS: Record<UserErrorCode, number> = {
+  [USER_ERROR_CODE.NOT_FOUND]: 404,
+  [USER_ERROR_CODE.EMAIL_TAKEN]: 409,
+};
+
 export class UserNotFoundException extends AppException {
   readonly code = USER_ERROR_CODE.NOT_FOUND;
 

@@ -10,29 +10,30 @@ import {
   createRateLimit,
   notFoundHandler,
 } from '@repo/backend';
-import { MODULE_ERROR_HTTP_STATUS } from './common/errors/http-status';
-import { SERVICE_NAME, type Env } from './config';
 import type { Db } from '@repo/backend/database';
-import type { RedisClient } from '@repo/backend/redis';
-import { createApiRouter } from './modules';
-import { buildOpenApiDocument } from './openapi';
+import { createAppModule } from '@/app.module';
+import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
+import { mountRoutes } from '@/common/http';
+import { API_PREFIX, SERVICE_NAME, type ConfigService } from '@/config';
+import { buildOpenApiDocument } from '@/openapi';
 
 export type AppDeps = {
-  env: Env;
+  config: ConfigService;
   db: Db;
   logger: Logger;
-  redis?: Pick<RedisClient, 'sendCommand'>;
 };
 
-export function createApp({ env, db, logger, redis }: AppDeps) {
-  const app = express();
-  const openApiDocument = buildOpenApiDocument();
+export function createApp({ config, db, logger }: AppDeps) {
+  const { routeGroups, authenticate } = createAppModule(config, db);
+  const openApiDocument = buildOpenApiDocument(routeGroups);
 
-  app.locals.redis = redis;
-  app.set('trust proxy', env.TRUST_PROXY);
+  const app = express();
+  app.set('trust proxy', config.app.trustProxy);
   app.use(createHttpLogger(logger));
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  app.use(cors({ origin: config.app.corsOrigins, credentials: true }));
+  // Counted before the body is decompressed and parsed, so rejected bodies use up the budget too.
+  app.use(API_PREFIX, createRateLimit({ limit: config.app.rateLimitPerMinute }));
   app.use(compression());
   app.use(express.json({ limit: '100kb' }));
 
@@ -45,7 +46,9 @@ export function createApp({ env, db, logger, redis }: AppDeps) {
   });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
-  app.use('/api/v1', createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }), createApiRouter(db));
+  for (const group of routeGroups) {
+    app.use(`${API_PREFIX}${group.prefix}`, mountRoutes(group, authenticate));
+  }
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(MODULE_ERROR_HTTP_STATUS));
