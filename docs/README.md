@@ -13,8 +13,8 @@ Khi làm việc trên máy, chạy `npm run docker:infra`, `npm run db:setup` r�
   - [OpenAPI](architecture/openapi.md)
   - [Bản đồ nghiệp vụ](architecture/domain.md)
   - [Database](architecture/database.md)
-  - [Auth](architecture/auth.md)
   - [Redis](architecture/redis.md)
+  - [Auth, vai trò và quyền](architecture/auth.md)
 - Quy ước
   - [Nhánh](conventions/branching.md)
   - [Commit](conventions/commits.md)

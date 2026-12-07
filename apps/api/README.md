@@ -13,9 +13,9 @@ Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt 
 | `npm run openapi:lint` | Kiểm tra spec bằng Redocly |
 | `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
 
-Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. API kết nối Postgres và Redis qua `DATABASE_URL` và `REDIS_URL` trước khi listen.
+Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này.
 
-`db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email.
+`db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
 ## Cấu trúc
 
@@ -44,7 +44,7 @@ Import dùng alias `@/` (trỏ tới `src/`) và không ghi đuôi file; trong c
 
 | Bảng | Mô tả |
 | --- | --- |
-| `users` | Hồ sơ, email duy nhất, vai trò và trạng thái `active`/`banned` |
+| `users` | Hồ sơ, email duy nhất, ngày sinh (`date`), vai trò và trạng thái `active`/`banned` |
 | `auth_identities` | Phương thức đăng nhập và hash mật khẩu |
 | `auth_sessions` | Phiên đăng nhập |
 | `auth_refresh_tokens` | Chuỗi refresh token theo phiên |

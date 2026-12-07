@@ -30,12 +30,13 @@ Khai báo trong `package.json` của app:
 - Thêm dependency mới cho package thì thêm luôn vào cả ba app.
 - `pino-pretty` để ở `devDependencies` của app, chỉ dùng khi `NODE_ENV=development`.
 
-Có hai đường import:
+Có ba đường import:
 
 | Import | Nội dung |
 | --- | --- |
-| `@repo/backend` | Logger, exception, middleware, service client |
-| `@repo/backend/database` | `createDb`, `runDatabaseCommand` (tách riêng để code không dùng database không kéo Knex vào) |
+| `@repo/backend` | Logger, exception, middleware, service client, `runServer` |
+| `@repo/backend/database` | `createDb`, `checkDatabase`, `runDatabaseCommand` (tách riêng để code không dùng database không kéo Knex vào) |
+| `@repo/backend/redis` | `createRedis` và kiểu `RedisClient` |
 
 ## Dựng app
 
@@ -68,6 +69,7 @@ import { createLogger } from '@repo/backend';
 const logger = createLogger(env, 'api'); // env cần LOG_LEVEL, NODE_ENV
 ```
 
+- Env schema của app dùng `z.enum(NODE_ENVS)` và `z.enum(LOG_LEVELS)` (kiểu `NodeEnv`, `LogLevel`). Tên dịch vụ lấy từ `SERVICE_NAMES`; mỗi app khai báo `SERVICE_NAME` với `satisfies ServiceName`.
 - Log JSON bằng pino, mỗi dòng có `service`. `NODE_ENV=development` in một dòng dễ đọc qua `pino-pretty`, `test` tắt log.
 - Ẩn `authorization`, `cookie`, `x-api-key` trong request và `set-cookie` trong response.
 - `createHttpLogger(logger)` log mỗi request (bỏ `/health`): 5xx là `error`, 4xx là `warn`.
@@ -89,11 +91,11 @@ Mọi exception nhận các tùy chọn sau, đều không bắt buộc:
 | Tùy chọn | Dùng để |
 | --- | --- |
 | `message` | Câu tiếng Anh trả cho client. Mỗi exception có câu mặc định |
-| `details` | Lỗi theo từng trường, trả trong `errors` |
+| `details` | Lỗi theo từng trường dùng kiểu `ErrorDetail` từ `@repo/contracts`, trả trong `errors` |
 | `cause` | Lỗi gốc, chỉ ghi vào log |
 | `retryAfterSeconds` | Đặt header `Retry-After` (dùng với 429, 503) |
 
-Exception có sẵn (`COMMON_ERROR_CODE`, status trong `COMMON_ERROR_HTTP_STATUS`):
+Các exception dùng mã từ `COMMON_ERROR_CODE` của `@repo/contracts`. Status tương ứng nằm trong `COMMON_ERROR_HTTP_STATUS`.
 
 | Exception | `code` | Status |
 | --- | --- | --- |
@@ -234,9 +236,9 @@ await runServer({
 });
 ```
 
-- `checkDatabase(db)` chạy `select 1`. `runServer` gọi `start` trước khi listen và thoát mã 1 nếu khởi động thất bại.
+- `checkDatabase(db)` chạy `select 1`. `runServer` gọi `start` trước khi listen. Nếu `start` lỗi hoặc vượt 30 giây, server ghi log `fatal`, thử dọn tài nguyên rồi thoát mã 1.
 - Với `unhandledRejection` hoặc `uncaughtException`, server ghi log `fatal` rồi thoát mã 1.
-- Với `SIGTERM` hoặc `SIGINT`, server ngừng nhận kết nối, chờ request đang xử lý rồi gọi `stop`. Quá 10 giây thì buộc thoát.
+- Với `SIGTERM` hoặc `SIGINT`, server ngừng nhận kết nối, chờ request đang xử lý rồi gọi `stop`. Sau 10 giây, timer báo lỗi shutdown nếu tiến trình còn chạy. Khi thoát, server chờ logger flush tối đa một giây.
 
 ## Gọi dịch vụ khác
 
@@ -284,7 +286,7 @@ import { createDb } from '@repo/backend/database';
 const db = createDb('api', env); // env cần DATABASE_URL, DB_STATEMENT_TIMEOUT_MS
 ```
 
-`createDb(schema, env)` tạo Knex với `searchPath` là schema của dịch vụ, pool 0–10 kết nối và đặt `statement_timeout` cho mỗi kết nối. Mỗi dịch vụ chỉ dùng schema của mình.
+`createDb(schema, env)` tạo Knex với `searchPath` là schema của dịch vụ, pool 0–10 kết nối và đặt `statement_timeout` cho mỗi kết nối. Cột Postgres `date` được đọc dưới dạng chuỗi `YYYY-MM-DD`, giữ nguyên ngày theo dữ liệu đã lưu. Mỗi dịch vụ chỉ dùng schema của mình.
 
 `runDatabaseCommand` chạy lệnh database cho `src/db/cli.ts` của mỗi app:
 

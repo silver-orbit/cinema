@@ -7,7 +7,7 @@ Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgr
 | Dịch vụ | Địa chỉ trên máy |
 | --- | --- |
 | Postgres | `127.0.0.1:5432` |
-| Redis | `127.0.0.1:6379` |
+| Redis | `127.0.0.1:6379` (chính sách `noeviction`) |
 | Mailpit SMTP | `localhost:1025` |
 | Mailpit UI | `http://localhost:8025` |
 
