@@ -1,4 +1,4 @@
-import { COMMON_ERROR_CODE, type CommonErrorCode } from './common.exception';
+import { COMMON_ERROR_CODE, type CommonErrorCode } from '@repo/contracts';
 
 export const COMMON_ERROR_HTTP_STATUS: Record<CommonErrorCode, number> = {
   [COMMON_ERROR_CODE.BAD_REQUEST]: 400,

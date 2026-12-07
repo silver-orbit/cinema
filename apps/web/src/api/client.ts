@@ -1,4 +1,4 @@
-import { errorResponseSchema, type ErrorDetail } from '@repo/contracts';
+import { errorResponseSchema, REQUEST_ID_HEADER, type ErrorDetail } from '@repo/contracts';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api/v1';
 
@@ -48,7 +48,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
       error?.code ?? 'UNKNOWN',
       error?.message ?? `Request failed with status ${res.status}`,
       error?.errors,
-      error?.requestId ?? res.headers.get('x-request-id') ?? undefined,
+      error?.requestId ?? res.headers.get(REQUEST_ID_HEADER) ?? undefined,
     );
   }
 

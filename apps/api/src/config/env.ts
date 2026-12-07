@@ -1,6 +1,5 @@
+import { LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
-
-const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
 const databaseEnvSchema = z.object({
   DATABASE_URL: z.url(),
@@ -8,9 +7,9 @@ const databaseEnvSchema = z.object({
 });
 
 const envSchema = databaseEnvSchema.extend({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z.enum(NODE_ENVS).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  LOG_LEVEL: z.enum(logLevels).default('info'),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   CORS_ORIGINS: z
     .string()

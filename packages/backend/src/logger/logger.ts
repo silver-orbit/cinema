@@ -1,14 +1,18 @@
+import { REQUEST_ID_HEADER } from '@repo/contracts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pino, type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import type { NodeEnv } from '../node-env';
 
-const REQUEST_ID_HEADER = 'x-request-id';
 const REQUEST_ID_PATTERN = /^[\w-]{1,128}$/;
 
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
 type LoggerEnv = {
-  LOG_LEVEL: string;
-  NODE_ENV: 'development' | 'test' | 'production';
+  LOG_LEVEL: LogLevel;
+  NODE_ENV: NodeEnv;
 };
 
 export function createLogger(env: LoggerEnv, service: string): Logger {
