@@ -115,6 +115,8 @@ Code nghiệp vụ không tự trả status mà ném exception kế thừa `AppE
 | `Authorization: Bearer <token>` | Vào | Access token của người dùng |
 | `RateLimit-*` | Ra | Thông tin giới hạn request |
 
+Với origin được phép, CORS công bố `x-request-id` trong `Access-Control-Expose-Headers` để web đọc được header từ JavaScript.
+
 `authenticate` đặt `Cache-Control: no-store` ngay khi xử lý route cần xác thực, kể cả khi trả 401 hoặc 403. Route có thể đặt `noStore` trong `before` khi cần áp dụng header trước các bước khác của route.
 
 ## Gọi giữa các dịch vụ

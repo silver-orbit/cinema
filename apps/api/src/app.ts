@@ -13,6 +13,7 @@ import {
   type RateLimitStore,
 } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
+import { REQUEST_ID_HEADER } from '@repo/contracts';
 import { createAppModule } from '@/app.module';
 import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
 import { mountRoutes } from '@/common/http';
@@ -34,7 +35,13 @@ export function createApp({ config, db, logger, rateLimitStore }: AppDeps) {
   app.set('trust proxy', config.app.trustProxy);
   app.use(createHttpLogger(logger));
   app.use(helmet());
-  app.use(cors({ origin: config.app.corsOrigins, credentials: true }));
+  app.use(
+    cors({
+      origin: config.app.corsOrigins,
+      credentials: true,
+      exposedHeaders: [REQUEST_ID_HEADER],
+    }),
+  );
   // Counted before the body is decompressed and parsed, so rejected bodies use up the budget too.
   app.use(API_PREFIX, createRateLimit({ limit: config.app.rateLimitPerMinute }));
   app.use(compression());
