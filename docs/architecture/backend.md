@@ -39,7 +39,7 @@ Service trả entity hoặc kết quả riêng của use case. Controller map sa
 
 ```mermaid
 flowchart TD
-  App["app.ts"] --> Global["Logger, Helmet, CORS, rate limit chung, compression, JSON"]
+  App["app.ts"] --> Global["Logger, Helmet, CORS, rate limit chung, compression, JSON và cookie parser"]
   Global --> Router["mountRoutes dựng router cho từng nhóm"]
   Router --> Before["before"] --> Authenticate["authenticate"] --> Authorize["authorize"]
   Authorize --> Limit["rateLimit của route"] --> Parse["Parse theo schema"] --> Handler["Handler"]
@@ -62,6 +62,8 @@ Chưa chốt: kiểu cho truy vấn đọc có join, join chéo module, module k
 ## Transaction auth
 
 `AuthService.login` so mật khẩu trước transaction. Trong transaction, service khóa user và password identity rồi kiểm lại email, ID identity và hash trước khi tạo phiên. Các luồng ghi lấy khóa theo thứ tự user → identity → session → refresh token khi cần khóa các dòng tương ứng. Dòng user tuần tự hóa các thay đổi phiên của cùng một tài khoản.
+
+Refresh tra digest để xác định phiên, sau đó khóa user → session → refresh token trong transaction. Logout khóa user trước khi cập nhật phiên. Khi phát hiện replay, service commit cập nhật thu hồi rồi mới trả lỗi 401.
 
 Các luồng xác thực khác có thể gọi `AuthService.createSession(trx, userId, { remember, client })` sau khi kiểm danh tính, và `AuthService.revokeSessions(trx, userId, reason, { exceptSessionId }?)` khi cần thu hồi phiên cùng transaction. Nếu caller cần sửa identity, hãy khóa user trước khi khóa hoặc sửa identity. Repository dùng `with(trx)` để tham gia transaction hiện tại.
 

@@ -38,5 +38,5 @@ CI chạy `lint`, `typecheck`, `test` và `build` cho những app có thay đổ
 
 - API dùng `bearer(role, userId?)` trong `apps/api/test/helpers.ts` để tạo header `Authorization` với access token ký bằng cấu hình test. Test có thể gọi route bảo vệ khi luồng đăng nhập chưa có.
 - `useTestDb()` trong `apps/api/test/database.ts` dùng Postgres qua `TEST_DATABASE_URL`. Mỗi file tạo và dọn một schema riêng.
-- `test/auth/routes.test.ts` dùng Postgres để chạy luồng đăng nhập. `test/rate-limit.test.ts` kiểm hai app dùng cùng bộ đếm Redis bằng body thiếu mật khẩu, nên không cần Postgres.
+- `test/auth/routes.test.ts` dùng Postgres để kiểm đăng nhập, rotation, replay khi refresh đồng thời và thu hồi phiên. Test refresh và logout gửi header `Origin`. `test/rate-limit.test.ts` kiểm hai app dùng cùng bộ đếm Redis bằng body thiếu mật khẩu hoặc request refresh thiếu cookie, nên không cần Postgres.
 - Test bộ đếm Redis của backend dùng `TEST_REDIS_URL` (mặc định `redis://localhost:6379`). Test tạo prefix riêng và xóa key sau khi chạy. Khởi động Postgres và Redis local bằng `npm run docker:infra`. CI đã có cả hai service.
