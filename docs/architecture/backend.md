@@ -50,14 +50,20 @@ Các middleware của route chạy theo khai báo. Lỗi đi qua error handler c
 
 ## Nối phụ thuộc
 
-- `server.ts` đọc cấu hình runtime, tạo cấu hình, logger và Knex cho app. Server giữ Redis và kiểm kết nối Postgres và Redis trước khi listen. CLI database đọc riêng cấu hình Postgres.
-- `createRouteGroups` tạo các module theo thứ tự phụ thuộc. Factory `create<Module>Module` tạo repository, service và controller qua constructor rồi trả route group. `createAppModule` dùng các nhóm route đó và dựng middleware xác thực từ `config.auth.jwt`.
+- `server.ts` đọc cấu hình runtime, tạo cấu hình, logger và Knex cho app. Server kiểm kết nối Postgres và Redis trước khi listen, rồi truyền factory `redisRateLimitStore` cho app. CLI database đọc riêng cấu hình Postgres.
+- `createRouteGroups` tạo các module theo thứ tự phụ thuộc. Factory `create<Module>Module` tạo repository, service và controller qua constructor rồi trả route group. `createAppModule` dùng chung một `AccessTokenService` cho module auth và middleware xác thực.
 
 ## Làm việc giữa các module
 
-Repository truy vấn bảng do module sở hữu. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Xem [hướng dẫn thêm module](../guides/add-module.md).
+Repository truy vấn bảng do module sở hữu. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` tạo module users trước rồi truyền repository của nó vào `createAuthModule`. Xem [hướng dẫn thêm module](../guides/add-module.md).
 
 Chưa chốt: kiểu cho truy vấn đọc có join, join chéo module, module khác dùng service hay repository, phụ thuộc vòng giữa module.
+
+## Transaction auth
+
+`AuthService.login` so mật khẩu trước transaction. Trong transaction, service khóa user và password identity rồi kiểm lại email, ID identity và hash trước khi tạo phiên. Các luồng ghi lấy khóa theo thứ tự user → identity → session → refresh token khi cần khóa các dòng tương ứng. Dòng user tuần tự hóa các thay đổi phiên của cùng một tài khoản.
+
+Các luồng xác thực khác có thể gọi `AuthService.createSession(trx, userId, { remember, client })` sau khi kiểm danh tính, và `AuthService.revokeSessions(trx, userId, reason, { exceptSessionId }?)` khi cần thu hồi phiên cùng transaction. Nếu caller cần sửa identity, hãy khóa user trước khi khóa hoặc sửa identity. Repository dùng `with(trx)` để tham gia transaction hiện tại.
 
 ## Job nền (đề xuất)
 

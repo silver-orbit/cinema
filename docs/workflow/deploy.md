@@ -116,7 +116,7 @@ Biến môi trường của từng app đặt trên Render và Vercel, không đ
 
 Đặt `JWT_SECRET` riêng cho API staging trước khi merge #38 vào `develop` và cho API production trước khi deploy version tương ứng. Xem [file cấu hình mẫu](../../apps/api/.env.example).
 
-`PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image.
+`PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image. Khi smoke test login, kiểm IP trong log khớp client qua ingress Render và header chuyển tiếp do client tự gửi không thay đổi IP dùng cho rate limit. Image chỉ chạy migration. Nếu cần tài khoản quản trị thử, chạy seed riêng theo [hướng dẫn seed](../guides/write-migration.md#seed).
 
 ## Lưu ý
 

@@ -57,7 +57,7 @@ Chạy `npm run docker:local` để dev trong container có hot reload. Xem thê
 | Redis | `127.0.0.1:6379` | Chạy hạ tầng hoặc cả hệ thống |
 | Mailpit SMTP | `localhost:1025` | Chạy hạ tầng hoặc cả hệ thống |
 | Mailpit UI | `http://localhost:8025` | Chạy hạ tầng hoặc cả hệ thống |
-| API | `http://localhost:3000` | Cả hệ thống |
+| API | `http://localhost:8080/api/v1` qua Nginx, `http://127.0.0.1:3000` khi dev trong Docker | Cả hệ thống |
 | Payment | `http://localhost:3001` | Cả hệ thống |
 | Notification | `http://localhost:3002` | Cả hệ thống |
 | Web (Nginx) | `http://localhost:8080` | Cả hệ thống |

@@ -11,7 +11,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 | Staging, production | Upstash (vùng Singapore, cùng vùng với Render), mỗi môi trường một database | Chỉ lead cấu hình |
 
 - Kết nối bằng thư viện `redis` (node-redis) qua `REDIS_URL`. Upstash dùng URL `rediss://` (TLS).
-- `@repo/backend/redis` có `createRedis(env, logger)`. `server.ts` của api mở kết nối trước khi listen, truyền client cho `createApp` rồi đóng kết nối khi tắt. #38 bổ sung `redisRateLimitStore` cho rate limit từng route.
+- `@repo/backend/redis` có `createRedis(env, logger)`. `server.ts` của API mở kết nối trước khi listen, truyền `redisRateLimitStore` cho `createApp` rồi đóng kết nối khi tắt.
 - Local chạy `redis-server --maxmemory-policy noeviction`, giống Upstash.
 - Tắt eviction trên Upstash. Mọi key đều có TTL, nên Redis không đầy.
 - Gói miễn phí của Upstash giới hạn số lệnh mỗi tháng, nên chỉ đưa vào Redis những gì cần. Giới hạn toàn cục cho mọi request vẫn đếm trong bộ nhớ.
@@ -22,7 +22,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 | Key | Kiểu | TTL | Dùng cho |
 | --- | --- | --- | --- |
-| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`login-ip`, `login-email`, `refresh`) |
+| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`login-ip`, `login-email`) |
 | `api:otp:<purpose>:<userId>` | hash `{ codeHash, attempts, target? }` | 600 giây | Mã OTP đang hiệu lực |
 | `api:otp:cooldown:<purpose>:<userId>` | string | 60 giây | Chờ trước khi gửi lại mã |
 
@@ -30,7 +30,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 ## Rate limit
 
-`redisRateLimitStore` tạo store theo tên limit. Instance dùng cùng prefix, tên và khóa sẽ đếm chung. Khi Redis lỗi, middleware cho request đi tiếp và ghi log `warn`. Giới hạn toàn cục của API vẫn đếm trong bộ nhớ. Login (#39) và refresh (#40) sẽ gắn store vào từng route.
+`redisRateLimitStore` tạo store theo tên limit. Instance dùng cùng prefix, tên và khóa sẽ đếm chung. Khi Redis lỗi, middleware cho request đi tiếp và ghi log `warn`. Giới hạn toàn cục của API vẫn đếm trong bộ nhớ. Login dùng `login-ip` (20 lượt/15 phút theo IP) và `login-email` (5 lượt/15 phút theo SHA-256 của email chuẩn hóa kết hợp IP). Refresh sẽ có giới hạn riêng ở #40.
 
 Xem ví dụ cấu hình trong [README của backend](../../packages/backend/README.md#rate-limit).
 

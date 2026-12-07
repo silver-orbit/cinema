@@ -4,7 +4,7 @@
 
 Đăng ký, đăng nhập, giữ phiên, quản lý tài khoản và phân quyền giữa web và `api`. Yêu cầu bảo mật gốc nằm ở mục 3.1 của đề.
 
-Tài liệu mô tả thiết kế Sprint 1. API hiện có xác thực access token, kiểm quyền và hai endpoint đọc người dùng dành cho admin. Đăng nhập và đăng xuất thuộc #39, refresh và đăng xuất mọi thiết bị thuộc #40.
+Tài liệu mô tả thiết kế Sprint 1. API đã có đăng nhập bằng mật khẩu, tạo phiên, cấp refresh cookie đầu tiên, xác thực access token và kiểm quyền đọc người dùng. Refresh, đăng xuất và đăng xuất mọi thiết bị thuộc #40.
 
 ## Quy tắc nghiệp vụ
 
@@ -18,9 +18,9 @@ Tài liệu mô tả thiết kế Sprint 1. API hiện có xác thực access to
 
 ### Đăng nhập và phiên
 
-- Sai email hoặc mật khẩu trả cùng một lỗi 401. Tài khoản bị ban trả 403 `AUTH.ACCOUNT_BANNED`. Đăng nhập giới hạn theo IP (`login-ip`) và theo email kết hợp IP (`login-email`).
+- Email không tồn tại, thiếu password identity hoặc sai mật khẩu trả `401 AUTH.INVALID_CREDENTIALS`. Với mật khẩu đúng, tài khoản bị ban trả `403 AUTH.ACCOUNT_BANNED` và email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED`. Đăng nhập giới hạn theo IP (`login-ip`) và theo hash email chuẩn hóa kết hợp IP (`login-email`).
 - Web giữ access token trong bộ nhớ. JWT ký bằng jose với HS256, có hạn 15 phút. API chỉ chấp nhận HS256, kiểm issuer, audience, thời điểm phát và thời hạn. Token có `iss`, `aud`, `exp`, `iat`, `sub` (user), `sid` (phiên) và `role`. Thiết kế phân quyền theo rạp sẽ bổ sung claim `cid` (rạp hoặc `null`) sau khi có dữ liệu gán rạp. Middleware không tra DB mỗi request nên token đã phát có thể còn dùng được tối đa 15 phút sau khi phiên bị thu hồi. Quyền suy từ vai trò theo [bảng quyền](#vai-trò-và-quyền).
-- Refresh token là chuỗi ngẫu nhiên từ 32 byte. Web nhận qua cookie `HttpOnly`, `Secure`, `SameSite=Strict`, giới hạn trong `Path=/api/v1/auth`. Refresh và logout đọc cookie, kiểm `Origin`.
+- Refresh token là chuỗi ngẫu nhiên từ 32 byte. Web nhận qua cookie `HttpOnly`, `Secure`, `SameSite=Strict`, giới hạn trong `Path=/api/v1/auth`. Ở #40, refresh và logout sẽ đọc cookie, kiểm `Origin`.
 - Mỗi lần đăng nhập tạo một phiên. Phiên hết hạn theo thời gian không refresh (idle) hoặc giới hạn từ lúc đăng nhập (absolute), tùy mốc nào đến trước. Refresh chỉ gia hạn idle và luôn chặn ở mốc absolute.
 
 | Mốc | Ghi nhớ đăng nhập | Không ghi nhớ |
@@ -30,8 +30,8 @@ Tài liệu mô tả thiết kế Sprint 1. API hiện có xác thực access to
 | Cookie | `Expires` bằng mốc absolute | Cookie phiên trình duyệt |
 
 - Tối đa 5 phiên hoạt động mỗi người. Đăng nhập thêm thì thu hồi phiên lâu nhất tính theo lần refresh cuối (`session_limit`).
-- Refresh hợp lệ đánh dấu token cũ đã dùng rồi phát refresh token và access token mới cho cùng phiên. Gửi lại token đã dùng thì thu hồi toàn bộ phiên (`replay`) và trả 401. Web phải gom các yêu cầu refresh thành một request duy nhất, kể cả giữa các tab.
-- Logout thu hồi phiên của cookie. Logout mọi thiết bị cần đăng nhập và thu hồi mọi phiên của người gọi. Người dùng đã đăng nhập có thể xem hoặc thu hồi phiên của mình (`session_deleted`, theo thiết kế). Đổi mật khẩu thu hồi các phiên khác (`password_changed`), đặt lại mật khẩu hoặc ban thu hồi mọi phiên (`password_reset`, `account_banned`).
+- Theo thiết kế #40, refresh hợp lệ đánh dấu token cũ đã dùng rồi phát refresh token và access token mới cho cùng phiên. Gửi lại token đã dùng thì thu hồi toàn bộ phiên (`replay`) và trả 401. Web phải gom các yêu cầu refresh thành một request duy nhất, kể cả giữa các tab.
+- Luồng dự kiến ở #40: logout thu hồi phiên của cookie. Logout mọi thiết bị cần đăng nhập và thu hồi mọi phiên của người gọi. Người dùng đã đăng nhập có thể xem hoặc thu hồi phiên của mình (`session_deleted`, theo thiết kế). Đổi mật khẩu thu hồi các phiên khác (`password_changed`), đặt lại mật khẩu hoặc ban thu hồi mọi phiên (`password_reset`, `account_banned`).
 - Khi một luồng cần khóa nhiều bảng auth, lấy khóa theo thứ tự `users`, `auth_identities`, `auth_sessions`, `auth_refresh_tokens` để tránh deadlock. Áp dụng cho login, refresh, logout-all, đổi mật khẩu và ban.
 
 ### Đăng nhập Google
@@ -65,7 +65,7 @@ sequenceDiagram
   participant Web as Web
   participant API as API
   participant DB as Postgres
-  Web->>API: login (#39)
+  Web->>API: login
   API->>DB: Đọc tài khoản và identity
   API->>API: Kiểm mật khẩu
   alt Mật khẩu hợp lệ
@@ -175,5 +175,5 @@ Token sai trên route `optional` trả 401 để web refresh rồi gọi lại v
 
 ## Tham chiếu
 
-- Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Đăng nhập và phiên dùng `login` (#39), `refreshToken` (#40), `logout` (#39), `logoutAll` (#40). Quản trị đọc người dùng dùng `listUsers`, `getUser`.
+- Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Đăng nhập bằng `login`. Các operation `refreshToken` (#40), `logout` (#40) và `logoutAll` (#40) sẽ có sau. Quản trị đọc người dùng dùng `listUsers`, `getUser`.
 - Cấu hình xem [API](../../apps/api/.env.example), [web](../../apps/web/.env.example) và [notification](../../apps/notification/.env.example).
