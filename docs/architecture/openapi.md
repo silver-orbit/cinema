@@ -2,20 +2,23 @@
 
 Spec OpenAPI 3.1 là hợp đồng giữa backend và web. Các schema response chung nằm trong `@repo/contracts`. API gắn tên OpenAPI và mã lỗi của dịch vụ trước khi sinh spec. Web dùng schema chung để đọc nội dung lỗi và dùng Orval để sinh client theo từng endpoint.
 
-```text
-apps/api/src/modules/*/*.schemas.ts (zod)
-  └─ npm run openapi:generate ─▶ apps/api/openapi.json (commit)
-                                    └─ npm run api:generate (web) ─▶ apps/web/src/api/generated/ (không commit)
+```mermaid
+flowchart LR
+  Routes["Route và schema Zod của API"] -->|"npm run openapi:generate"| Spec["apps/api/openapi.json"]
+  Spec -->|"npm run api:generate"| Web["apps/web/src/api/generated/"]
 ```
 
 ## Backend
 
-- Mỗi module có `<module>.schemas.ts` cho schema zod và `<module>.openapi.ts` export hàm `register<Module>OpenApi(registry)` để đăng ký endpoint. Thêm module mới thì gọi hàm này trong `registerModulesOpenApi` (`src/modules/openapi.ts`). Mỗi lần sinh spec dùng một registry mới (`createRegistry()`), nên gọi nhiều lần không bị đăng ký trùng.
+- Mỗi endpoint khai báo một lần trong `<module>.routes.ts` bằng `route({...})` (`src/common/http/`). Từ khai báo đó, `mountRoutes` dựng [route Express](backend.md#một-request-đi-qua-đâu) và `registerRoutes` sinh path OpenAPI, nên route và spec không lệch nhau. Schema zod của request và response nằm ở `<module>.dto.ts`.
+- `registerRoutes` tự thêm `security` và các response lỗi suy ra được: 400 khi có schema đầu vào, 413 khi có body JSON, 401 khi không `public`, 403 khi cần quyền, 429 cho mọi route (rate limit chung), cùng 500 cho lỗi nội bộ. Lỗi khác (404, 409…) khai báo trong `errors` của route.
+- `npm run openapi:generate` dùng chung `createRouteGroups` với app. Khi sinh spec, handler không chạy và Knex không kết nối. Lệnh chạy độc lập với Postgres, Redis và cấu hình runtime.
+- Khai báo sai thì app báo lỗi ngay khi khởi động (và khi sinh spec): `defineRoutes` kiểm cú pháp path, route 204 có schema body (hoặc route khác thiếu), tham số trên path không khớp schema `params`; `checkRouteGroups` kiểm trùng route (cùng method và path, bất kể tên tham số) và trùng `operationId` trên toàn API.
 - Import `z` từ `src/openapi/zod.ts` để dùng được `.openapi(...)`. Mô tả trong spec và thông báo lỗi viết tiếng Anh như mọi phần code khác.
-- Endpoint công khai khai báo `security: publicAccess`. Endpoint cần đăng nhập khai báo `security: [{ bearerAuth: [] }]`.
+- `access` của route quyết định `security`: `public` không cần token; `optional` là `[{}, { bearerAuth: [] }]` (có hoặc không token); `authenticated` hoặc một quyền (`users:read`) cần `bearerAuth`.
 - Sau khi sửa schema hoặc endpoint, chạy `npm run openapi:generate` rồi commit `openapi.json`. CI sinh lại file này và báo lỗi nếu có khác biệt.
 - `npm run openapi:lint` kiểm tra spec bằng Redocly.
-- Khi chạy, Swagger UI ở `/docs` và spec ở `/docs/openapi.json`.
+- Khi chạy, Swagger UI ở `/docs` và spec ở `/docs/openapi.json`. Dùng `operationId` để tìm endpoint trong [spec lưu trong repo](../../apps/api/openapi.json).
 
 ## Web
 

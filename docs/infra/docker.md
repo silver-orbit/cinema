@@ -31,7 +31,7 @@ Compose đọc `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` và mật kh�
 
 `npm run docker:down` dừng và gỡ các container, giữ lại volume Postgres. Để reset database local, chạy `docker compose -f docker/compose.yaml down -v` rồi khởi động lại hạ tầng. Tùy chọn `-v` xóa toàn bộ dữ liệu trong volume Postgres. Mở giao diện Mailpit để xem email ứng dụng đã gửi.
 
-API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Đặt `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong `docker/.env` để tạo admin khi container chạy `setup`. Có thể đặt thêm `SEED_ADMIN_NAME`.
+API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Điền `API_JWT_SECRET` trong `docker/.env` theo [file mẫu](../../docker/.env.example) trước khi chạy container API. Đặt `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong `docker/.env` để tạo admin khi container chạy `setup`. Có thể đặt thêm `SEED_ADMIN_NAME`.
 
 ## Chạy cả hệ thống bằng Docker
 

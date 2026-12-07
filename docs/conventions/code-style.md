@@ -5,19 +5,48 @@ Format do Prettier lo, lỗi thường gặp do ESLint bắt. File này ghi nh�
 ## Tên file
 
 - Tên file viết `kebab-case`: `page-loading.tsx`, `query-client.ts`.
-- Trong một module backend, đặt tên file theo vai trò, có tiền tố là tên module:
+- Trong một module backend, tên file theo vai trò, có tiền tố là tên module (`users.service.ts`). File chứa một class thì tên file là tên class viết kebab-case (`AccessTokenService` → `access-token.service.ts`).
+- Class có phụ thuộc hoặc giữ cấu hình mang hậu tố theo vai trò (`Controller`, `Service`, `Repository`). Mapper và helper thuần viết bằng hàm.
+- Trong file có class, đặt import, kiểu và hằng trước class. Đặt helper nội bộ phía sau và khai báo bằng `function`.
 
-| File | Chứa |
-| --- | --- |
-| `users.routes.ts` | Router Express, gắn middleware và controller |
-| `users.controller.ts` | Đọc request, gọi service, trả response |
-| `users.service.ts` | Nghiệp vụ |
-| `users.repository.ts` | Truy vấn database (chỉ repository gọi Knex) |
-| `users.schemas.ts` | Schema zod cho request và response |
-| `users.errors.ts` | Lỗi nghiệp vụ của module |
-| `users.openapi.ts` | Đăng ký đường dẫn của module vào OpenAPI |
+Xem [kiến trúc backend](../architecture/backend.md) để biết trách nhiệm của từng lớp và cách nối phụ thuộc.
 
-Xem module `apps/api/src/modules/users/` làm mẫu.
+## Giá trị cố định
+
+Giá trị mang nghĩa (vai trò, trạng thái, phạm vi, lý do thu hồi…) khai báo một lần bằng hằng `as const` kèm kiểu có tên, rồi dùng kiểu đó ở mọi nơi. Không viết union tay (`'active' | 'banned'`) hay chuỗi rời không có kiểu:
+
+```ts
+export const USER_STATUSES = ['active', 'banned'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+```
+
+Vị trí đặt hằng trong module xem [kiến trúc backend](../architecture/backend.md#cấu-trúc-module). Chỉ đưa vào `@repo/contracts` khi web cũng phải chạy logic với nó (như `ROLES`, `PERMISSIONS`, `can()`).
+
+## Đặt tên kiểu
+
+| Hậu tố | Dùng cho | Ví dụ |
+| --- | --- | --- |
+| *(không hậu tố)* | Entity | `User`, `AuthSession` |
+| `…Input` | Đầu vào của use case trong `services/` | `LoginInput` |
+| `New…`, `…Params` | Tham số thêm bản ghi hoặc truy vấn của repository trong `model/` | `NewSession`, `ListUsersParams` |
+| `…Result` | Kết quả của use case trong `services/` khi không phải entity | `SignInResult` |
+| `Row` | Một dòng DB, chỉ nằm trong repository | `UserRow` |
+| `Body`, `Query` | DTO request | `LoginBody`, `ListUsersQuery` |
+| `Dto`, `Response` | DTO response, envelope | `UserDto`, `UserResponse` |
+
+## Đặt tên trong DTO
+
+| Vai trò | Tên schema | Kiểu | Ví dụ |
+| --- | --- | --- | --- |
+| Body | `<action>BodySchema` | `<Action>Body` | `loginBodySchema` → `LoginBody` |
+| Query | `<action>QuerySchema` | `<Action>Query` | `listUsersQuerySchema` → `ListUsersQuery` |
+| Params | Dùng chung ở `common/requests` | | `idParamsSchema` |
+| Dữ liệu trả về | `<name>DtoSchema` | `<Name>Dto` | `userDtoSchema` → `UserDto` |
+| Envelope | `<name>ResponseSchema` | `<Name>Response` | `userResponseSchema = successResponseSchema(userDtoSchema, 'UserResponse')` → `UserResponse` |
+
+`Response` chỉ dùng cho envelope; dữ liệu bên trong gọi là `Dto`.
+
+Xem [DTO của users](../../apps/api/src/modules/users/http/users.dto.ts) làm mẫu.
 
 ## `index.ts` chỉ để re-export
 
@@ -33,15 +62,13 @@ Nhờ vậy, nhìn tên file là biết code nằm ở đâu, và import từ th
 
 ## Import
 
-- Trong app, import code của app qua alias `@/` (trỏ tới `src/`) thay cho đường dẫn `../`: `import { loadEnv } from '@/config'`. File cùng thư mục import bằng `./`. Package trong `packages/` không có alias nên dùng đường dẫn tương đối.
+- Trong cùng một module (hoặc cùng một thư mục như `config/`, `common/http/`), import bằng đường dẫn tương đối: `./users.dto`, `../model/users.model`.
+- Khác module hoặc khác thư mục cấp cao thì import qua alias `@/` (trỏ tới `src/`): `import { loadEnv } from '@/config'`, `@/modules/users`. Package trong `packages/` không có alias nên dùng đường dẫn tương đối.
 - Không ghi đuôi file (`.ts`, `.js`) trong import.
 - Code dùng chung giữa các app import từ package: `@repo/backend`, `@repo/contracts`.
+- Import một thư mục qua `index.ts` của nó: `@/common/middlewares`, `@/modules/users`, không trỏ vào file bên trong. Module khác chỉ dùng những gì `index.ts` của module export.
+- Test và seed có thể import file bên trong module để kiểm hoặc dùng phần nội bộ. Dùng `@/openapi/zod` khi cần schema có `.openapi()`. Chỗ nào import thẳng để tránh vòng import (index của A kéo B, B lại cần A) thì ghi comment một dòng ngay trên import.
 
-## README cho app và package
+## Comment
 
-Mỗi thư mục trong `apps/` và `packages/` phải có `README.md`. Thêm app hoặc package mới thì viết README trong cùng PR.
-
-- **App:** mô tả ngắn vai trò, lệnh hay dùng, cấu trúc thư mục, endpoint hoặc màn hình chính. Hướng dẫn chung của repo (chạy local, Docker, CI) để ở `docs/` và chỉ link tới.
-- **Package:** README là tài liệu đầy đủ của package, người dùng package chỉ cần đọc file này. Ghi rõ package dùng để làm gì, cách khai báo dependency, từng export kèm ví dụ dùng, hành vi khi lỗi, quy tắc phụ thuộc và cách kiểm tra. Không tách nội dung của package sang `docs/`; tài liệu ở `docs/` chỉ link tới README của package.
-- Đổi API của package (thêm, đổi, bỏ export hoặc hành vi) thì sửa README trong cùng PR.
-
+Viết comment bằng tiếng Anh. Giải thích lý do khó thấy từ code, chẳng hạn thứ tự khóa hay một ràng buộc bảo mật.

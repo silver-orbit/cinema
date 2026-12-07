@@ -109,10 +109,12 @@ Biến môi trường của từng app đặt trên Render và Vercel, không đ
 
 | Service | Biến đặt trên cloud |
 | --- | --- |
-| api (Render) | `DATABASE_URL`, `REDIS_URL` của Upstash (TLS, `rediss://`), `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` (production: `https://<domain>`) |
+| api (Render) | `DATABASE_URL`, `REDIS_URL` của Upstash (TLS, `rediss://`), `JWT_SECRET`, `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` (production: `https://<domain>`) |
 | payment (Render) | `DATABASE_URL`, `TRUST_PROXY=1` |
 | notification (Render) | `DATABASE_URL`, `TRUST_PROXY=1`, sau này thêm `SMTP_*` và `MAIL_FROM` của Resend |
 | web (Vercel) | `VITE_API_BASE`: Preview `https://api-staging.<domain>/api/v1`, Production `https://api.<domain>/api/v1` |
+
+Đặt `JWT_SECRET` riêng cho API staging trước khi merge #38 vào `develop` và cho API production trước khi deploy version tương ứng. Xem [file cấu hình mẫu](../../apps/api/.env.example).
 
 `PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image.
 

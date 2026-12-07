@@ -13,6 +13,8 @@ Workflow [CI](../../.github/workflows/ci.yml) chạy khi có pull request vào `
 
 Theo [GitHub Rulesets](../conventions/rulesets.md), `ci` là check bắt buộc. CI chạy khi mở, cập nhật, mở lại PR hoặc sửa tiêu đề PR (tiêu đề thành commit khi squash merge).
 
+Job `test` dùng service Postgres và Redis qua `TEST_DATABASE_URL` và `TEST_REDIS_URL`. Các test JWT dùng cấu hình fixture.
+
 ## CI chọn app nào để kiểm tra?
 
 Script [detect-changes.sh](../../.github/scripts/detect-changes.sh) chọn app theo đường dẫn thay đổi. `packages/backend/` ảnh hưởng ba backend. `packages/contracts/`, cấu hình npm ở gốc và cấu hình CI ảnh hưởng cả bốn app. Khi `apps/api/openapi.json` đổi, chọn thêm web. Thay đổi chỉ trong `docs/` vẫn kiểm tra tiêu đề, format và cấu hình Compose. Khi file dùng chung đổi (script trả `all=true`), lint, test, build chạy cho mọi package thay vì `--affected`. Các job Node dùng chung [action setup](../../.github/actions/setup/action.yml).

@@ -23,7 +23,24 @@ Các dịch vụ dùng REST API với dữ liệu dạng JSON.
 | `payment → api` | Dùng webhook có chữ ký. API chỉ chấp nhận webhook nếu thời gian gửi lệch tối đa 5 phút |
 | `api → notification` | Dùng token Ed25519 ngắn hạn có `aud` và `scope` |
 
-Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần dữ liệu thì gọi API. Mỗi service có một schema cùng tên (`api`, `payment`, `notification`) và một user Postgres chỉ có quyền trên schema của mình. Xem [Docker](../infra/docker.md#database) và [bản đồ nghiệp vụ](domain.md).
+Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần dữ liệu thì gọi API. Mỗi service có một schema cùng tên (`api`, `payment`, `notification`) và một user Postgres chỉ có quyền trên schema của mình. Xem [Docker](../infra/docker.md#database) và [bản đồ nghiệp vụ](../features/README.md).
+
+Sơ đồ dưới đây mô tả kiến trúc đích, gồm các luồng tích hợp dự kiến.
+
+```mermaid
+flowchart LR
+  Web["web"] --> API["api"]
+  API --> Payment["payment"]
+  Payment -->|"Webhook"| API
+  API --> Notify["notification"]
+  API --> Postgres["Postgres"]
+  Payment --> Postgres
+  Notify --> Postgres
+  API --> Redis["Redis"]
+  Notify --> SMTP["Mailpit hoặc Resend"]
+```
+
+Xem [kiến trúc backend](backend.md) để biết cách tổ chức code của API.
 
 ## Môi trường
 
