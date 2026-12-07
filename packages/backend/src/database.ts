@@ -29,6 +29,10 @@ export function createDb(schema: string, env: DatabaseEnv): Db {
   });
 }
 
+export async function checkDatabase(db: Db): Promise<void> {
+  await db.raw('select 1');
+}
+
 const SCRIPT_FILE = /\.(ts|js)$/;
 
 /**

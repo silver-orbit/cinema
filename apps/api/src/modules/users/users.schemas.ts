@@ -3,7 +3,7 @@ import { paginatedResponseSchema, successResponseSchema } from '@/common/respons
 import { z } from '@/openapi/zod';
 
 export const USER_ROLES = ['customer', 'staff', 'manager', 'admin'] as const;
-export const USER_STATUSES = ['active', 'locked'] as const;
+export const USER_STATUSES = ['active', 'banned'] as const;
 
 /** Public view of a user: never exposes password_hash or tokens. */
 export const userSchema = z

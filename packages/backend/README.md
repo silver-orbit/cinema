@@ -140,6 +140,14 @@ Status của mã module đặt trong bảng của app (ở api là `MODULE_ERROR
 | `notFoundHandler` | Route không tồn tại → `404 NOT_FOUND` |
 | `createRateLimit({ limit, windowMs?, key? })` | Giới hạn số request trong một cửa sổ thời gian. Xem [Rate limit](#rate-limit) |
 
+Lỗi Postgres được ánh xạ sang response HTTP theo SQLSTATE. Response dùng thông báo chung, còn mã lỗi và thông tin ràng buộc được ghi vào log của server.
+
+| SQLSTATE | HTTP |
+| --- | --- |
+| `23505`, `23503` | 409 |
+| `23514`, `23502` | 422 |
+| `22P02` | 400 |
+
 ## Rate limit
 
 ```ts
@@ -197,6 +205,38 @@ Chọn `key` theo thứ cần chặn:
 ### `trust proxy`
 
 Trên Render, request đi qua load balancer. App phải đặt `app.set('trust proxy', env.TRUST_PROXY)` với `TRUST_PROXY=1` thì `req.ip` mới là IP người dùng. Để `0` thì mọi người có chung IP của load balancer và hết lượt cùng lúc; đặt lớn hơn số proxy thật thì client tự ghi `X-Forwarded-For` để đổi IP.
+
+## Redis
+
+Import từ `@repo/backend/redis`. `createRedis(env, logger)` dùng `REDIS_URL` và trả về client để app quản lý vòng đời kết nối. Client tự kết nối lại khi mất mạng và ghi lỗi kết nối ở mức `warn`. Xem [quy ước Redis](../../docs/architecture/redis.md).
+
+## Khởi động server
+
+```ts
+import { runServer } from '@repo/backend';
+import { checkDatabase } from '@repo/backend/database';
+import { createRedis } from '@repo/backend/redis';
+
+const redis = createRedis(env, logger);
+
+await runServer({
+  service: SERVICE_NAME,
+  port: env.PORT,
+  logger,
+  start: async () => {
+    await checkDatabase(db);
+    await redis.connect();
+  },
+  app: () => createApp({ env, db, logger, redis }),
+  stop: async () => {
+    await Promise.all([redis.isOpen ? redis.close() : undefined, db.destroy()]);
+  },
+});
+```
+
+- `checkDatabase(db)` chạy `select 1`. `runServer` gọi `start` trước khi listen và thoát mã 1 nếu khởi động thất bại.
+- Với `unhandledRejection` hoặc `uncaughtException`, server ghi log `fatal` rồi thoát mã 1.
+- Với `SIGTERM` hoặc `SIGINT`, server ngừng nhận kết nối, chờ request đang xử lý rồi gọi `stop`. Quá 10 giây thì buộc thoát.
 
 ## Gọi dịch vụ khác
 

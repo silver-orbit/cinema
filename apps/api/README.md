@@ -13,7 +13,9 @@ Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt 
 | `npm run openapi:lint` | Kiểm tra spec bằng Redocly |
 | `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
 
-Cần chạy `npm run docker:infra` ở thư mục gốc trước để có Postgres và user `api`.
+Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. API kết nối Postgres và Redis qua `DATABASE_URL` và `REDIS_URL` trước khi listen.
+
+`db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email.
 
 ## Cấu trúc
 
@@ -42,8 +44,13 @@ Import dùng alias `@/` (trỏ tới `src/`) và không ghi đuôi file; trong c
 
 | Bảng | Mô tả |
 | --- | --- |
-| `users` | Tài khoản: email duy nhất, `password_hash`, vai trò `customer`/`staff`/`manager`/`admin`, trạng thái `active`/`locked` |
+| `users` | Hồ sơ, email duy nhất, vai trò và trạng thái `active`/`banned` |
+| `auth_identities` | Phương thức đăng nhập và hash mật khẩu |
+| `auth_sessions` | Phiên đăng nhập |
+| `auth_refresh_tokens` | Chuỗi refresh token theo phiên |
+
+Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/database.md).
 
 ## Test
 
-`npm test` chạy Vitest và Supertest. Các test hiện tại không cần Postgres vì Knex chỉ kết nối khi có truy vấn.
+`npm test` chạy Vitest và Supertest. Test migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test HTTP hiện tại dùng kết nối Knex lazy và có thể chạy riêng khi không có Postgres.

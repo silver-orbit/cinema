@@ -13,15 +13,22 @@ import {
 import { MODULE_ERROR_HTTP_STATUS } from './common/errors/http-status';
 import { SERVICE_NAME, type Env } from './config';
 import type { Db } from '@repo/backend/database';
+import type { RedisClient } from '@repo/backend/redis';
 import { createApiRouter } from './modules';
 import { buildOpenApiDocument } from './openapi';
 
-export type AppDeps = { env: Env; db: Db; logger: Logger };
+export type AppDeps = {
+  env: Env;
+  db: Db;
+  logger: Logger;
+  redis?: Pick<RedisClient, 'sendCommand'>;
+};
 
-export function createApp({ env, db, logger }: AppDeps) {
+export function createApp({ env, db, logger, redis }: AppDeps) {
   const app = express();
   const openApiDocument = buildOpenApiDocument();
 
+  app.locals.redis = redis;
   app.set('trust proxy', env.TRUST_PROXY);
   app.use(createHttpLogger(logger));
   app.use(helmet());
