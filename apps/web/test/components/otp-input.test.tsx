@@ -1,9 +1,6 @@
-// @vitest-environment jsdom
-
-import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OtpInput } from '@/components/ui/otp-input';
 import { sanitizeOtp } from '@/lib/otp';
 
@@ -13,8 +10,6 @@ function Harness({ onComplete }: { onComplete?: (value: string) => void }) {
 }
 
 const boxes = () => screen.getAllByRole('textbox');
-
-afterEach(cleanup);
 
 describe('sanitizeOtp', () => {
   it('strips non-digit characters', () => {

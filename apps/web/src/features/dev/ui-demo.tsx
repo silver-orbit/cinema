@@ -1,4 +1,4 @@
-// Trang demo design system, chỉ có ở môi trường dev (route /dev/ui).
+// Design system demo, dev only (route /dev/ui).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';

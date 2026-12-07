@@ -1,7 +1,4 @@
-// @vitest-environment jsdom
-
-import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouteError } from '@/features/public/route-error';
@@ -13,7 +10,6 @@ function renderAt(path: string, routeList: RouteObject[] = routes) {
 }
 
 afterEach(() => {
-  cleanup();
   vi.restoreAllMocks();
 });
 

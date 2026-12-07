@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Countdown in whole seconds for "Gửi lại mã (59s)" style buttons. */
+/** Countdown in whole seconds for "resend code (59s)" buttons. */
 export function useCountdown() {
   const [remaining, setRemaining] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
