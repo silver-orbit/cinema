@@ -55,16 +55,14 @@ function useFormField() {
 export function FormItem({ className, ...props }: ComponentProps<'div'>) {
   return (
     <ItemIdContext value={useId()}>
-      <div className={cn('grid gap-2', className)} {...props} />
+      <div className={cn('grid gap-1.5', className)} {...props} />
     </ItemIdContext>
   );
 }
 
 export function FormLabel({ className, ...props }: ComponentProps<typeof Label>) {
   const { error, inputId } = useFormField();
-  return (
-    <Label htmlFor={inputId} className={cn(error && 'text-destructive', className)} {...props} />
-  );
+  return <Label htmlFor={inputId} className={cn(error && 'text-error', className)} {...props} />;
 }
 
 export function FormControl(props: ComponentProps<typeof Slot>) {
@@ -82,7 +80,7 @@ export function FormControl(props: ComponentProps<typeof Slot>) {
 export function FormDescription({ className, ...props }: ComponentProps<'p'>) {
   const { descriptionId } = useFormField();
   return (
-    <p id={descriptionId} className={cn('text-sm text-muted-foreground', className)} {...props} />
+    <p id={descriptionId} className={cn('text-xs text-muted-foreground', className)} {...props} />
   );
 }
 
@@ -92,7 +90,7 @@ export function FormMessage({ className, children, ...props }: ComponentProps<'p
   if (!body) return null;
 
   return (
-    <p id={messageId} className={cn('text-sm text-destructive', className)} {...props}>
+    <p id={messageId} className={cn('text-xs text-error', className)} {...props}>
       {body}
     </p>
   );

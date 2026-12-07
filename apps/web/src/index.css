@@ -1,34 +1,80 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens. Components use the semantic names (bg-primary, text-muted-foreground,
+ * Design tokens (đồng bộ từ đặc tả Figma, xem docs/design/ui.md).
+ * Components use the semantic names (bg-primary, text-muted-foreground,
  * border-input, rounded-md…), so a theme change only touches this block.
  */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
 
-  --color-background: var(--color-white);
-  --color-foreground: var(--color-neutral-950);
-  --color-muted: var(--color-neutral-100);
-  --color-muted-foreground: var(--color-neutral-500);
-  --color-border: var(--color-neutral-200);
-  --color-input: var(--color-neutral-300);
-  --color-ring: var(--color-red-500);
+  /* Nền / bề mặt */
+  --color-background: #191b24;
+  --color-foreground: #ffffff;
+  --color-deep: #0f111a;
+  --color-panel: #202331;
+  --color-surface: #282b3a;
+  --color-surface-2: #2f3346;
+  --color-cast: #1b1e2b;
+  --color-card: #282b3a;
+  --color-card-foreground: #ffffff;
 
-  --color-primary: var(--color-red-600);
-  --color-primary-foreground: var(--color-white);
-  --color-secondary: var(--color-neutral-100);
-  --color-secondary-foreground: var(--color-neutral-900);
-  --color-destructive: var(--color-red-700);
-  --color-destructive-foreground: var(--color-white);
+  /* Chữ */
+  --color-muted: #2f3346;
+  --color-muted-foreground: #aaaaaa;
+  --color-soft-foreground: #e5e7eb;
+  --color-body-foreground: #d1d5db;
+  --color-subtle-foreground: #9ca3af;
+  --color-faint-foreground: #6b7280;
 
+  /* Màu nhấn */
+  --color-primary: #ffd875;
+  --color-primary-foreground: #191b24;
+  --color-primary-strong: #e5a93b;
+  --color-secondary: rgb(255 255 255 / 0.1);
+  --color-secondary-foreground: #ffffff;
+  --color-accent: rgb(255 255 255 / 0.1);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+  --color-error: #ffb4ab;
+  --color-required: #ffb4ab;
+
+  /* Viền / input / focus */
+  --color-border: rgb(255 255 255 / 0.063);
+  --color-input: rgb(255 255 255 / 0.1);
+  --color-ring: #ffd875;
+
+  /* Badge phân loại độ tuổi */
+  --color-age-p: #10b981;
+  --color-age-t13: #fbbf24;
+  --color-age-t16: #f97316;
+  --color-age-t18: #dc2626;
+
+  /* Ghế ngồi */
+  --color-seat-standard: #282b3a;
+  --color-seat-vip: #2a2f4a;
+  --color-seat-vip-border: rgb(129 140 248 / 0.45);
+  --color-seat-couple: #362844;
+  --color-seat-couple-border: rgb(244 114 182 / 0.45);
+  --color-seat-held: rgb(245 158 11 / 0.15);
+  --color-seat-held-border: rgb(245 158 11 / 0.35);
+
+  /* Bo góc (Figma): 4 tag/badge, 6 nút, 8 input, 12 card, 16 panel */
   --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
 }
 
 @layer base {
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  /* Focus ring vàng 2px theo thiết kế; component nào cần vòng cách ra thì thêm ring-offset */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
   }
 }
