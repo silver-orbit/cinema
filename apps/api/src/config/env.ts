@@ -22,6 +22,9 @@ const envSchema = databaseEnvSchema.extend({
     ),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_ISSUER: z.string().min(1).default('cinema-api'),
+  JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
 });
 
 export type Env = z.infer<typeof envSchema>;

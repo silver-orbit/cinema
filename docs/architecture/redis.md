@@ -28,15 +28,17 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 `purpose` là `email_verification`, `password_reset`, `email_change`. `target` là email mới, chỉ có ở `email_change`.
 
-## Rate limit (#38)
+## Rate limit
 
-- `createRateLimit({ name, limit, store })` đếm trong Redis khi có `store` (`redisRateLimitStore`), không có thì đếm trong bộ nhớ.
-- Mỗi limit có `name` riêng để bộ đếm của các route không lẫn nhau.
-- Redis lỗi thì cho request đi tiếp (`passOnStoreError`) và ghi log `warn`, không trả 500.
+`redisRateLimitStore` tạo store theo tên limit. Instance dùng cùng prefix, tên và khóa sẽ đếm chung. Khi Redis lỗi, middleware cho request đi tiếp và ghi log `warn`. Giới hạn toàn cục của API vẫn đếm trong bộ nhớ. Login (#39) và refresh (#40) sẽ gắn store vào từng route.
+
+Xem ví dụ cấu hình trong [README của backend](../../packages/backend/README.md#rate-limit).
 
 ## OTP
 
-Quy tắc nghiệp vụ ở [Auth](auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
+Phần này mô tả thiết kế OTP.
+
+Quy tắc nghiệp vụ ở [Auth](../features/auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
 
 **Gửi mã**
 

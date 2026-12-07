@@ -1,0 +1,25 @@
+import { Router, type RequestHandler } from 'express';
+import { accessMiddlewares } from './route-access';
+import type { RouteGroup } from './route-groups';
+
+/** Per route: before → authenticate → authorize → rate limit → parse → handler. */
+export function mountRoutes(group: RouteGroup, authenticate: RequestHandler): Router {
+  const router = Router();
+  for (const route of group.routes) {
+    router[route.method](
+      route.path,
+      ...(route.before ?? []),
+      ...accessMiddlewares(route.access, authenticate),
+      ...(route.rateLimit ?? []),
+      async (req, res) => {
+        const result = await route.run(req, res);
+        if (route.status === 204) {
+          res.status(204).end();
+          return;
+        }
+        res.status(route.status ?? 200).json(result);
+      },
+    );
+  }
+  return router;
+}

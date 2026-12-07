@@ -1,6 +1,6 @@
 # Database
 
-Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, người dùng, gửi mail và audit log. Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](domain.md), luồng auth ở [Auth](auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
+Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, người dùng, gửi mail và audit log. Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../features/README.md), luồng auth ở [Auth](../features/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
 
 
 ## Quy ước
@@ -9,25 +9,14 @@ Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, ngư�
 - Khóa chính `uuid` (`gen_random_uuid()`). Bảng tra cứu nhỏ có thể dùng `code` làm khóa.
 - Thời điểm dùng `timestamptz`, lưu UTC. Ngày thuần (ngày khởi chiếu, ngày chiếu) dùng `date`.
 - Bảng có `created_at`, `updated_at` (trừ bảng chỉ ghi thêm).
-- Giá trị liệt kê dùng `text` + `CHECK`, không dùng `ENUM` của Postgres (đổi giá trị bằng migration dễ hơn). Danh sách giá trị khai báo một lần trong `@repo/contracts`.
+- Giá trị liệt kê dùng `text` + `CHECK`, không dùng `ENUM` của Postgres (đổi giá trị bằng migration dễ hơn). Giá trị web cũng cần dùng cho logic, như vai trò, khai báo trong `@repo/contracts`. Các trạng thái riêng của module nằm trong model.
 - Tiền lưu `integer` theo đồng (VND không có số lẻ).
 - Ràng buộc nghiệp vụ quan trọng đặt cả trong DB (unique, check, exclusion), không chỉ trong code.
 - Không xóa mềm trừ khi có lý do. Dữ liệu đã được tham chiếu (phim, phòng, ghế) thì đổi trạng thái thay vì xóa.
 
-## Viết migration
+Xem [cách viết migration và seed](../guides/write-migration.md).
 
-1. Tạo file `<UTC YYYYMMDDHHMMSS>_<tên>.ts` trong `src/db/migrations/` của app, viết `up` và `down`.
-2. `npm run db:migrate`, thử `npm run db:rollback` rồi migrate lại để chắc `down` chạy được.
-3. Repository map Row (snake_case) → Model (camelCase); lấy module `users` làm mẫu.
-
-- Migration đã merge thì không sửa, thay đổi tiếp theo là migration mới. Migration chưa merge thì sửa thẳng.
-- Mỗi migration một việc; `down` phải đảo được `up`, kể cả dữ liệu đã chuyển.
-- Không khóa ngoại chéo schema: dịch vụ khác cần dữ liệu thì gọi API.
-- Với bảng đang phục vụ traffic, ưu tiên thêm trước và bỏ ở lần release sau để hai bản app có thể chạy cùng lúc. `add_auth` chuyển dữ liệu từ schema mẫu Sprint 0 trong một transaction và bỏ `users.password_hash`.
-- Seed chỉ cho local và demo, chạy lại không tạo trùng, dữ liệu hiển thị viết tiếng Việt. Dữ liệu mọi môi trường đều cần (danh mục cố định) đưa vào migration, vì staging và production chỉ chạy `migrate`.
-- Không đưa tài khoản hay bí mật vào migration; admin đầu tiên tạo bằng seed đọc env.
-
-## Auth, người dùng, gửi mail, audit log
+## Schema API
 
 Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, giữ nguyên); thay đổi của Sprint 1 và các bảng `auth_*` nằm ở `20261206000000_add_auth.ts` (#37), kèm chuyển dữ liệu cũ (mật khẩu sang `auth_identities`, `locked` → `banned`). Các thay đổi tiếp theo dùng migration mới sau khi #37 merge. Dưới đây là tóm tắt.
 
@@ -39,7 +28,7 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
-### Transaction
+### Transaction (thiết kế)
 
 - Service mở transaction (`db.transaction(async (trx) => …)`). Repository chạy trong transaction bằng cách truyền `trx`. Repository và hàm dùng chung nhận `Knex | Knex.Transaction` làm tham số đầu (`auth.revokeAllSessions(trx, userId, reason)`).
 - Thứ tự khóa khi đổi trạng thái đăng nhập: dòng `users` → `auth_identities` → `auth_sessions` → `auth_refresh_tokens`. Mọi luồng (login, refresh, logout-all, đổi mật khẩu, ban) khóa theo đúng thứ tự này để không deadlock.
@@ -126,7 +115,7 @@ Nhật ký thao tác của nhân viên, chỉ thêm, không sửa hay xóa. Dùn
 
 Index `(target_type, target_id, created_at)` và `(actor_id, created_at)`. Ghi trong cùng transaction với thao tác.
 
-### Schema `notification` — `outbox_messages`
+### Schema notification
 
 Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(status, available_at)`.
 

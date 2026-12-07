@@ -1,0 +1,68 @@
+# Kiến trúc backend
+
+API dùng kiến trúc phân lớp. Module [users](../../apps/api/src/modules/users/) là ví dụ cho cách tổ chức một module.
+
+## Cấu trúc module
+
+| Vị trí | Trách nhiệm |
+| --- | --- |
+| `http/<module>.routes.ts` | Khai báo route và nối handler với controller. Express và OpenAPI dùng cùng khai báo. |
+| `http/<module>.controller.ts` | Nhận tham số đã parse, chuẩn bị đầu vào cho service và chuyển kết quả sang DTO. Các thao tác HTTP như đọc IP hay đặt response header nằm ở lớp này. |
+| `http/<module>.dto.ts` | Schema Zod của request và response, kiểu suy ra từ schema và hàm map sang DTO. |
+| `services/<name>.service.ts` | Use case và transaction. Module lớn tách service theo use case. Kiểu vào/ra riêng đặt cạnh service, hoặc tách sang `services/<name>.types.ts` nếu có nhiều kiểu. |
+| `services/<module>.policy.ts` | Hằng và hàm nghiệp vụ thuần khi một module cần dùng chung chính sách giữa nhiều use case. |
+| `model/<module>.model.ts` | Entity dùng camelCase và `Date`, hằng mô tả entity (như trạng thái người dùng), kiểu tham số repository và hàm thuần xử lý entity. |
+| `model/<entity>.repository.ts` | Truy vấn Knex. Repository giữ kiểu Row nội bộ, đổi snake_case sang entity camelCase, kể cả từng phần tử khi phân trang. |
+| `<module>.module.ts`, `<module>.errors.ts`, `index.ts` | Lần lượt nối phụ thuộc, khai báo lỗi module và công bố những gì nơi khác được dùng. |
+
+Module lớn có thể có nhiều cặp `<entity>.model.ts` và `<entity>.repository.ts` trong `model/`.
+
+## Chiều phụ thuộc và luồng dữ liệu
+
+```mermaid
+flowchart LR
+  HTTP["http/"] --> Services["services/"] --> Model["model/"]
+```
+
+Service làm việc với kiểu nghiệp vụ và kiểu từ `model/`. DTO, schema Zod và `req`/`res` nằm ở lớp HTTP. Kiểu tham số repository thuộc `model/` để repository không phụ thuộc vào service. Nếu đầu vào use case trùng tham số repository, dùng trực tiếp kiểu đó. Ví dụ `UsersService.list` nhận `ListUsersParams`; schema HTTP vẫn suy ra `ListUsersQuery` riêng.
+
+```mermaid
+flowchart LR
+  Request["Request đã parse"] --> Input["Đầu vào service"]
+  Input --> Params["Tham số repository"] --> Query["Truy vấn DB"]
+  Row["Row từ DB"] --> Entity["Entity"] --> Result["Kết quả service"] --> DTO["DTO"]
+```
+
+Service trả entity hoặc kết quả riêng của use case. Controller map sang DTO và dựng envelope. Các giá trị như hash mật khẩu và digest token chỉ dùng nội bộ.
+
+## Một request đi qua đâu
+
+```mermaid
+flowchart TD
+  App["app.ts"] --> Global["Logger, Helmet, CORS, rate limit chung, compression, JSON"]
+  Global --> Router["mountRoutes dựng router cho từng nhóm"]
+  Router --> Before["before"] --> Authenticate["authenticate"] --> Authorize["authorize"]
+  Authorize --> Limit["rateLimit của route"] --> Parse["Parse theo schema"] --> Handler["Handler"]
+  Handler --> Controller["Controller"] --> Service["Service"] --> Repository["Repository"] --> DB["Postgres"]
+```
+
+Các middleware của route chạy theo khai báo. Lỗi đi qua error handler cuối `app.ts` và thành response theo [hợp đồng API](api-contract.md). Xem cách khai báo route trong [hướng dẫn thêm endpoint](../guides/add-endpoint.md).
+
+## Nối phụ thuộc
+
+- `server.ts` đọc cấu hình runtime, tạo cấu hình, logger và Knex cho app. Server giữ Redis và kiểm kết nối Postgres và Redis trước khi listen. CLI database đọc riêng cấu hình Postgres.
+- `createRouteGroups` tạo các module theo thứ tự phụ thuộc. Factory `create<Module>Module` tạo repository, service và controller qua constructor rồi trả route group. `createAppModule` dùng các nhóm route đó và dựng middleware xác thực từ `config.auth.jwt`.
+
+## Làm việc giữa các module
+
+Repository truy vấn bảng do module sở hữu. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Xem [hướng dẫn thêm module](../guides/add-module.md).
+
+Chưa chốt: kiểu cho truy vấn đọc có join, join chéo module, module khác dùng service hay repository, phụ thuộc vòng giữa module.
+
+## Job nền (đề xuất)
+
+Chạy job bằng `setInterval` ngay trong tiến trình dịch vụ. Background Worker trên Render cần gói trả phí, còn web service riêng vẫn có thể ngủ. Scheduler nhỏ trong `src/jobs/` của dịch vụ nhận mỗi job từ một file với `{ name, intervalMs, run }`.
+
+- Nếu bổ sung scheduler, `server.ts` khởi động scheduler sau khi listen. Test dựng app qua `app.ts` để không tự chạy job.
+- Bỏ lượt chạy nếu lượt trước chưa xong. Khi có nhiều instance, dùng `SKIP LOCKED` hoặc `pg_try_advisory_lock`. Khi tắt app, dừng scheduler và chờ job đang chạy xong.
+- Render Free có thể ngủ sau khoảng 15 phút không có request. Nghiệp vụ kiểm hạn phiên khi refresh và gửi mail ngay khi nhận yêu cầu. Job chỉ dọn phiên cũ và gửi lại mail lỗi.

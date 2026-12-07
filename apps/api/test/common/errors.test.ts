@@ -3,7 +3,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { AppException, createErrorHandler, createHttpLogger, createLogger } from '@repo/backend';
 import { COMMON_ERROR_CODE } from '@repo/contracts';
-import { ERROR_CODE_HTTP_STATUS, MODULE_ERROR_HTTP_STATUS } from '@/common/errors/http-status';
+import { ERROR_CODE_HTTP_STATUS, MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
 import { USER_ERROR_CODE, UserNotFoundException } from '@/modules/users/users.errors';
 
 describe('error codes', () => {
@@ -15,6 +15,7 @@ describe('error codes', () => {
 
   it('maps module codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.NOT_FOUND]).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.EMAIL_TAKEN]).toBe(409);
   });
 
   it('module exceptions carry their code and a default message', () => {

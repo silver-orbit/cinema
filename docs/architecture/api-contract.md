@@ -86,7 +86,7 @@ Mỗi endpoint khai báo danh sách trường được phép sắp xếp (spec l
 Code nghiệp vụ không tự trả status mà ném exception kế thừa `AppException` từ [`@repo/backend`](../../packages/backend/README.md#exception). Error handler đổi mã lỗi sang status theo bảng `ERROR_CODE_HTTP_STATUS`, đổi lỗi zod thành `VALIDATION`, lỗi body thành `BAD_REQUEST` hoặc `PAYLOAD_TOO_LARGE`, và mọi lỗi còn lại thành `INTERNAL`.
 
 - Mã chung (`COMMON_ERROR_CODE`) không có tiền tố và có sẵn exception: `ValidationException`, `UnauthorizedException`, `ForbiddenException`, `ResourceNotFoundException`, `ConflictException`, `TooManyRequestsException`…
-- Mỗi module có file `<module>.errors.ts` khai báo mã dạng `MODULE.CODE` (ví dụ `GENRE.NOT_FOUND`) và exception tương ứng (`GenreNotFoundException`). Thêm mã mới thì thêm vào `ERROR_CODE_HTTP_STATUS`; TypeScript báo lỗi nếu thiếu.
+- Mỗi module có file `<module>.errors.ts` khai báo mã dạng `MODULE.CODE` (ví dụ `GENRE.NOT_FOUND`) và exception tương ứng (`GenreNotFoundException`). Đặt mapping status của module cạnh khai báo mã lỗi. `src/common/errors/http-status.ts` gom các mapping để error handler và OpenAPI cùng dùng. TypeScript kiểm tra mỗi mã đã có status.
 
 ## Mã lỗi chung
 
@@ -114,6 +114,8 @@ Code nghiệp vụ không tự trả status mà ném exception kế thừa `AppE
 | `x-request-id` | Vào và ra | Service nhận giá trị từ request đến, không có thì tự tạo. Service gắn giá trị này vào log, trả lại trong response và chuyển tiếp khi gọi service khác |
 | `Authorization: Bearer <token>` | Vào | Access token của người dùng |
 | `RateLimit-*` | Ra | Thông tin giới hạn request |
+
+`authenticate` đặt `Cache-Control: no-store` ngay khi xử lý route cần xác thực, kể cả khi trả 401 hoặc 403. Route có thể đặt `noStore` trong `before` khi cần áp dụng header trước các bước khác của route.
 
 ## Gọi giữa các dịch vụ
 
