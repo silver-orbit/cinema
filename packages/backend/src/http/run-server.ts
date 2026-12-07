@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { Logger } from 'pino';
 
@@ -9,78 +8,66 @@ export type RunServerOptions = {
   service: string;
   port: number;
   logger: Logger;
+  /** `select 1`, Redis connect… Throws or takes over 30 seconds: exit 1. */
   start: () => Promise<void>;
   app: () => { listen(port: number): Server };
   stop: () => Promise<void>;
 };
 
+/** Owns the process: fatal errors exit 1, SIGTERM/SIGINT stop gracefully within 10 seconds. */
 export async function runServer({ service, port, logger, start, app, stop }: RunServerOptions) {
-  let startup: Promise<void> | undefined;
-  let server: Server | undefined;
-  let stopping = false;
-  let exitCode: number | undefined;
-
+  let exiting = false;
   const exit = (code: number) => {
-    exitCode = Math.max(exitCode ?? 0, code);
-    process.exitCode = exitCode;
-    setTimeout(() => process.exit(exitCode), 1000).unref();
-    logger.flush(() => process.exit(exitCode));
+    if (exiting) return;
+    exiting = true;
+    // Exit even if flushing the log hangs.
+    setTimeout(() => process.exit(code), 1000).unref();
+    logger.flush(() => process.exit(code));
   };
-  const fail = (message: string, err: unknown) => {
+  const fail = (message: string, err?: unknown) => {
     logger.fatal({ err }, message);
     exit(1);
   };
-  const shutdown = async (code: number) => {
+
+  let server: Server | undefined;
+  let stopping = false;
+  const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    const deadline = setTimeout(() => {
-      logger.fatal('shutdown timed out');
-      process.exit(1);
-    }, SHUTDOWN_TIMEOUT_MS);
+    setTimeout(() => fail('shutdown timed out'), SHUTDOWN_TIMEOUT_MS).unref();
     try {
-      await startup?.catch(() => undefined);
-      if (server?.listening) {
-        const listener = server;
-        await new Promise<void>((resolve, reject) => {
-          listener.close((err) => (err ? reject(err) : resolve()));
-        });
-      }
+      await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)));
       await stop();
-      exit(code);
+      exit(0);
     } catch (err) {
       fail('shutdown failed', err);
-    } finally {
-      clearTimeout(deadline);
     }
   };
 
   process.on('unhandledRejection', (err) => fail('unhandled rejection', err));
   process.on('uncaughtException', (err) => fail('uncaught exception', err));
-  process.on('SIGTERM', () => void shutdown(0));
-  process.on('SIGINT', () => void shutdown(0));
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 
   try {
-    startup = withTimeout(start(), START_TIMEOUT_MS);
-    await startup;
-    if (stopping) return;
-    server = app().listen(port);
-    await once(server, 'listening');
-    if (!stopping) logger.info(`${service} listening on port ${port}`);
+    await withTimeout(start(), START_TIMEOUT_MS);
+    const listener = app().listen(port);
+    server = listener;
+    await new Promise((resolve, reject) => {
+      listener.once('listening', resolve).once('error', reject);
+    });
   } catch (err) {
     logger.fatal({ err }, `${service} could not start`);
-    if (stopping) exit(1);
-    else await shutdown(1);
+    await withTimeout(stop(), SHUTDOWN_TIMEOUT_MS).catch(() => undefined);
+    exit(1);
+    return;
   }
+  logger.info(`${service} listening on port ${port}`);
 }
 
-async function withTimeout(task: Promise<void>, ms: number): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+function withTimeout(task: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+    task.then(resolve, reject).finally(() => clearTimeout(timer));
   });
-  try {
-    await Promise.race([task, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
