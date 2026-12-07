@@ -41,11 +41,11 @@ Có thể chạy lệnh Compose tương đương từ thư mục gốc.
 docker compose -f docker/compose.yaml -f docker/compose.local.yaml up --build --watch
 ```
 
-Mở web tại `http://localhost:5173`. Vite gọi API qua mạng Compose. Compose Watch đồng bộ code web và `packages/contracts/src/` vào container, rồi khởi động lại web khi spec OpenAPI đổi. Orval sinh client trong container. Backend đọc code qua bind mount và tự khởi động lại khi code app hoặc code trong `packages/backend/src/`, `packages/contracts/src/` thay đổi. Docker local dùng stage `dev` trong cùng Dockerfile với bản build thông thường. Khi đổi dependency hoặc cấu hình app, dừng rồi chạy lại lệnh trên để build lại image. Dùng `npm run docker:down` để dừng và gỡ container.
+Mở web tại `http://localhost:5173`. Vite gọi API qua mạng Compose. Để mở Swagger UI hoặc gọi API trực tiếp khi debug, dùng `http://127.0.0.1:3000`. API tắt tin cậy proxy trong cấu hình dev này, nên các request qua Vite dùng chung IP upstream để tính giới hạn. Compose Watch đồng bộ code web và `packages/contracts/src/` vào container, rồi khởi động lại web khi spec OpenAPI đổi. Orval sinh client trong container. Backend đọc code qua bind mount và tự khởi động lại khi code app hoặc code trong `packages/backend/src/`, `packages/contracts/src/` thay đổi. Docker local dùng stage `dev` trong cùng Dockerfile với bản build thông thường. Khi đổi dependency hoặc cấu hình app, dừng rồi chạy lại lệnh trên để build lại image. Dùng `npm run docker:down` để dừng và gỡ container.
 
 ## Chạy cả hệ thống bằng Docker
 
-Khi muốn thử image dùng để publish, dừng các app đang chạy trực tiếp trên máy rồi chạy `npm run docker:up`. Mở web tại `http://localhost:8080`.
+Khi muốn thử image dùng để publish, dừng các app đang chạy trực tiếp trên máy rồi chạy `npm run docker:up`. Mở web tại `http://localhost:8080`. API nhận request qua `http://localhost:8080/api/v1`. Để thử riêng `/docs`, xem [cách chạy một image backend](../infra/docker.md#chạy-thử-một-image-backend).
 
 ## Kiểm tra
 

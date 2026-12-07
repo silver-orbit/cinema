@@ -9,6 +9,7 @@ import {
   createHttpLogger,
   createRateLimit,
   notFoundHandler,
+  type RateLimitStore,
 } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import { createAppModule } from '@/app.module';
@@ -21,10 +22,11 @@ export type AppDeps = {
   config: ConfigService;
   db: Db;
   logger: Logger;
+  rateLimitStore?: RateLimitStore;
 };
 
-export function createApp({ config, db, logger }: AppDeps) {
-  const { routeGroups, authenticate } = createAppModule(config, db);
+export function createApp({ config, db, logger, rateLimitStore }: AppDeps) {
+  const { routeGroups, authenticate } = createAppModule(config, db, rateLimitStore);
   const openApiDocument = buildOpenApiDocument(routeGroups);
 
   const app = express();

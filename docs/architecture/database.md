@@ -18,7 +18,7 @@ Xem [cách viết migration và seed](../guides/write-migration.md).
 
 ## Schema API
 
-Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, giữ nguyên); thay đổi của Sprint 1 và các bảng `auth_*` nằm ở `20261206000000_add_auth.ts` (#37), kèm chuyển dữ liệu cũ (mật khẩu sang `auth_identities`, `locked` → `banned`). Các thay đổi tiếp theo dùng migration mới sau khi #37 merge. Dưới đây là tóm tắt.
+Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, giữ nguyên); thay đổi của Sprint 1 và các bảng `auth_*` nằm ở `20261206000000_add_auth.ts` (#37), kèm chuyển dữ liệu cũ (mật khẩu sang `auth_identities`, `locked` → `banned`). Login dùng các bảng này để tra password identity, mở phiên và lưu digest refresh token đầu tiên. Dưới đây là tóm tắt schema và các phần thiết kế còn lại.
 
 | Bảng | Schema | Ai viết migration |
 | --- | --- | --- |
@@ -28,10 +28,10 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
-### Transaction (thiết kế)
+### Transaction auth
 
-- Service mở transaction (`db.transaction(async (trx) => …)`). Repository chạy trong transaction bằng cách truyền `trx`. Repository và hàm dùng chung nhận `Knex | Knex.Transaction` làm tham số đầu (`auth.revokeAllSessions(trx, userId, reason)`).
-- Thứ tự khóa khi đổi trạng thái đăng nhập: dòng `users` → `auth_identities` → `auth_sessions` → `auth_refresh_tokens`. Mọi luồng (login, refresh, logout-all, đổi mật khẩu, ban) khóa theo đúng thứ tự này để không deadlock.
+- Service mở transaction (`db.transaction(async (trx) => …)`). Repository chạy trong transaction bằng cách truyền `trx`. Repository và hàm dùng chung nhận `Knex | Knex.Transaction` làm tham số đầu (`auth.revokeSessions(trx, userId, reason)`).
+- Thứ tự khóa khi đổi trạng thái đăng nhập: dòng `users` → `auth_identities` → `auth_sessions` → `auth_refresh_tokens`. Login áp dụng thứ tự này. Các luồng tiếp theo dùng cùng quy tắc khi ghi phiên hoặc identity. Xem [transaction auth](backend.md#transaction-auth).
 
 ### `users`
 

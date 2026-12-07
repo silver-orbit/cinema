@@ -1,8 +1,12 @@
 import { COMMON_ERROR_HTTP_STATUS } from '@repo/backend';
 // Import only the error definitions to avoid loading the route group.
+import { AUTH_ERROR_HTTP_STATUS } from '@/modules/auth/auth.errors';
 import { USER_ERROR_HTTP_STATUS } from '@/modules/users/users.errors';
 
-export const MODULE_ERROR_HTTP_STATUS = USER_ERROR_HTTP_STATUS;
+export const MODULE_ERROR_HTTP_STATUS = {
+  ...USER_ERROR_HTTP_STATUS,
+  ...AUTH_ERROR_HTTP_STATUS,
+};
 
 export const ERROR_CODE_HTTP_STATUS = {
   ...COMMON_ERROR_HTTP_STATUS,

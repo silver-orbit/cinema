@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { seed as seedAdmin } from '@/db/seeds/01_admin';
+import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { useTestDb } from './database';
 import { makeUser } from './factories/users';
 
@@ -42,6 +43,19 @@ describe('admin seed', () => {
       email_verified_at: null,
     });
     expect(await ctx.db('auth_identities').where({ user_id: customer.id })).toEqual([]);
+  });
+
+  it('rolls back the user when inserting the password identity fails', async () => {
+    process.env.SEED_ADMIN_EMAIL = 'admin@example.com';
+    process.env.SEED_ADMIN_PASSWORD = 'admin-password';
+    const insert = vi.spyOn(AuthRepository.prototype, 'createPasswordIdentity');
+    insert.mockRejectedValueOnce(new Error('Insert failed'));
+    try {
+      await expect(seedAdmin(ctx.db)).rejects.toThrow('Insert failed');
+      expect(await ctx.db('users').where({ email: 'admin@example.com' }).first()).toBeUndefined();
+    } finally {
+      insert.mockRestore();
+    }
   });
 
   it('refuses a partial or invalid configuration', async () => {

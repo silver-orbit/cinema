@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger } from '@repo/backend';
+import { createLogger, type RateLimitStore } from '@repo/backend';
+import type { Logger } from 'pino';
 import { createDb, type Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
 import { createApp } from '@/app';
@@ -7,6 +8,7 @@ import { AccessTokenService } from '@/common/auth';
 import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME, type Env } from '@/config';
 
 export const TEST_JWT_SECRET = 'test-only-jwt-key-with-at-least-32-characters';
+export const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6379';
 export const TEST_USER_ID = '00000000-0000-4000-8000-0000000000aa';
 
 export function testEnv(overrides: Record<string, string> = {}): Env {
@@ -14,7 +16,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
     DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://api:api@localhost:5432/cinema',
-    REDIS_URL: 'redis://localhost:6379',
+    REDIS_URL: TEST_REDIS_URL,
     JWT_SECRET: TEST_JWT_SECRET,
     ...overrides,
   });
@@ -25,12 +27,23 @@ export function testConfig(): ConfigService {
 }
 
 /** Knex connects lazily, so tests that never query run without Postgres. */
-export function createTestApp({ env = {}, db }: { env?: Record<string, string>; db?: Db } = {}) {
+export function createTestApp({
+  env = {},
+  db,
+  logger,
+  rateLimitStore,
+}: {
+  env?: Record<string, string>;
+  db?: Db;
+  logger?: Logger;
+  rateLimitStore?: RateLimitStore;
+} = {}) {
   const parsedEnv = testEnv(env);
   return createApp({
     config: new ConfigService(parsedEnv),
     db: db ?? createDb(DB_SCHEMA, parsedEnv),
-    logger: createLogger(parsedEnv, SERVICE_NAME),
+    logger: logger ?? createLogger(parsedEnv, SERVICE_NAME),
+    rateLimitStore,
   });
 }
 

@@ -7,6 +7,10 @@ services:
   api:
     <<: *backend-dev
     image: cinema-api:local
+    environment:
+      TRUST_PROXY: 0
+    ports:
+      - '127.0.0.1:3000:3000'
     volumes:
       - ../apps/api/src:/repo/apps/api/src:ro
       - ../packages/backend/src:/repo/packages/backend/src:ro

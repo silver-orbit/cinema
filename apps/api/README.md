@@ -32,8 +32,13 @@ Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api
 | --- | --- | --- |
 | GET | `/health` | Trạng thái dịch vụ |
 | GET | `/docs` | Swagger UI (`/docs/openapi.json` là spec) |
+| POST | `/api/v1/auth/login` | Đăng nhập bằng email và mật khẩu, nhận access token và refresh cookie |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
+
+Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/features/auth.md#đăng-nhập-và-phiên).
+
+Các module khác nhận `AuthService` qua composition để gọi `createSession(trx, userId, { remember, client })` và `revokeSessions(trx, userId, reason, { exceptSessionId }?)`. Xem [thứ tự khóa](../../docs/architecture/backend.md#transaction-auth).
 
 ## Bảng dữ liệu (schema `api`)
 
@@ -48,4 +53,4 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 ## Test
 
-`npm test` chạy Vitest và Supertest. Test migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Các case chỉ kiểm JWT, quyền hoặc schema dùng Knex lazy và không mở kết nối DB. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ.
+`npm test` chạy Vitest và Supertest. Test login, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Các case chỉ kiểm JWT, quyền hoặc schema dùng Knex lazy và không mở kết nối DB. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ. Test rate limit login dùng Redis qua `TEST_REDIS_URL`.

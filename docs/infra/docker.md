@@ -35,11 +35,11 @@ API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Đi�
 
 ## Chạy cả hệ thống bằng Docker
 
-Dừng các backend đang chạy trực tiếp trên máy để giải phóng cổng 3000–3002. Chạy `npm run docker:up` để build bốn image và khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
+Dừng các backend đang chạy trực tiếp trên máy nếu chúng chiếm các cổng Compose sẽ mở. Chạy `npm run docker:up` để build bốn image và khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
 
 Để dev trong container với hot reload, chạy `npm run docker:local`. Xem [lệnh Compose tương đương](../setup/local-development.md#dev-trong-docker).
 
-Compose dùng `/health` để kiểm tra trạng thái các backend, chờ API đạt health check rồi mới khởi động web. Web chạy qua Nginx tại `http://localhost:8080`.
+Compose dùng `/health` để kiểm tra trạng thái các backend, chờ API đạt health check rồi mới khởi động web. Web chạy qua Nginx tại `http://localhost:8080`. Gọi API qua `http://localhost:8080/api/v1`. Compose thường không mở cổng API ra host. Nginx ghi đè `X-Forwarded-For` bằng địa chỉ của client và API tin một hop proxy.
 
 Dùng `npm run docker:logs` để theo dõi log. Nếu chỉ cần build image, chạy `docker compose -f docker/compose.yaml build` hoặc thêm tên app, chẳng hạn `api`. Khi thử xong, chạy `npm run docker:down`.
 
@@ -73,9 +73,9 @@ Dockerfile gồm các stage:
 Compose khởi động Postgres, Redis và tạo user database cho API trước khi chạy image.
 
 ```bash
-docker compose -f docker/compose.yaml run --rm --build -p 3000:3000 api
+docker compose -f docker/compose.yaml run --rm --build -e TRUST_PROXY=0 -p 127.0.0.1:3000:3000 api
 ```
 
-Mở `http://localhost:3000/health`.
+Mở `http://127.0.0.1:3000/health` hoặc `http://127.0.0.1:3000/docs`. Chế độ này gọi trực tiếp vào API nên đặt `TRUST_PROXY=0`.
 
 Image được build và đẩy lên GHCR trong [workflow staging](../workflow/deploy.md#staging). Render lấy image backend từ GHCR; web chạy trên Vercel (xem [môi trường](../architecture/overview.md#môi-trường)).

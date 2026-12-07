@@ -7,11 +7,12 @@ import { UsersService } from './services/users.service';
 
 export type UsersModule = {
   routes: RouteGroup;
+  repository: UsersRepository;
 };
 
 export function createUsersModule(db: Db): UsersModule {
   const repository = new UsersRepository(db);
   const controller = new UsersController(new UsersService(repository));
 
-  return { routes: usersRoutes(controller) };
+  return { routes: usersRoutes(controller), repository };
 }
