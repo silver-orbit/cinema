@@ -160,7 +160,7 @@ describe('createRateLimit when Redis fails', () => {
     expect((await fetch(baseUrl)).status).toBe(200);
     expect((await fetch(baseUrl)).status).toBe(200);
     expect(warn).toHaveBeenCalledWith(
-      { err: expect.objectContaining({ cause: failure }), rateLimit: 'broken' },
+      { err: expect.objectContaining({ cause: failure }) as unknown, rateLimit: 'broken' },
       expect.stringContaining('allowing request'),
     );
   });
