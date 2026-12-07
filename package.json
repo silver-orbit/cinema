@@ -13,7 +13,7 @@
     "install:all": "npm ci",
     "build": "turbo run build",
     "db:setup": "npm run db:setup -w apps/api -w apps/payment -w apps/notification",
-    "docker:infra": "docker compose -f docker/compose.yaml up -d --wait postgres mailpit && docker compose -f docker/compose.yaml run --rm db-init",
+    "docker:infra": "docker compose -f docker/compose.yaml up -d --wait postgres redis mailpit && docker compose -f docker/compose.yaml run --rm db-init",
     "docker:local": "docker compose -f docker/compose.yaml -f docker/compose.local.yaml up --build --watch",
     "docker:up": "docker compose -f docker/compose.yaml up -d --build",
     "docker:down": "docker compose -f docker/compose.yaml down",

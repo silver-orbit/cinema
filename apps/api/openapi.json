@@ -164,7 +164,7 @@
             "type": "string",
             "enum": [
               "active",
-              "locked"
+              "banned"
             ]
           },
           "emailVerified": {
@@ -316,7 +316,7 @@
               "type": "string",
               "enum": [
                 "active",
-                "locked"
+                "banned"
               ]
             },
             "required": false,

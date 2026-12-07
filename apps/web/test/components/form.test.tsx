@@ -1,10 +1,7 @@
-// @vitest-environment jsdom
-
-import '@testing-library/jest-dom/vitest';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useForm } from 'react-hook-form';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,8 +40,6 @@ function EmailForm() {
     </Form>
   );
 }
-
-afterEach(cleanup);
 
 describe('Form', () => {
   it('links the label to the input', () => {

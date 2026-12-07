@@ -1,13 +1,8 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import {
-  AppException,
-  COMMON_ERROR_CODE,
-  createErrorHandler,
-  createHttpLogger,
-  createLogger,
-} from '@repo/backend';
+import { AppException, createErrorHandler, createHttpLogger, createLogger } from '@repo/backend';
+import { COMMON_ERROR_CODE } from '@repo/contracts';
 import { ERROR_CODE_HTTP_STATUS, MODULE_ERROR_HTTP_STATUS } from '@/common/errors/http-status';
 import { USER_ERROR_CODE, UserNotFoundException } from '@/modules/users/users.errors';
 

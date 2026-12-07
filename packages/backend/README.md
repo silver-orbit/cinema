@@ -30,12 +30,13 @@ Khai báo trong `package.json` của app:
 - Thêm dependency mới cho package thì thêm luôn vào cả ba app.
 - `pino-pretty` để ở `devDependencies` của app, chỉ dùng khi `NODE_ENV=development`.
 
-Có hai đường import:
+Có ba đường import:
 
 | Import | Nội dung |
 | --- | --- |
-| `@repo/backend` | Logger, exception, middleware, service client |
-| `@repo/backend/database` | `createDb`, `runDatabaseCommand` (tách riêng để code không dùng database không kéo Knex vào) |
+| `@repo/backend` | Logger, exception, middleware, service client, `runServer` |
+| `@repo/backend/database` | `createDb`, `checkDatabase`, `runDatabaseCommand` (tách riêng để code không dùng database không kéo Knex vào) |
+| `@repo/backend/redis` | `createRedis` và kiểu `RedisClient` |
 
 ## Dựng app
 
@@ -68,6 +69,7 @@ import { createLogger } from '@repo/backend';
 const logger = createLogger(env, 'api'); // env cần LOG_LEVEL, NODE_ENV
 ```
 
+- Env schema của app dùng `z.enum(NODE_ENVS)` và `z.enum(LOG_LEVELS)` (kiểu `NodeEnv`, `LogLevel`). Tên dịch vụ lấy từ `SERVICE_NAMES`; mỗi app khai báo `SERVICE_NAME` với `satisfies ServiceName`.
 - Log JSON bằng pino, mỗi dòng có `service`. `NODE_ENV=development` in một dòng dễ đọc qua `pino-pretty`, `test` tắt log.
 - Ẩn `authorization`, `cookie`, `x-api-key` trong request và `set-cookie` trong response.
 - `createHttpLogger(logger)` log mỗi request (bỏ `/health`): 5xx là `error`, 4xx là `warn`.
@@ -89,11 +91,11 @@ Mọi exception nhận các tùy chọn sau, đều không bắt buộc:
 | Tùy chọn | Dùng để |
 | --- | --- |
 | `message` | Câu tiếng Anh trả cho client. Mỗi exception có câu mặc định |
-| `details` | Lỗi theo từng trường, trả trong `errors` |
+| `details` | Lỗi theo từng trường dùng kiểu `ErrorDetail` từ `@repo/contracts`, trả trong `errors` |
 | `cause` | Lỗi gốc, chỉ ghi vào log |
 | `retryAfterSeconds` | Đặt header `Retry-After` (dùng với 429, 503) |
 
-Exception có sẵn (`COMMON_ERROR_CODE`, status trong `COMMON_ERROR_HTTP_STATUS`):
+Các exception dùng mã từ `COMMON_ERROR_CODE` của `@repo/contracts`. Status tương ứng nằm trong `COMMON_ERROR_HTTP_STATUS`.
 
 | Exception | `code` | Status |
 | --- | --- | --- |
@@ -139,6 +141,14 @@ Status của mã module đặt trong bảng của app (ở api là `MODULE_ERROR
 | `createErrorHandler(moduleStatuses?)` | Đổi mọi lỗi thành response lỗi chung (`ErrorResponse` của `@repo/contracts`). Lỗi zod → `400 VALIDATION` kèm `errors`. Body quá lớn → `413`, JSON hỏng → `400 BAD_REQUEST`. Trùng khóa Postgres (`23505`) chưa được module xử lý → `409`. Mã không có trong bảng và lỗi lạ → `500 INTERNAL`, chỉ trả câu chung. Lỗi từ 500 trở lên được ghi log `error` |
 | `notFoundHandler` | Route không tồn tại → `404 NOT_FOUND` |
 | `createRateLimit({ limit, windowMs?, key? })` | Giới hạn số request trong một cửa sổ thời gian. Xem [Rate limit](#rate-limit) |
+
+Lỗi Postgres được ánh xạ sang response HTTP theo SQLSTATE. Response dùng thông báo chung, còn mã lỗi và thông tin ràng buộc được ghi vào log của server.
+
+| SQLSTATE | HTTP |
+| --- | --- |
+| `23505`, `23503` | 409 |
+| `23514`, `23502` | 422 |
+| `22P02` | 400 |
 
 ## Rate limit
 
@@ -198,6 +208,38 @@ Chọn `key` theo thứ cần chặn:
 
 Trên Render, request đi qua load balancer. App phải đặt `app.set('trust proxy', env.TRUST_PROXY)` với `TRUST_PROXY=1` thì `req.ip` mới là IP người dùng. Để `0` thì mọi người có chung IP của load balancer và hết lượt cùng lúc; đặt lớn hơn số proxy thật thì client tự ghi `X-Forwarded-For` để đổi IP.
 
+## Redis
+
+Import từ `@repo/backend/redis`. `createRedis(env, logger)` dùng `REDIS_URL` và trả về client để app quản lý vòng đời kết nối. Client tự kết nối lại khi mất mạng và ghi lỗi kết nối ở mức `warn`. Xem [quy ước Redis](../../docs/architecture/redis.md).
+
+## Khởi động server
+
+```ts
+import { runServer } from '@repo/backend';
+import { checkDatabase } from '@repo/backend/database';
+import { createRedis } from '@repo/backend/redis';
+
+const redis = createRedis(env, logger);
+
+await runServer({
+  service: SERVICE_NAME,
+  port: env.PORT,
+  logger,
+  start: async () => {
+    await checkDatabase(db);
+    await redis.connect();
+  },
+  app: () => createApp({ env, db, logger, redis }),
+  stop: async () => {
+    await Promise.all([redis.isOpen ? redis.close() : undefined, db.destroy()]);
+  },
+});
+```
+
+- `checkDatabase(db)` chạy `select 1`. `runServer` gọi `start` trước khi listen. Nếu `start` lỗi hoặc vượt 30 giây, server ghi log `fatal`, thử dọn tài nguyên rồi thoát mã 1.
+- Với `unhandledRejection` hoặc `uncaughtException`, server ghi log `fatal` rồi thoát mã 1.
+- Với `SIGTERM` hoặc `SIGINT`, server ngừng nhận kết nối, chờ request đang xử lý rồi gọi `stop`. Sau 10 giây, timer báo lỗi shutdown nếu tiến trình còn chạy. Khi thoát, server chờ logger flush tối đa một giây.
+
 ## Gọi dịch vụ khác
 
 ```ts
@@ -244,7 +286,7 @@ import { createDb } from '@repo/backend/database';
 const db = createDb('api', env); // env cần DATABASE_URL, DB_STATEMENT_TIMEOUT_MS
 ```
 
-`createDb(schema, env)` tạo Knex với `searchPath` là schema của dịch vụ, pool 0–10 kết nối và đặt `statement_timeout` cho mỗi kết nối. Mỗi dịch vụ chỉ dùng schema của mình.
+`createDb(schema, env)` tạo Knex với `searchPath` là schema của dịch vụ, pool 0–10 kết nối và đặt `statement_timeout` cho mỗi kết nối. Cột Postgres `date` được đọc dưới dạng chuỗi `YYYY-MM-DD`, giữ nguyên ngày theo dữ liệu đã lưu. Mỗi dịch vụ chỉ dùng schema của mình.
 
 `runDatabaseCommand` chạy lệnh database cho `src/db/cli.ts` của mỗi app:
 

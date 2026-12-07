@@ -1,0 +1,59 @@
+# Redis
+
+Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit và mã OTP. Dữ liệu cần giữ lâu, cần transaction hay cần tra cứu lại thì để ở [Postgres](database.md).
+
+## Môi trường
+
+| Môi trường | Redis | Ghi chú |
+| --- | --- | --- |
+| Local | Service `redis` trong `docker/compose.yaml`, chạy cùng `npm run docker:infra` | `REDIS_URL=redis://localhost:6379` trong `.env.example` |
+| CI | Service container Redis trên cổng 6379 | Cho test rate limit và OTP |
+| Staging, production | Upstash (vùng Singapore, cùng vùng với Render), mỗi môi trường một database | Chỉ lead cấu hình |
+
+- Kết nối bằng thư viện `redis` (node-redis) qua `REDIS_URL`. Upstash dùng URL `rediss://` (TLS).
+- `@repo/backend/redis` có `createRedis(env, logger)`. `server.ts` của api mở kết nối trước khi listen, truyền client cho `createApp` rồi đóng kết nối khi tắt. #38 bổ sung `redisRateLimitStore` cho rate limit từng route.
+- Local chạy `redis-server --maxmemory-policy noeviction`, giống Upstash.
+- Tắt eviction trên Upstash. Mọi key đều có TTL, nên Redis không đầy.
+- Gói miễn phí của Upstash giới hạn số lệnh mỗi tháng, nên chỉ đưa vào Redis những gì cần. Giới hạn toàn cục cho mọi request vẫn đếm trong bộ nhớ.
+
+## Đặt tên key
+
+`<service>:<module>:<việc>:<định danh>`, viết thường, nối bằng dấu hai chấm. Ví dụ `api:otp:email_verification:<userId>`. Thêm loại key mới thì ghi vào bảng dưới đây.
+
+| Key | Kiểu | TTL | Dùng cho |
+| --- | --- | --- | --- |
+| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`login-ip`, `login-email`, `refresh`) |
+| `api:otp:<purpose>:<userId>` | hash `{ codeHash, attempts, target? }` | 600 giây | Mã OTP đang hiệu lực |
+| `api:otp:cooldown:<purpose>:<userId>` | string | 60 giây | Chờ trước khi gửi lại mã |
+
+`purpose` là `email_verification`, `password_reset`, `email_change`. `target` là email mới, chỉ có ở `email_change`.
+
+## Rate limit (#38)
+
+- `createRateLimit({ name, limit, store })` đếm trong Redis khi có `store` (`redisRateLimitStore`), không có thì đếm trong bộ nhớ.
+- Mỗi limit có `name` riêng để bộ đếm của các route không lẫn nhau.
+- Redis lỗi thì cho request đi tiếp (`passOnStoreError`) và ghi log `warn`, không trả 500.
+
+## OTP
+
+Quy tắc nghiệp vụ ở [Auth](auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
+
+**Gửi mã**
+
+1. `SET api:otp:cooldown:<purpose>:<userId> 1 NX EX 60`. Lệnh trả rỗng nghĩa là chưa đủ 60 giây: trả `AUTH.OTP_RESEND_TOO_SOON`, số giây chờ lấy từ `TTL` của key.
+2. Ghi đè `api:otp:<purpose>:<userId>` bằng `{ codeHash, attempts: 0, target? }` và `EXPIRE 600` trong một `MULTI`. Mã cũ mất hiệu lực vì bị ghi đè.
+
+**Nhập mã**: một Lua script chạy nguyên tử:
+
+1. Không có key (hết hạn, đã dùng, chưa gửi): trả `INVALID`.
+2. `HINCRBY attempts 1`. Lớn hơn 5 thì `DEL` key, trả `ATTEMPTS_EXCEEDED`.
+3. `codeHash` khác hash của mã vừa nhập: trả `INVALID`, giữ key.
+4. Đúng: `DEL` key, trả `target`.
+
+Hai request cùng gửi một mã đúng thì chỉ một request qua; hai request sai cùng lúc vẫn được đếm đủ.
+
+- `codeHash` là HMAC-SHA256 của mã với `AUTH_OTP_SECRET`. Redis không giữ mã gốc.
+- Redis không nằm trong transaction của Postgres. Luồng dùng OTP kiểm mã trước, rồi mới mở transaction để ghi Postgres. Transaction lỗi thì mã đã bị xóa, người dùng xin mã mới.
+- Tạo mã sau khi transaction tạo user đã commit, rồi gửi mail.
+- Redis không phản hồi khi gửi hoặc kiểm mã: trả `SERVICE_UNAVAILABLE` (503).
+- Gửi lại mã đặt `attempts` về 0. Thời gian chờ 60 giây và rate limit trên endpoint nhập mã giữ cho việc đoán mã không khả thi.

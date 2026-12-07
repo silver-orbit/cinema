@@ -1,12 +1,8 @@
-export type ExceptionDetail = {
-  readonly field?: string;
-  readonly message: string;
-  readonly code?: string;
-};
+import type { ErrorDetail } from '@repo/contracts';
 
 export type AppExceptionOptions = {
   readonly message?: string;
-  readonly details?: ExceptionDetail[];
+  readonly details?: ErrorDetail[];
   readonly cause?: unknown;
   /** Sent as the Retry-After header (used with 429 and 503). */
   readonly retryAfterSeconds?: number;
@@ -15,7 +11,7 @@ export type AppExceptionOptions = {
 /** Base class for every expected error. The error handler maps `code` to an HTTP status. */
 export abstract class AppException extends Error {
   abstract readonly code: string;
-  readonly details?: ExceptionDetail[];
+  readonly details?: ErrorDetail[];
   readonly retryAfterSeconds?: number;
 
   constructor(

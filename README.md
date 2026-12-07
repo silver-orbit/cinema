@@ -18,7 +18,7 @@ Các app và package dùng chung thuộc npm workspaces, dùng một `package-lo
 
 ## Bắt đầu
 
-Cài Node.js 24, Docker và các dependency, rồi tạo file `.env` theo [hướng dẫn chạy local](docs/setup/local-development.md). Sau đó, dùng Docker để chạy Postgres và Mailpit, rồi khởi động các app trên máy.
+Cài Node.js 24, Docker và các dependency, rồi tạo file `.env` theo [hướng dẫn chạy local](docs/setup/local-development.md). Sau đó, dùng Docker để chạy Postgres, Redis và Mailpit, rồi khởi động các app trên máy.
 
 ```bash
 npm run docker:infra
@@ -37,7 +37,7 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 | `build` | Build cả bốn app bằng Turbo |
 | `check` | Chạy lint, typecheck, test và build bằng Turbo |
 | `lint`, `typecheck`, `test` | Chạy riêng từng bước kiểm tra |
-| `docker:infra` | Khởi động Postgres và Mailpit, tạo user Postgres cho từng service |
+| `docker:infra` | Khởi động Postgres, Redis và Mailpit, tạo user Postgres cho từng service |
 | `db:setup` | Migrate và seed database của cả ba backend |
 | `docker:local` | Chạy dev trong container có hot reload |
 | `docker:up` | Build image và chạy cả hệ thống bằng Docker |
@@ -47,13 +47,14 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 
 ## Docker
 
-Chạy `npm run docker:up` để khởi động cả sáu dịch vụ ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
+Chạy `npm run docker:up` để khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
 
 Chạy `npm run docker:local` để dev trong container có hot reload. Xem thêm [lệnh Compose tương đương](docs/setup/local-development.md#dev-trong-docker).
 
 | Dịch vụ | Địa chỉ trên máy | Chạy khi |
 | --- | --- | --- |
 | Postgres | `127.0.0.1:5432` | Chạy hạ tầng hoặc cả hệ thống |
+| Redis | `127.0.0.1:6379` | Chạy hạ tầng hoặc cả hệ thống |
 | Mailpit SMTP | `localhost:1025` | Chạy hạ tầng hoặc cả hệ thống |
 | Mailpit UI | `http://localhost:8025` | Chạy hạ tầng hoặc cả hệ thống |
 | API | `http://localhost:3000` | Cả hệ thống |

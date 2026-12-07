@@ -6,6 +6,7 @@ import { createDb } from '@repo/backend/database';
 export function createTestApp(overrides: Record<string, string> = {}) {
   const env = loadEnv({
     NODE_ENV: 'test',
+    REDIS_URL: 'redis://localhost:6379',
     DATABASE_URL: 'postgres://api:api@localhost:5432/cinema_test',
     ...overrides,
   });

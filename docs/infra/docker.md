@@ -2,11 +2,12 @@
 
 ## Chạy hạ tầng local
 
-Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgres và Mailpit. Khi cả hai đã sẵn sàng, chạy `npm run dev` theo [hướng dẫn chạy local](../setup/local-development.md).
+Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit. Khi các dịch vụ đã sẵn sàng, chạy `npm run dev` theo [hướng dẫn chạy local](../setup/local-development.md).
 
 | Dịch vụ | Địa chỉ trên máy |
 | --- | --- |
 | Postgres | `127.0.0.1:5432` |
+| Redis | `127.0.0.1:6379` (chính sách `noeviction`) |
 | Mailpit SMTP | `localhost:1025` |
 | Mailpit UI | `http://localhost:8025` |
 
@@ -29,6 +30,8 @@ Postgres có một database `cinema`. Mỗi backend dùng user và schema riêng
 Compose đọc `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` và mật khẩu của ba user (`API_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`) từ `docker/.env`. Giá trị mặc định khớp với `.env.example` của từng backend. Nếu đổi các giá trị này, cập nhật `DATABASE_URL` trong `.env` của từng backend chạy trực tiếp trên máy. Với backend trong container, Compose tự tạo URL từ các giá trị đó và dùng tên máy chủ `postgres`. Tránh ký tự cần mã hóa trong URL kết nối.
 
 `npm run docker:down` dừng và gỡ các container, giữ lại volume Postgres. Để reset database local, chạy `docker compose -f docker/compose.yaml down -v` rồi khởi động lại hạ tầng. Tùy chọn `-v` xóa toàn bộ dữ liệu trong volume Postgres. Mở giao diện Mailpit để xem email ứng dụng đã gửi.
+
+API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Đặt `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong `docker/.env` để tạo admin khi container chạy `setup`. Có thể đặt thêm `SEED_ADMIN_NAME`.
 
 ## Chạy cả hệ thống bằng Docker
 
@@ -67,10 +70,10 @@ Dockerfile gồm các stage:
 
 ## Chạy thử một image backend
 
-Cần một Postgres có user và schema của service đó:
+Compose khởi động Postgres, Redis và tạo user database cho API trước khi chạy image.
 
 ```bash
-docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://api:api@host.docker.internal:5432/cinema cinema-api
+docker compose -f docker/compose.yaml run --rm --build -p 3000:3000 api
 ```
 
 Mở `http://localhost:3000/health`.

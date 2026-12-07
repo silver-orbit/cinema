@@ -1,4 +1,4 @@
-import { errorResponseSchema, successResponseSchema } from '@repo/contracts';
+import { errorResponseSchema, REQUEST_ID_HEADER, successResponseSchema } from '@repo/contracts';
 import axios, { isAxiosError, type AxiosRequestConfig } from 'axios';
 import { z } from 'zod';
 import { AppException, GatewayTimeoutException, ServiceUnavailableException } from '../errors';
@@ -45,7 +45,9 @@ export function createServiceClient({ baseUrl, timeoutMs = 5000, headers }: Serv
     schema: S,
     { requestId, ...config }: ServiceRequest,
   ): Promise<z.output<S>> {
-    const headers = requestId ? { ...config.headers, 'x-request-id': requestId } : config.headers;
+    const headers = requestId
+      ? { ...config.headers, [REQUEST_ID_HEADER]: requestId }
+      : config.headers;
     try {
       const response = await http.request<unknown>({ ...config, headers });
       return schema.parse(envelopeSchema.parse(response.data).data);
