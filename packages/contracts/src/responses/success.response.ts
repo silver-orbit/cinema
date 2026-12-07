@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export function successResponseSchema(data: z.ZodType) {
+export function successResponseSchema<T extends z.ZodType>(data: T) {
   return z.object({
     success: z.literal(true),
     data,
