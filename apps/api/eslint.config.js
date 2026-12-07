@@ -12,7 +12,7 @@ export default defineConfig([
     files: ['src/**/*.ts', 'test/**/*.ts'],
     languageOptions: {
       globals: globals.node,
-      parserOptions: { projectService: true },
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'warn',
