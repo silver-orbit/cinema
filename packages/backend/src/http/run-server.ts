@@ -36,7 +36,7 @@ export async function runServer({ service, port, logger, start, app, stop }: Run
     const deadline = setTimeout(() => {
       logger.fatal('shutdown timed out');
       process.exit(1);
-    }, SHUTDOWN_TIMEOUT_MS).unref();
+    }, SHUTDOWN_TIMEOUT_MS);
     try {
       await startup?.catch(() => undefined);
       if (server?.listening) {
