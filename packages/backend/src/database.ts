@@ -7,6 +7,9 @@ import type { Client } from 'pg';
 
 export type Db = Knex;
 
+/** OID of Postgres `date`. */
+const DATE_OID = 1082;
+
 type DatabaseEnv = {
   DATABASE_URL: string;
   DB_STATEMENT_TIMEOUT_MS: number;
@@ -21,6 +24,8 @@ export function createDb(schema: string, env: DatabaseEnv): Db {
       min: 0,
       max: 10,
       afterCreate(conn: Client, done: (error?: Error) => void) {
+        // Keep `date` as 'YYYY-MM-DD', not a Date at local midnight.
+        conn.setTypeParser(DATE_OID, (value: string) => value);
         conn
           .query(`SET statement_timeout = ${env.DB_STATEMENT_TIMEOUT_MS}`)
           .then(() => done(), done);

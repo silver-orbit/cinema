@@ -26,6 +26,12 @@ describe('migration add_auth', () => {
       { provider: 'password', subject: user.id, secret_hash: 'hash' },
     ]);
 
+    await db('users').where({ id: user.id }).update({ date_of_birth: '2000-02-29' });
+    expect(await db('users').where({ id: user.id }).first()).toHaveProperty(
+      'date_of_birth',
+      '2000-02-29',
+    );
+
     await db.transaction(addAuth.down);
 
     expect(await db('users').where({ id: user.id }).first()).toMatchObject({
