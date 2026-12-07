@@ -21,6 +21,14 @@ export type User = {
   updatedAt: Date;
 };
 
+export type NewUser = {
+  /** Lower case. */
+  email: string;
+  fullName: string;
+  role: Role;
+  emailVerifiedAt: Date | null;
+};
+
 export const USER_SORT_FIELDS = ['createdAt', 'email', 'fullName'] as const;
 export type UserSortField = (typeof USER_SORT_FIELDS)[number];
 

@@ -1,7 +1,8 @@
+import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import { toOffset, toOrderBy } from '@/common/requests';
-import type { ListUsersParams, User, UserSortField } from './users.model';
+import type { ListUsersParams, NewUser, User, UserSortField } from './users.model';
 
 type UserRow = {
   id: string;
@@ -38,6 +39,10 @@ const SORT_COLUMNS: Record<UserSortField, string> = {
 export class UsersRepository {
   constructor(private readonly db: Db) {}
 
+  with(trx: Knex.Transaction): UsersRepository {
+    return new UsersRepository(trx);
+  }
+
   private users() {
     return this.db<UserRow>('users');
   }
@@ -73,6 +78,32 @@ export class UsersRepository {
 
   async findById(id: string): Promise<User | undefined> {
     const row = await this.users().where({ id }).first(USER_COLUMNS);
+    return row && toUser(row);
+  }
+
+  /** Email must already be lower case. */
+  async findByEmail(email: string): Promise<User | undefined> {
+    const row = await this.users().where({ email }).first(USER_COLUMNS);
+    return row && toUser(row);
+  }
+
+  /** Acquire before other auth locks. Requires a transaction. */
+  async lockById(id: string): Promise<User | undefined> {
+    const row = await this.users().where({ id }).forUpdate().first(USER_COLUMNS);
+    return row && toUser(row);
+  }
+
+  async createIfEmailFree(user: NewUser): Promise<User | undefined> {
+    const [row] = await this.users()
+      .insert({
+        email: user.email,
+        full_name: user.fullName,
+        role: user.role,
+        email_verified_at: user.emailVerifiedAt,
+      })
+      .onConflict('email')
+      .ignore()
+      .returning<UserRow[]>(USER_COLUMNS);
     return row && toUser(row);
   }
 }
