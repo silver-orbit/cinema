@@ -87,7 +87,14 @@ describe('app', () => {
     );
     expect(res.body).toEqual(generated);
     expect(Object.keys(res.body.components.securitySchemes)).toEqual(['bearerAuth']);
-    expect(Object.keys(res.body.paths).sort()).toEqual(['/users', '/users/{id}']);
+    expect(Object.keys(res.body.paths).sort()).toEqual(['/auth/login', '/users', '/users/{id}']);
+    expect(res.body.paths['/auth/login'].post).toMatchObject({
+      operationId: 'login',
+      security: [],
+    });
+    expect(res.body.paths['/auth/login'].post.responses['200'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
     expect(res.body.paths['/users'].get).toMatchObject({
       operationId: 'listUsers',
       security: [{ bearerAuth: [] }],

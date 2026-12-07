@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AppException, createErrorHandler, createHttpLogger, createLogger } from '@repo/backend';
 import { COMMON_ERROR_CODE } from '@repo/contracts';
 import { ERROR_CODE_HTTP_STATUS, MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
+import { AUTH_ERROR_CODE } from '@/modules/auth/auth.errors';
 import { USER_ERROR_CODE, UserNotFoundException } from '@/modules/users/users.errors';
 
 describe('error codes', () => {
@@ -16,6 +17,12 @@ describe('error codes', () => {
   it('maps module codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.NOT_FOUND]).toBe(404);
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.EMAIL_TAKEN]).toBe(409);
+  });
+
+  it('maps login error codes', () => {
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.INVALID_CREDENTIALS]).toBe(401);
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.EMAIL_NOT_VERIFIED]).toBe(403);
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.ACCOUNT_BANNED]).toBe(403);
   });
 
   it('module exceptions carry their code and a default message', () => {

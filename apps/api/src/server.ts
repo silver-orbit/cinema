@@ -1,6 +1,6 @@
 import { createLogger, runServer } from '@repo/backend';
 import { checkDatabase, createDb } from '@repo/backend/database';
-import { createRedis } from '@repo/backend/redis';
+import { createRedis, redisRateLimitStore } from '@repo/backend/redis';
 import { createApp } from '@/app';
 import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME } from '@/config';
 
@@ -18,7 +18,13 @@ await runServer({
     await checkDatabase(db);
     await redis.connect();
   },
-  app: () => createApp({ config, db, logger }),
+  app: () =>
+    createApp({
+      config,
+      db,
+      logger,
+      rateLimitStore: redisRateLimitStore(redis, SERVICE_NAME, logger),
+    }),
   stop: async () => {
     await Promise.all([redis.isOpen ? redis.close() : undefined, db.destroy()]);
   },
