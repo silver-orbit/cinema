@@ -86,13 +86,46 @@ describe('app', () => {
       readFileSync(new URL('../openapi.json', import.meta.url), 'utf8'),
     );
     expect(res.body).toEqual(generated);
-    expect(Object.keys(res.body.components.securitySchemes)).toEqual(['bearerAuth']);
-    expect(Object.keys(res.body.paths).sort()).toEqual(['/auth/login', '/users', '/users/{id}']);
+    expect(res.body.components.securitySchemes).toMatchObject({
+      bearerAuth: { type: 'http', scheme: 'bearer' },
+      refreshCookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
+    });
+    expect(Object.keys(res.body.paths).sort()).toEqual([
+      '/auth/login',
+      '/auth/logout',
+      '/auth/logout-all',
+      '/auth/refresh',
+      '/users',
+      '/users/{id}',
+    ]);
     expect(res.body.paths['/auth/login'].post).toMatchObject({
       operationId: 'login',
       security: [],
     });
     expect(res.body.paths['/auth/login'].post.responses['200'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/auth/refresh'].post).toMatchObject({
+      operationId: 'refreshToken',
+      security: [{ refreshCookie: [] }],
+    });
+    expect(res.body.paths['/auth/refresh'].post.parameters).toBeUndefined();
+    expect(res.body.paths['/auth/refresh'].post.responses['200'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/auth/logout'].post).toMatchObject({
+      operationId: 'logout',
+      security: [{}, { refreshCookie: [] }],
+    });
+    expect(res.body.paths['/auth/logout'].post.responses['204'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/auth/logout-all'].post).toMatchObject({
+      operationId: 'logoutAll',
+      security: [{ bearerAuth: [] }],
+      parameters: [{ in: 'cookie', name: 'refresh_token', required: false }],
+    });
+    expect(res.body.paths['/auth/logout-all'].post.responses['204'].headers).toHaveProperty(
       'Set-Cookie',
     );
     expect(res.body.paths['/users'].get).toMatchObject({

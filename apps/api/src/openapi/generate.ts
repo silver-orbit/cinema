@@ -20,7 +20,7 @@ const accessTokens = new AccessTokenService({
   audience: 'openapi',
 });
 try {
-  const document = buildOpenApiDocument(createRouteGroups(db, accessTokens));
+  const document = buildOpenApiDocument(createRouteGroups(db, accessTokens, []));
   writeFileSync(output, `${JSON.stringify(document, null, 2)}\n`);
   console.log(`OpenAPI written to ${output}`);
 } finally {

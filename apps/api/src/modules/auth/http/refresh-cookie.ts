@@ -3,7 +3,7 @@ import { API_PREFIX } from '@/config';
 import { z } from '@/openapi/zod';
 import type { SignInResult } from '../services/auth.service';
 
-const REFRESH_COOKIE = 'refresh_token';
+export const REFRESH_COOKIE = 'refresh_token';
 
 const COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
@@ -23,10 +23,18 @@ export function setRefreshCookie(
   });
 }
 
+export function clearRefreshCookie(res: Response) {
+  res.clearCookie(REFRESH_COOKIE, COOKIE_OPTIONS);
+}
+
 export const setRefreshCookieHeaders = z.object({
   'Set-Cookie': z.string().openapi({
     description:
       `The new refresh token: \`${REFRESH_COOKIE}=<token>; Path=${COOKIE_OPTIONS.path}; HttpOnly; ` +
       'Secure; SameSite=Strict`, plus `Expires` when "remember me" is on. It replaces the previous one.',
   }),
+});
+
+export const clearRefreshCookieHeaders = z.object({
+  'Set-Cookie': z.string().openapi({ description: `Clears \`${REFRESH_COOKIE}\`.` }),
 });

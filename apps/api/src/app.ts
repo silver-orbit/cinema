@@ -1,4 +1,5 @@
 import compression from 'compression';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -38,6 +39,7 @@ export function createApp({ config, db, logger, rateLimitStore }: AppDeps) {
   app.use(API_PREFIX, createRateLimit({ limit: config.app.rateLimitPerMinute }));
   app.use(compression());
   app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: SERVICE_NAME });
