@@ -124,7 +124,7 @@ Tạo một cặp khóa Ed25519 riêng cho từng môi trường bằng `npm run
 
 ## Backup và khôi phục
 
-Workflow [Database Backup](../../.github/workflows/backup.yml) sao lưu cấu trúc và dữ liệu của ba schema `api`, `payment`, `notification` trên Supabase Postgres 17 ở cả staging và production. Lịch chạy hằng ngày là 19:00 UTC (02:00 sáng hôm sau ở Việt Nam). Mỗi bản dump được lưu trên Cloudflare R2 trong bucket `cinema-db-backups` theo khóa `<môi-trường>/<YYYY-MM-DD>/<môi-trường>-<timestamp-UTC>.dump`. R2 tự xóa bản dump sau 30 ngày theo quy tắc vòng đời của bucket.
+Workflow [Database Backup](../../.github/workflows/backup.yml) sao lưu cấu trúc và dữ liệu của ba schema `api`, `payment`, `notification` trên Supabase Postgres 17 ở cả staging và production. Lịch chạy hằng ngày là 19:00 UTC (02:00 sáng hôm sau ở Việt Nam). Mỗi bản dump được lưu trên Cloudflare R2 trong bucket khai báo ở biến `R2_BUCKET` của environment `backup`, theo khóa `<môi-trường>/<YYYY-MM-DD>/<môi-trường>-<timestamp-UTC>.dump`. R2 tự xóa bản dump sau 30 ngày theo quy tắc vòng đời của bucket.
 
 GitHub Environment `backup` không yêu cầu duyệt. Environment này chứa các secret `STAGING_DATABASE_URL`, `PRODUCTION_DATABASE_URL` (URL quản trị qua Session pooler), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` và hai biến `R2_ACCOUNT_ID`, `R2_BUCKET`.
 
