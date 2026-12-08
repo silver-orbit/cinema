@@ -10,7 +10,7 @@ export function meRoutes(me: MeController) {
       operationId: 'getMe',
       summary: 'Get my profile',
       description: 'The web calls this after a refresh to learn who is signed in.',
-      access: 'profile:read',
+      access: 'authenticated',
       response: meResponseSchema,
       handler: ({ auth }) => me.get(auth.userId),
     }),
@@ -22,7 +22,7 @@ export function meRoutes(me: MeController) {
       summary: 'Update my profile',
       description:
         'Updates only the fields sent. Email and role cannot be changed here; unknown fields are ignored.',
-      access: 'profile:update',
+      access: 'authenticated',
       request: { body: updateMeBodySchema },
       response: meResponseSchema,
       handler: ({ auth, body }) => me.update(auth.userId, body),

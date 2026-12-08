@@ -43,7 +43,7 @@ Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
-`/me` cần đăng nhập, mọi vai trò đều có quyền `profile:read` và `profile:update`. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
+`/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
 
 Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/features/auth.md#đăng-nhập-và-phiên).
 

@@ -156,7 +156,7 @@ stateDiagram-v2
 | `manager`, `staff` | Rạp được gán cho tài khoản và ghi trong claim `cid` |
 | `customer` | Dữ liệu của chính mình. Service kiểm chủ sở hữu |
 
-- `authenticate` kiểm JWT và gắn `req.auth = { userId, sessionId, role }`. `authorize` trả 403 nếu vai trò thiếu quyền. Mọi vai trò có `profile:read` và `profile:update` để xem và sửa hồ sơ của mình (`/me`). Đọc danh sách và chi tiết người dùng cần `users:read`. Các thao tác quản trị đang thiết kế dùng `users:create`, `users:update` (gồm đặt lại mật khẩu), `users:update-role`, `users:ban` (gồm gỡ ban) và `audit-logs:read` cho nhật ký.
+- `authenticate` kiểm JWT và gắn `req.auth = { userId, sessionId, role }`. `authorize` trả 403 nếu vai trò thiếu quyền. Đọc danh sách và chi tiết người dùng cần `users:read`. Các thao tác quản trị đang thiết kế dùng `users:create`, `users:update` (gồm đặt lại mật khẩu), `users:update-role`, `users:ban` (gồm gỡ ban) và `audit-logs:read` cho nhật ký.
 - Theo thiết kế cho tài nguyên theo rạp, service sẽ dùng `scopeToCinema(auth)` để lọc danh sách (`undefined` là mọi rạp). Khi đọc một tài nguyên, nếu `inCinemaScope(auth, cinemaId)` trả `false` thì trả lỗi 404 của tài nguyên đó để không lộ dữ liệu rạp khác.
 - Web dùng `can(session.role, permission)` để ẩn menu, nút và chặn route. API luôn kiểm quyền. Khi đổi vai trò hoặc rạp của nhân viên, thu hồi mọi phiên vì token mang vai trò và rạp.
 - Xem và sửa hồ sơ, đổi email, xem và xóa phiên của chính mình đều dùng `access: 'authenticated'`.
