@@ -1,25 +1,15 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { listUsersQuerySchema, toUserDto } from '@/modules/users/http/users.dto';
-import { UserNotFoundException } from '@/modules/users/users.errors';
-import type { User, UsersRepository } from '@/modules/users';
-import { UsersService } from '@/modules/users/services/users.service';
 import { useTestDb } from './database';
+import { makeUser } from './factories/users';
 import { bearer, createTestApp } from './helpers';
 
-const date = new Date('2026-12-01T00:00:00.000Z');
-const user: User = {
-  id: '00000000-0000-4000-8000-000000000001',
+const user = makeUser({
   email: 'an@example.com',
   fullName: 'An',
   dateOfBirth: '2000-02-29',
-  emailVerifiedAt: date,
-  phone: null,
-  role: 'customer',
-  status: 'active',
-  createdAt: date,
-  updatedAt: date,
-};
+});
 
 describe('users routes', () => {
   const app = createTestApp();
@@ -137,32 +127,6 @@ describe('users with a database', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('USER.NOT_FOUND');
-  });
-});
-
-describe('UsersService', () => {
-  // Only the methods the service calls.
-  const repository = {
-    list: async ({ page, limit }: { page: number; limit: number }) => ({
-      items: [user],
-      page,
-      limit,
-      total: 1,
-    }),
-    findById: async (id: string) => (id === user.id ? user : undefined),
-  } as unknown as UsersRepository;
-  const service = new UsersService(repository);
-
-  it('returns a page', async () => {
-    const page = await service.list(listUsersQuerySchema.parse({ limit: '10' }));
-
-    expect(page).toMatchObject({ items: [user], page: 1, limit: 10, total: 1 });
-  });
-
-  it('throws UserNotFoundException for unknown ids', async () => {
-    await expect(service.get('00000000-0000-4000-8000-000000000002')).rejects.toBeInstanceOf(
-      UserNotFoundException,
-    );
   });
 });
 

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { seed as seedAdmin } from '@/db/seeds/01_admin';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { useTestDb } from './database';
-import { makeUser } from './factories/users';
+import { makeUserRow } from './factories/users';
 
 const ctx = useTestDb();
 
@@ -31,7 +31,7 @@ describe('admin seed', () => {
   });
 
   it('leaves an existing customer and their credentials unchanged', async () => {
-    const customer = makeUser();
+    const customer = makeUserRow();
     await ctx.db('users').insert(customer);
     process.env.SEED_ADMIN_EMAIL = customer.email;
     process.env.SEED_ADMIN_PASSWORD = 'admin-password';
