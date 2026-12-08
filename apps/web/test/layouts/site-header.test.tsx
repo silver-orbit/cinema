@@ -1,0 +1,154 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, useLocation, type RouteObject } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signOut, useSession, type SessionUser } from '@/features/auth/session';
+import { SiteHeader } from '@/layouts/site-header';
+
+vi.mock('@/features/auth/session', () => ({
+  useSession: vi.fn(),
+  signOut: vi.fn().mockResolvedValue(undefined),
+}));
+
+const useSessionMock = vi.mocked(useSession);
+const signOutMock = vi.mocked(signOut);
+
+function LocationDisplay() {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+}
+
+function renderAt(path: string, extraRoutes: RouteObject[] = []) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <>
+            <SiteHeader />
+            <LocationDisplay />
+          </>
+        ),
+      },
+      ...extraRoutes,
+    ],
+    { initialEntries: [path] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+function mockSession(
+  status: 'loading' | 'authenticated' | 'unauthenticated',
+  user: SessionUser | null = null,
+) {
+  useSessionMock.mockReturnValue({ user, status });
+}
+
+const user: SessionUser = {
+  id: 'u1',
+  email: 'ada@example.com',
+  fullName: 'Ada Lovelace',
+  role: 'customer',
+};
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('SiteHeader', () => {
+  it('links the logo to home', () => {
+    mockSession('unauthenticated');
+    renderAt('/');
+
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
+  it('shows a sign-in link pointing back to the current page when unauthenticated', () => {
+    mockSession('unauthenticated');
+    renderAt('/movies?status=now-showing');
+
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login?returnTo=%2Fmovies%3Fstatus%3Dnow-showing',
+    );
+  });
+
+  it('links the sign-in pill to the current login URL without a returnTo loop', () => {
+    mockSession('unauthenticated');
+    renderAt('/login?returnTo=%2Fmovies');
+
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login?returnTo=%2Fmovies',
+    );
+  });
+
+  it('marks only the nav item matching path and search as current', () => {
+    mockSession('unauthenticated');
+    renderAt('/movies?status=now-showing');
+
+    expect(screen.getByRole('link', { name: 'Now Showing' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Coming Soon' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows a skeleton instead of a sign-in control while loading', () => {
+    mockSession('loading');
+    renderAt('/');
+
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sign in/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the account menu and signs out when authenticated', async () => {
+    mockSession('authenticated', user);
+    renderAt('/');
+
+    const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(await screen.findByRole('menuitem', { name: 'Account' })).toHaveAttribute(
+      'href',
+      '/account',
+    );
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    await waitFor(() => expect(signOutMock).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+  });
+
+  it('navigates to /movies?q=... on search submit', () => {
+    mockSession('unauthenticated');
+    renderAt('/');
+
+    const form = screen.getByRole('search');
+    fireEvent.change(screen.getByLabelText('Search movies'), { target: { value: 'avatar' } });
+    fireEvent.submit(form);
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/movies?q=avatar');
+  });
+
+  it('navigates to /movies when the search is empty', () => {
+    mockSession('unauthenticated');
+    renderAt('/login');
+
+    fireEvent.submit(screen.getByRole('search'));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/movies$/);
+  });
+
+  it('opens the mobile menu and closes it after clicking a nav link', async () => {
+    mockSession('unauthenticated');
+    renderAt('/');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Now Showing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('location')).toHaveTextContent('/movies?status=now-showing');
+  });
+});

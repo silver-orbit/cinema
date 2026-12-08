@@ -1,16 +1,21 @@
-import { Link, Outlet } from 'react-router';
+import { Outlet } from 'react-router';
+import { SiteFooter } from '@/layouts/site-footer';
+import { SiteHeader } from '@/layouts/site-header';
 
 export function MainLayout() {
   return (
-    <>
-      <header className="border-b px-4 py-3">
-        <Link to="/" className="text-xl font-bold text-primary">
-          Cinema
-        </Link>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
+    <div className="relative flex min-h-dvh flex-col">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+      <main id="main" className="flex-1">
         <Outlet />
       </main>
-    </>
+      <SiteFooter />
+    </div>
   );
 }
