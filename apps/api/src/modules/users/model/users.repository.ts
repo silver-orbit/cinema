@@ -2,7 +2,13 @@ import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import { toOffset, toOrderBy } from '@/common/requests';
-import type { ListUsersParams, NewUser, ProfileChanges, User, UserSortField } from './users.model';
+import type {
+  ListUsersParams,
+  NewUser,
+  UpdateProfileParams,
+  User,
+  UserSortField,
+} from './users.model';
 
 type UserRow = {
   id: string;
@@ -93,23 +99,12 @@ export class UsersRepository {
     return row && toUser(row);
   }
 
-  /**
-   * Reads `auth_identities`, a table of the auth module, only to tell whether a password is set.
-   * A query here avoids a users → auth dependency, since auth already depends on users.
-   */
-  async hasPassword(userId: string): Promise<boolean> {
-    const row = await this.db<{ id: string; user_id: string; provider: string }>('auth_identities')
-      .where({ user_id: userId, provider: 'password' })
-      .first('id');
-    return row !== undefined;
-  }
-
   /** Writes the profile columns only, so a request body can never reach `role`, `status` or `email`. */
-  async updateProfile(id: string, changes: ProfileChanges): Promise<User | undefined> {
+  async updateProfile(id: string, params: UpdateProfileParams): Promise<User | undefined> {
     const columns: Partial<Pick<UserRow, 'full_name' | 'phone' | 'date_of_birth'>> = {};
-    if (changes.fullName !== undefined) columns.full_name = changes.fullName;
-    if (changes.phone !== undefined) columns.phone = changes.phone;
-    if (changes.dateOfBirth !== undefined) columns.date_of_birth = changes.dateOfBirth;
+    if (params.fullName !== undefined) columns.full_name = params.fullName;
+    if (params.phone !== undefined) columns.phone = params.phone;
+    if (params.dateOfBirth !== undefined) columns.date_of_birth = params.dateOfBirth;
 
     const [row] = await this.users()
       .where({ id })

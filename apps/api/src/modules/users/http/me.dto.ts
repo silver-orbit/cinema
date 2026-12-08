@@ -1,7 +1,7 @@
 import { ROLES } from '@repo/contracts';
 import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
-import type { Profile } from '../model/users.model';
+import type { Profile } from '../services/profile.service';
 
 /** `0` or `+84`, then 9 digits. */
 const VIETNAMESE_PHONE = /^(0|\+84)\d{9}$/;

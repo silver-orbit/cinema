@@ -21,14 +21,8 @@ export type User = {
   updatedAt: Date;
 };
 
-/** A user as they see themselves on `/me`. */
-export type Profile = User & {
-  /** False for users who only sign in with Google. */
-  hasPassword: boolean;
-};
-
 /** What a user may change on their own profile. `undefined` keeps the value, `null` clears it. */
-export type ProfileChanges = {
+export type UpdateProfileParams = {
   fullName?: string;
   phone?: string | null;
   /** `YYYY-MM-DD`. */

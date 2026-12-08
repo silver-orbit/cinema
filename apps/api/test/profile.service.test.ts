@@ -2,6 +2,7 @@ import { UnauthorizedException } from '@repo/backend';
 import { describe, expect, it } from 'vitest';
 import type { UsersRepository } from '@/modules/users';
 import { ProfileService } from '@/modules/users/services/profile.service';
+import { createFakeSignInMethods } from './fakes/sign-in-methods';
 import { createFakeUsersRepository } from './fakes/users.repository';
 import { makeUser } from './factories/users';
 
@@ -10,10 +11,12 @@ const googleOnly = makeUser();
 const unknownId = '00000000-0000-4000-8000-000000000099';
 
 function createService() {
-  const repository = createFakeUsersRepository([withPassword, googleOnly], {
-    passwordUserIds: [withPassword.id],
+  const repository = createFakeUsersRepository([withPassword, googleOnly]);
+  const signInMethods = createFakeSignInMethods({
+    [withPassword.id]: ['google', 'password'],
+    [googleOnly.id]: ['google'],
   });
-  return new ProfileService(repository as unknown as UsersRepository);
+  return new ProfileService(repository as unknown as UsersRepository, signInMethods);
 }
 
 describe('ProfileService', () => {
