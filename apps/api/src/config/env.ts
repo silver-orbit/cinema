@@ -1,4 +1,4 @@
-import { LOG_LEVELS, NODE_ENVS } from '@repo/backend';
+import { importServicePrivateKey, LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
 
 const databaseEnvSchema = z.object({
@@ -25,6 +25,7 @@ const envSchema = databaseEnvSchema.extend({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_ISSUER: z.string().min(1).default('cinema-api'),
   JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
+  SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -35,6 +36,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
 export function loadDatabaseEnv(source: NodeJS.ProcessEnv = process.env) {
   return parseEnv(databaseEnvSchema, source);
+}
+
+function isServicePrivateKey(value: string): boolean {
+  try {
+    importServicePrivateKey(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function parseEnv<Schema extends z.ZodType>(

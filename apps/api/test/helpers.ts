@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createLogger, type RateLimitStore } from '@repo/backend';
 import type { Logger } from 'pino';
 import { createDb, type Db } from '@repo/backend/database';
@@ -11,6 +11,10 @@ export const TEST_JWT_SECRET = 'test-only-jwt-key-with-at-least-32-characters';
 export const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6379';
 export const TEST_USER_ID = '00000000-0000-4000-8000-0000000000aa';
 
+const servicePrivateKey = generateKeyPairSync('ed25519')
+  .privateKey.export({ type: 'pkcs8', format: 'der' })
+  .toString('base64');
+
 export function testEnv(overrides: Record<string, string> = {}): Env {
   return loadEnv({
     NODE_ENV: 'test',
@@ -18,6 +22,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://api:api@localhost:5432/cinema',
     REDIS_URL: TEST_REDIS_URL,
     JWT_SECRET: TEST_JWT_SECRET,
+    SERVICE_PRIVATE_KEY: servicePrivateKey,
     ...overrides,
   });
 }
