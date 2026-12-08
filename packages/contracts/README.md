@@ -79,6 +79,7 @@ import { can } from '@repo/contracts';
 
 can('admin', 'users:read'); // true
 can('manager', 'users:read'); // false
+can('customer', 'profile:update'); // true: mọi vai trò đều xem và sửa hồ sơ của mình
 ```
 
 - `api`: route khai báo `access: 'users:read'`, middleware `authorize` gọi `can` với vai trò trong access token.

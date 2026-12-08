@@ -8,6 +8,13 @@ describe('can', () => {
     }
   });
 
+  it('lets every role read and update its own profile', () => {
+    for (const role of ROLES) {
+      expect(can(role, 'profile:read')).toBe(true);
+      expect(can(role, 'profile:update')).toBe(true);
+    }
+  });
+
   it('reserves the users:read permission for admins', () => {
     for (const role of ROLES.filter((r) => r !== 'admin')) {
       expect(can(role, 'users:read')).toBe(false);

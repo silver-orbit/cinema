@@ -2,6 +2,8 @@ import type { Role } from './roles';
 
 /** `resource:action`. Sprint 1 permissions; a permission takes effect on routes that check it. */
 export const PERMISSIONS = [
+  'profile:read',
+  'profile:update',
   'users:read',
   'users:create',
   'users:update',
@@ -11,11 +13,14 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
+/** Every signed-in user reads and edits their own profile. */
+const PROFILE_PERMISSIONS = ['profile:read', 'profile:update'] as const satisfies Permission[];
+
 /** Which cinemas a permission reaches is not listed here: it follows the role (see `CINEMA_ROLES`). */
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
-  customer: [],
-  staff: [],
-  manager: [],
+  customer: PROFILE_PERMISSIONS,
+  staff: PROFILE_PERMISSIONS,
+  manager: PROFILE_PERMISSIONS,
   admin: PERMISSIONS,
 };
 
