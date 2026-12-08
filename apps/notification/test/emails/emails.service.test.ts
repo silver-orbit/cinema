@@ -1,0 +1,188 @@
+import { createLogger } from '@repo/backend';
+import { describe, expect, it } from 'vitest';
+import { SERVICE_NAME } from '@/config';
+import { EmailsService, MAX_SEND_ATTEMPTS, RETRY_BACKOFF_MINUTES } from '@/modules/emails';
+import { createFakeEmailsRepository } from '../fakes/emails.repository';
+import { createFakeMailer } from '../fakes/mailer';
+
+const silentLogger = createLogger({ NODE_ENV: 'test', LOG_LEVEL: 'silent' }, SERVICE_NAME);
+
+describe('EmailsService', () => {
+  it('stores outbox message, sends immediately, logs delivery, and strips OTP code from payload', async () => {
+    let clock = new Date('2026-12-08T10:00:00.000Z');
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    const service = new EmailsService(repository, mailer, silentLogger, () => clock);
+
+    const result = await service.send({
+      template: 'email-verification',
+      to: 'an@cinema.local',
+      idempotencyKey: 'verify-user-1',
+      data: { fullName: 'Nguyen An', code: '654321', expiresInMinutes: 10 },
+    });
+
+    expect(result.id).toBe(repository.messages[0]?.id);
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0]).toMatchObject({
+      to: 'an@cinema.local',
+      subject: 'Verify your Cinema email address',
+    });
+    expect(mailer.sent[0]?.text).toContain('654321');
+
+    expect(repository.messages[0]).toMatchObject({
+      status: 'sent',
+      attempts: 0,
+      lastError: null,
+      sentAt: clock,
+      payload: { fullName: 'Nguyen An', expiresInMinutes: 10 },
+    });
+    expect(repository.messages[0]?.payload).not.toHaveProperty('code');
+
+    expect(repository.logs).toEqual([
+      expect.objectContaining({
+        messageId: result.id,
+        template: 'email-verification',
+        toEmail: 'an@cinema.local',
+        status: 'sent',
+        providerMessageId: '<fake-msg-1@cinema.local>',
+        error: null,
+      }),
+    ]);
+
+    clock = new Date('2026-12-08T10:05:00.000Z');
+    expect(await service.retryDue()).toBe(0);
+  });
+
+  it('returns the existing message id and does not resend on duplicate idempotencyKey', async () => {
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    const service = new EmailsService(repository, mailer, silentLogger);
+
+    const first = await service.send({
+      template: 'password-reset',
+      to: 'an@cinema.local',
+      idempotencyKey: 'reset-key-1',
+      data: { fullName: 'Nguyen An', code: '111222', expiresInMinutes: 10 },
+    });
+    const duplicate = await service.send({
+      template: 'password-reset',
+      to: 'an@cinema.local',
+      idempotencyKey: 'reset-key-1',
+      data: { fullName: 'Nguyen An', code: '999888', expiresInMinutes: 10 },
+    });
+
+    expect(duplicate.id).toBe(first.id);
+    expect(mailer.sent).toHaveLength(1);
+    expect(repository.messages).toHaveLength(1);
+    expect(repository.logs).toHaveLength(1);
+  });
+
+  it('creates one send job and returns the same id for concurrent requests with one idempotencyKey', async () => {
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    const service = new EmailsService(repository, mailer, silentLogger);
+    const input = {
+      template: 'email-verification' as const,
+      to: 'an@cinema.local',
+      idempotencyKey: 'verify-concurrent',
+      data: { fullName: 'Nguyen An', code: '246810', expiresInMinutes: 10 },
+    };
+
+    const results = await Promise.all([
+      service.send(input),
+      service.send(input),
+      service.send(input),
+    ]);
+
+    expect(new Set(results.map((result) => result.id)).size).toBe(1);
+    expect(repository.messages).toHaveLength(1);
+    expect(mailer.sent).toHaveLength(1);
+  });
+
+  it('increments attempts with backoff on SMTP error and succeeds when retryDue runs later', async () => {
+    let clock = new Date('2026-12-08T10:00:00.000Z');
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    mailer.failNext(new Error('SMTP connection refused'));
+    const service = new EmailsService(repository, mailer, silentLogger, () => clock);
+
+    const { id } = await service.send({
+      template: 'email-change',
+      to: 'new@cinema.local',
+      idempotencyKey: 'change-email-1',
+      data: { fullName: 'Nguyen An', code: '777888', expiresInMinutes: 10 },
+    });
+
+    const firstRetryAt = new Date(clock.getTime() + RETRY_BACKOFF_MINUTES[0] * 60 * 1000);
+    expect(repository.messages[0]).toMatchObject({
+      id,
+      status: 'pending',
+      attempts: 1,
+      lastError: 'SMTP connection refused',
+      availableAt: firstRetryAt,
+      // Code stays intact while pending so retryDue can render the email.
+      payload: { fullName: 'Nguyen An', code: '777888', expiresInMinutes: 10 },
+    });
+    expect(repository.logs).toHaveLength(0);
+
+    // Before backoff elapses, nothing is claimed.
+    clock = new Date(firstRetryAt.getTime() - 1);
+    expect(await service.retryDue()).toBe(0);
+    expect(mailer.sent).toHaveLength(0);
+
+    // At backoff deadline, retryDue claims and sends the email, then strips `code`.
+    clock = firstRetryAt;
+    expect(await service.retryDue()).toBe(1);
+    expect(mailer.sent).toHaveLength(1);
+    expect(repository.messages[0]).toMatchObject({
+      id,
+      status: 'sent',
+      attempts: 1,
+      lastError: null,
+      sentAt: firstRetryAt,
+      payload: { fullName: 'Nguyen An', expiresInMinutes: 10 },
+    });
+    expect(repository.messages[0]?.payload).not.toHaveProperty('code');
+    expect(repository.logs).toHaveLength(1);
+  });
+
+  it('marks message failed, strips OTP code, and writes failed email_log after exhausting retries', async () => {
+    let clock = new Date('2026-12-08T10:00:00.000Z');
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    mailer.failAlways(new Error('550 mailbox unavailable'));
+    const service = new EmailsService(repository, mailer, silentLogger, () => clock);
+
+    const { id } = await service.send({
+      template: 'email-verification',
+      to: 'broken@cinema.local',
+      idempotencyKey: 'perm-fail-1',
+      data: { fullName: 'Broken User', code: '333444', expiresInMinutes: 10 },
+    });
+
+    for (const delayMinutes of RETRY_BACKOFF_MINUTES) {
+      expect(repository.messages[0]?.status).toBe('pending');
+      clock = new Date(clock.getTime() + delayMinutes * 60 * 1000);
+      expect(await service.retryDue()).toBe(1);
+    }
+
+    expect(repository.messages[0]).toMatchObject({
+      id,
+      status: 'failed',
+      attempts: MAX_SEND_ATTEMPTS,
+      lastError: '550 mailbox unavailable',
+      payload: { fullName: 'Broken User', expiresInMinutes: 10 },
+    });
+    expect(repository.messages[0]?.payload).not.toHaveProperty('code');
+    expect(repository.logs).toEqual([
+      expect.objectContaining({
+        messageId: id,
+        template: 'email-verification',
+        toEmail: 'broken@cinema.local',
+        status: 'failed',
+        providerMessageId: null,
+        error: '550 mailbox unavailable',
+      }),
+    ]);
+  });
+});

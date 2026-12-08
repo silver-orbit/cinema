@@ -68,6 +68,11 @@ export class EmailsRepository {
     return db<EmailLogRow>('email_logs');
   }
 
+  /**
+   * Inserts once per idempotency key. A concurrent insert with the same key waits on the unique
+   * index until the first commits, then hits the conflict and reads the existing row, so every
+   * caller gets the same id and only the creator delivers.
+   */
   async createOrFind(message: NewOutboxMessage): Promise<CreateOrFindOutboxResult> {
     const [inserted] = await this.outbox()
       .insert({

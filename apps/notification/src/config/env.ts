@@ -18,6 +18,7 @@ const envSchema = databaseEnvSchema.extend({
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.string().default('Cinema <no-reply@cinema.local>'),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  JOBS_ENABLED: z.stringbool().default(true),
   API_SERVICE_PUBLIC_KEY: z.base64().refine(isApiPublicKey, 'Expected an Ed25519 public key'),
 });
 

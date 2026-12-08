@@ -1,4 +1,4 @@
-import type { EmailTemplate, EmailTemplateDataMap } from '@/modules/emails/model/emails.model';
+import type { EmailTemplate, EmailTemplateDataMap } from '../model/emails.model';
 
 export type RenderedEmail = {
   subject: string;

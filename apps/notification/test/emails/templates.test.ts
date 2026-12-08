@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, renderEmailTemplate } from '@/mail';
-import type { EmailTemplate } from '@/modules/emails/model/emails.model';
+import { escapeHtml, renderEmailTemplate, type EmailTemplate } from '@/modules/emails';
 
 describe('renderEmailTemplate', () => {
   it.each<{ template: EmailTemplate; expectedSubject: string; expectedPhrase: string }>([
