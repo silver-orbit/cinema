@@ -5,7 +5,7 @@ Format do Prettier lo, lỗi thường gặp do ESLint bắt. File này ghi nh�
 ## Tên file
 
 - Tên file viết `kebab-case`: `page-loading.tsx`, `query-client.ts`.
-- Trong một module backend, tên file theo vai trò, có tiền tố là tên module (`users.service.ts`). File chứa một class thì tên file là tên class viết kebab-case (`AccessTokenService` → `access-token.service.ts`).
+- Trong một module backend, tên file theo vai trò, có tiền tố là tên module (`users.service.ts`). File chứa một class thì tên file là tên class viết kebab-case (`AccessTokenService` → `access-token.service.ts`, `AdminUsersController` → `admin-users.controller.ts`, `SignInMethodsReader` → `sign-in-methods.reader.ts`). File route đi theo controller (`admin-users.routes.ts`).
 - Class có phụ thuộc hoặc giữ cấu hình mang hậu tố theo vai trò (`Controller`, `Service`, `Repository`). Mapper và helper thuần viết bằng hàm.
 - Trong file có class, đặt import, kiểu và hằng trước class. Đặt helper nội bộ phía sau và khai báo bằng `function`.
 
