@@ -91,6 +91,7 @@ services:
       TRUST_PROXY: 1
       CORS_ORIGINS: http://localhost:8080,http://localhost:5173
       JWT_SECRET: ${API_JWT_SECRET:-}
+      SERVICE_PRIVATE_KEY: ${API_SERVICE_PRIVATE_KEY:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Admin}
@@ -116,6 +117,7 @@ services:
       DATABASE_URL: postgres://notification:${NOTIFICATION_DB_PASSWORD:-notification}@postgres:5432/${POSTGRES_DB:-cinema}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
+      API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
     ports:
       - '3002:3002'
 

@@ -206,6 +206,38 @@ await runServer({
 - Với `unhandledRejection` hoặc `uncaughtException`, server ghi log `fatal` rồi thoát mã 1.
 - Với `SIGTERM` hoặc `SIGINT`, server ngừng nhận kết nối, chờ request đang xử lý rồi gọi `stop`. Sau 10 giây, timer báo lỗi shutdown nếu tiến trình còn chạy. Khi thoát, server chờ logger flush tối đa một giây.
 
+## Token giữa các dịch vụ
+
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519. Lệnh in khóa riêng `private` theo định dạng PKCS#8 DER và khóa công khai `public` theo SPKI DER, cả hai đều mã hóa base64. Mỗi dịch vụ ký token dùng một cặp khóa riêng cho từng môi trường. Giữ khóa riêng ở dịch vụ phát hành và đặt khóa công khai tương ứng ở dịch vụ nhận.
+
+Ví dụ ký token cho một yêu cầu từ API đến notification.
+
+```ts
+import { createServiceTokenSigner, importServicePrivateKey } from '@repo/backend';
+
+const sign = createServiceTokenSigner('api', importServicePrivateKey(env.SERVICE_PRIVATE_KEY));
+const token = await sign('notification', 'emails:send');
+const headers = { Authorization: `Bearer ${token}` };
+```
+
+Ở notification, gắn guard trước handler gửi email.
+
+```ts
+import { importServicePublicKey, requireServiceToken } from '@repo/backend';
+
+app.post(
+  '/api/v1/emails',
+  requireServiceToken({
+    audience: 'notification',
+    scope: 'emails:send',
+    trustedKeys: { api: importServicePublicKey(env.API_SERVICE_PUBLIC_KEY) },
+  }),
+  sendEmail,
+);
+```
+
+Token có thời hạn 60 giây kể từ `iat`. Verifier chấp nhận `iat` tối đa 5 giây trong tương lai và `exp` tối đa 5 giây trong quá khứ để bù lệch đồng hồ giữa hai máy. Thời hạn `exp - iat` phải lớn hơn 0 và tối đa 60 giây. Token thiếu hoặc không hợp lệ trả `401 UNAUTHORIZED` kèm `WWW-Authenticate: Bearer` qua middleware xử lý lỗi chung.
+
 ## Gọi dịch vụ khác
 
 ```ts

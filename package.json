@@ -11,6 +11,7 @@
     "dev:be": "turbo run dev --env-mode=loose --filter=cinema-api --filter=cinema-payment --filter=cinema-notification",
     "dev:web": "turbo run dev --env-mode=loose --filter=cinema-api --filter=cinema-web",
     "install:all": "npm ci",
+    "keys:service": "node packages/backend/scripts/generate-service-keys.js",
     "build": "turbo run build",
     "db:setup": "npm run db:setup -w apps/api -w apps/payment -w apps/notification",
     "docker:infra": "docker compose -f docker/compose.yaml up -d --wait postgres redis mailpit && docker compose -f docker/compose.yaml run --rm db-init",

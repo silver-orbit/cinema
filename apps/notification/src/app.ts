@@ -5,7 +5,9 @@ import {
   createErrorHandler,
   createHttpLogger,
   createRateLimit,
+  importServicePublicKey,
   notFoundHandler,
+  requireServiceToken,
 } from '@repo/backend';
 import { SERVICE_NAME, type Env } from './config';
 
@@ -25,6 +27,16 @@ export function createApp({ env, logger }: AppDeps) {
   });
 
   app.use('/api/v1', createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
+
+  // Register the email handler after this guard when it is implemented.
+  app.post(
+    '/api/v1/emails',
+    requireServiceToken({
+      audience: SERVICE_NAME,
+      scope: 'emails:send',
+      trustedKeys: { api: importServicePublicKey(env.API_SERVICE_PUBLIC_KEY) },
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler());

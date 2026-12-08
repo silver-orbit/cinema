@@ -21,6 +21,8 @@ cp apps/web/.env.example apps/web/.env
 
 Compose dùng `docker/.env`. Khi chạy trực tiếp trên máy, mỗi ứng dụng đọc file `.env` trong thư mục riêng. Backend mặc định dùng chế độ `development` khi chưa đặt `NODE_ENV`. Khi chạy API trên máy, điền `JWT_SECRET` trong `apps/api/.env` theo [file mẫu](../../apps/api/.env.example). Khi chạy API trong Compose, điền `API_JWT_SECRET` theo [file mẫu của Compose](../../docker/.env.example).
 
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi notification. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+
 ## Chạy app trên máy
 
 Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy cả bốn app. Mỗi khi pull về có migration mới, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (ba backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.

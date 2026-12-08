@@ -109,12 +109,14 @@ Biến môi trường của từng app đặt trên Render và Vercel, không đ
 
 | Service | Biến đặt trên cloud |
 | --- | --- |
-| api (Render) | `DATABASE_URL`, `REDIS_URL` của Upstash (TLS, `rediss://`), `JWT_SECRET`, `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` (production: `https://<domain>`) |
+| api (Render) | `DATABASE_URL`, `REDIS_URL` của Upstash (TLS, `rediss://`), `JWT_SECRET`, `SERVICE_PRIVATE_KEY`, `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` (production: `https://<domain>`) |
 | payment (Render) | `DATABASE_URL`, `TRUST_PROXY=1` |
-| notification (Render) | `DATABASE_URL`, `TRUST_PROXY=1`, sau này thêm `SMTP_*` và `MAIL_FROM` của Resend |
+| notification (Render) | `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY`, `TRUST_PROXY=1`, sau này thêm `SMTP_*` và `MAIL_FROM` của Resend |
 | web (Vercel) | `VITE_API_BASE`: Preview `https://api-staging.<domain>/api/v1`, Production `https://api.<domain>/api/v1` |
 
 Đặt `JWT_SECRET` riêng cho API staging trước khi merge #38 vào `develop` và cho API production trước khi deploy version tương ứng. Xem [file cấu hình mẫu](../../apps/api/.env.example).
+
+Tạo một cặp khóa Ed25519 riêng cho từng môi trường bằng `npm run keys:service`. Trước khi triển khai #41, đặt khóa riêng vào `SERVICE_PRIVATE_KEY` của API và khóa công khai trong cùng cặp vào `API_SERVICE_PUBLIC_KEY` của notification.
 
 `PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image. Khi smoke test login, kiểm IP trong log khớp client qua ingress Render và header chuyển tiếp do client tự gửi không thay đổi IP dùng cho rate limit. Image chỉ chạy migration. Nếu cần tài khoản quản trị thử, chạy seed riêng theo [hướng dẫn seed](../guides/write-migration.md#seed).
 

@@ -17,6 +17,8 @@ Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
+Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch vụ của API. Sinh cặp khóa và đặt khóa công khai tương ứng ở notification theo [hướng dẫn token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+
 ## Cấu trúc
 
 - `src/server.ts`, `src/app.ts`, `src/app.module.ts`: khởi động server, dựng app và nối module.
