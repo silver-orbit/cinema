@@ -37,6 +37,7 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 | `build` | Build cả bốn app bằng Turbo |
 | `check` | Chạy lint, typecheck, test và build bằng Turbo |
 | `lint`, `typecheck`, `test` | Chạy riêng từng bước kiểm tra |
+| `test:coverage` | Chạy test và tạo báo cáo coverage |
 | `docker:infra` | Khởi động Postgres, Redis và Mailpit, tạo user Postgres cho từng service |
 | `db:setup` | Migrate và seed database của cả ba backend |
 | `docker:local` | Chạy dev trong container có hot reload |
