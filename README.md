@@ -35,9 +35,11 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 | `dev` | Chạy đồng thời cả bốn app |
 | `install:all` | Chạy `npm ci` ở gốc để cài tất cả workspace |
 | `build` | Build cả bốn app bằng Turbo |
-| `check` | Chạy lint, typecheck, test và build bằng Turbo |
-| `lint`, `typecheck`, `test` | Chạy riêng từng bước kiểm tra |
-| `test:coverage` | Chạy test và tạo báo cáo coverage |
+| `check` | Chạy lint, typecheck, unit test và build bằng Turbo |
+| `lint`, `typecheck` | Chạy riêng từng bước kiểm tra |
+| `test` | Chạy unit test không cần Postgres hay Redis |
+| `test:int` | Chạy test tích hợp sau khi khởi động Postgres và Redis |
+| `test:coverage` | Chạy unit test và tạo báo cáo coverage |
 | `docker:infra` | Khởi động Postgres, Redis và Mailpit, tạo user Postgres cho từng service |
 | `db:setup` | Migrate và seed database của cả ba backend |
 | `docker:local` | Chạy dev trong container có hot reload |
@@ -81,7 +83,7 @@ flowchart LR
 
 | Bước | Khi nào | Làm gì |
 | --- | --- | --- |
-| [CI](docs/workflow/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format, audit; lint, test, build, typecheck cho app bị ảnh hưởng (`turbo --affected`); build image khi PR vào `main` |
+| [CI](docs/workflow/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format và audit. Chạy lint, unit test với coverage, test tích hợp, build và typecheck cho app bị ảnh hưởng (`turbo --affected`). Build image khi PR vào `main` |
 | [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
 | [Release](docs/workflow/deploy.md#release) | Manual trên `main` | Tạo version `vX.Y.Z`: gắn tag cho image `staging` đang chạy (không build lại), tạo GitHub Release. Không deploy |
 | [Production](docs/workflow/deploy.md#production) | Manual, nhập version | Deploy version có sẵn lên Render và Vercel sau khi lead duyệt. Chạy với version cũ để rollback |

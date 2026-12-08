@@ -53,7 +53,8 @@ Khi muốn thử image dùng để publish, dừng các app đang chạy trực 
 
 - Trong thư mục app, chạy `npm run lint`, `npm run typecheck`, `npm test` và `npm run build`.
 - `npm run build`, `npm run lint`, `npm run typecheck` và `npm test` ở thư mục gốc chạy qua Turbo.
+- `npm test` và `npm run test:coverage` chạy unit test khi chưa khởi động Postgres hay Redis. Với test tích hợp, chạy `npm run docker:infra` rồi `npm run test:int`.
 - `npm run format:check` kiểm tra format bằng Prettier.
-- `npm run check` chạy lint, typecheck, test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
+- `npm run check` chạy lint, typecheck, unit test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
 
 Xem thêm [Docker](../infra/docker.md) và [CI](../workflow/ci.md).
