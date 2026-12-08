@@ -5,6 +5,7 @@ import { noStore, requireAllowedOrigin } from '@/common/middlewares';
 import type { AuthController } from './auth.controller';
 import {
   accessTokenResponseSchema,
+  googleSignInBodySchema,
   loginBodySchema,
   loginEmailSchema,
   refreshCookiesSchema,
@@ -20,6 +21,7 @@ const FIFTEEN_MINUTES = 15 * 60_000;
 const RATE_LIMIT = {
   LOGIN_IP: 'login-ip',
   LOGIN_EMAIL: 'login-email',
+  GOOGLE_IP: 'google-ip',
   REFRESH: 'refresh',
 } as const;
 
@@ -66,6 +68,35 @@ export function authRoutes(
       responseHeaders: setRefreshCookieHeaders,
       errors: [401, 403],
       handler: ({ body, req, res }) => auth.login(body, req, res),
+    }),
+
+    route({
+      method: 'post',
+      path: '/google',
+      operationId: 'signInWithGoogle',
+      summary: 'Sign in or sign up with Google',
+      description:
+        'Takes the ID token from the Google button. Signs in the account linked to this Google ' +
+        'account, links it to the account with the same email, or creates a customer account. ' +
+        'Returns an access token and sets the refresh token as an HttpOnly cookie. ' +
+        'Returns 422 AUTH.GOOGLE_TOKEN_INVALID or AUTH.GOOGLE_EMAIL_NOT_VERIFIED for a token ' +
+        'that cannot be used, 403 AUTH.ACCOUNT_BANNED, 409 when another request changed the ' +
+        'account at the same time (retry), and 503 when Google sign-in is not configured.',
+      access: 'public',
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.GOOGLE_IP,
+          limit: 20,
+          windowMs: FIFTEEN_MINUTES,
+          store,
+        }),
+      ],
+      request: { body: googleSignInBodySchema },
+      response: accessTokenResponseSchema,
+      responseHeaders: setRefreshCookieHeaders,
+      errors: [403, 409, 422, 503],
+      handler: ({ body, req, res }) => auth.googleSignIn(body, req, res),
     }),
 
     route({

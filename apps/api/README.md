@@ -35,6 +35,7 @@ Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch
 | GET | `/health` | Trạng thái dịch vụ |
 | GET | `/docs` | Swagger UI (`/docs/openapi.json` là spec) |
 | POST | `/api/v1/auth/login` | Đăng nhập bằng email và mật khẩu, nhận access token và refresh cookie |
+| POST | `/api/v1/auth/google` | Đăng nhập hoặc đăng ký bằng ID token của nút Google, nhận access token và refresh cookie |
 | POST | `/api/v1/auth/refresh` | Xoay vòng refresh cookie và cấp access token mới |
 | POST | `/api/v1/auth/logout` | Thu hồi phiên của refresh cookie và xóa cookie, trả 204 |
 | POST | `/api/v1/auth/logout-all` | Dùng Bearer token để thu hồi mọi phiên còn hiệu lực của người gọi, trả 204 |
@@ -42,6 +43,8 @@ Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
 Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/features/auth.md#đăng-nhập-và-phiên).
+
+Google sign-in nhận `credential` (ID token) từ nút Google Identity Services ở web. API kiểm tra chữ ký bằng khóa công khai của Google, `iss`, `aud` bằng `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`, rồi xử lý theo thứ tự: tài khoản đã liên kết với Google `sub` này thì đăng nhập; có tài khoản cùng email thì liên kết vào; chưa có thì tạo khách hàng mới với email đã xác thực và không có mật khẩu. Nếu tài khoản cùng email chưa xác thực email, API xóa mật khẩu và thu hồi mọi phiên của nó (lý do `password_reset`) trước khi liên kết, vì người đăng ký trước có thể không phải chủ email. Token sai trả `422 AUTH.GOOGLE_TOKEN_INVALID`, email Google chưa xác thực trả `422 AUTH.GOOGLE_EMAIL_NOT_VERIFIED`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`, request khác đổi cùng tài khoản đồng thời trả `409 CONFLICT` (web thử lại), thiếu `GOOGLE_CLIENT_ID` trả `503`. Giới hạn 20 lần mỗi 15 phút theo IP.
 
 Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token không hợp lệ, hết hạn hoặc đã dùng trả `401 AUTH.INVALID_REFRESH_TOKEN`. Quá giới hạn 30 lần/phút theo IP trả `429 TOO_MANY_REQUESTS`. Logout-all chỉ xóa refresh cookie nếu nó thuộc cùng user với Bearer token.
 
