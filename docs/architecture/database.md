@@ -122,9 +122,10 @@ Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(s
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
 | `id` | uuid | Khóa chính |
+| `idempotency_key` | text unique | Khóa chống tạo trùng việc gửi |
 | `type`, `recipient` | varchar(50), varchar(255) | Loại thông báo và người nhận |
-| `payload` | jsonb | Dữ liệu để gửi |
-| `status`, `attempts` | varchar(20), integer | Mặc định `pending` và 0 |
+| `payload` | jsonb | Dữ liệu để gửi (xóa `code` khi kết thúc) |
+| `status`, `attempts` | varchar(20), integer | `pending`, `sent`, `failed`; mặc định `pending` và 0 |
 | `last_error` | text null | Lỗi gần nhất |
 | `available_at` | timestamptz | Thời điểm được phép gửi |
 | `sent_at` | timestamptz null | Thời điểm gửi thành công |
