@@ -106,6 +106,14 @@ export class UsersRepository {
       .returning<UserRow[]>(USER_COLUMNS);
     return row && toUser(row);
   }
+
+  /** Keeps an earlier verification time. */
+  async markEmailVerified(id: string, at: Date): Promise<void> {
+    await this.users()
+      .where({ id })
+      .whereNull('email_verified_at')
+      .update({ email_verified_at: at, updated_at: at });
+  }
 }
 
 function toUser(row: UserRow): User {

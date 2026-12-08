@@ -26,6 +26,8 @@ const envSchema = databaseEnvSchema.extend({
   JWT_ISSUER: z.string().min(1).default('cinema-api'),
   JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
   SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
+  /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
