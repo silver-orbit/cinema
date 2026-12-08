@@ -1,10 +1,10 @@
 # Thêm endpoint
 
-Thêm schema request và response vào file DTO, rồi thêm method vào controller. Đăng ký route trong hàm `<module>Routes(controller)`. Ví dụ dưới đây dùng module `users`.
+Thêm schema request và response vào file DTO, rồi thêm method vào controller. Đăng ký route trong hàm khai báo route của controller đó (`adminUsersRoutes(controller)`). Ví dụ dưới đây dùng phần quản trị của module `users`.
 
 ```ts
-// http/users.controller.ts
-export class UsersController {
+// http/admin-users.controller.ts
+export class AdminUsersController {
   constructor(private readonly users: UsersService) {}
 
   async get(id: string): Promise<UserResponse> {
@@ -12,8 +12,8 @@ export class UsersController {
   }
 }
 
-// http/users.routes.ts
-export function usersRoutes(users: UsersController) {
+// http/admin-users.routes.ts
+export function adminUsersRoutes(users: AdminUsersController) {
   return defineRoutes('/users', 'Users', [
     route({
       method: 'get',
