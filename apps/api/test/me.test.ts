@@ -1,0 +1,44 @@
+import type { Role } from '@repo/contracts';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { bearer, createTestApp } from './helpers';
+
+describe('/me routes without a database', () => {
+  const app = createTestApp();
+
+  it.each([
+    ['get', '/api/v1/me'],
+    ['patch', '/api/v1/me'],
+  ] as const)('%s %s requires authentication and is never cached', async (method, path) => {
+    const res = await request(app)[method](path);
+
+    expect(res.status).toBe(401);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body).toMatchObject({ success: false, code: 'UNAUTHORIZED' });
+  });
+
+  // A 400 means the request passed authorization (403 comes first) and stopped before the database.
+  it.each<Role>(['customer', 'staff', 'manager', 'admin'])(
+    'lets a %s update their profile',
+    async (role) => {
+      const res = await request(app)
+        .patch('/api/v1/me')
+        .set('authorization', await bearer(role))
+        .send({ phone: '123' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION');
+      expect(res.body.errors).toEqual([expect.objectContaining({ field: 'phone' })]);
+    },
+  );
+
+  it('rejects a body with nothing to change', async () => {
+    const res = await request(app)
+      .patch('/api/v1/me')
+      .set('authorization', await bearer('customer'))
+      .send({ role: 'admin' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION');
+  });
+});
