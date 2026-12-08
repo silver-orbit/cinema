@@ -5,6 +5,7 @@ import { createDb, type Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
 import { createApp } from '@/app';
 import { AccessTokenService } from '@/common/auth';
+import type { Mailer } from '@/common/mail';
 import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME, type Env } from '@/config';
 
 export const TEST_JWT_SECRET = 'test-only-jwt-key-with-at-least-32-characters';
@@ -37,11 +38,13 @@ export function createTestApp({
   db,
   logger,
   rateLimitStore,
+  mailer,
 }: {
   env?: Record<string, string>;
   db?: Db;
   logger?: Logger;
   rateLimitStore?: RateLimitStore;
+  mailer?: Mailer;
 } = {}) {
   const parsedEnv = testEnv(env);
   return createApp({
@@ -49,6 +52,7 @@ export function createTestApp({
     db: db ?? createDb(DB_SCHEMA, parsedEnv),
     logger: logger ?? createLogger(parsedEnv, SERVICE_NAME),
     rateLimitStore,
+    mailer,
   });
 }
 

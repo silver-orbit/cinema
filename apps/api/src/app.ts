@@ -17,6 +17,7 @@ import { REQUEST_ID_HEADER } from '@repo/contracts';
 import { createAppModule } from '@/app.module';
 import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
 import { mountRoutes } from '@/common/http';
+import type { Mailer } from '@/common/mail';
 import { API_PREFIX, SERVICE_NAME, type ConfigService } from '@/config';
 import { buildOpenApiDocument } from '@/openapi';
 
@@ -25,10 +26,14 @@ export type AppDeps = {
   db: Db;
   logger: Logger;
   rateLimitStore?: RateLimitStore;
+  mailer?: Mailer;
 };
 
-export function createApp({ config, db, logger, rateLimitStore }: AppDeps) {
-  const { routeGroups, authenticate } = createAppModule(config, db, rateLimitStore);
+export function createApp({ config, db, logger, rateLimitStore, mailer }: AppDeps) {
+  const { routeGroups, authenticate } = createAppModule(config, db, logger, {
+    rateLimitStore,
+    mailer,
+  });
   const openApiDocument = buildOpenApiDocument(routeGroups);
 
   const app = express();

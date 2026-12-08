@@ -26,6 +26,8 @@ const envSchema = databaseEnvSchema.extend({
   JWT_ISSUER: z.string().min(1).default('cinema-api'),
   JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
   SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
+  NOTIFICATION_URL: z.url().default('http://localhost:3002/api/v1'),
+  NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
 });
 
 export type Env = z.infer<typeof envSchema>;
