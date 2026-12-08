@@ -14,7 +14,7 @@ export function createRouteGroups(
 ) {
   const users = createUsersModule(db);
   const auth = createAuthModule(db, users.repository, accessTokens, allowedOrigins, rateLimitStore);
-  const routeGroups = [users.routes, auth.routes];
+  const routeGroups = [users.routes, users.meRoutes, auth.routes];
   checkRouteGroups(routeGroups);
   return routeGroups;
 }
