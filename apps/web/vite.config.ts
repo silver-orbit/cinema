@@ -15,6 +15,10 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
+    coverage: {
+      include: ['src/**'],
+      exclude: ['src/api/generated/**'],
+    },
     projects: [
       { extends: true, test: { name: 'node', include: ['test/**/*.test.ts'] } },
       {

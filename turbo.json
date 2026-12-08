@@ -5,6 +5,11 @@
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
     "test": { "dependsOn": ["^test"], "env": ["TEST_DATABASE_URL", "TEST_REDIS_URL"] },
+    "test:coverage": {
+      "dependsOn": ["^test:coverage"],
+      "env": ["TEST_DATABASE_URL", "TEST_REDIS_URL"],
+      "outputs": ["coverage/**"]
+    },
     "lint": { "dependsOn": ["^lint"] },
     "dev": { "cache": false, "persistent": true }
   }

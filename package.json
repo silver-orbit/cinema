@@ -25,6 +25,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:coverage": "turbo run test:coverage",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "openapi:check": "npm run openapi:generate -w apps/api && git diff --exit-code -- apps/api/openapi.json && npm run openapi:lint -w apps/api"
   },
