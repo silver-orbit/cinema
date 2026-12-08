@@ -1,0 +1,77 @@
+name: Database Backup
+
+on:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Database environment to back up
+        type: choice
+        options: [both, staging, production]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: backup (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: backup
+    concurrency:
+      group: backup-${{ matrix.target }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.environment == 'staging' && '["staging"]' || inputs.environment == 'production' && '["production"]' || '["staging", "production"]') }}
+    steps:
+      - name: Dump database and upload to R2
+        env:
+          BACKUP_TARGET: ${{ matrix.target }}
+          DATABASE_URL: ${{ secrets[matrix.target == 'staging' && 'STAGING_DATABASE_URL' || 'PRODUCTION_DATABASE_URL'] }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          if [[ -z "$DATABASE_URL" ]]; then
+            echo "::error::${BACKUP_TARGET^^}_DATABASE_URL is not set in the backup environment."
+            exit 1
+          fi
+          for setting in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET; do
+            if [[ -z "${!setting}" ]]; then
+              echo "::error::$setting is not set in the backup environment."
+              exit 1
+            fi
+          done
+
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          printf '::add-mask::%s\n' "$R2_ACCOUNT_ID" "$endpoint"
+
+          timestamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+          key="$BACKUP_TARGET/${timestamp%%T*}/$BACKUP_TARGET-$timestamp.dump"
+          dump=$(mktemp "$RUNNER_TEMP/db-backup.XXXXXX")
+          trap 'rm -f "$dump"' EXIT
+
+          # Suppress tool diagnostics because they may include parts of the connection URLs.
+          if ! docker run --rm --log-driver none --env DATABASE_URL postgres:17 sh -c '
+            exec pg_dump --dbname="$DATABASE_URL" --no-password -Fc --strict-names \
+              --schema=api --schema=payment --schema=notification --no-owner --no-privileges
+          ' > "$dump" 2>/dev/null; then
+            echo "::error::Database dump failed for $BACKUP_TARGET. Check the Session pooler URL, admin access, and schema names."
+            exit 1
+          fi
+
+          size=$(stat -c %s "$dump")
+          if ! AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+            aws s3 cp "$dump" "s3://$R2_BUCKET/$key" --endpoint-url "$endpoint" --region auto --quiet \
+            > /dev/null 2>&1; then
+            echo "::error::R2 upload failed for $BACKUP_TARGET. Check the R2 credentials, account, and bucket settings."
+            exit 1
+          fi
+
+          printf '%s (%s bytes)\n' "$key" "$size"
+          printf -- '- `%s` (%s bytes)\n' "$key" "$size" >> "$GITHUB_STEP_SUMMARY"

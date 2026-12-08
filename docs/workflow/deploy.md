@@ -47,7 +47,7 @@ flowchart LR
 | Image | GitHub Container Registry | `ghcr.io/silver-orbit/cinema/<app>`, package private. Render kéo bằng Registry Credential (PAT classic chỉ có `read:packages`) |
 | DNS | Cloudflare | Subdomain cho web và api, bản ghi để DNS only |
 | Email | Resend qua SMTP | Local dùng Mailpit |
-| CI/CD | GitHub Actions | `ci.yml` cho PR, `staging.yml` cho staging, `release.yml` và `production.yml` cho production |
+| CI/CD | GitHub Actions | `ci.yml` cho PR, `staging.yml` cho staging, `release.yml` và `production.yml` cho production, `backup.yml` để sao lưu database |
 
 ## Môi trường
 
@@ -121,6 +121,30 @@ Tạo một cặp khóa Ed25519 riêng cho từng môi trường bằng `npm run
 `PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image. Khi smoke test login, kiểm IP trong log khớp client qua ingress Render và header chuyển tiếp do client tự gửi không thay đổi IP dùng cho rate limit. Image chỉ chạy migration. Nếu cần tài khoản quản trị thử, chạy seed riêng theo [hướng dẫn seed](../guides/write-migration.md#seed).
 
 `CORS_ORIGINS` dùng cho cả CORS và kiểm `Origin` của refresh/logout. Trên staging, thử login rồi refresh và logout từ origin web đã cấu hình, kiểm trình duyệt gửi hoặc xóa cookie qua HTTPS và API trả 403 cho origin ngoài danh sách.
+
+## Backup và khôi phục
+
+Workflow [Database Backup](../../.github/workflows/backup.yml) sao lưu cấu trúc và dữ liệu của ba schema `api`, `payment`, `notification` trên Supabase Postgres 17 ở cả staging và production. Lịch chạy hằng ngày là 19:00 UTC (02:00 sáng hôm sau ở Việt Nam). Mỗi bản dump được lưu trên Cloudflare R2 trong bucket `cinema-db-backups` theo khóa `<môi-trường>/<YYYY-MM-DD>/<môi-trường>-<timestamp-UTC>.dump`. R2 tự xóa bản dump sau 30 ngày theo quy tắc vòng đời của bucket.
+
+GitHub Environment `backup` không yêu cầu duyệt. Environment này chứa các secret `STAGING_DATABASE_URL`, `PRODUCTION_DATABASE_URL` (URL quản trị qua Session pooler), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` và hai biến `R2_ACCOUNT_ID`, `R2_BUCKET`.
+
+Để chạy tay, vào **Actions → Database Backup → Run workflow** trên nhánh mặc định rồi chọn `both`, `staging` hoặc `production`. Lấy khóa của bản dump cần tải trong mục **Summary** của lần chạy thành công.
+
+Dùng AWS CLI với thông tin xác thực có quyền đọc bucket R2, rồi khôi phục vào một database mới trên Postgres 17 local. Nhập thông tin xác thực khi `aws configure` hỏi và thay các giá trị giữ chỗ trước khi chạy các lệnh sau.
+
+```bash
+aws configure --profile r2-backup
+umask 077
+aws s3 cp 's3://<R2_BUCKET>/<OBJECT_KEY>' ./backup.dump \
+  --profile r2-backup --endpoint-url 'https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com' --region auto
+
+export PGHOST=localhost PGPORT='<LOCAL_PORT>' PGUSER='<LOCAL_USER>'
+restore_db='<NEW_LOCAL_DATABASE>'
+createdb "$restore_db"
+pg_restore --dbname="$restore_db" --no-owner --no-privileges --single-transaction ./backup.dump
+```
+
+Kiểm tra lại việc khôi phục trong Sprint 5 bằng cách restore một bản dump vào Postgres local rồi kiểm tra bảng và dữ liệu trong cả ba schema.
 
 ## Lưu ý
 

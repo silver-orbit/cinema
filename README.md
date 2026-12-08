@@ -87,6 +87,7 @@ flowchart LR
 | [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
 | [Release](docs/workflow/deploy.md#release) | Manual trên `main` | Tạo version `vX.Y.Z`: gắn tag cho image `staging` đang chạy (không build lại), tạo GitHub Release. Không deploy |
 | [Production](docs/workflow/deploy.md#production) | Manual, nhập version | Deploy version có sẵn lên Render và Vercel sau khi lead duyệt. Chạy với version cũ để rollback |
+| [Database Backup](docs/workflow/deploy.md#backup-và-khôi-phục) | Hằng ngày lúc 02:00 giờ Việt Nam hoặc chạy tay | Sao lưu database staging và production lên Cloudflare R2, giữ 30 ngày |
 
 | Môi trường | Backend | Web | Database |
 | --- | --- | --- | --- |
