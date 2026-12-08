@@ -1,42 +1,44 @@
 # Quy ước viết test
 
-Mỗi app có bộ test riêng.
+Ưu tiên unit test chạy được khi chưa khởi động Postgres hay Redis. Đặt test trong `test/` của workspace và đặt tên `it` bằng tiếng Anh, mô tả hành vi cần kiểm tra.
 
-## Vị trí
+## Nên kiểm tra gì?
 
-Đặt `test/` cạnh `src/`. Trong `test/`, dùng cùng cấu trúc thư mục như trong `src/`.
+- Với service, kiểm tra kết quả và lỗi nghiệp vụ bằng repository giả trong bộ nhớ. Dùng mailer giả ghi các lần gửi vào mảng để kiểm tra người nhận và nội dung. Truyền `now()` cố định nếu service nhận đồng hồ từ bên ngoài, hoặc dùng `vi.useFakeTimers()` và `vi.setSystemTime()`, rồi khôi phục bằng `vi.useRealTimers()` trong `afterEach`.
+- Với policy và hàm thuần, kiểm tra các trường hợp biên, ví dụ phiên vừa chạm hạn. Với schema Zod, kiểm tra giá trị mặc định, chuyển kiểu và đầu vào sai.
+- Với component web, dùng `renderWithProviders` khi cần router hoặc TanStack Query. `test/setup.ts` nạp matcher và dọn DOM sau mỗi test `.test.tsx` trong jsdom. Ưu tiên truy vấn theo role và tên hiển thị.
 
-```text
-apps/api/
-├── src/
-│   ├── app.ts
-│   └── modules/movies/movies.service.ts
-└── test/
-    ├── app.test.ts
-    └── modules/movies/movies.service.test.ts
+Bỏ qua getter đơn giản, khai báo kiểu TypeScript, CSS trình bày và hành vi do thư viện đảm nhiệm. Tập trung vào kết quả mà người gọi service hoặc người dùng nhìn thấy.
+
+## Fixture và ví dụ
+
+Đặt factory như `makeUser()`, `makeSession()` trong `test/factories/` và fake dùng chung trong `test/fakes/`. Cho factory giá trị mặc định hợp lệ và chỉ ghi đè trường liên quan đến ca test.
+
+Ví dụ [test UsersService](../../apps/api/test/users.service.test.ts) nạp người dùng mẫu vào repository giả rồi kiểm tra lỗi khi tìm ID chưa có.
+
+```ts
+const repository = createFakeUsersRepository([makeUser()]);
+const service = new UsersService(repository as unknown as UsersRepository);
+await expect(service.get(unknownId)).rejects.toBeInstanceOf(UserNotFoundException);
 ```
 
-- Đặt file test ở vị trí tương ứng với file trong `src/`, đặt tên theo mẫu `<tên file>.test.ts`. Với React component thì dùng `.test.tsx`.
-- Test API import code ứng dụng qua alias `@/`. Test package dùng đường dẫn tương đối như `../src/index`.
-- Đặt dữ liệu test, setup, factory và mock trong `test/`.
-- Để code của app trong `src/`. Giữ các file test ngoài bản build và Docker image.
+Ví dụ [test component web](../../apps/web/test/render.test.tsx) truyền đường dẫn cho router rồi kiểm tra liên kết hiển thị.
 
-## Công cụ
+```tsx
+renderWithProviders(<Greeting />, { path: '/home' });
+expect(screen.getByRole('link', { name: 'Movies' })).toHaveAttribute('href', '/movies');
+```
 
-| Ứng dụng | Công cụ |
-| --- | --- |
-| `api`, `payment`, `notification` | Vitest và Supertest |
-| `web` | Vitest, React Testing Library và jsdom |
+## Tên file và cách chạy
 
-Chạy `npm test` trong thư mục app. Dùng `npm test -- --watch` khi đang viết test.
+| Tên file | Lệnh ở gốc repo | Dùng để |
+| --- | --- | --- |
+| `*.test.ts`, `*.test.tsx` (web) | `npm test` | Chạy unit test, gồm các test Supertest không cần Postgres hoặc Redis. Bỏ qua `*.int.test.ts` |
+| `*.int.test.ts` | `npm run test:int` | Chạy test cần hạ tầng. Chạy `npm run docker:infra` trước nếu dùng dịch vụ local |
+| Như `npm test` | `npm run test:coverage` | Chạy unit test, in bảng coverage và lưu HTML trong `coverage/` của từng workspace |
 
-Mỗi backend có một test `GET /health` trong `test/app.test.ts`. Supertest import Express app trực tiếp, nên không cần chạy `npm run dev` hay khởi động Postgres. Web có test render trong `test/App.test.tsx`. Cấu hình Vitest của web nằm trong `vite.config.ts` và nạp `test/setup.ts` cho jsdom và các matcher của Testing Library.
+Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dùng `-w`, ví dụ `npm test -w apps/api`.
 
-CI chạy `lint`, `typecheck`, `test` và `build` cho những app có thay đổi liên quan.
+Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt biến môi trường. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
 
-## Test quyền và rate limit
-
-- API dùng `bearer(role, userId?)` trong `apps/api/test/helpers.ts` để tạo header `Authorization` với access token ký bằng cấu hình test. Test có thể gọi route bảo vệ khi luồng đăng nhập chưa có.
-- `useTestDb()` trong `apps/api/test/database.ts` dùng Postgres qua `TEST_DATABASE_URL`. Mỗi file tạo và dọn một schema riêng.
-- `test/auth/routes.test.ts` dùng Postgres để kiểm đăng nhập, rotation, replay khi refresh đồng thời và thu hồi phiên. Test refresh và logout gửi header `Origin`. `test/rate-limit.test.ts` kiểm hai app dùng cùng bộ đếm Redis bằng body thiếu mật khẩu hoặc request refresh thiếu cookie, nên không cần Postgres.
-- Test bộ đếm Redis của backend dùng `TEST_REDIS_URL` (mặc định `redis://localhost:6379`). Test tạo prefix riêng và xóa key sau khi chạy. Khởi động Postgres và Redis local bằng `npm run docker:infra`. CI đã có cả hai service.
+Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần. Test e2e trên trình duyệt để sau.

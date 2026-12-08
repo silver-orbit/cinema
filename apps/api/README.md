@@ -60,4 +60,6 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 ## Test
 
-`npm test` chạy Vitest và Supertest. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Các case chỉ kiểm JWT, quyền hoặc schema dùng Knex lazy và không mở kết nối DB. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ. Test rate limit login và refresh dùng Redis qua `TEST_REDIS_URL`.
+`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ.
+
+Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit login và refresh dùng Redis qua `TEST_REDIS_URL`.

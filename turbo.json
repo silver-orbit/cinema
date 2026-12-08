@@ -4,7 +4,16 @@
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
-    "test": { "dependsOn": ["^test"], "env": ["TEST_DATABASE_URL", "TEST_REDIS_URL"] },
+    "test": { "dependsOn": ["^test"] },
+    "test:int": {
+      "dependsOn": ["^test:int"],
+      "env": ["TEST_DATABASE_URL", "TEST_REDIS_URL"],
+      "cache": false
+    },
+    "test:coverage": {
+      "dependsOn": ["^test:coverage"],
+      "outputs": ["coverage/**"]
+    },
     "lint": { "dependsOn": ["^lint"] },
     "dev": { "cache": false, "persistent": true }
   }

@@ -4,7 +4,7 @@ import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { AuthService } from '@/modules/auth/services/auth.service';
 import { UsersRepository } from '@/modules/users';
 import { useTestDb } from '../database';
-import { makeUser } from '../factories/users';
+import { makeUserRow } from '../factories/users';
 import { testConfig } from '../helpers';
 
 describe('session service', () => {
@@ -14,13 +14,13 @@ describe('session service', () => {
   const options = { remember: false, client: { userAgent: null, ipAddress: null } };
 
   async function insertUser() {
-    const user = makeUser();
+    const user = makeUserRow();
     await db('users').insert({ ...user, email_verified_at: new Date() });
     return user;
   }
 
   it('creates a session and signs a token for it in the caller transaction', async () => {
-    const user = makeUser();
+    const user = makeUserRow();
     const result = await db.transaction(async (trx) => {
       await trx('users').insert({ ...user, email_verified_at: new Date() });
       return auth.createSession(trx, user.id, options);

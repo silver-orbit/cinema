@@ -78,6 +78,19 @@ jobs:
     if: needs.changes.outputs.apps != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Run unit tests and report coverage
+        run: npm run test:coverage -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+
+  test-int:
+    needs: changes
+    if: needs.changes.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Integration tests create a schema per test file (api_test_<random>) in this database and drop it after.
     services:
       postgres:
@@ -110,7 +123,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - run: npm test -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+      - name: Run integration tests
+        run: npm run test:int -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
 
   build:
     needs: changes
@@ -144,7 +158,7 @@ jobs:
   # The only check the ruleset requires. Skipped jobs count as passed, so docs-only PRs still go green.
   ci:
     name: ci
-    needs: [changes, lint, test, build, docker]
+    needs: [changes, lint, test, test-int, build, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

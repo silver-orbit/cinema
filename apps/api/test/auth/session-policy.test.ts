@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { AuthSession } from '@/modules/auth/model/auth.model';
 import {
   isSessionActive,
   newSessionExpiry,
   nextIdleExpiry,
 } from '@/modules/auth/services/auth.policy';
+import { makeSession } from '../factories/sessions';
 
 describe('newSessionExpiry', () => {
   const now = new Date('2026-12-07T00:00:00Z');
@@ -27,18 +27,7 @@ describe('newSessionExpiry', () => {
 describe('refresh session policy', () => {
   const now = new Date('2026-12-07T00:00:00Z');
   const dayMs = 24 * 60 * 60 * 1000;
-  const session: AuthSession = {
-    id: 'session',
-    userId: 'user',
-    remember: true,
-    createdAt: now,
-    lastRefreshedAt: now,
-    ...newSessionExpiry(true, now),
-    revokedAt: null,
-    revokedReason: null,
-    userAgent: null,
-    ipAddress: null,
-  };
+  const session = makeSession({ remember: true, createdAt: now });
 
   it('extends idle by seven days up to the absolute expiry', () => {
     expect(nextIdleExpiry(session, now).getTime()).toBe(now.getTime() + 7 * dayMs);

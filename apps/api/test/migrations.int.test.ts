@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as createUsers from '@/db/migrations/20261129000000_create_users';
 import * as addAuth from '@/db/migrations/20261206000000_add_auth';
 import { testDatabase } from './database';
-import { makeUser } from './factories/users';
+import { makeUserRow } from './factories/users';
 
 // Upgrades a database that ran Sprint 0 only, with data in it.
 describe('migration add_auth', () => {
@@ -11,7 +11,7 @@ describe('migration add_auth', () => {
   it('moves passwords to auth_identities and locked users to banned, and back', async () => {
     await db.raw('CREATE SCHEMA ??', [schema]);
     await db.transaction(createUsers.up);
-    const user = makeUser({ email: 'An@Example.com', full_name: 'An' });
+    const user = makeUserRow({ email: 'An@Example.com', full_name: 'An' });
     await db('users').insert({ ...user, password_hash: 'hash', status: 'locked' });
 
     await db.transaction(addAuth.up);
