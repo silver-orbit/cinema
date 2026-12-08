@@ -14,17 +14,27 @@ afterEach(() => {
 });
 
 describe('routes', () => {
-  it('lazy loads the home page in the main layout', async () => {
+  it('lazy loads the home page in the public layout', async () => {
     renderAt('/');
 
     expect(await screen.findByRole('heading', { name: 'Book Movie Tickets' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(
+      screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
+    ).toBeInTheDocument();
   });
 
-  it('renders the sign-in page in the auth layout', async () => {
+  it('renders the sign-in page inside the public layout', async () => {
     renderAt('/login');
 
     expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
+  it('renders the forbidden page at /403', () => {
+    renderAt('/403');
+
+    expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
   it.each([
@@ -36,10 +46,11 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('renders the not found page for unknown paths', () => {
+  it('renders the not found page with the header for unknown paths', () => {
     renderAt('/nope/deeper');
 
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
   });
 
   it('renders the error page when a route throws', () => {

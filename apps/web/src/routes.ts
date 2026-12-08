@@ -1,9 +1,9 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
+import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
 import { AdminLayout } from '@/layouts/admin-layout';
-import { AuthLayout } from '@/layouts/auth-layout';
 import { MainLayout } from '@/layouts/main-layout';
 import { StaffLayout } from '@/layouts/staff-layout';
 
@@ -21,6 +21,11 @@ export const routes: RouteObject[] = [
             index: true,
             lazy: () => import('@/features/public/home').then((m) => ({ Component: m.Home })),
           },
+          {
+            path: 'login',
+            lazy: () => import('@/features/auth/login').then((m) => ({ Component: m.Login })),
+          },
+          { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
                 {
@@ -31,15 +36,6 @@ export const routes: RouteObject[] = [
               ]
             : []),
           { path: '*', Component: NotFound },
-        ],
-      },
-      {
-        Component: AuthLayout,
-        children: [
-          {
-            path: '/login',
-            lazy: () => import('@/features/auth/login').then((m) => ({ Component: m.Login })),
-          },
         ],
       },
       { path: '/admin', Component: AdminLayout },

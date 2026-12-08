@@ -1,12 +1,11 @@
-import { Link } from 'react-router';
+import { ErrorPage } from '@/features/public/error-page';
 
 export function NotFound() {
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Page Not Found</h1>
-      <Link to="/" className="mt-3 inline-block text-primary underline">
-        Back to Home
-      </Link>
-    </>
+    <ErrorPage
+      code="404"
+      title="Page Not Found"
+      description="The page you are looking for does not exist or has been moved."
+    />
   );
 }
