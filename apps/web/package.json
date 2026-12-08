@@ -18,6 +18,8 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "pretest": "npm run api:generate",
     "test": "vitest run",
+    "pretest:int": "npm run api:generate",
+    "test:int": "vitest run --mode integration --passWithNoTests",
     "pretest:coverage": "npm run api:generate",
     "test:coverage": "vitest run --coverage"
   },

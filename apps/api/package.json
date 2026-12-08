@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:int": "vitest run --mode integration",
     "test:coverage": "vitest run --coverage --coverage.include='src/**'",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/cli.ts migrate",
     "db:rollback": "tsx --env-file-if-exists=.env src/db/cli.ts rollback",

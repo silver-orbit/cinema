@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:int": "vitest run --mode integration",
     "test:coverage": "vitest run --coverage --coverage.include='src/**'"
   },
   "dependencies": {

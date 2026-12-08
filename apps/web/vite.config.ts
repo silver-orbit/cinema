@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 
 export default defineConfig(({ mode }) => ({
@@ -20,12 +20,22 @@ export default defineConfig(({ mode }) => ({
       exclude: ['src/api/generated/**'],
     },
     projects: [
-      { extends: true, test: { name: 'node', include: ['test/**/*.test.ts'] } },
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          include: [mode === 'integration' ? 'test/**/*.int.test.ts' : 'test/**/*.test.ts'],
+          exclude:
+            mode === 'integration'
+              ? configDefaults.exclude
+              : [...configDefaults.exclude, '**/*.int.test.ts'],
+        },
+      },
       {
         extends: true,
         test: {
           name: 'dom',
-          include: ['test/**/*.test.tsx'],
+          include: mode === 'integration' ? [] : ['test/**/*.test.tsx'],
           environment: 'jsdom',
           setupFiles: ['./test/setup.ts'],
         },
