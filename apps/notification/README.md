@@ -22,6 +22,8 @@ Cấu trúc thư mục giống [`api`](../api/README.md#cấu-trúc). Dịch v�
 | --- | --- | --- |
 | GET | `/health` | Trạng thái dịch vụ |
 
+Guard của `POST /api/v1/emails` kiểm tra token Ed25519 do `api` ký, với `aud=notification` và `scope=emails:send`. Đặt khóa công khai của `api` ở `API_SERVICE_PUBLIC_KEY`. Thiếu token hoặc token sai trả `401 UNAUTHORIZED` kèm `WWW-Authenticate: Bearer`. Trong #41, token hợp lệ đi tiếp đến handler `404`. Phần nhận và gửi email thuộc #43. Xem [cách tạo khóa và ký token](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+
 ## Bảng dữ liệu (schema `notification`)
 
 | Bảng | Mô tả |

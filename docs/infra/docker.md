@@ -33,6 +33,8 @@ Compose đọc `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` và mật kh�
 
 API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Điền `API_JWT_SECRET` trong `docker/.env` theo [file mẫu](../../docker/.env.example) trước khi chạy container API. Đặt `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong `docker/.env` để tạo admin khi container chạy `setup`. Có thể đặt thêm `SEED_ADMIN_NAME`.
 
+Tạo cặp khóa bằng `npm run keys:service`. Trong `docker/.env`, đặt khóa riêng vào `API_SERVICE_PRIVATE_KEY` và khóa công khai vào `API_SERVICE_PUBLIC_KEY`. Compose truyền khóa riêng cho API qua `SERVICE_PRIVATE_KEY` và khóa công khai cho notification qua `API_SERVICE_PUBLIC_KEY`.
+
 ## Chạy cả hệ thống bằng Docker
 
 Dừng các backend đang chạy trực tiếp trên máy nếu chúng chiếm các cổng Compose sẽ mở. Chạy `npm run docker:up` để build bốn image và khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
