@@ -110,7 +110,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - run: npm test -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+      - name: Run tests and report coverage
+        run: npm run test:coverage -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
 
   build:
     needs: changes
