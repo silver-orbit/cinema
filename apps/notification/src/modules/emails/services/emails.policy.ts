@@ -1,0 +1,46 @@
+const MINUTE_MS = 60 * 1000;
+
+/** Retry delays in minutes after the 1st through 4th failed send attempts. */
+export const RETRY_BACKOFF_MINUTES = [1, 5, 15, 60] as const;
+
+/** Initial delivery attempt plus one attempt per backoff step. */
+export const MAX_SEND_ATTEMPTS = RETRY_BACKOFF_MINUTES.length + 1;
+
+/** Short lease applied while an SMTP send is in flight so concurrent workers skip the row. */
+export const SEND_LEASE_MS = 60 * 1000;
+
+/** Maximum due rows claimed per retry job tick. */
+export const RETRY_BATCH_SIZE = 20;
+
+/** Default interval between outbox retry ticks. */
+export const RETRY_INTERVAL_MS = 30 * 1000;
+
+export type FailureOutcome =
+  | { status: 'pending'; attempts: number; availableAt: Date }
+  | { status: 'failed'; attempts: number };
+
+export function nextSendLease(now: Date): Date {
+  return new Date(now.getTime() + SEND_LEASE_MS);
+}
+
+/**
+ * Computes the next outbox state after a send attempt fails.
+ * `previousAttempts` is the counter stored before the failed send (`0` on the initial send).
+ */
+export function planFailureOutcome(previousAttempts: number, now: Date): FailureOutcome {
+  const attempts = Math.max(1, previousAttempts + 1);
+  if (previousAttempts < 0 || attempts >= MAX_SEND_ATTEMPTS) {
+    return { status: 'failed', attempts };
+  }
+
+  const delayMinutes = RETRY_BACKOFF_MINUTES[previousAttempts];
+  if (delayMinutes === undefined) {
+    return { status: 'failed', attempts };
+  }
+
+  return {
+    status: 'pending',
+    attempts,
+    availableAt: new Date(now.getTime() + delayMinutes * MINUTE_MS),
+  };
+}
