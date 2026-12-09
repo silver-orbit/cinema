@@ -17,7 +17,7 @@ describe('routes', () => {
   it('lazy loads the home page in the public layout', async () => {
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: 'Book Movie Tickets' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Now Showing' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
     expect(
       screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
