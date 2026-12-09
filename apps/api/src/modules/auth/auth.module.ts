@@ -7,19 +7,38 @@ import { AuthController } from './http/auth.controller';
 import { authRoutes } from './http/auth.routes';
 import { AuthRepository } from './model/auth.repository';
 import { AuthService } from './services/auth.service';
+import { GoogleIdTokenVerifier } from './services/google-id-token.verifier';
+import { GoogleSignInService } from './services/google-sign-in.service';
 
 export type AuthModule = {
   routes: RouteGroup;
   auth: AuthService;
 };
 
+export type AuthModuleOptions = {
+  allowedOrigins: readonly string[];
+  /** Without it, POST /auth/google answers 503. */
+  googleClientId?: string;
+  rateLimitStore?: RateLimitStore;
+};
+
 export function createAuthModule(
   db: Db,
   users: UsersRepository,
   accessTokens: AccessTokenService,
-  allowedOrigins: readonly string[],
-  rateLimitStore?: RateLimitStore,
+  { allowedOrigins, googleClientId, rateLimitStore }: AuthModuleOptions,
 ): AuthModule {
-  const auth = new AuthService(db, users, new AuthRepository(db), accessTokens);
-  return { routes: authRoutes(new AuthController(auth), allowedOrigins, rateLimitStore), auth };
+  const repository = new AuthRepository(db);
+  const auth = new AuthService(db, users, repository, accessTokens);
+  const google = new GoogleSignInService(
+    db,
+    users,
+    repository,
+    auth,
+    new GoogleIdTokenVerifier(googleClientId),
+  );
+  return {
+    routes: authRoutes(new AuthController(auth, google), allowedOrigins, rateLimitStore),
+    auth,
+  };
 }

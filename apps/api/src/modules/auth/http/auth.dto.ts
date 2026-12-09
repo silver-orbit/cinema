@@ -24,6 +24,16 @@ export const loginBodySchema = z.object({
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
 
+export const googleSignInBodySchema = z.object({
+  credential: z
+    .string()
+    .min(1)
+    .max(4096)
+    .openapi({ description: 'ID token (`credential`) from the Google Identity Services button.' }),
+  remember: z.boolean().default(false),
+});
+export type GoogleSignInBody = z.infer<typeof googleSignInBodySchema>;
+
 /** A malformed cookie reads as absent. */
 export const refreshCookiesSchema = z.object({
   [REFRESH_COOKIE]: z
