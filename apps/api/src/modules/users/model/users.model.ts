@@ -21,6 +21,14 @@ export type User = {
   updatedAt: Date;
 };
 
+/** What a user may change on their own profile. `undefined` keeps the value, `null` clears it. */
+export type UpdateProfileParams = {
+  fullName?: string;
+  phone?: string | null;
+  /** `YYYY-MM-DD`. */
+  dateOfBirth?: string | null;
+};
+
 export type NewUser = {
   /** Lower case. */
   email: string;
