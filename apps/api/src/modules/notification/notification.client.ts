@@ -2,26 +2,14 @@ import {
   createServiceClient,
   createServiceTokenSigner,
   importServicePrivateKey,
+  sendEmailDtoSchema,
+  type EmailTemplate,
+  type EmailTemplateDataMap,
+  type SendEmailDto,
   type ServiceClient,
 } from '@repo/backend';
 import type { Logger } from 'pino';
-import { z } from 'zod';
 import { SERVICE_NAME, type NotificationConfig } from '@/config';
-
-export const EMAIL_TEMPLATES = ['email-verification', 'password-reset', 'email-change'] as const;
-export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
-
-export type OtpEmailData = {
-  fullName: string;
-  code: string;
-  expiresInMinutes: number;
-};
-
-export type EmailTemplateDataMap = {
-  'email-verification': OtpEmailData;
-  'password-reset': OtpEmailData;
-  'email-change': OtpEmailData;
-};
 
 /** One variant per template, so `data` is checked against the chosen `template`. */
 export type SendEmailInput = {
@@ -36,37 +24,24 @@ export type SendEmailInput = {
   };
 }[EmailTemplate];
 
-export type SendEmailResult = {
-  id: string;
-};
-
-/** What callers depend on, so tests can pass a fake. */
-export type Mailer = {
-  send(input: SendEmailInput): Promise<SendEmailResult | undefined>;
-};
-
-const sendEmailResultSchema = z.object({ id: z.uuid() });
-
 /**
- * Sends email through the notification service. Call after the transaction commits.
+ * Client for the internal `notification` service. Call after the transaction commits.
  * Never throws: a failure is logged and the user request keeps its result.
  */
-export class MailerService implements Mailer {
+export class NotificationClient {
   private readonly signToken: ReturnType<typeof createServiceTokenSigner>;
   private readonly call: ServiceClient;
 
   constructor(
     config: NotificationConfig,
     private readonly logger: Logger,
-    client?: ServiceClient,
   ) {
     this.signToken = createServiceTokenSigner(
       SERVICE_NAME,
       importServicePrivateKey(config.servicePrivateKey),
     );
-    // baseUrl ends with /api/v1, so the path is `/emails`.
-    this.call =
-      client ?? createServiceClient({ baseUrl: config.baseUrl, timeoutMs: config.timeoutMs });
+    // `baseUrl` ends with `/api/v1`, so the path is `/emails`.
+    this.call = createServiceClient({ baseUrl: config.baseUrl, timeoutMs: config.timeoutMs });
   }
 
   async send({
@@ -75,11 +50,11 @@ export class MailerService implements Mailer {
     data,
     idempotencyKey,
     requestId,
-  }: SendEmailInput): Promise<SendEmailResult | undefined> {
+  }: SendEmailInput): Promise<SendEmailDto | undefined> {
     try {
-      // A fresh token per request: tokens live 60 seconds.
+      // A fresh token per request: service tokens live 60 seconds.
       const token = await this.signToken('notification', 'emails:send');
-      return await this.call(sendEmailResultSchema, {
+      return await this.call(sendEmailDtoSchema, {
         method: 'POST',
         url: '/emails',
         headers: { Authorization: `Bearer ${token}` },
