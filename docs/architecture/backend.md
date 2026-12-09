@@ -17,6 +17,14 @@ API dùng kiến trúc phân lớp. Module [users](../../apps/api/src/modules/us
 
 Module lớn có thể có nhiều cặp `<entity>.model.ts` và `<entity>.repository.ts` trong `model/`.
 
+Một module có thể có nhiều controller, chia theo ai dùng và dữ liệu của ai. Mỗi controller có file route riêng, tên file theo tên class:
+
+| Controller | Dùng cho | Ví dụ trong module users |
+| --- | --- | --- |
+| `Me…Controller` | Dữ liệu của chính người gọi, chỉ cần đăng nhập | `MeController` → `/me` (`me.controller.ts`, `me.routes.ts`) |
+| `Admin…Controller` | Thao tác quản trị trên dữ liệu của người khác, cần quyền | `AdminUsersController` → `/users` (`admin-users.controller.ts`, `admin-users.routes.ts`) |
+| `<Module>Controller` | Phần công khai hoặc theo quyền thông thường | |
+
 ## Chiều phụ thuộc và luồng dữ liệu
 
 ```mermaid
@@ -55,9 +63,29 @@ Các middleware của route chạy theo khai báo. Lỗi đi qua error handler c
 
 ## Làm việc giữa các module
 
-Repository truy vấn bảng do module sở hữu. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` tạo module users trước rồi truyền repository của nó vào `createAuthModule`. Xem [hướng dẫn thêm module](../guides/add-module.md).
+Repository chỉ truy vấn bảng do module sở hữu, **không truy vấn hay join bảng của module khác**. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` tạo module users trước rồi truyền repository của nó vào `createAuthModule`. Xem [hướng dẫn thêm module](../guides/add-module.md).
 
-Chưa chốt: kiểu cho truy vấn đọc có join, join chéo module, module khác dùng service hay repository, phụ thuộc vòng giữa module.
+### Port
+
+Khi module A cần dữ liệu thuộc module B, A khai báo một interface (port) mô tả đúng thứ nó cần, B viết phần thực thi, `app.module.ts` nối hai bên:
+
+- Port đặt trong `services/` của module dùng nó, cạnh service gọi port. Module đó export kiểu port qua `index.ts`.
+- Module sở hữu bảng viết class thực thi (thường trong `model/`) và export qua `index.ts`.
+- Service nhận port qua constructor. Unit test truyền bản giả.
+- Port nhận danh sách ID để trang danh sách chỉ gọi một lần, không gọi theo từng dòng.
+
+Ví dụ: module users cần biết người dùng đăng nhập bằng cách nào, nhưng `auth_identities` thuộc module auth. Users khai báo `SignInMethods { providersOf(userIds) }` trong `users/services/sign-in-methods.ts`. Auth viết `SignInMethodsReader` đọc `auth_identities`. Vì auth đã phụ thuộc users, reader chỉ cần `db` nên được tạo trước, tránh phụ thuộc vòng:
+
+```ts
+// app.module.ts
+const signInMethods = new SignInMethodsReader(db);
+const users = createUsersModule(db, signInMethods);
+const auth = createAuthModule(db, users.repository, ...);
+```
+
+Port chỉ import kiểu của module kia (`import type`), nên lúc chạy không sinh import và không bị vòng.
+
+Chưa chốt: kiểu cho truy vấn đọc có join, phụ thuộc vòng giữa module.
 
 ## Transaction auth
 

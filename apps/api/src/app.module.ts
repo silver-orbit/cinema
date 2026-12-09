@@ -3,7 +3,7 @@ import type { Db } from '@repo/backend/database';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
-import { createAuthModule, type AuthModuleOptions } from '@/modules/auth';
+import { createAuthModule, SignInMethodsReader, type AuthModuleOptions } from '@/modules/auth';
 import { createUsersModule } from '@/modules/users';
 
 export function createRouteGroups(
@@ -11,9 +11,11 @@ export function createRouteGroups(
   accessTokens: AccessTokenService,
   authOptions: AuthModuleOptions,
 ) {
-  const users = createUsersModule(db);
+  // The reader needs only the database, so creating it first avoids a users ↔ auth cycle.
+  const signInMethods = new SignInMethodsReader(db);
+  const users = createUsersModule(db, signInMethods);
   const auth = createAuthModule(db, users.repository, accessTokens, authOptions);
-  const routeGroups = [users.routes, auth.routes];
+  const routeGroups = [users.adminRoutes, users.meRoutes, auth.routes];
   checkRouteGroups(routeGroups);
   return routeGroups;
 }
