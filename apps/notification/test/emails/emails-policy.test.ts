@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { redactOutboxPayload } from '@/modules/emails/model/emails.model';
 import {
+  isEmailExpired,
   MAX_SEND_ATTEMPTS,
   nextSendLease,
   planFailureOutcome,
@@ -46,6 +47,13 @@ describe('planFailureOutcome', () => {
 
   it('computes the in-flight send lease from now', () => {
     expect(nextSendLease(now)).toEqual(new Date(now.getTime() + SEND_LEASE_MS));
+  });
+
+  it('treats codes at or past createdAt + expiresInMinutes as expired', () => {
+    const expiresAt = new Date(now.getTime() + 10 * minuteMs);
+    expect(isEmailExpired(now, 10, new Date(expiresAt.getTime() - 1))).toBe(false);
+    expect(isEmailExpired(now, 10, expiresAt)).toBe(true);
+    expect(isEmailExpired(now, 10, new Date(expiresAt.getTime() + 1))).toBe(true);
   });
 });
 

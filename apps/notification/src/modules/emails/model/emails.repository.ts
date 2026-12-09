@@ -83,6 +83,8 @@ export class EmailsRepository {
         status: 'pending',
         attempts: 0,
         available_at: message.availableAt,
+        created_at: message.createdAt,
+        updated_at: message.createdAt,
       })
       .onConflict('idempotency_key')
       .ignore()

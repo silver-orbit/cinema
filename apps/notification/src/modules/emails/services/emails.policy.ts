@@ -15,12 +15,20 @@ export const RETRY_BATCH_SIZE = 20;
 /** Default interval between outbox retry ticks. */
 export const RETRY_INTERVAL_MS = 30 * 1000;
 
+/** Recorded as `last_error` / `email_logs.error` when an OTP expires before delivery succeeds. */
+export const EXPIRED_EMAIL_REASON = 'expired';
+
 export type FailureOutcome =
   | { status: 'pending'; attempts: number; availableAt: Date }
   | { status: 'failed'; attempts: number };
 
 export function nextSendLease(now: Date): Date {
   return new Date(now.getTime() + SEND_LEASE_MS);
+}
+
+/** True once `createdAt + expiresInMinutes` has elapsed. */
+export function isEmailExpired(createdAt: Date, expiresInMinutes: number, now: Date): boolean {
+  return now.getTime() >= createdAt.getTime() + expiresInMinutes * MINUTE_MS;
 }
 
 /**

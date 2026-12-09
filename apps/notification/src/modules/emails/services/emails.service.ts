@@ -3,7 +3,13 @@ import type { Logger } from 'pino';
 import type { Mailer } from '@/mail';
 import { redactOutboxPayload, type OutboxMessage } from '../model/emails.model';
 import type { EmailsRepository } from '../model/emails.repository';
-import { nextSendLease, planFailureOutcome, RETRY_BATCH_SIZE } from './emails.policy';
+import {
+  EXPIRED_EMAIL_REASON,
+  isEmailExpired,
+  nextSendLease,
+  planFailureOutcome,
+  RETRY_BATCH_SIZE,
+} from './emails.policy';
 import { renderEmailTemplate } from './emails.templates';
 
 export type EmailsRepositoryPort = Pick<
@@ -38,6 +44,7 @@ export class EmailsService {
       recipient: input.to,
       payload: { ...input.data },
       availableAt: nextSendLease(current),
+      createdAt: current,
     });
 
     if (!created) {
@@ -60,8 +67,33 @@ export class EmailsService {
   }
 
   private async deliver(message: OutboxMessage): Promise<void> {
+    let data: OtpEmailData;
     try {
-      const data = parseOtpPayload(message.payload);
+      data = parseOtpPayload(message.payload);
+    } catch (err) {
+      await this.recordDeliveryFailure(message, err);
+      return;
+    }
+
+    const current = this.now();
+    if (isEmailExpired(message.createdAt, data.expiresInMinutes, current)) {
+      this.logger.warn(
+        { messageId: message.id, template: message.type, attempts: message.attempts },
+        'email code expired before delivery; marking failed',
+      );
+      await this.repository.markFailed({
+        id: message.id,
+        type: message.type,
+        recipient: message.recipient,
+        attempts: message.attempts,
+        lastError: EXPIRED_EMAIL_REASON,
+        redactedPayload: redactOutboxPayload(message.payload),
+        failedAt: current,
+      });
+      return;
+    }
+
+    try {
       const rendered = renderEmailTemplate(message.type, data, message.recipient);
       const { messageId } = await this.mailer.send({
         to: message.recipient,
@@ -79,45 +111,49 @@ export class EmailsService {
         sentAt: this.now(),
       });
     } catch (err) {
-      const failedAt = this.now();
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      const outcome = planFailureOutcome(message.attempts, failedAt);
+      await this.recordDeliveryFailure(message, err);
+    }
+  }
 
-      if (outcome.status === 'failed') {
-        this.logger.error(
-          { err, messageId: message.id, template: message.type, attempts: outcome.attempts },
-          'email delivery permanently failed',
-        );
-        await this.repository.markFailed({
-          id: message.id,
-          type: message.type,
-          recipient: message.recipient,
-          attempts: outcome.attempts,
-          lastError: errorMessage,
-          redactedPayload: redactOutboxPayload(message.payload),
-          failedAt,
-        });
-        return;
-      }
+  private async recordDeliveryFailure(message: OutboxMessage, err: unknown): Promise<void> {
+    const failedAt = this.now();
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    const outcome = planFailureOutcome(message.attempts, failedAt);
 
-      this.logger.warn(
-        {
-          err,
-          messageId: message.id,
-          template: message.type,
-          attempts: outcome.attempts,
-          nextAttemptAt: outcome.availableAt,
-        },
-        'email delivery failed; scheduled retry',
+    if (outcome.status === 'failed') {
+      this.logger.error(
+        { err, messageId: message.id, template: message.type, attempts: outcome.attempts },
+        'email delivery permanently failed',
       );
-      await this.repository.markRetry({
+      await this.repository.markFailed({
         id: message.id,
+        type: message.type,
+        recipient: message.recipient,
         attempts: outcome.attempts,
         lastError: errorMessage,
-        availableAt: outcome.availableAt,
-        updatedAt: failedAt,
+        redactedPayload: redactOutboxPayload(message.payload),
+        failedAt,
       });
+      return;
     }
+
+    this.logger.warn(
+      {
+        err,
+        messageId: message.id,
+        template: message.type,
+        attempts: outcome.attempts,
+        nextAttemptAt: outcome.availableAt,
+      },
+      'email delivery failed; scheduled retry',
+    );
+    await this.repository.markRetry({
+      id: message.id,
+      attempts: outcome.attempts,
+      lastError: errorMessage,
+      availableAt: outcome.availableAt,
+      updatedAt: failedAt,
+    });
   }
 }
 

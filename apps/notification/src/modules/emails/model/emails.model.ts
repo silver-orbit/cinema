@@ -38,6 +38,7 @@ export type NewOutboxMessage = {
   recipient: string;
   payload: Record<string, unknown>;
   availableAt: Date;
+  createdAt: Date;
 };
 
 export type CreateOrFindOutboxResult = {

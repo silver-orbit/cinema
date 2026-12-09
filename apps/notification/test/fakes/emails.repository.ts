@@ -25,7 +25,6 @@ export function createFakeEmailsRepository(
         return { message: cloneMessage(existing), created: false };
       }
 
-      const now = new Date();
       const created: OutboxMessage = {
         id: randomUUID(),
         idempotencyKey: input.idempotencyKey,
@@ -37,8 +36,8 @@ export function createFakeEmailsRepository(
         lastError: null,
         availableAt: input.availableAt,
         sentAt: null,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: input.createdAt,
+        updatedAt: input.createdAt,
       };
       messages.push(created);
       return { message: cloneMessage(created), created: true };

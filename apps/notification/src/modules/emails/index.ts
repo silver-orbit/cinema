@@ -13,6 +13,8 @@ export {
 } from './model/emails.model';
 export { EmailsRepository } from './model/emails.repository';
 export {
+  EXPIRED_EMAIL_REASON,
+  isEmailExpired,
   MAX_SEND_ATTEMPTS,
   nextSendLease,
   planFailureOutcome,

@@ -1,7 +1,12 @@
 import { createLogger } from '@repo/backend';
 import { describe, expect, it } from 'vitest';
 import { SERVICE_NAME } from '@/config';
-import { EmailsService, MAX_SEND_ATTEMPTS, RETRY_BACKOFF_MINUTES } from '@/modules/emails';
+import {
+  EmailsService,
+  EXPIRED_EMAIL_REASON,
+  MAX_SEND_ATTEMPTS,
+  RETRY_BACKOFF_MINUTES,
+} from '@/modules/emails';
 import { createFakeEmailsRepository } from '../fakes/emails.repository';
 import { createFakeMailer } from '../fakes/mailer';
 
@@ -157,7 +162,7 @@ describe('EmailsService', () => {
       template: 'email-verification',
       to: 'broken@cinema.local',
       idempotencyKey: 'perm-fail-1',
-      data: { fullName: 'Broken User', code: '333444', expiresInMinutes: 10 },
+      data: { fullName: 'Broken User', code: '333444', expiresInMinutes: 120 },
     });
 
     for (const delayMinutes of RETRY_BACKOFF_MINUTES) {
@@ -171,7 +176,7 @@ describe('EmailsService', () => {
       status: 'failed',
       attempts: MAX_SEND_ATTEMPTS,
       lastError: '550 mailbox unavailable',
-      payload: { fullName: 'Broken User', expiresInMinutes: 10 },
+      payload: { fullName: 'Broken User', expiresInMinutes: 120 },
     });
     expect(repository.messages[0]?.payload).not.toHaveProperty('code');
     expect(repository.logs).toEqual([
@@ -182,6 +187,58 @@ describe('EmailsService', () => {
         status: 'failed',
         providerMessageId: null,
         error: '550 mailbox unavailable',
+      }),
+    ]);
+  });
+
+  it('marks message failed with reason expired and skips SMTP send when OTP expires before retry', async () => {
+    let clock = new Date('2026-12-08T10:00:00.000Z');
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    mailer.failAlways(new Error('SMTP timeout'));
+    const service = new EmailsService(repository, mailer, silentLogger, () => clock);
+
+    const { id } = await service.send({
+      template: 'password-reset',
+      to: 'late@cinema.local',
+      idempotencyKey: 'expired-retry-1',
+      data: { fullName: 'Late User', code: '555666', expiresInMinutes: 10 },
+    });
+
+    // Retries at +1m and +6m still fall within the 10-minute OTP window and fail via SMTP.
+    clock = new Date(clock.getTime() + RETRY_BACKOFF_MINUTES[0] * 60 * 1000);
+    expect(await service.retryDue()).toBe(1);
+    clock = new Date(clock.getTime() + RETRY_BACKOFF_MINUTES[1] * 60 * 1000);
+    expect(await service.retryDue()).toBe(1);
+    expect(repository.messages[0]).toMatchObject({
+      id,
+      status: 'pending',
+      attempts: 3,
+      lastError: 'SMTP timeout',
+    });
+
+    // Next retry falls at +21m (1 + 5 + 15), past createdAt + 10m. Even after SMTP recovers, it must not send.
+    mailer.failAlways(null);
+    clock = new Date(clock.getTime() + RETRY_BACKOFF_MINUTES[2] * 60 * 1000);
+    expect(await service.retryDue()).toBe(1);
+
+    expect(mailer.sent).toHaveLength(0);
+    expect(repository.messages[0]).toMatchObject({
+      id,
+      status: 'failed',
+      attempts: 3,
+      lastError: EXPIRED_EMAIL_REASON,
+      payload: { fullName: 'Late User', expiresInMinutes: 10 },
+    });
+    expect(repository.messages[0]?.payload).not.toHaveProperty('code');
+    expect(repository.logs).toEqual([
+      expect.objectContaining({
+        messageId: id,
+        template: 'password-reset',
+        toEmail: 'late@cinema.local',
+        status: 'failed',
+        providerMessageId: null,
+        error: EXPIRED_EMAIL_REASON,
       }),
     ]);
   });
