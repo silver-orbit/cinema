@@ -1,6 +1,9 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import { createLogger, type RateLimitStore } from '@repo/backend';
+import type { Express } from 'express';
 import type { Logger } from 'pino';
+import { afterAll } from 'vitest';
 import { createDb, type Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
 import { createApp } from '@/app';
@@ -59,4 +62,14 @@ export async function bearer(role: Role, userId = TEST_USER_ID): Promise<string>
     role,
   });
   return `Bearer ${token}`;
+}
+
+/** Serves `app` on a free local port until the test file ends; returns its origin URL. */
+export async function serve(app: Express): Promise<string> {
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  afterAll(() => {
+    server.close();
+  });
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }

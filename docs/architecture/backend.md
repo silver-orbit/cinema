@@ -60,6 +60,7 @@ Các middleware của route chạy theo khai báo. Lỗi đi qua error handler c
 
 - `server.ts` đọc cấu hình runtime, tạo cấu hình, logger và Knex cho app. Server kiểm kết nối Postgres và Redis trước khi listen, rồi truyền factory `redisRateLimitStore` cho app. CLI database đọc riêng cấu hình Postgres.
 - `createRouteGroups` tạo các module theo thứ tự phụ thuộc. Factory `create<Module>Module` tạo repository, service và controller qua constructor rồi trả route group. `createAppModule` dùng chung một `AccessTokenService` cho module auth và middleware xác thực.
+- **Không có đường nối chỉ để test trong `src/`.** Không thêm tham số, option hay biến môi trường trong `src/` chỉ để phục vụ test. Khi test một class, thay phụ thuộc bằng bản giả truyền qua constructor của class đó; khi test client HTTP gọi dịch vụ ngoài, dựng server giả ngay trong `test/`.
 
 ## Làm việc giữa các module
 
@@ -84,6 +85,12 @@ const auth = createAuthModule(db, users.repository, ...);
 ```
 
 Port chỉ import kiểu của module kia (`import type`), nên lúc chạy không sinh import và không bị vòng.
+
+### Gọi dịch vụ khác
+
+- Client gọi sang dịch vụ khác (`notification`, `payment`) đặt ở `modules/<dịch-vụ>/` (ví dụ `modules/notification/notification.client.ts`, export qua `index.ts`): module không có route, chỉ có client, ký token xác thực và chuyển tiếp `x-request-id`.
+- Module cần gọi dịch vụ khác tự khai báo port trong `services/` của mình, chỉ gồm phần nó dùng; module client thực thi các interface đó và `app.module.ts` nối hai bên. Chỉ tạo client trong `app.module.ts` khi đã có module dùng.
+- Hợp đồng giữa các backend (body, danh sách template, schema Zod, mã lỗi khi gọi nhau) khai báo một lần trong `@repo/backend` để hai bên cùng import. `@repo/contracts` chỉ dành cho phần web cũng dùng.
 
 Chưa chốt: kiểu cho truy vấn đọc có join, phụ thuộc vòng giữa module.
 
