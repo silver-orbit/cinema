@@ -89,6 +89,34 @@ export class AuthRepository {
     await this.identities().where({ id }).update({ last_used_at: at });
   }
 
+  /** `subject` is the provider's account id, such as Google's `sub`. */
+  async findIdentityBySubject(
+    provider: AuthProvider,
+    subject: string,
+  ): Promise<AuthIdentity | undefined> {
+    const row = await this.identities().where({ provider, subject }).first();
+    return row && toIdentity(row);
+  }
+
+  /** Undefined when the Google account or the user is already linked (a concurrent request). */
+  async createGoogleIdentityIfFree(
+    userId: string,
+    subject: string,
+    at: Date,
+  ): Promise<AuthIdentity | undefined> {
+    const [row] = await this.identities()
+      .insert({ user_id: userId, provider: 'google', subject, last_used_at: at })
+      .onConflict()
+      .ignore()
+      .returning<IdentityRow[]>('*');
+    return row && toIdentity(row);
+  }
+
+  /** The user row must be locked first. */
+  async deletePasswordIdentity(userId: string): Promise<void> {
+    await this.identities().where({ user_id: userId, provider: 'password' }).delete();
+  }
+
   // Sessions
 
   async createSession(session: NewSession): Promise<AuthSession> {
