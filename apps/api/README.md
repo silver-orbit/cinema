@@ -17,7 +17,7 @@ Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
-Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch vụ của API. Sinh cặp khóa và đặt khóa công khai tương ứng ở notification theo [hướng dẫn token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ). `MailerService` (`src/common/mail/`) dùng khóa này ký token Bearer cho từng lần gọi `POST /emails` tới `NOTIFICATION_URL` (mặc định `http://localhost:3002/api/v1`, timeout `NOTIFICATION_TIMEOUT_MS=5000`) và chuyển tiếp `x-request-id`. Các luồng nghiệp vụ gọi `mailer.send({ template, to, data, idempotencyKey, requestId })` sau khi commit transaction; lỗi gửi mail được ghi log và không làm hỏng kết quả trả về cho người dùng.
+Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch vụ của API. Sinh cặp khóa và đặt khóa công khai tương ứng ở notification theo [hướng dẫn token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ). `NotificationClient` (`src/modules/notification/`) dùng khóa này ký token Bearer cho từng lần gọi `POST /emails` tới `NOTIFICATION_URL` (mặc định `http://localhost:3002/api/v1`, timeout `NOTIFICATION_TIMEOUT_MS=5000`) và chuyển tiếp `x-request-id` theo hợp đồng template trong `@repo/backend`. Module cần gửi mail khai báo port trong `services/` của mình, `NotificationClient` thực thi và `app.module.ts` nối khi có luồng dùng; gọi gửi mail sau khi commit transaction, lỗi được ghi log và không làm hỏng kết quả của người dùng.
 
 ## Cấu trúc
 
@@ -64,6 +64,6 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 ## Test
 
-`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `createFakeMailer()` từ `test/fakes/mailer.ts` để kiểm tra các luồng gửi email.
+`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
 
 Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit login và refresh dùng Redis qua `TEST_REDIS_URL`.

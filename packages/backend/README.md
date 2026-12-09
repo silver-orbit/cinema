@@ -1,6 +1,6 @@
 # @repo/backend
 
-Phần hạ tầng dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client gọi dịch vụ khác, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ không nằm ở đây.
+Phần hạ tầng và hợp đồng nội bộ dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client cùng schema hợp đồng gọi giữa các dịch vụ, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ riêng của từng dịch vụ không nằm ở đây.
 
 Package xuất thẳng mã TypeScript (`src/`), không có bước build riêng. App chạy dev bằng `tsx`, còn khi build thì tsup gom code của package vào `dist/` của app.
 
@@ -275,6 +275,8 @@ try {
 | Không kết nối được, trả HTML (ví dụ 502 của proxy), sai envelope hoặc `data` sai schema | `ServiceUnavailableException` | 503 |
 
 Chỉ bắt những mã cần xử lý riêng, còn lại để error handler trả 503.
+
+Hợp đồng dữ liệu giữa hai backend (danh sách template, kiểu dữ liệu và schema Zod của body/response khi gọi nhau, ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
 
 ## Database
 
