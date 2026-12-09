@@ -1,5 +1,6 @@
+import type { EmailTemplate } from '@repo/backend';
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, renderEmailTemplate, type EmailTemplate } from '@/modules/emails';
+import { escapeHtml, renderEmailTemplate } from '@/modules/emails';
 
 describe('renderEmailTemplate', () => {
   it.each<{ template: EmailTemplate; expectedSubject: string; expectedPhrase: string }>([

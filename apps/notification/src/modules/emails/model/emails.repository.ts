@@ -1,9 +1,9 @@
+import type { EmailTemplate } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
   CreateOrFindOutboxResult,
   EmailLogStatus,
-  EmailTemplate,
   MarkOutboxFailedParams,
   MarkOutboxRetryParams,
   MarkOutboxSentParams,

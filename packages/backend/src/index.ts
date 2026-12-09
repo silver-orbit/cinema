@@ -1,3 +1,4 @@
+export * from './email-templates';
 export * from './errors';
 export * from './logger';
 export * from './middlewares';

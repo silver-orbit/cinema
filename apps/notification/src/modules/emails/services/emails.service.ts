@@ -1,12 +1,7 @@
+import type { EmailTemplate, EmailTemplateDataMap, OtpEmailData } from '@repo/backend';
 import type { Logger } from 'pino';
 import type { Mailer } from '@/mail';
-import {
-  redactOutboxPayload,
-  type EmailTemplate,
-  type EmailTemplateDataMap,
-  type OtpEmailData,
-  type OutboxMessage,
-} from '../model/emails.model';
+import { redactOutboxPayload, type OutboxMessage } from '../model/emails.model';
 import type { EmailsRepository } from '../model/emails.repository';
 import { nextSendLease, planFailureOutcome, RETRY_BATCH_SIZE } from './emails.policy';
 import { renderEmailTemplate } from './emails.templates';

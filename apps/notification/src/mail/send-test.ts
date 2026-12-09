@@ -1,7 +1,8 @@
 // Sends all email templates for local verification in Mailpit at http://localhost:8025.
 // Usage: npm run mail:test -w apps/notification -- [recipient]
+import { EMAIL_TEMPLATES } from '@repo/backend';
 import { loadEnv } from '@/config';
-import { EMAIL_TEMPLATES, renderEmailTemplate } from '@/modules/emails';
+import { renderEmailTemplate } from '@/modules/emails';
 import { createMailer } from './mailer';
 
 const to = process.argv[2] ?? 'test@cinema.local';

@@ -1,25 +1,10 @@
-export const EMAIL_TEMPLATES = ['email-verification', 'password-reset', 'email-change'] as const;
-export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
+import type { EmailTemplate } from '@repo/backend';
 
 export const OUTBOX_STATUSES = ['pending', 'sent', 'failed'] as const;
 export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
 
 export const EMAIL_LOG_STATUSES = ['sent', 'failed'] as const;
 export type EmailLogStatus = (typeof EMAIL_LOG_STATUSES)[number];
-
-export type OtpEmailData = {
-  fullName: string;
-  code: string;
-  expiresInMinutes: number;
-};
-
-export type EmailTemplateDataMap = {
-  'email-verification': OtpEmailData;
-  'password-reset': OtpEmailData;
-  'email-change': OtpEmailData;
-};
-
-export type EmailTemplateData<T extends EmailTemplate = EmailTemplate> = EmailTemplateDataMap[T];
 
 export type OutboxMessage = {
   id: string;

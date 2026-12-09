@@ -1,26 +1,13 @@
 export { createEmailsModule, type EmailsModuleDeps } from './emails.module';
 export { EmailsController } from './http/emails.controller';
 export { sendEmailHandler } from './http/emails.routes';
-export {
-  sendEmailBodySchema,
-  sendEmailDtoSchema,
-  sendEmailResponseSchema,
-  toSendEmailDto,
-  type SendEmailBody,
-  type SendEmailDto,
-  type SendEmailResponse,
-} from './http/emails.dto';
+export { sendEmailResponseSchema, toSendEmailDto, type SendEmailResponse } from './http/emails.dto';
 export {
   EMAIL_LOG_STATUSES,
-  EMAIL_TEMPLATES,
   OUTBOX_STATUSES,
   redactOutboxPayload,
   type EmailLog,
   type EmailLogStatus,
-  type EmailTemplate,
-  type EmailTemplateData,
-  type EmailTemplateDataMap,
-  type OtpEmailData,
   type OutboxMessage,
   type OutboxStatus,
 } from './model/emails.model';
