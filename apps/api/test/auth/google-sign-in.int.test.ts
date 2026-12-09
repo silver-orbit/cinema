@@ -123,7 +123,7 @@ describe('Google sign-in', () => {
     expect(result.session.userId).toBe(user.id);
     expect(await identitiesOf(user.id)).toMatchObject([{ provider: 'google', subject: SUBJECT }]);
     const revoked = await db<SessionRow>('auth_sessions').where({ id: squatter!.id }).first();
-    expect(revoked?.revoked_reason).toBe('password_reset');
+    expect(revoked?.revoked_reason).toBe('google_linked');
     const row = await db<UserRow>('users').where({ id: user.id }).first();
     expect(row?.email_verified_at).toBeInstanceOf(Date);
   });

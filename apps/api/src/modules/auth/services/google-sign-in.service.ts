@@ -71,7 +71,7 @@ export class GoogleSignInService {
         // Pre-hijacking: whoever registered this unverified email may not own it. Google proves
         // ownership, so drop their password and sessions before handing the account over.
         await auth.deletePasswordIdentity(user.id);
-        await this.sessions.revokeSessions(trx, user.id, 'password_reset');
+        await this.sessions.revokeSessions(trx, user.id, 'google_linked');
         await users.markEmailVerified(user.id, now);
       }
       await this.link(auth, user.id, google, now);
