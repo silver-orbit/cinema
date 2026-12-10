@@ -14,6 +14,30 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage(new ApiError(500, 'INTERNAL', 'Boom'))).toBe(fallback);
     expect(getErrorMessage(new Error('boom'))).toBe(fallback);
   });
+
+  it('includes Retry-After seconds on 429 when available, otherwise falls back to generic retry', () => {
+    expect(
+      getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down', [], undefined, 45)),
+    ).toBe('Too many requests. Try again in 45 seconds.');
+    expect(
+      getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down', [], undefined, 1)),
+    ).toBe('Too many requests. Try again in 1 second.');
+    expect(getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down'))).toBe(
+      'Too many requests. Wait a moment and try again.',
+    );
+  });
+
+  it('maps OTP and service unavailable error codes', () => {
+    expect(getErrorMessage(new ApiError(422, 'AUTH.OTP_INVALID', 'Invalid'))).toBe(
+      'The code is invalid or expired. Please try again.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'AUTH.OTP_ATTEMPTS_EXCEEDED', 'Exceeded'))).toBe(
+      'Too many incorrect attempts. Request a new code and try again.',
+    );
+    expect(getErrorMessage(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down'))).toBe(
+      'The service is temporarily unavailable. Please try again later.',
+    );
+  });
 });
 
 describe('toFieldErrors', () => {
