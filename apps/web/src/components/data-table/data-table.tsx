@@ -97,6 +97,15 @@ export function DataTable<TData, TValue>({
   );
   const serverMode = rowCount !== undefined;
 
+  const handleSortingChange: OnChangeFn<SortingState> = (updater) => {
+    setSorting(updater);
+    // In client mode TanStack's autoResetPageIndex resets the page; in server mode
+    // manualPagination disables it, so reset explicitly to avoid staying on a stale page.
+    if (serverMode && pagination.pageIndex !== 0) {
+      setPagination({ ...pagination, pageIndex: 0 });
+    }
+  };
+
   // TanStack Table returns new functions on every render, which the React Compiler lint
   // cannot memoize safely; the table instance is local to this component.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -104,7 +113,7 @@ export function DataTable<TData, TValue>({
     data: data ?? [],
     columns,
     state: { sorting, pagination },
-    onSortingChange: setSorting,
+    onSortingChange: handleSortingChange,
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),

@@ -85,4 +85,26 @@ describe('ConfirmDialog', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
+
+  it('catches synchronous errors thrown by onConfirm and keeps the dialog open', async () => {
+    const onConfirm = vi.fn(() => {
+      throw new Error('sync failure');
+    });
+
+    render(
+      <ConfirmDialog
+        title="Delete draft?"
+        confirmLabel="Delete"
+        onConfirm={onConfirm}
+        trigger={<Button>Delete</Button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const confirmButton = await screen.findByRole('button', { name: 'Delete' });
+    fireEvent.click(confirmButton);
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Delete draft?' })).toBeInTheDocument();
+  });
 });

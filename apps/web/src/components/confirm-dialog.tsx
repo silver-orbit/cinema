@@ -62,7 +62,14 @@ export function ConfirmDialog({
   };
 
   const handleConfirm = async () => {
-    const result = onConfirm();
+    let result: unknown;
+    try {
+      result = onConfirm();
+    } catch {
+      // The caller reports the error; keep the dialog open so the user can retry.
+      return;
+    }
+
     if (!(result instanceof Promise)) {
       setOpen(false);
       return;

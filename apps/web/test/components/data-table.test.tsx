@@ -108,4 +108,26 @@ describe('DataTable', () => {
     expect(screen.getByText('Exhuma')).toBeInTheDocument();
     expect(screen.queryByText('Spider-Man')).not.toBeInTheDocument();
   });
+
+  it('resets pageIndex to 0 when sorting changes in server mode', () => {
+    const onPaginationChange = vi.fn();
+    render(
+      <DataTable
+        label="Movies"
+        columns={columns}
+        data={movies}
+        pageSize={2}
+        rowCount={6}
+        onPaginationChange={onPaginationChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Title' }));
+
+    expect(onPaginationChange).toHaveBeenLastCalledWith({ pageIndex: 0, pageSize: 2 });
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+  });
 });
