@@ -12,9 +12,7 @@ export type SaveOtpParams = {
   cooldownSeconds: number;
 };
 
-export type SaveOtpResult =
-  | { status: 'saved' }
-  | { status: 'cooldown'; retryAfterSeconds: number };
+export type SaveOtpResult = { status: 'saved' } | { status: 'cooldown'; retryAfterSeconds: number };
 
 export type VerifyOtpParams = {
   userId: string;
@@ -25,9 +23,7 @@ export type VerifyOtpParams = {
 };
 
 export type VerifyOtpResult =
-  | { status: 'valid'; target?: string }
-  | { status: 'invalid' }
-  | { status: 'attempts_exceeded' };
+  { status: 'valid'; target?: string } | { status: 'invalid' } | { status: 'attempts_exceeded' };
 
 export interface OtpStore {
   save(params: SaveOtpParams): Promise<SaveOtpResult>;

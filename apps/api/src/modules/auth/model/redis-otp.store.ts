@@ -68,7 +68,12 @@ export class RedisOtpStore implements OtpStore {
         ...(target !== undefined ? { target } : {}),
       };
       // DEL clears any stale fields (such as a previous `target`) before writing the new hash.
-      await this.redis.multi().del(codeKey).hSet(codeKey, fields).expire(codeKey, ttlSeconds).exec();
+      await this.redis
+        .multi()
+        .del(codeKey)
+        .hSet(codeKey, fields)
+        .expire(codeKey, ttlSeconds)
+        .exec();
       return { status: 'saved' };
     } catch (cause) {
       if (cause instanceof ServiceUnavailableException) throw cause;

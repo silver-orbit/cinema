@@ -76,9 +76,9 @@ describe('OTP store in Redis', () => {
     expect(cooldownTtl).toBeGreaterThan(0);
     expect(cooldownTtl).toBeLessThanOrEqual(OTP_COOLDOWN_SECONDS);
 
-    await expect(
-      service.verifyCode({ userId, purpose: 'email_change', code }),
-    ).resolves.toBe('new@cinema.local');
+    await expect(service.verifyCode({ userId, purpose: 'email_change', code })).resolves.toBe(
+      'new@cinema.local',
+    );
     expect(await redis.exists(otpKey)).toBe(0);
   });
 
@@ -164,9 +164,7 @@ describe('OTP store in Redis', () => {
     ]);
 
     const fulfilled = results.filter((r) => r.status === 'fulfilled');
-    const rejected = results.filter(
-      (r): r is PromiseRejectedResult => r.status === 'rejected',
-    );
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
 
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);

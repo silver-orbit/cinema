@@ -64,7 +64,12 @@ export function createFakeOtpStore(): FakeOtpStore {
       return { status: 'saved' };
     },
 
-    async verify({ userId, purpose, codeHash, maxAttempts }: VerifyOtpParams): Promise<VerifyOtpResult> {
+    async verify({
+      userId,
+      purpose,
+      codeHash,
+      maxAttempts,
+    }: VerifyOtpParams): Promise<VerifyOtpResult> {
       const now = Date.now();
       const key = keyOf(purpose, userId);
       const entry = entries.get(key);
