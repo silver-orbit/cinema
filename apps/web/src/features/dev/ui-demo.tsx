@@ -1,8 +1,16 @@
 // Design system demo, dev only (route /dev/ui).
 import { zodResolver } from '@hookform/resolvers/zod';
+import type { ColumnDef } from '@tanstack/react-table';
+import { InfoIcon, OctagonXIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { z } from 'zod';
+import { ApiError } from '@/api/client';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DataTable, DataTableColumnHeader } from '@/components/data-table';
+import { Container, headerOffset } from '@/components/layout/container';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -24,8 +32,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCountdown } from '@/hooks/use-countdown';
+import { cn } from '@/lib/cn';
+import { formatCurrency } from '@/lib/format';
 
 const demoSchema = z.object({
   email: z.email('Email không hợp lệ'),
@@ -57,7 +68,153 @@ const swatches: Array<{ name: string; className: string }> = [
   { name: 'age-t18', className: 'bg-age-t18' },
   { name: 'seat-vip', className: 'bg-seat-vip' },
   { name: 'seat-couple', className: 'bg-seat-couple' },
+  { name: 'success', className: 'bg-success' },
+  { name: 'warning', className: 'bg-warning' },
 ];
+
+type DemoShowtime = {
+  id: string;
+  movie: string;
+  cinema: string;
+  screen: string;
+  price: number;
+  status: 'On sale' | 'Draft' | 'Completed';
+};
+
+const demoShowtimes: DemoShowtime[] = [
+  {
+    id: '1',
+    movie: 'Spider-Man: Brand New Day',
+    cinema: 'CTS District 1',
+    screen: 'Hall 1 (IMAX)',
+    price: 165000,
+    status: 'On sale',
+  },
+  {
+    id: '2',
+    movie: 'Inside Out 2',
+    cinema: 'CTS Thu Duc',
+    screen: 'Hall 3 (2D)',
+    price: 95000,
+    status: 'On sale',
+  },
+  {
+    id: '3',
+    movie: 'Godzilla x Kong: The New Empire',
+    cinema: 'CTS District 7',
+    screen: 'Hall 2 (4DX)',
+    price: 185000,
+    status: 'On sale',
+  },
+  {
+    id: '4',
+    movie: 'Exhuma',
+    cinema: 'CTS District 1',
+    screen: 'Hall 4 (2D)',
+    price: 105000,
+    status: 'Completed',
+  },
+  {
+    id: '5',
+    movie: 'Deadpool & Wolverine',
+    cinema: 'CTS Tan Binh',
+    screen: 'Hall 1 (IMAX)',
+    price: 170000,
+    status: 'Draft',
+  },
+  {
+    id: '6',
+    movie: 'Despicable Me 4',
+    cinema: 'CTS Binh Thanh',
+    screen: 'Hall 5 (2D)',
+    price: 90000,
+    status: 'On sale',
+  },
+  {
+    id: '7',
+    movie: 'Dune: Part Two',
+    cinema: 'CTS District 1',
+    screen: 'Hall 1 (IMAX)',
+    price: 180000,
+    status: 'Completed',
+  },
+  {
+    id: '8',
+    movie: 'Kung Fu Panda 4',
+    cinema: 'CTS Thu Duc',
+    screen: 'Hall 2 (2D)',
+    price: 85000,
+    status: 'On sale',
+  },
+];
+
+const showtimeColumns: ColumnDef<DemoShowtime>[] = [
+  {
+    accessorKey: 'movie',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Movie" />,
+  },
+  {
+    accessorKey: 'cinema',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Cinema" />,
+  },
+  {
+    accessorKey: 'screen',
+    header: 'Screen',
+  },
+  {
+    accessorKey: 'price',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
+    cell: ({ row }) => formatCurrency(row.original.price),
+  },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+  },
+];
+
+type TableDemoState = 'loaded' | 'loading' | 'empty' | 'error';
+
+const demoTableError = new ApiError(0, 'NETWORK_ERROR', 'Network request failed');
+
+function DemoDataTable() {
+  const [tableState, setTableState] = useState<TableDemoState>('loaded');
+  const states: Array<{ value: TableDemoState; label: string }> = [
+    { value: 'loaded', label: 'Loaded' },
+    { value: 'loading', label: 'Loading' },
+    { value: 'empty', label: 'Empty' },
+    { value: 'error', label: 'Error' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {states.map(({ value, label }) => (
+          <Button
+            key={value}
+            size="sm"
+            variant={tableState === value ? 'default' : 'outline'}
+            onClick={() => setTableState(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <DataTable
+        label="Showtimes"
+        columns={showtimeColumns}
+        data={tableState === 'empty' ? [] : demoShowtimes}
+        isLoading={tableState === 'loading'}
+        error={tableState === 'error' ? demoTableError : undefined}
+        onRetry={() => {
+          setTableState('loaded');
+          toast.info('Retried loading showtimes');
+        }}
+        pageSize={5}
+        getRowId={(row) => row.id}
+      />
+    </div>
+  );
+}
 
 function DemoForm() {
   const form = useForm<z.infer<typeof demoSchema>>({
@@ -94,7 +251,7 @@ export function UiDemo() {
   const { remaining, isRunning, start } = useCountdown();
 
   return (
-    <div className="space-y-10">
+    <Container className={cn(headerOffset, 'space-y-10 pb-12')}>
       <h1 className="text-2xl font-extrabold">Design system demo</h1>
 
       <Section title="Màu sắc">
@@ -215,6 +372,88 @@ export function UiDemo() {
       <Section title="Form (react-hook-form + zod)">
         <DemoForm />
       </Section>
-    </div>
+
+      <Section title="Alert">
+        <div className="grid max-w-xl gap-3">
+          <Alert variant="info">
+            <InfoIcon />
+            <AlertTitle>Heads up</AlertTitle>
+            <AlertDescription>
+              Tickets can be cancelled up to 2 hours before showtime.
+            </AlertDescription>
+          </Alert>
+          <Alert variant="warning">
+            <TriangleAlertIcon />
+            <AlertTitle>Seats held for 10 minutes</AlertTitle>
+            <AlertDescription>
+              Complete payment before the timer runs out to keep your selected seats.
+            </AlertDescription>
+          </Alert>
+          <Alert variant="error">
+            <OctagonXIcon />
+            <AlertTitle>Payment failed</AlertTitle>
+            <AlertDescription>
+              Your card could not be charged. Try another payment method.
+            </AlertDescription>
+          </Alert>
+        </div>
+      </Section>
+
+      <Section title="Toast">
+        <div className="flex flex-wrap gap-3">
+          <Button size="sm" onClick={() => toast.success('Profile updated')}>
+            Success toast
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => toast.error('Something went wrong. Please try again.')}
+          >
+            Error toast
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => toast.info('A verification code was sent to your email.')}
+          >
+            Info toast
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Dialog">
+        <div className="flex flex-wrap gap-3">
+          <ConfirmDialog
+            title="Confirm booking"
+            description="Your selected seats will be locked and tickets sent to your email."
+            confirmLabel="Confirm"
+            onConfirm={() => toast.success('Booking confirmed')}
+            trigger={<Button variant="secondary">Open confirm dialog</Button>}
+          />
+          <ConfirmDialog
+            title="Sign out this device?"
+            description="This device will need to sign in again to access your account."
+            confirmLabel="Sign out"
+            variant="destructive"
+            onConfirm={() => toast.success('Device signed out')}
+            trigger={<Button variant="destructive">Open destructive dialog</Button>}
+          />
+        </div>
+      </Section>
+
+      <Section title="Skeleton">
+        <div className="flex max-w-sm items-center gap-4 rounded-xl border border-border bg-panel p-4">
+          <Skeleton className="size-12 shrink-0 rounded-lg" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="DataTable">
+        <DemoDataTable />
+      </Section>
+    </Container>
   );
 }
