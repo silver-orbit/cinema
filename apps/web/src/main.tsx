@@ -5,6 +5,7 @@ import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { createQueryClient } from './api/query-client';
 import { Toaster } from './components/ui/sonner';
+import { initSession } from './features/auth/session';
 import { routes } from './routes';
 import './index.css';
 
@@ -16,6 +17,8 @@ if (!rootElement) {
 
 const router = createBrowserRouter(routes);
 const queryClient = createQueryClient();
+
+initSession({ navigate: (to) => void router.navigate(to), queryClient });
 
 createRoot(rootElement).render(
   <StrictMode>
