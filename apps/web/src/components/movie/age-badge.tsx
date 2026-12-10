@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
-import type { AgeRating } from '@/features/public/home.mock';
+import type { AgeRating } from './types';
 import { cn } from '@/lib/cn';
 
 const ageBadgeVariants = cva(

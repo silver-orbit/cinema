@@ -1,13 +1,8 @@
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/container';
-import { HorizontalScroller, MovieCard } from '@/components/movie';
+import { HorizontalScroller, MovieCard, type MovieSummary } from '@/components/movie';
 import { HeroCarousel } from '@/features/public/hero-carousel';
-import {
-  comingSoonMovies,
-  featuredMovies,
-  nowShowingMovies,
-  type MovieSummary,
-} from '@/features/public/home.mock';
+import { comingSoonMovies, featuredMovies, nowShowingMovies } from '@/features/public/home.mock';
 
 type MovieShelfProps = {
   id: string;

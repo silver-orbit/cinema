@@ -2,15 +2,9 @@ import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, FilmIcon, TicketIcon } fr
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/container';
-import { GenreTag, MoviePoster } from '@/components/movie';
+import { GenreTag, MOVIE_STATUS_LABELS, MoviePoster, type MovieSummary } from '@/components/movie';
 import { Button } from '@/components/ui/button';
-import type { MovieStatus, MovieSummary } from '@/features/public/home.mock';
 import { cn } from '@/lib/cn';
-
-const STATUS_LABELS: Record<MovieStatus, string> = {
-  'now-showing': 'Now Showing',
-  'coming-soon': 'Coming Soon',
-};
 
 type HeroCarouselProps = {
   movies: MovieSummary[];
@@ -91,7 +85,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                {STATUS_LABELS[active.status]}
+                {MOVIE_STATUS_LABELS[active.status]}
               </span>
               <span>{active.durationMinutes} min</span>
               <span>Rated {active.ageRating}</span>

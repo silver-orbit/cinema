@@ -1,7 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AgeBadge, MovieCard } from '@/components/movie';
-import type { AgeRating, MovieSummary } from '@/features/public/home.mock';
+import { AgeBadge, MovieCard, type AgeRating, type MovieSummary } from '@/components/movie';
 import { renderWithProviders } from '../render';
 
 const baseMovie: MovieSummary = {
@@ -43,6 +42,14 @@ describe('MovieCard', () => {
     expect(screen.getByText('Action')).toBeInTheDocument();
     expect(screen.getByText('Sci-Fi')).toBeInTheDocument();
     expect(screen.getByText('145 min · 2026')).toBeInTheDocument();
+  });
+
+  it('uses a single link per card so keyboard navigation stops once', () => {
+    renderWithProviders(<MovieCard movie={baseMovie} />);
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', `/movies/${baseMovie.id}`);
   });
 
   it('lazy-loads the poster, shows a skeleton while loading, and falls back on error', () => {

@@ -17,6 +17,7 @@ type HorizontalScrollerProps = {
  */
 export function HorizontalScroller({ label, children, className }: HorizontalScrollerProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ canPrev: false, canNext: false });
 
   const updateEdges = useCallback(() => {
@@ -30,19 +31,21 @@ export function HorizontalScroller({ label, children, className }: HorizontalScr
   }, []);
 
   useEffect(() => {
-    const el = trackRef.current;
-    if (!el) return;
+    const trackEl = trackRef.current;
+    const contentEl = contentRef.current;
+    if (!trackEl) return;
 
     updateEdges();
     const observer = new ResizeObserver(updateEdges);
-    observer.observe(el);
+    observer.observe(trackEl);
+    if (contentEl) observer.observe(contentEl);
     window.addEventListener('resize', updateEdges);
 
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', updateEdges);
     };
-  }, [updateEdges, children]);
+  }, [updateEdges]);
 
   const scrollByStep = (direction: -1 | 1) => {
     const el = trackRef.current;
@@ -59,9 +62,11 @@ export function HorizontalScroller({ label, children, className }: HorizontalScr
       <div
         ref={trackRef}
         onScroll={updateEdges}
-        className="scrollbar-none flex items-stretch gap-4 overflow-x-auto scroll-smooth pt-2 pb-3 lg:gap-5"
+        className="scrollbar-none overflow-x-auto scroll-smooth"
       >
-        {children}
+        <div ref={contentRef} className="flex w-max items-stretch gap-4 pt-2 pb-3 lg:gap-5">
+          {children}
+        </div>
       </div>
 
       {edges.canPrev && (

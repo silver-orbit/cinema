@@ -1,21 +1,5 @@
 // Temporary mock data shaped like the planned movies API until OpenAPI endpoints exist.
-
-export type AgeRating = 'P' | 'K' | 'T13' | 'T16' | 'T18';
-
-export type MovieStatus = 'now-showing' | 'coming-soon';
-
-export type MovieSummary = {
-  id: string;
-  title: string;
-  synopsis: string;
-  genres: string[];
-  ageRating: AgeRating;
-  status: MovieStatus;
-  durationMinutes: number;
-  releaseYear: number;
-  posterUrl: string;
-  backdropUrl: string;
-};
+import type { MovieSummary } from '@/components/movie';
 
 export const nowShowingMovies: MovieSummary[] = [
   {
