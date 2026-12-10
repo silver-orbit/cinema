@@ -49,8 +49,9 @@
   --color-input: rgb(255 255 255 / 0.1);
   --color-ring: #ffd875;
 
-  /* Age rating badges */
+  /* Age rating badges (K reuses age-p until docs/design/ui.md specifies its own color) */
   --color-age-p: #10b981;
+  --color-age-k: var(--color-age-p);
   --color-age-t13: #fbbf24;
   --color-age-t16: #f97316;
   --color-age-t18: #dc2626;
@@ -80,5 +81,12 @@
   /* 2px yellow focus ring from the design. */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
