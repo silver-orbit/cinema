@@ -88,7 +88,10 @@
           "AUTH.ACCOUNT_BANNED",
           "AUTH.INVALID_REFRESH_TOKEN",
           "AUTH.GOOGLE_TOKEN_INVALID",
-          "AUTH.GOOGLE_EMAIL_NOT_VERIFIED"
+          "AUTH.GOOGLE_EMAIL_NOT_VERIFIED",
+          "AUTH.OTP_INVALID",
+          "AUTH.OTP_ATTEMPTS_EXCEEDED",
+          "AUTH.OTP_RESEND_TOO_SOON"
         ]
       },
       "ErrorDetail": {
