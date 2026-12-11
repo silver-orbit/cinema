@@ -178,6 +178,8 @@ Trên Render, request đi qua load balancer. App phải đặt `app.set('trust p
 
 Import từ `@repo/backend/redis`. `createRedis(env, logger)` dùng `REDIS_URL` và trả về client để app quản lý vòng đời kết nối. Client tự kết nối lại khi mất mạng và ghi lỗi kết nối ở mức `warn`. Xem [quy ước Redis](../../docs/architecture/redis.md).
 
+Client chờ tối đa 5 giây cho các lệnh thông thường, kể cả khi đã gửi lệnh và đang chờ phản hồi. Nếu hết hạn sau khi gửi, Redis có thể đã thực hiện lệnh. Khi gặp lỗi này, tránh tự gửi lại thao tác như xác minh OTP vì thao tác đó có thể đã dùng mã hoặc tăng số lần nhập sai.
+
 ## Khởi động server
 
 ```ts

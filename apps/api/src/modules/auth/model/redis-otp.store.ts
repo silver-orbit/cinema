@@ -1,0 +1,114 @@
+import { ServiceUnavailableException } from '@repo/backend';
+import type { RedisClient } from '@repo/backend/redis';
+import { SERVICE_NAME } from '@/config';
+import type {
+  OtpPurpose,
+  OtpStore,
+  SaveOtpParams,
+  SaveOtpResult,
+  VerifyOtpParams,
+  VerifyOtpResult,
+} from './otp.model';
+
+const VERIFY_OTP_SCRIPT = `
+local storedHash = redis.call('HGET', KEYS[1], 'codeHash')
+if not storedHash then
+  return { 'INVALID' }
+end
+
+if storedHash == ARGV[1] then
+  local target = redis.call('HGET', KEYS[1], 'target')
+  redis.call('DEL', KEYS[1])
+  if target then
+    return { 'VALID', target }
+  end
+  return { 'VALID' }
+end
+
+local attempts = redis.call('HINCRBY', KEYS[1], 'attempts', 1)
+if attempts >= tonumber(ARGV[2]) then
+  redis.call('DEL', KEYS[1])
+  return { 'ATTEMPTS_EXCEEDED' }
+end
+
+return { 'INVALID' }
+`;
+
+export class RedisOtpStore implements OtpStore {
+  constructor(private readonly redis: RedisClient) {}
+
+  async save({
+    userId,
+    purpose,
+    codeHash,
+    target,
+    ttlSeconds,
+    cooldownSeconds,
+  }: SaveOtpParams): Promise<SaveOtpResult> {
+    const cdKey = cooldownKey(purpose, userId);
+    const codeKey = otpKey(purpose, userId);
+
+    try {
+      const acquired = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
+      if (!acquired) {
+        const ttl = await this.redis.ttl(cdKey);
+        return { status: 'cooldown', retryAfterSeconds: Math.max(1, ttl) };
+      }
+
+      const fields: Record<string, string> = {
+        codeHash,
+        attempts: '0',
+        ...(target !== undefined ? { target } : {}),
+      };
+      // DEL clears any stale fields (such as a previous `target`) before writing the new hash.
+      await this.redis
+        .multi()
+        .del(codeKey)
+        .hSet(codeKey, fields)
+        .expire(codeKey, ttlSeconds)
+        .exec();
+      return { status: 'saved' };
+    } catch (cause) {
+      if (cause instanceof ServiceUnavailableException) throw cause;
+      throw new ServiceUnavailableException({ cause });
+    }
+  }
+
+  async verify({
+    userId,
+    purpose,
+    codeHash,
+    maxAttempts,
+  }: VerifyOtpParams): Promise<VerifyOtpResult> {
+    try {
+      const reply = await this.redis.eval(VERIFY_OTP_SCRIPT, {
+        keys: [otpKey(purpose, userId)],
+        arguments: [codeHash, String(maxAttempts)],
+      });
+
+      if (!Array.isArray(reply)) {
+        throw new ServiceUnavailableException({ message: 'Unexpected Redis reply' });
+      }
+
+      const [status, target] = reply;
+      if (status === 'VALID') {
+        return typeof target === 'string' ? { status: 'valid', target } : { status: 'valid' };
+      }
+      if (status === 'ATTEMPTS_EXCEEDED') {
+        return { status: 'attempts_exceeded' };
+      }
+      return { status: 'invalid' };
+    } catch (cause) {
+      if (cause instanceof ServiceUnavailableException) throw cause;
+      throw new ServiceUnavailableException({ cause });
+    }
+  }
+}
+
+function otpKey(purpose: OtpPurpose, userId: string): string {
+  return `${SERVICE_NAME}:otp:${purpose}:${userId}`;
+}
+
+function cooldownKey(purpose: OtpPurpose, userId: string): string {
+  return `${SERVICE_NAME}:otp:cooldown:${purpose}:${userId}`;
+}

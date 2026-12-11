@@ -13,7 +13,7 @@ Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt 
 | `npm run openapi:lint` | Kiểm tra spec bằng Redocly |
 | `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
 
-Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này. Điền `JWT_SECRET` theo [file mẫu](.env.example) trước khi chạy server.
+Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này. Điền `JWT_SECRET` và `AUTH_OTP_SECRET` theo [file mẫu](.env.example) trước khi chạy server.
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
@@ -66,6 +66,8 @@ Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token
 
 Các module khác nhận `AuthService` qua composition để gọi `createSession(trx, userId, { remember, client })` và `revokeSessions(trx, userId, reason, { exceptSessionId }?)`. Xem [thứ tự khóa](../../docs/architecture/backend.md#transaction-auth).
 
+Module `auth` còn cung cấp `OtpService` và `RedisOtpStore` (dùng chung cho xác thực email, quên mật khẩu và đổi email; không có endpoint riêng). Mã OTP gồm 6 chữ số, băm bằng HMAC-SHA256 với `AUTH_OTP_SECRET` và chỉ lưu trong Redis (`ttl = 600s`, `cooldown = 60s`, tối đa 5 lần nhập sai); kiểm mã trước khi mở transaction Postgres và cấp mã sau khi commit. Lỗi dùng chung gồm `422 AUTH.OTP_INVALID`, `422 AUTH.OTP_ATTEMPTS_EXCEEDED`, `429 AUTH.OTP_RESEND_TOO_SOON` (kèm `Retry-After`) và `503 SERVICE_UNAVAILABLE` khi Redis không phản hồi. Xem [thiết kế OTP trong Redis](../../docs/architecture/redis.md#otp).
+
 ## Bảng dữ liệu (schema `api`)
 
 | Bảng | Mô tả |
@@ -81,4 +83,4 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 `npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
 
-Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit login và refresh dùng Redis qua `TEST_REDIS_URL`.
+Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP (`test/auth/otp.int.test.ts`) dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/auth/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.

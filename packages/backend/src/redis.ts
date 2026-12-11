@@ -15,6 +15,7 @@ export function createRedis(env: RedisEnv, logger: Logger) {
     // open (rate limit) do not wait for the outage to end.
     disableOfflineQueue: true,
     socket: { connectTimeout: 5000 },
+    commandOptions: { timeout: 5000, rejectInFlight: true },
   });
   // Without a listener, a lost connection would crash the process; the client reconnects itself.
   client.on('error', (err: unknown) => logger.warn({ err }, 'redis error'));
