@@ -3,10 +3,15 @@ import { createMemoryRouter, RouterProvider, useLocation, type RouteObject } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signOut, useSession, type SessionUser } from '@/features/auth/session';
 import { SiteHeader } from '@/layouts/site-header';
+import { toast } from 'sonner';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
   signOut: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));
 
 const useSessionMock = vi.mocked(useSession);
@@ -122,6 +127,20 @@ describe('SiteHeader', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     await waitFor(() => expect(signOutMock).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+  });
+
+  it('shows an error toast and stays put when sign-out fails', async () => {
+    mockSession('authenticated', user);
+    signOutMock.mockRejectedValueOnce(new Error('Network request failed'));
+    renderAt('/movies');
+
+    const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByTestId('location')).toHaveTextContent('/movies');
   });
 
   it('navigates to /movies?q=... on search submit', () => {

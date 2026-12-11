@@ -37,6 +37,13 @@ const me: Me = {
   createdAt: '2026-01-01T00:00:00Z',
 };
 
+const meResponse = (user: Me = me) => ({
+  success: true as const,
+  data: user,
+  message: 'ok',
+  timestamp: '2026-01-01T00:00:00Z',
+});
+
 const tokenResponse = (accessToken: string) => ({
   success: true as const,
   data: { accessToken, tokenType: 'Bearer' as const, expiresIn: 900 },
@@ -47,21 +54,55 @@ const tokenResponse = (accessToken: string) => ({
 type SessionModule = typeof import('@/features/auth/session');
 type ClientModule = typeof import('@/api/client');
 
-/** Inert BroadcastChannel: posts go nowhere, so no channel survives between tests. */
+/** Inert BroadcastChannel: posts are recorded, incoming messages are delivered by the test. */
 class FakeBroadcastChannel {
+  static instances: FakeBroadcastChannel[] = [];
   onmessage: ((event: MessageEvent) => void) | null = null;
-  postMessage() {}
+  readonly posted: unknown[] = [];
+  constructor(public readonly name: string) {
+    FakeBroadcastChannel.instances.push(this);
+  }
+  postMessage(message: unknown) {
+    this.posted.push(message);
+  }
   close() {}
 }
 
-async function loadModules(): Promise<{ session: SessionModule; client: ClientModule }> {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function loadModules(): Promise<{
+  session: SessionModule;
+  client: ClientModule;
+  channel: () => FakeBroadcastChannel;
+}> {
   vi.resetModules();
+  FakeBroadcastChannel.instances = [];
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
   const [session, client] = await Promise.all([
     import('@/features/auth/session'),
     import('@/api/client'),
   ]);
-  return { session, client };
+  return {
+    session,
+    client,
+    channel: () => {
+      const instance = FakeBroadcastChannel.instances[0];
+      if (!instance) throw new Error('initSession did not create a channel');
+      return instance;
+    },
+  };
+}
+
+function fromPeer(channel: FakeBroadcastChannel, message: unknown) {
+  channel.onmessage?.(new MessageEvent('message', { data: message }));
 }
 
 function observeSession(session: SessionModule) {
@@ -84,12 +125,7 @@ describe('initSession', () => {
   it('bootstraps to authenticated when the refresh cookie is valid', async () => {
     const { session } = await loadModules();
     refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
-    getMeMock.mockResolvedValue({
-      success: true,
-      data: me,
-      message: 'ok',
-      timestamp: '2026-01-01T00:00:00Z',
-    });
+    getMeMock.mockResolvedValue(meResponse());
     const get = observeSession(session);
     const navigate = vi.fn();
 
@@ -121,12 +157,7 @@ describe('initSession', () => {
   it('is idempotent — a second call does not bootstrap again', async () => {
     const { session } = await loadModules();
     refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
-    getMeMock.mockResolvedValue({
-      success: true,
-      data: me,
-      message: 'ok',
-      timestamp: '2026-01-01T00:00:00Z',
-    });
+    getMeMock.mockResolvedValue(meResponse());
 
     session.initSession({ navigate: vi.fn() });
     session.initSession({ navigate: vi.fn() });
@@ -135,18 +166,64 @@ describe('initSession', () => {
     expect(getMeMock).toHaveBeenCalledTimes(1);
     expect(refreshTokenMock).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores a bootstrap refresh that rejects after signIn already succeeded', async () => {
+    const { session, client } = await loadModules();
+    const refresh = deferred<ReturnType<typeof tokenResponse>>();
+    refreshTokenMock.mockReturnValue(refresh.promise);
+    getMeMock.mockResolvedValue(meResponse());
+    const get = observeSession(session);
+    session.initSession({ navigate: vi.fn() });
+
+    // The user signs in while the bootstrap refresh is still in flight.
+    await session.signIn(tokenResponse('login-token'));
+    expect(get().status).toBe('authenticated');
+
+    // The stale bootstrap refresh now fails: it must not wipe the new session.
+    refresh.reject(new ApiError(401, 'AUTH.INVALID_REFRESH_TOKEN', 'revoked'));
+    await waitFor(() => expect(get().status).toBe('authenticated'));
+    expect(get().user).toEqual(me);
+    expect(client.getAccessToken()).toBe('login-token');
+  });
+
+  it('ignores a bootstrap /me that resolves after a signed-out message', async () => {
+    const { session, channel } = await loadModules();
+    refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
+    const meRequest = deferred<ReturnType<typeof meResponse>>();
+    getMeMock.mockReturnValue(meRequest.promise);
+    const get = observeSession(session);
+    session.initSession({ navigate: vi.fn() });
+
+    await waitFor(() => expect(getMeMock).toHaveBeenCalled());
+    fromPeer(channel(), { type: 'signed-out' });
+    meRequest.resolve(meResponse());
+
+    await waitFor(() => expect(get().status).toBe('unauthenticated'));
+    expect(get().user).toBeNull();
+  });
+
+  it('ignores a refresh that resolves after a signed-out message', async () => {
+    const { session, client, channel } = await loadModules();
+    const refresh = deferred<ReturnType<typeof tokenResponse>>();
+    refreshTokenMock.mockReturnValue(refresh.promise);
+    const get = observeSession(session);
+    session.initSession({ navigate: vi.fn() });
+
+    await waitFor(() => expect(refreshTokenMock).toHaveBeenCalled());
+    fromPeer(channel(), { type: 'signed-out' });
+    refresh.resolve(tokenResponse('late-token'));
+
+    await waitFor(() => expect(get().status).toBe('unauthenticated'));
+    expect(client.getAccessToken()).toBeUndefined();
+    expect(channel().posted).not.toContainEqual(expect.objectContaining({ type: 'refreshed' }));
+  });
 });
 
 describe('unauthorized handler', () => {
   it('clears the session and redirects to login when refresh is revoked', async () => {
     const { session, client } = await loadModules();
     refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
-    getMeMock.mockResolvedValue({
-      success: true,
-      data: me,
-      message: 'ok',
-      timestamp: '2026-01-01T00:00:00Z',
-    });
+    getMeMock.mockResolvedValue(meResponse());
     const get = observeSession(session);
     const navigate = vi.fn();
     session.initSession({ navigate });
@@ -174,6 +251,43 @@ describe('unauthorized handler', () => {
     expect(client.getAccessToken()).toBeUndefined();
     expect(navigate).toHaveBeenCalledWith('/login?returnTo=%2Faccount%3Ftab%3Dsecurity');
   });
+
+  it('leaves the new session alone when the refresh fails after the session changed', async () => {
+    const { session, client, channel } = await loadModules();
+    refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
+    getMeMock.mockResolvedValue(meResponse());
+    const get = observeSession(session);
+    const navigate = vi.fn();
+    session.initSession({ navigate });
+    await waitFor(() => expect(get().status).toBe('authenticated'));
+
+    // A Bearer 401 starts a refresh that stays in flight…
+    const refresh = deferred<ReturnType<typeof tokenResponse>>();
+    refreshTokenMock.mockReturnValue(refresh.promise);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ message: 'Expired', code: 'AUTH.INVALID_TOKEN' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    const request = client.apiFetch('/me');
+    request.catch(() => {});
+    await waitFor(() => expect(refreshTokenMock).toHaveBeenCalledTimes(2));
+
+    // …meanwhile another tab signs the user back in.
+    fromPeer(channel(), { type: 'signed-in', accessToken: 'tab-token' });
+    await waitFor(() => expect(get().status).toBe('authenticated'));
+
+    // The old refresh must not clear or redirect the new session.
+    refresh.reject(new ApiError(401, 'AUTH.INVALID_REFRESH_TOKEN', 'revoked'));
+    await expect(request).rejects.toMatchObject({ status: 401 });
+    await waitFor(() => expect(get().status).toBe('authenticated'));
+    expect(client.getAccessToken()).toBe('tab-token');
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });
 
 describe('signIn', () => {
@@ -181,12 +295,7 @@ describe('signIn', () => {
     const { session, client } = await loadModules();
     refreshTokenMock.mockRejectedValue(new ApiError(401, 'AUTH.INVALID_REFRESH_TOKEN', 'x'));
     session.initSession({ navigate: vi.fn() });
-    getMeMock.mockResolvedValue({
-      success: true,
-      data: me,
-      message: 'ok',
-      timestamp: '2026-01-01T00:00:00Z',
-    });
+    getMeMock.mockResolvedValue(meResponse());
     const get = observeSession(session);
 
     const user = await session.signIn(tokenResponse('login-token'));
@@ -212,12 +321,7 @@ describe('signIn', () => {
 describe('signOut', () => {
   async function signedIn(session: SessionModule, client: ClientModule) {
     refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
-    getMeMock.mockResolvedValue({
-      success: true,
-      data: me,
-      message: 'ok',
-      timestamp: '2026-01-01T00:00:00Z',
-    });
+    getMeMock.mockResolvedValue(meResponse());
     session.initSession({ navigate: vi.fn() });
     const get = observeSession(session);
     await waitFor(() => expect(get().status).toBe('authenticated'));
@@ -253,21 +357,27 @@ describe('signOut', () => {
     expect(client.getAccessToken()).toBeUndefined();
   });
 
-  it('swallows a logout API error in default mode but still clears', async () => {
+  it('rethrows a real logout failure and keeps the local session', async () => {
     const { session, client } = await loadModules();
-    await signedIn(session, client);
-    logoutMock.mockRejectedValue(new ApiError(500, 'UNKNOWN', 'boom'));
+    const get = await signedIn(session, client);
+    logoutMock.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', 'Network request failed'));
 
-    await expect(session.signOut()).resolves.toBeUndefined();
-    expect(client.getAccessToken()).toBeUndefined();
+    await expect(session.signOut()).rejects.toMatchObject({ status: 0 });
+    expect(get().status).toBe('authenticated');
+    expect(client.getAccessToken()).toBe('token-1');
   });
 
-  it('rethrows a logoutAll API error after clearing', async () => {
+  it('clears locally and resolves when the session is already gone (401)', async () => {
     const { session, client } = await loadModules();
-    await signedIn(session, client);
-    logoutAllMock.mockRejectedValue(new ApiError(500, 'UNKNOWN', 'boom'));
+    const get = await signedIn(session, client);
+    // Built from the fresh client module: instanceof must match the one session.ts sees.
+    logoutAllMock.mockRejectedValue(
+      new client.ApiError(401, 'AUTH.INVALID_TOKEN', 'Session already gone'),
+    );
 
-    await expect(session.signOut({ all: true })).rejects.toMatchObject({ status: 500 });
+    await expect(session.signOut({ all: true })).resolves.toBeUndefined();
+    expect(logoutAllMock).toHaveBeenCalledTimes(1);
+    expect(get().status).toBe('unauthenticated');
     expect(client.getAccessToken()).toBeUndefined();
   });
 });

@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
-import { getAccessToken, setAccessToken, setUnauthorizedHandler } from '@/api/client';
+import { ApiError, getAccessToken, setAccessToken, setUnauthorizedHandler } from '@/api/client';
 import { logout, logoutAll, refreshToken } from '@/api/generated/endpoints/auth/auth';
 import { getMe } from '@/api/generated/endpoints/me/me';
 import type { AccessTokenResponse } from '@/api/generated/model';
 import type { Me } from '@/api/generated/model';
-import { createRefresher } from '@/features/auth/refresh';
+import { createRefresher, type RefreshMessage } from '@/features/auth/refresh';
 import { loginPath } from '@/features/auth/return-to';
 
 export type SessionStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -33,13 +33,24 @@ export function useSession(): { user: SessionUser | null; status: SessionStatus 
   return useSyncExternalStore(subscribe, () => state);
 }
 
-type SessionMessage = { type: 'token'; accessToken: string } | { type: 'signed-out' };
+type SessionMessage =
+  RefreshMessage | { type: 'signed-in'; accessToken: string } | { type: 'signed-out' };
+
+/** A refresh that finished after the session changed must not write its token. */
+class StaleSessionError extends Error {
+  constructor() {
+    super('Session changed while refreshing');
+    this.name = 'StaleSessionError';
+  }
+}
 
 let channel: BroadcastChannel | undefined;
 let queryClient: QueryClient | undefined;
 let initialized = false;
+let version = 0;
 
 function clearLocal() {
+  version += 1;
   setAccessToken(undefined);
   queryClient?.clear();
   setState({ status: 'unauthenticated', user: null });
@@ -57,10 +68,15 @@ export function initSession({ navigate, queryClient: client }: InitOptions) {
   queryClient = client;
 
   const refresher = createRefresher({
-    refresh: async () => (await refreshToken()).data.accessToken,
+    refresh: async () => {
+      const v = version;
+      const token = (await refreshToken()).data.accessToken;
+      if (v !== version) throw new StaleSessionError();
+      return token;
+    },
     getToken: getAccessToken,
     setToken: setAccessToken,
-    broadcast: (accessToken) => channel?.postMessage({ type: 'token', accessToken }),
+    broadcast: (message) => channel?.postMessage(message),
     locks: typeof navigator !== 'undefined' ? navigator.locks : undefined,
   });
 
@@ -68,14 +84,24 @@ export function initSession({ navigate, queryClient: client }: InitOptions) {
     channel = new BroadcastChannel('cinema-auth');
     channel.onmessage = (event: MessageEvent<SessionMessage>) => {
       const message = event.data;
-      if (message?.type === 'token') {
+      if (
+        message?.type === 'refresh-started' ||
+        message?.type === 'refreshed' ||
+        message?.type === 'refresh-failed'
+      ) {
+        // A signed-out tab must not adopt a peer's token, but still settles the peer state.
+        const signedOut = message.type === 'refreshed' && state.status === 'unauthenticated';
+        refresher.receive(signedOut ? { type: 'refresh-failed' } : message);
+      } else if (message?.type === 'signed-in') {
+        const v = ++version;
         setAccessToken(message.accessToken);
-        // Another tab signed in while this one was logged out.
-        if (state.status !== 'authenticated') {
-          void getMe()
-            .then((res) => setState({ status: 'authenticated', user: res.data }))
-            .catch(clearLocal);
-        }
+        void getMe()
+          .then((res) => {
+            if (v === version) setState({ status: 'authenticated', user: res.data });
+          })
+          .catch(() => {
+            if (v === version) clearLocal();
+          });
       } else if (message?.type === 'signed-out') {
         clearLocal();
       }
@@ -83,9 +109,13 @@ export function initSession({ navigate, queryClient: client }: InitOptions) {
   }
 
   setUnauthorizedHandler(async (failedToken) => {
+    const v = version;
     try {
-      return await refresher(failedToken);
-    } catch {
+      const token = await refresher.refresh(failedToken);
+      return v === version ? token : undefined;
+    } catch (error) {
+      // The session already moved on (signed out / new sign-in): don't touch it.
+      if (v !== version || error instanceof StaleSessionError) return undefined;
       clearLocal();
       channel?.postMessage({ type: 'signed-out' });
       navigate(loginPath(window.location.pathname + window.location.search));
@@ -95,26 +125,30 @@ export function initSession({ navigate, queryClient: client }: InitOptions) {
 
   // Bootstrap: turn the refresh cookie into an in-memory token and load /me.
   // Any failure just means "signed out" — public pages stay usable, so no redirect.
+  const v = version;
   void (async () => {
     try {
-      await refresher();
+      await refresher.refresh();
       const res = await getMe();
-      setState({ status: 'authenticated', user: res.data });
+      if (v === version) setState({ status: 'authenticated', user: res.data });
     } catch {
-      clearLocal();
+      if (v === version) clearLocal();
     }
   })();
 }
 
 export async function signIn(response: AccessTokenResponse): Promise<SessionUser> {
+  const v = ++version;
   setAccessToken(response.data.accessToken);
   try {
     const res = await getMe();
-    setState({ status: 'authenticated', user: res.data });
-    channel?.postMessage({ type: 'token', accessToken: response.data.accessToken });
+    if (v === version) {
+      setState({ status: 'authenticated', user: res.data });
+      channel?.postMessage({ type: 'signed-in', accessToken: response.data.accessToken });
+    }
     return res.data;
   } catch (error) {
-    clearLocal();
+    if (v === version) clearLocal();
     throw error;
   }
 }
@@ -125,9 +159,15 @@ export async function signOut({ all = false }: { all?: boolean } = {}): Promise<
     if (all) await logoutAll();
     else await logout();
   } catch (error) {
-    if (all) throw error;
-  } finally {
-    clearLocal();
-    channel?.postMessage({ type: 'signed-out' });
+    // 401 means the session is already gone on the server: clear locally.
+    if (error instanceof ApiError && error.status === 401) {
+      clearLocal();
+      channel?.postMessage({ type: 'signed-out' });
+      return;
+    }
+    // Real failure (e.g. network): keep the local session and report it.
+    throw error;
   }
+  clearLocal();
+  channel?.postMessage({ type: 'signed-out' });
 }

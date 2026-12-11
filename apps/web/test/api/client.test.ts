@@ -97,7 +97,7 @@ describe('apiFetch', () => {
         getToken: getAccessToken,
         setToken: setAccessToken,
       });
-      const handler = vi.fn().mockImplementation((failed: string) => refresher(failed));
+      const handler = vi.fn().mockImplementation((failed: string) => refresher.refresh(failed));
       setUnauthorizedHandler(handler);
 
       const results = await Promise.all([

@@ -1,5 +1,6 @@
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -167,7 +168,9 @@ function AccountArea() {
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
-            void signOut().then(() => navigate('/'));
+            void signOut()
+              .then(() => navigate('/'))
+              .catch(() => toast.error('Could not sign out. Check your connection and try again.'));
           }}
         >
           Sign out
