@@ -3,6 +3,7 @@ import {
   ApiError,
   apiFetch,
   getAccessToken,
+  parseRetryAfter,
   setAccessToken,
   setUnauthorizedHandler,
 } from '@/api/client';
@@ -85,6 +86,29 @@ describe('apiFetch', () => {
       code: 'UNKNOWN',
       errors: [],
     });
+  });
+
+  it('extracts Retry-After seconds onto ApiError', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            code: 'TOO_MANY_REQUESTS',
+            message: 'Rate limited',
+          }),
+          {
+            status: 429,
+            headers: { 'content-type': 'application/json', 'Retry-After': '45' },
+          },
+        ),
+      ),
+    );
+
+    const error = await apiFetch('/auth/password/forgot').catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ status: 429, code: 'TOO_MANY_REQUESTS', retryAfterSeconds: 45 });
   });
 
   describe('401 refresh-and-retry', () => {
@@ -200,5 +224,16 @@ describe('apiFetch', () => {
 
       await expect(apiFetch('/me')).rejects.toMatchObject({ status: 401 });
     });
+  });
+});
+
+describe('parseRetryAfter', () => {
+  it('parses delta seconds and HTTP dates, ignoring invalid or non-positive values', () => {
+    const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+    expect(parseRetryAfter('30', now)).toBe(30);
+    expect(parseRetryAfter('Thu, 10 Dec 2026 12:01:00 GMT', now)).toBe(60);
+    expect(parseRetryAfter('0', now)).toBeUndefined();
+    expect(parseRetryAfter('not-a-date', now)).toBeUndefined();
+    expect(parseRetryAfter(null, now)).toBeUndefined();
   });
 });

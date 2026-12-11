@@ -1,9 +1,11 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { RouteError } from '@/features/public/route-error';
 import { routes } from '@/routes';
+import { createTestQueryClient } from './render';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
@@ -26,7 +28,11 @@ const adminUser: SessionUser = {
 
 function renderAt(path: string, routeList: RouteObject[] = routes) {
   const router = createMemoryRouter(routeList, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -52,6 +58,13 @@ describe('routes', () => {
     renderAt('/login');
 
     expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
+  it('renders the forgot-password page inside the public layout', async () => {
+    renderAt('/forgot-password');
+
+    expect(await screen.findByRole('heading', { name: 'Forgot password' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
   });
 

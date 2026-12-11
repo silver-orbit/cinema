@@ -12,13 +12,26 @@ const MESSAGES: Record<string, string> = {
   [COMMON_ERROR_CODE.CONFLICT]: 'This was changed by someone else. Reload and try again.',
   [COMMON_ERROR_CODE.PAYLOAD_TOO_LARGE]: 'The data you sent is too large.',
   [COMMON_ERROR_CODE.TOO_MANY_REQUESTS]: 'Too many requests. Wait a moment and try again.',
+  [COMMON_ERROR_CODE.SERVICE_UNAVAILABLE]:
+    'The service is temporarily unavailable. Please try again later.',
+  'AUTH.OTP_INVALID': 'The code is invalid or expired. Please try again.',
+  'AUTH.OTP_ATTEMPTS_EXCEEDED': 'Too many incorrect attempts. Request a new code and try again.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
 
 /** Message to show the user for any error thrown by a query or mutation. */
 export function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) return MESSAGES[error.code] ?? FALLBACK;
+  if (error instanceof ApiError) {
+    if (
+      (error.status === 429 || error.code === COMMON_ERROR_CODE.TOO_MANY_REQUESTS) &&
+      error.retryAfterSeconds !== undefined
+    ) {
+      const unit = error.retryAfterSeconds === 1 ? 'second' : 'seconds';
+      return `Too many requests. Try again in ${error.retryAfterSeconds} ${unit}.`;
+    }
+    return MESSAGES[error.code] ?? FALLBACK;
+  }
   return FALLBACK;
 }
 
