@@ -16,6 +16,7 @@ export function MovieCard({ movie, className }: MovieCardProps) {
     <article className={cn('h-full', className)}>
       <Link
         to={`/movies/${movie.id}`}
+        aria-label={`View details for ${movie.title}`}
         className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg transition-colors hover:border-white/15"
       >
         <div className="relative aspect-2/3 w-full shrink-0 overflow-hidden bg-surface-2">

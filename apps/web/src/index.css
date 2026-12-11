@@ -49,9 +49,9 @@
   --color-input: rgb(255 255 255 / 0.1);
   --color-ring: #ffd875;
 
-  /* Age rating badges (K reuses age-p until docs/design/ui.md specifies its own color) */
+  /* Age rating badges */
   --color-age-p: #10b981;
-  --color-age-k: var(--color-age-p);
+  --color-age-k: #3b82f6;
   --color-age-t13: #fbbf24;
   --color-age-t16: #f97316;
   --color-age-t18: #dc2626;

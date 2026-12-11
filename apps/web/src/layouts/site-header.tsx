@@ -1,5 +1,6 @@
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { loginPath } from '@/features/auth/return-to';
 import { signOut, useSession } from '@/features/auth/session';
 import { isNavItemActive, navItems } from '@/layouts/nav-items';
 import { SiteLogo } from '@/layouts/site-logo';
@@ -135,7 +137,7 @@ function AccountArea() {
     const loginTo =
       location.pathname === '/login'
         ? `/login${location.search}`
-        : `/login?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
+        : loginPath(`${location.pathname}${location.search}`);
     return (
       <Button asChild className={accountPillClass}>
         <Link to={loginTo}>
@@ -166,7 +168,9 @@ function AccountArea() {
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
-            void signOut().then(() => navigate('/'));
+            void signOut()
+              .then(() => navigate('/'))
+              .catch(() => toast.error('Could not sign out. Check your connection and try again.'));
           }}
         >
           Sign out
