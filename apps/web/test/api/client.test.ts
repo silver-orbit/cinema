@@ -11,6 +11,16 @@ import { createRefresher } from '@/features/auth/refresh';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   setAccessToken(undefined);
@@ -98,7 +108,7 @@ describe('apiFetch', () => {
         setToken: setAccessToken,
       });
       const handler = vi.fn().mockImplementation((failed: string) => refresher.refresh(failed));
-      setUnauthorizedHandler(handler);
+      setUnauthorizedHandler(() => handler);
 
       const results = await Promise.all([
         apiFetch('/me'),
@@ -120,7 +130,7 @@ describe('apiFetch', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Nope' }, 401)));
       setAccessToken('stale-token');
       const handler = vi.fn().mockResolvedValue('still-bad');
-      setUnauthorizedHandler(handler);
+      setUnauthorizedHandler(() => handler);
 
       await expect(apiFetch('/me')).rejects.toMatchObject({ status: 401 });
       expect(handler).toHaveBeenCalledTimes(1);
@@ -138,7 +148,7 @@ describe('apiFetch', () => {
       );
       setAccessToken('some-token');
       const handler = vi.fn();
-      setUnauthorizedHandler(handler);
+      setUnauthorizedHandler(() => handler);
 
       await expect(apiFetch('/auth/login', { method: 'POST', body: '{}' })).rejects.toMatchObject({
         status: 401,
@@ -150,17 +160,43 @@ describe('apiFetch', () => {
     it('does not retry when no bearer token was sent', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Nope' }, 401)));
       const handler = vi.fn();
-      setUnauthorizedHandler(handler);
+      setUnauthorizedHandler(() => handler);
 
       await expect(apiFetch('/me')).rejects.toMatchObject({ status: 401 });
       expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('captures the handler context at send time — a stale request is not retried', async () => {
+      // The request is sent while "stale" is false; the flag flips before the 401
+      // arrives, and the context the factory captured at send time must win.
+      let stale = false;
+      const first = deferred<Response>();
+      const fetchMock = vi
+        .fn()
+        .mockImplementationOnce(() => first.promise)
+        .mockResolvedValue(json({ ok: true }));
+      vi.stubGlobal('fetch', fetchMock);
+      setAccessToken('token-a');
+      const handler = vi.fn();
+      setUnauthorizedHandler(() => async (failed: string) => {
+        if (stale) return undefined;
+        return handler(failed);
+      });
+
+      const request = apiFetch('/me');
+      stale = true;
+      first.resolve(json({ message: 'Expired' }, 401));
+
+      await expect(request).rejects.toMatchObject({ status: 401 });
+      expect(handler).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('rethrows the original error when the handler gives up', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Nope' }, 401)));
       setAccessToken('stale-token');
       const handler = vi.fn().mockResolvedValue(undefined);
-      setUnauthorizedHandler(handler);
+      setUnauthorizedHandler(() => handler);
 
       await expect(apiFetch('/me')).rejects.toMatchObject({ status: 401 });
     });

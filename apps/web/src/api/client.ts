@@ -31,12 +31,13 @@ export function setAccessToken(token: string | undefined) {
   accessToken = token;
 }
 
-/** Called on a Bearer-token 401: should return a fresh access token, or undefined to give up. */
-let unauthorizedHandler: ((failedToken: string) => Promise<string | undefined>) | undefined;
+/** Called when a request is sent; the returned function handles a Bearer 401 for that
+ * request, so it can refuse to retry if the session changed while it was in flight. */
+type UnauthorizedHandler = () => (failedToken: string) => Promise<string | undefined>;
 
-export function setUnauthorizedHandler(
-  handler: ((failedToken: string) => Promise<string | undefined>) | undefined,
-) {
+let unauthorizedHandler: UnauthorizedHandler | undefined;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | undefined) {
   unauthorizedHandler = handler;
 }
 
@@ -73,6 +74,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
   };
 
   const sentToken = accessToken;
+  const onUnauthorized = sentToken !== undefined ? unauthorizedHandler?.() : undefined;
   try {
     return await send(sentToken);
   } catch (error) {
@@ -82,9 +84,9 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
       error.status === 401 &&
       sentToken !== undefined &&
       !NO_RETRY_PATHS.has(path) &&
-      unauthorizedHandler
+      onUnauthorized
     ) {
-      const next = await unauthorizedHandler(sentToken);
+      const next = await onUnauthorized(sentToken);
       if (next !== undefined) return send(next);
     }
     throw error;

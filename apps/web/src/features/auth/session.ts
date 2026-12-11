@@ -108,19 +108,23 @@ export function initSession({ navigate, queryClient: client }: InitOptions) {
     };
   }
 
-  setUnauthorizedHandler(async (failedToken) => {
+  setUnauthorizedHandler(() => {
+    // Captured at send time: a 401 answered under a different session must not retry.
     const v = version;
-    try {
-      const token = await refresher.refresh(failedToken);
-      return v === version ? token : undefined;
-    } catch (error) {
-      // The session already moved on (signed out / new sign-in): don't touch it.
-      if (v !== version || error instanceof StaleSessionError) return undefined;
-      clearLocal();
-      channel?.postMessage({ type: 'signed-out' });
-      navigate(loginPath(window.location.pathname + window.location.search));
-      return undefined;
-    }
+    return async (failedToken) => {
+      if (v !== version) return undefined;
+      try {
+        const token = await refresher.refresh(failedToken);
+        return v === version ? token : undefined;
+      } catch (error) {
+        // The session already moved on (signed out / new sign-in): don't touch it.
+        if (v !== version || error instanceof StaleSessionError) return undefined;
+        clearLocal();
+        channel?.postMessage({ type: 'signed-out' });
+        navigate(loginPath(window.location.pathname + window.location.search));
+        return undefined;
+      }
+    };
   });
 
   // Bootstrap: turn the refresh cookie into an in-memory token and load /me.

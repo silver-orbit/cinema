@@ -252,6 +252,46 @@ describe('unauthorized handler', () => {
     expect(navigate).toHaveBeenCalledWith('/login?returnTo=%2Faccount%3Ftab%3Dsecurity');
   });
 
+  it('does not retry a request whose 401 arrives under a different session', async () => {
+    const { session, client } = await loadModules();
+    const meB: Me = { ...me, id: 'u2', email: 'grace@example.com', fullName: 'Grace Hopper' };
+    refreshTokenMock.mockResolvedValue(tokenResponse('token-a'));
+    getMeMock.mockResolvedValue(meResponse());
+    const get = observeSession(session);
+    const navigate = vi.fn();
+    session.initSession({ navigate });
+    await waitFor(() => expect(get().status).toBe('authenticated'));
+
+    // User A's request goes out, but the response is held back…
+    const pending = deferred<Response>();
+    const fetchMock = vi.fn().mockReturnValue(pending.promise);
+    vi.stubGlobal('fetch', fetchMock);
+    const request = client.apiFetch('/users');
+    request.catch(() => {});
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    // …and the tab switches to user B before A's 401 arrives.
+    getMeMock.mockResolvedValue(meResponse(meB));
+    await session.signIn(tokenResponse('token-b'));
+    expect(get().status).toBe('authenticated');
+    const refreshCalls = refreshTokenMock.mock.calls.length;
+
+    pending.resolve(
+      new Response(JSON.stringify({ message: 'Expired', code: 'AUTH.INVALID_TOKEN' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    // The request fails as-is: no retry under B's session, no refresh, no redirect.
+    await expect(request).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshTokenMock.mock.calls.length).toBe(refreshCalls);
+    expect(client.getAccessToken()).toBe('token-b');
+    expect(get().user).toEqual(meB);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('leaves the new session alone when the refresh fails after the session changed', async () => {
     const { session, client, channel } = await loadModules();
     refreshTokenMock.mockResolvedValue(tokenResponse('token-1'));
