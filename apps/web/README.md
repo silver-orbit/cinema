@@ -20,11 +20,22 @@ Dùng `npm run lint` để chạy ESLint, `npm run typecheck` để kiểm tra k
 - `src/layouts/`: khung cho khách hàng (`main`, gồm cả trang đăng nhập/đăng ký), quản trị (`admin`) và nhân viên (`staff`).
 - `src/features/<tên>/`: màn hình và code nghiệp vụ theo tính năng.
 - `src/api/`: `client.ts` (`apiFetch`, `ApiError`, access token giữ trong bộ nhớ), `query-client.ts` (cấu hình TanStack Query: không retry lỗi 4xx), `errors.ts` (`getErrorMessage` chọn câu hiển thị theo `code`, `toFieldErrors` đổi lỗi theo field thành `{ field: message }` cho form). `generated/` do Orval sinh từ `apps/api/openapi.json` (`npm run api:generate`, tự chạy trước `dev`, `build`, `typecheck`, `test`; không commit).
-- `src/components/ui/`: component của [shadcn/ui](https://ui.shadcn.com) chép vào repo (Button, Input, PasswordInput, OtpInput, Label, Select, Checkbox, Tabs, Form nối react-hook-form + zod). Sửa trực tiếp khi cần; thêm component mới theo cùng cách. `cn()` ở `src/lib/cn.ts` gộp class Tailwind.
+- `src/components/ui/`: component của [shadcn/ui](https://ui.shadcn.com) chép vào repo (Button, Input, PasswordInput, OtpInput, Label, Select, Checkbox, Tabs, Form nối react-hook-form + zod, Dialog, Sonner/Toaster, Alert, Table, Skeleton). Sửa trực tiếp khi cần; thêm component mới theo cùng cách. `cn()` ở `src/lib/cn.ts` gộp class Tailwind.
+- `src/components/`: component dùng chung xây trên `ui/` (`ConfirmDialog`, `DataTable`, `Container`, `PageLoading`).
 - `src/hooks/`: hook dùng chung (`useCountdown` cho nút "Gửi lại mã").
 - `src/index.css`: design token dark theme theo đặc tả Figma (màu, font Be Vietnam Pro, bo góc) trong `@theme`. Component dùng tên ngữ nghĩa như `bg-primary`, `text-muted-foreground`, nên đổi giao diện chỉ cần sửa khối này.
 - `src/lib/format.ts`: định dạng tiền VND, ngày, giờ theo giờ Việt Nam.
 - Route lỗi dùng `RouteError`; đường dẫn không tồn tại hiện trang 404. Guard theo vai trò thêm cùng module auth ở Sprint 1.
+
+## Phiên đăng nhập và guard
+
+Module `src/features/auth/` quản lý phiên qua `useSession()` (trả về `{ user, status }` với `status` là `loading | authenticated | unauthenticated`; `user` là `Me`). `initSession` chạy một lần trong `src/main.tsx`: đổi refresh cookie lấy access token và gọi `/me`; lỗi bootstrap chỉ đưa về `unauthenticated`, không redirect (trang công khai vẫn dùng được).
+
+- `signIn(loginResponse)`: lưu access token, gọi `/me`, chuyển sang `authenticated` và báo cho các tab khác.
+- `signOut()` / `signOut({ all: true })`: gọi `logout` (cookie) hoặc `logoutAll` (Bearer, chạy trước khi xoá token). Thành công → dọn local state và báo `signed-out` cho các tab. Lỗi API → giữ nguyên phiên local và rethrow (UI hiện toast lỗi), trừ lỗi 401 (phiên đã mất trên server) → dọn local như thường.
+- `RequireAuth` (`src/features/auth/require-auth.tsx`) bọc route cần bảo vệ trong `src/routes.tsx`: `permission` kiểm tra qua `can(role, permission)` của `@repo/contracts`, `roles` kiểm tra role nằm trong danh sách. Chưa đăng nhập → `/login?returnTo=…`, thiếu quyền → `/403`.
+- `safeReturnTo`/`loginPath` (`return-to.ts`): **mọi** `returnTo` đọc từ URL hoặc đưa vào URL phải qua `safeReturnTo` — chỉ nhận path cùng origin bắt đầu bằng `/` (chặn `//host`, `/\\host` và ký tự điều khiển), ngược lại dùng `/`.
+- Access token chỉ nằm trong bộ nhớ (`src/api/client.ts`). Khi một request Bearer bị 401, client gọi handler đã đăng ký để refresh rồi gửi lại đúng một lần (không refresh cho `/auth/login`, `/auth/google`, `/auth/refresh`, `/auth/logout`). Refresh là single-flight cả trong lẫn giữa các tab: `createRefresher` (`refresh.ts`) gom các caller trong tab, Web Locks (`navigator.locks`) khoá giữa các tab, và tiến trình refresh (`refresh-started`/`refreshed`/`refresh-failed`) được broadcast qua `BroadcastChannel('cinema-auth')` để tab lấy được khoá sau khi peer nhả khoá vẫn chờ kết quả của peer thay vì refresh lần nữa — bắt buộc vì refresh token rotate và gọi trùng sẽ thu hồi cả phiên.
 
 ## Thêm component shadcn/ui
 

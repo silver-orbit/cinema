@@ -3,9 +3,11 @@ import { ArrowLeftIcon, InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
+import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -38,13 +40,10 @@ type ErrorBannerProps = {
 
 function ErrorBanner({ message }: ErrorBannerProps) {
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2.5 rounded-xl border border-error/30 bg-destructive/10 px-4 py-3 text-sm text-error"
-    >
-      <OctagonXIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <p>{message}</p>
-    </div>
+    <Alert variant="error">
+      <OctagonXIcon aria-hidden="true" />
+      <AlertDescription className="text-error">{message}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -169,8 +168,8 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
         code: values.code,
         newPassword: values.newPassword,
       });
-      // TODO(#16): call toast.success('Password reset. You can sign in now.') once #16 merges.
-      navigate('/login', { replace: true, state: { passwordReset: true } });
+      toast.success('Password reset. You can sign in now.');
+      navigate('/login', { replace: true });
     } catch (error) {
       if (error instanceof ApiError && OTP_FIELD_ERROR_CODES.has(error.code)) {
         form.setError('code', { message: getErrorMessage(error) });
@@ -197,16 +196,15 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
     <div className="space-y-6">
       <div className="space-y-1.5">
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground">Reset password</h1>
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-2/60 px-4 py-3 text-sm text-body-foreground"
-        >
-          <InfoIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-          <p className="min-w-0 break-words">
-            If an account exists, we sent a code to{' '}
-            <span className="font-semibold text-foreground">{email}</span>.
-          </p>
-        </div>
+        <Alert variant="info">
+          <InfoIcon className="text-primary" aria-hidden="true" />
+          <AlertDescription className="min-w-0 break-words">
+            <span>
+              If an account exists, we sent a code to{' '}
+              <span className="font-semibold text-foreground">{email}</span>.
+            </span>
+          </AlertDescription>
+        </Alert>
       </div>
 
       {formError && <ErrorBanner message={formError} />}

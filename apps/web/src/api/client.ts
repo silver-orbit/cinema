@@ -37,36 +37,74 @@ export class ApiError extends Error {
 
 let accessToken: string | undefined;
 
+export function getAccessToken() {
+  return accessToken;
+}
+
 /** Access tokens live in memory only (security requirement 3.1). */
 export function setAccessToken(token: string | undefined) {
   accessToken = token;
 }
 
+/** Called when a request is sent; the returned function handles a Bearer 401 for that
+ * request, so it can refuse to retry if the session changed while it was in flight. */
+type UnauthorizedHandler = () => (failedToken: string) => Promise<string | undefined>;
+
+let unauthorizedHandler: UnauthorizedHandler | undefined;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | undefined) {
+  unauthorizedHandler = handler;
+}
+
+/** Endpoints where a 401 is an answer, not an expired token — never retry them. */
+const NO_RETRY_PATHS = new Set(['/auth/login', '/auth/google', '/auth/refresh', '/auth/logout']);
+
 /** Fetch wrapper used by the generated client (orval mutator). Returns the parsed body. */
 export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers);
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  const send = async (token: string | undefined): Promise<T> => {
+    const headers = new Headers(options.headers);
+    if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  let res: Response;
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${url}`, { ...options, headers, credentials: 'include' });
+    } catch {
+      throw new ApiError(0, 'NETWORK_ERROR', 'Network request failed');
+    }
+
+    const body: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
+
+    if (!res.ok) {
+      const { data: error } = errorPayloadSchema.safeParse(body);
+      throw new ApiError(
+        res.status,
+        error?.code ?? 'UNKNOWN',
+        error?.message ?? `Request failed with status ${res.status}`,
+        error?.errors,
+        error?.requestId ?? res.headers.get(REQUEST_ID_HEADER) ?? undefined,
+        parseRetryAfter(res.headers.get('Retry-After')),
+      );
+    }
+
+    return body as T;
+  };
+
+  const sentToken = accessToken;
+  const onUnauthorized = sentToken !== undefined ? unauthorizedHandler?.() : undefined;
   try {
-    res = await fetch(`${API_BASE}${url}`, { ...options, headers, credentials: 'include' });
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'Network request failed');
+    return await send(sentToken);
+  } catch (error) {
+    const path = url.split('?')[0];
+    if (
+      error instanceof ApiError &&
+      error.status === 401 &&
+      sentToken !== undefined &&
+      !NO_RETRY_PATHS.has(path) &&
+      onUnauthorized
+    ) {
+      const next = await onUnauthorized(sentToken);
+      if (next !== undefined) return send(next);
+    }
+    throw error;
   }
-
-  const body: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-
-  if (!res.ok) {
-    const { data: error } = errorPayloadSchema.safeParse(body);
-    throw new ApiError(
-      res.status,
-      error?.code ?? 'UNKNOWN',
-      error?.message ?? `Request failed with status ${res.status}`,
-      error?.errors,
-      error?.requestId ?? res.headers.get(REQUEST_ID_HEADER) ?? undefined,
-      parseRetryAfter(res.headers.get('Retry-After')),
-    );
-  }
-
-  return body as T;
 }

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ForgotPassword } from '@/features/auth/forgot-password';
 import { renderWithProviders } from '../render';
@@ -29,6 +30,7 @@ function fillStep2(code: string, newPassword: string, confirmPassword = newPassw
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -117,7 +119,8 @@ describe('ForgotPassword', () => {
     ).toBeInTheDocument();
   });
 
-  it('navigates to /login when password reset succeeds', async () => {
+  it('shows a success toast and navigates to /login when password reset succeeds', async () => {
+    const toastSuccess = vi.spyOn(toast, 'success');
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 202 }))
@@ -133,6 +136,7 @@ describe('ForgotPassword', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
     });
+    expect(toastSuccess).toHaveBeenCalledWith('Password reset. You can sign in now.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/auth/password/reset');
   });

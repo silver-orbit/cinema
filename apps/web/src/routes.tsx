@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
+import { RequireAuth } from '@/features/auth/require-auth';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
@@ -45,8 +46,14 @@ export const routes: RouteObject[] = [
           { path: '*', Component: NotFound },
         ],
       },
-      { path: '/admin', Component: AdminLayout },
-      { path: '/staff', Component: StaffLayout },
+      {
+        element: <RequireAuth permission="users:read" />,
+        children: [{ path: '/admin', Component: AdminLayout }],
+      },
+      {
+        element: <RequireAuth roles={['staff', 'manager', 'admin']} />,
+        children: [{ path: '/staff', Component: StaffLayout }],
+      },
     ],
   },
 ];
