@@ -16,6 +16,13 @@ const MESSAGES: Record<string, string> = {
     'The service is temporarily unavailable. Please try again later.',
   'AUTH.OTP_INVALID': 'The code is invalid or expired. Please try again.',
   'AUTH.OTP_ATTEMPTS_EXCEEDED': 'Too many incorrect attempts. Request a new code and try again.',
+  'AUTH.INVALID_CREDENTIALS': 'Incorrect email or password.',
+  'AUTH.ACCOUNT_BANNED': 'This account has been locked. Contact support for help.',
+  'AUTH.EMAIL_NOT_VERIFIED': 'Verify your email to continue.',
+  'USER.EMAIL_TAKEN': 'This email is already registered. Sign in instead.',
+  'AUTH.OTP_RESEND_TOO_SOON': 'A code was sent recently. Wait a moment and try again.',
+  'AUTH.GOOGLE_TOKEN_INVALID': 'Google sign-in failed. Please try again.',
+  'AUTH.GOOGLE_EMAIL_NOT_VERIFIED': 'Your Google email is not verified.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';

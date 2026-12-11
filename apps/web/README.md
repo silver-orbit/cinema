@@ -37,6 +37,10 @@ Module `src/features/auth/` quản lý phiên qua `useSession()` (trả về `{ 
 - `safeReturnTo`/`loginPath` (`return-to.ts`): **mọi** `returnTo` đọc từ URL hoặc đưa vào URL phải qua `safeReturnTo` — chỉ nhận path cùng origin bắt đầu bằng `/` (chặn `//host`, `/\\host` và ký tự điều khiển), ngược lại dùng `/`.
 - Access token chỉ nằm trong bộ nhớ (`src/api/client.ts`). Khi một request Bearer bị 401, client gọi handler đã đăng ký để refresh rồi gửi lại đúng một lần (không refresh cho `/auth/login`, `/auth/google`, `/auth/refresh`, `/auth/logout`). Refresh là single-flight cả trong lẫn giữa các tab: `createRefresher` (`refresh.ts`) gom các caller trong tab, Web Locks (`navigator.locks`) khoá giữa các tab, và tiến trình refresh (`refresh-started`/`refreshed`/`refresh-failed`) được broadcast qua `BroadcastChannel('cinema-auth')` để tab lấy được khoá sau khi peer nhả khoá vẫn chờ kết quả của peer thay vì refresh lần nữa — bắt buộc vì refresh token rotate và gọi trùng sẽ thu hồi cả phiên.
 
+## Đăng nhập / đăng ký
+
+`/login` và `/register` cùng render `AuthPage` (`src/features/auth/auth-page.tsx`): hai tab form, nút Google và điều hướng `returnTo` (luôn qua `safeReturnTo`). Nút Google chỉ hiện khi `VITE_GOOGLE_CLIENT_ID` được đặt (giá trị công khai, cùng Client ID với `GOOGLE_CLIENT_ID` phía API). `/register` tạm dùng adapter `src/features/auth/register.api.ts` (gọi `apiFetch` trực tiếp) cho tới khi #45 có OpenAPI và orval sinh client thật.
+
 ## Thêm component shadcn/ui
 
 ```bash

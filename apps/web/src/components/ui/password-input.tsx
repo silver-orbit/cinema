@@ -22,7 +22,7 @@ export function PasswordInput({
       />
       <button
         type="button"
-        aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+        aria-label={visible ? 'Hide password' : 'Show password'}
         aria-pressed={visible}
         disabled={disabled}
         onClick={() => setVisible((v) => !v)}
