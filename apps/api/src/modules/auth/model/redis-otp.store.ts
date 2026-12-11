@@ -52,14 +52,7 @@ export class RedisOtpStore implements OtpStore {
       const acquired = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
       if (!acquired) {
         const ttl = await this.redis.ttl(cdKey);
-        if (ttl > 0) return { status: 'cooldown', retryAfterSeconds: ttl };
-
-        // The cooldown key expired between SET NX and TTL; try acquiring once more.
-        const retried = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
-        if (!retried) {
-          const retryTtl = await this.redis.ttl(cdKey);
-          return { status: 'cooldown', retryAfterSeconds: Math.max(1, retryTtl) };
-        }
+        return { status: 'cooldown', retryAfterSeconds: Math.max(1, ttl) };
       }
 
       const fields: Record<string, string> = {
