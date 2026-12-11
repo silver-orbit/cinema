@@ -74,6 +74,7 @@ describe('ForgotPassword', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'If an account exists, we sent a code to member@example.com.',
     );
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Reset password' }));
     expect(screen.getByRole('button', { name: /Resend code \(60s\)/i })).toBeDisabled();
     expect(screen.getByRole('link', { name: /Back to sign in/i })).toHaveAttribute(
       'href',
@@ -117,6 +118,66 @@ describe('ForgotPassword', () => {
     expect(
       await screen.findByText('Too many incorrect attempts. Request a new code and try again.'),
     ).toBeInTheDocument();
+  });
+
+  it('clears the OTP input on successful resend and locks resend on 429 Retry-After', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { success: false, code: 'AUTH.OTP_ATTEMPTS_EXCEEDED', message: 'Too many tries' },
+          422,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ success: false, code: 'TOO_MANY_REQUESTS', message: 'Rate limited' }, 429, {
+          'Retry-After': '35',
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 202 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Use a fast real interval via fake timers only to expire the initial 60s countdown.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderForgotPassword();
+      await advanceToStep2();
+
+      fillStep2('111111', 'new-password-123');
+      fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+      expect(
+        await screen.findByText('Too many incorrect attempts. Request a new code and try again.'),
+      ).toBeInTheDocument();
+
+      // Let the initial 60s cooldown expire so "Resend code" becomes clickable.
+      vi.advanceTimersByTime(60_000);
+      const resendBtn = await screen.findByRole('button', { name: 'Resend code' });
+      expect(resendBtn).toBeEnabled();
+
+      // 429 with Retry-After locks the resend button for 35s.
+      fireEvent.click(resendBtn);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Too many requests. Try again in 35 seconds.',
+      );
+      expect(screen.getByRole('button', { name: /Resend code \(35s\)/i })).toBeDisabled();
+
+      // Once 35s elapses, resending succeeds and clears the previous OTP value and error.
+      vi.advanceTimersByTime(35_000);
+      fireEvent.click(await screen.findByRole('button', { name: 'Resend code' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('A new code has been requested.')).toBeInTheDocument();
+      });
+      for (const box of screen.getAllByRole('textbox')) {
+        expect(box).toHaveValue('');
+      }
+      expect(
+        screen.queryByText('Too many incorrect attempts. Request a new code and try again.'),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a success toast and navigates to /login when password reset succeeds', async () => {

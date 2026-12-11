@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeftIcon, InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -136,10 +136,15 @@ type ResetStepProps = {
 
 function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: ResetStepProps) {
   const navigate = useNavigate();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const forgotMutation = useForgotPassword();
   const resetMutation = useResetPassword();
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   const form = useForm<ResetPasswordValues>({
     resolver: zodResolver(resetPasswordSchema),
@@ -151,10 +156,13 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
     setResendNotice(null);
     try {
       await forgotMutation.mutateAsync({ email });
-      form.clearErrors('code');
+      form.resetField('code');
       setResendNotice('A new code has been requested.');
       onStartCountdown(RESEND_COOLDOWN_SECONDS);
     } catch (error) {
+      if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
+        onStartCountdown(error.retryAfterSeconds);
+      }
       setFormError(getErrorMessage(error));
     }
   };
@@ -195,7 +203,13 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">Reset password</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-2xl font-extrabold tracking-tight text-foreground outline-none"
+        >
+          Reset password
+        </h1>
         <Alert variant="info">
           <InfoIcon className="text-primary" aria-hidden="true" />
           <AlertDescription className="min-w-0 break-words">
