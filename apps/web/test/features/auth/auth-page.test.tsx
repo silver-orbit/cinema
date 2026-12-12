@@ -168,6 +168,7 @@ describe('AuthPage tabs and register', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/verify-email'));
     expect(router.state.location.search).toBe('?email=new%40cts.vn');
+    expect(router.state.location.state).toMatchObject({ codeSentAt: expect.any(Number) });
     expect(registerMock).toHaveBeenCalledWith({
       fullName: 'New User',
       email: 'new@cts.vn',

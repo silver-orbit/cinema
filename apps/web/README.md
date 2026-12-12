@@ -39,7 +39,7 @@ Module `src/features/auth/` quản lý phiên qua `useSession()` (trả về `{ 
 
 ## Đăng nhập / đăng ký
 
-`/login` và `/register` cùng render `AuthPage` (`src/features/auth/auth-page.tsx`): hai tab form, nút Google và điều hướng `returnTo` (luôn qua `safeReturnTo`). Nút Google chỉ hiện khi `VITE_GOOGLE_CLIENT_ID` được đặt (giá trị công khai, cùng Client ID với `GOOGLE_CLIENT_ID` phía API). `/register` tạm dùng adapter `src/features/auth/register.api.ts` (gọi `apiFetch` trực tiếp) cho tới khi #45 có OpenAPI và orval sinh client thật.
+`/login` và `/register` cùng render `AuthPage` (`src/features/auth/auth-page.tsx`): hai tab form, nút Google và điều hướng `returnTo` (luôn qua `safeReturnTo`). Nút Google chính thức của GIS chỉ chạy khi `VITE_GOOGLE_CLIENT_ID` được đặt (giá trị công khai, cùng Client ID với `GOOGLE_CLIENT_ID` phía API); chưa đặt thì hiện nút bị vô hiệu hoá. `/register` tạm dùng adapter `src/features/auth/register.api.ts` (gọi `apiFetch` trực tiếp) cho tới khi #45 có OpenAPI và orval sinh client thật. `/verify-email` (`verify-email-page.tsx`, adapter `verify-email.api.ts` chờ #45) xác minh mã 6 số rồi `signIn`; nút gửi lại mã đếm ngược 60s theo `Retry-After` hoặc `codeSentAt` truyền qua location state.
 
 ## Thêm component shadcn/ui
 

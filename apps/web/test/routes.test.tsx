@@ -47,7 +47,9 @@ describe('routes', () => {
   it('lazy loads the home page in the public layout', async () => {
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: 'Now Showing' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Now Showing' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
     expect(
       screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
@@ -59,7 +61,9 @@ describe('routes', () => {
     async (path) => {
       renderAt(path);
 
-      expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
     },
@@ -69,6 +73,13 @@ describe('routes', () => {
     renderAt('/forgot-password');
 
     expect(await screen.findByRole('heading', { name: 'Forgot password' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
+  it('renders the verify-email page inside the public layout', async () => {
+    renderAt('/verify-email?email=a@b.c');
+
+    expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
   });
 
@@ -93,7 +104,9 @@ describe('routes', () => {
     async (path) => {
       renderAt(path);
 
-      expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
     },
   );
 

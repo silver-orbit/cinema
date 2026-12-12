@@ -292,7 +292,9 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
     setFormError(null);
     mutation.mutate(values, {
       onSuccess: (response) => {
-        navigate(verifyEmailPath(response.data.email, returnTo));
+        navigate(verifyEmailPath(response.data.email, returnTo), {
+          state: { codeSentAt: Date.now() },
+        });
       },
       onError: (error) => {
         if (error instanceof ApiError && error.code === ErrorCode.USEREMAIL_TAKEN) {
