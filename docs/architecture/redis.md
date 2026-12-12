@@ -26,7 +26,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 | `api:otp:<purpose>:<userId>` | hash `{ codeHash, attempts, target? }` | 600 giây | Mã OTP đang hiệu lực |
 | `api:otp:cooldown:<purpose>:<userId>` | string | 60 giây | Chờ trước khi gửi lại mã |
 
-`purpose` là `email_verification`, `password_reset`, `email_change`. `target` là email mới, chỉ có ở `email_change`.
+`purpose` là `email_verification`, `password_reset`, `email_change`. `target` giữ email mới cho `email_change` và dấu phiên bản của mật khẩu cho `email_verification`.
 
 ## Rate limit
 

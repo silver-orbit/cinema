@@ -11,9 +11,9 @@ Tài liệu mô tả thiết kế Sprint 1. API hỗ trợ đăng nhập bằng 
 ### Đăng ký và xác thực email
 
 - Khách đăng ký bằng email và mật khẩu. Mật khẩu mới dài 8–72 byte theo thiết kế. API dùng bcrypt cost 12 theo bảng công nghệ của đề.
-- Đăng ký mới hoặc đăng ký lại với email chưa xác thực đều trả 201 và gửi OTP qua `notification`. Cùng một kết quả giúp tránh lộ tài khoản chưa xác thực. Email đã xác thực thì trả 409.
+- Đăng ký mới hoặc đăng ký lại với email chưa xác thực trả `201` khi `notification` xác nhận đã nhận yêu cầu gửi OTP. Email đã xác thực trả `409`. Với đăng ký lại, API cấp OTP trước khi ghi đè tên và mật khẩu, nên lỗi cooldown `429` giữ thông tin cũ.
 - OTP có 6 chữ số, hết hạn sau 10 phút và mất hiệu lực sau 5 lần nhập sai. Chờ ít nhất 60 giây từ lần gửi trước mới được gửi lại. Mỗi người có một mã hiệu lực cho mỗi mục đích. Mã mới thay mã cũ.
-- Xác thực đúng mã thì đánh dấu email đã xác thực và đăng nhập ngay. Trước đó, đăng nhập bị chặn bằng `AUTH.EMAIL_NOT_VERIFIED` để web chuyển sang bước nhập OTP.
+- API chỉ xác thực email khi mã đúng và khớp với phiên bản mật khẩu hiện tại, rồi tạo phiên trong cùng transaction. Trước đó, đăng nhập bị chặn bằng `AUTH.EMAIL_NOT_VERIFIED` để web chuyển sang bước nhập OTP.
 - Đăng ký, xác thực và gửi lại mã đều công khai và có rate limit. Xem [cách lưu và kiểm OTP](../architecture/redis.md#otp).
 
 ### Đăng nhập và phiên

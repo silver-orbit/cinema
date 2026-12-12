@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createLogger, type SendEmailBody } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
-import { SuccessResponse } from '@repo/contracts';
+import { COMMON_ERROR_CODE, SuccessResponse } from '@repo/contracts';
 import express from 'express';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -17,6 +17,9 @@ type CapturedEmail = {
 };
 
 type UserIdRow = { id: string; email: string };
+
+const UNAVAILABLE_EMAIL = 'notification-unavailable@example.com';
+const WEB_ORIGIN = 'http://localhost:5173';
 
 function refreshCookieOf(res: request.Response) {
   const cookies = res.headers['set-cookie'] as string[] | string | undefined;
@@ -35,8 +38,13 @@ describe('registration and email verification with Postgres and Redis', () => {
     const notifyApp = express();
     notifyApp.use(express.json());
     notifyApp.post('/api/v1/emails', (req, res) => {
+      const body = req.body as SendEmailBody;
+      if (body.to === UNAVAILABLE_EMAIL) {
+        res.status(503).end();
+        return;
+      }
       capturedEmails.push({
-        body: req.body as SendEmailBody,
+        body,
         requestId: req.header('x-request-id'),
       });
       res.status(202).json(SuccessResponse.of({ id: randomUUID() }));
@@ -87,6 +95,13 @@ describe('registration and email verification with Postgres and Redis', () => {
       },
     });
 
+    const reRegister = await request(app())
+      .post('/api/v1/auth/register')
+      .send({ email, password: 'another-password-456', fullName: 'Different Name' });
+    expect(reRegister.status).toBe(429);
+    expect(reRegister.body.code).toBe(AUTH_ERROR_CODE.OTP_RESEND_TOO_SOON);
+    expect(capturedEmails).toHaveLength(1);
+
     // Cannot sign in before verifying the email.
     const blockedLogin = await request(app()).post('/api/v1/auth/login').send({ email, password });
     expect(blockedLogin.status).toBe(403);
@@ -122,6 +137,9 @@ describe('registration and email verification with Postgres and Redis', () => {
       hasPassword: true,
     });
 
+    const login = await request(app()).post('/api/v1/auth/login').send({ email, password });
+    expect(login.status).toBe(200);
+
     // Re-registering a verified email returns 409 USER.EMAIL_TAKEN.
     const duplicateRes = await request(app())
       .post('/api/v1/auth/register')
@@ -139,9 +157,14 @@ describe('registration and email verification with Postgres and Redis', () => {
     expect(first.status).toBe(201);
 
     // Cooldown blocks immediate resend.
-    const tooSoon = await request(app()).post('/api/v1/auth/verify-email/resend').send({ email });
+    const tooSoon = await request(app())
+      .post('/api/v1/auth/verify-email/resend')
+      .set('origin', WEB_ORIGIN)
+      .send({ email });
     expect(tooSoon.status).toBe(429);
     expect(tooSoon.body.code).toBe(AUTH_ERROR_CODE.OTP_RESEND_TOO_SOON);
+    expect(Number(tooSoon.headers['retry-after'])).toBeGreaterThan(0);
+    expect(tooSoon.headers['access-control-expose-headers']).toMatch(/\bRetry-After\b/i);
 
     // Clear cooldown in Redis to simulate 60s passing, then re-register with new details.
     const user = await db<UserIdRow>('users').where({ email }).first();
@@ -176,6 +199,15 @@ describe('registration and email verification with Postgres and Redis', () => {
       .post('/api/v1/auth/login')
       .send({ email, password: 'first-password-123' });
     expect(loginOld.status).toBe(401);
+  });
+
+  it('returns 503 when the notification service does not accept the verification email', async () => {
+    const response = await request(app())
+      .post('/api/v1/auth/register')
+      .send({ email: UNAVAILABLE_EMAIL, password: 'strong-password-123', fullName: 'Customer' });
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe(COMMON_ERROR_CODE.SERVICE_UNAVAILABLE);
   });
 
   it('returns 202 on resend for unknown emails and 422 AUTH.OTP_INVALID on verify for unknown emails', async () => {

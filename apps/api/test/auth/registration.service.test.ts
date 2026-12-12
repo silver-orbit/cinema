@@ -148,6 +148,7 @@ describe('RegistrationService', () => {
     const mailer = {
       async send(input: AuthEmailInput) {
         sentEmails.push(input);
+        return { id: randomUUID() };
       },
     };
     const createSession = vi
@@ -265,28 +266,41 @@ describe('RegistrationService', () => {
     expect(sentEmails).toHaveLength(0);
   });
 
-  it('enforces the 60-second OTP resend cooldown with 429 AUTH.OTP_RESEND_TOO_SOON', async () => {
-    const { service } = setup();
+  it('keeps the original password and name when re-registration hits the OTP cooldown', async () => {
+    const { usersRepo, authRepo, sentEmails, service } = setup();
+    const email = 'cooldown@example.com';
+    const originalPassword = 'some-password-123';
 
     await service.register({
-      email: 'cooldown@example.com',
-      password: 'some-password-123',
+      email,
+      password: originalPassword,
       fullName: 'An',
     });
 
     await expect(
       service.register({
-        email: 'cooldown@example.com',
+        email,
         password: 'some-password-456',
-        fullName: 'An',
+        fullName: 'Bình',
       }),
     ).rejects.toBeInstanceOf(OtpResendTooSoonException);
+
+    const user = await usersRepo.findByEmail(email);
+    const identity = authRepo.getPasswordIdentity(user!.id);
+    expect(await verifyPassword(originalPassword, identity?.secretHash ?? null)).toBe(true);
+    expect(user?.fullName).toBe('An');
+    expect(sentEmails).toHaveLength(1);
   });
 
   it('verifies a valid code, marks emailVerifiedAt, and opens a non-remembered session', async () => {
     const unverified = makeUser({ email: 'verify@example.com', emailVerifiedAt: null });
-    const { usersRepo, otp, createSession, service } = setup([unverified]);
-    const code = await otp.issueCode({ userId: unverified.id, purpose: 'email_verification' });
+    const { usersRepo, sentEmails, createSession, service } = setup([unverified]);
+    await service.register({
+      email: unverified.email,
+      password: 'original-password-123',
+      fullName: unverified.fullName,
+    });
+    const code = sentEmails[0]!.data.code;
     const client: ClientInfo = { userAgent: 'Mozilla/5.0', ipAddress: '203.0.113.5' };
 
     const result = await service.verifyEmail({
@@ -302,6 +316,24 @@ describe('RegistrationService', () => {
       remember: false,
       client,
     });
+  });
+
+  it('rejects an OTP whose version does not match the locked password identity', async () => {
+    const user = makeUser({ emailVerifiedAt: null });
+    const { authRepo, usersRepo, otp, createSession, service } = setup([user]);
+    await authRepo.createPasswordIdentity(user.id, 'stored-password-hash');
+    vi.spyOn(otp, 'verifyCode').mockResolvedValueOnce('other-password-version');
+
+    await expect(
+      service.verifyEmail({
+        email: user.email,
+        code: '123456',
+        client: { userAgent: null, ipAddress: null },
+      }),
+    ).rejects.toBeInstanceOf(OtpInvalidException);
+
+    expect(usersRepo.getById(user.id)?.emailVerifiedAt).toBeNull();
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it('returns the same 422 AUTH.OTP_INVALID for wrong code, unknown email, and verified email', async () => {
@@ -369,7 +401,8 @@ describe('RegistrationService', () => {
       emailVerifiedAt: null,
       status: 'banned',
     });
-    const { sentEmails, service } = setup([unverified, verified, banned]);
+    const { authRepo, sentEmails, service } = setup([unverified, verified, banned]);
+    await authRepo.createPasswordIdentity(unverified.id, 'stored-password-hash');
 
     await service.resendVerification({ email: 'unknown@example.com' });
     await service.resendVerification({ email: 'verified@example.com' });

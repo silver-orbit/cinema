@@ -1,5 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { ConflictException, type OtpEmailData } from '@repo/backend';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  ConflictException,
+  ServiceUnavailableException,
+  type OtpEmailData,
+  type SendEmailDto,
+} from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { UsersRepository } from '@/modules/users';
 // Direct import to avoid an auth ↔ users cycle through the users barrel.
@@ -23,7 +28,7 @@ export type AuthEmailInput = {
 
 /** Implemented by `NotificationClient` in `app.module.ts`. */
 export type AuthMailer = {
-  send(input: AuthEmailInput): Promise<unknown>;
+  send(input: AuthEmailInput): Promise<SendEmailDto | undefined>;
 };
 
 export type AuthOtp = Pick<OtpService, 'issueCode' | 'verifyCode' | 'ttlMinutes'>;
@@ -53,6 +58,10 @@ export type ResendVerificationInput = {
   requestId?: string;
 };
 
+function passwordVersion(secretHash: string): string {
+  return createHash('sha256').update(secretHash).digest('hex');
+}
+
 // Lock order: user → identity → session, as in AuthService.
 export class RegistrationService {
   constructor(
@@ -64,10 +73,6 @@ export class RegistrationService {
     private readonly mailer: AuthMailer,
   ) {}
 
-  /**
-   * Creates an unverified customer or refreshes an existing unverified account inside a
-   * transaction, then issues the Redis OTP and sends the verification email after commit.
-   */
   async register({ email, password, fullName, requestId }: RegisterInput): Promise<RegisterResult> {
     const existing = await this.users.findByEmail(email);
     if (existing && (existing.emailVerifiedAt !== null || existing.role !== 'customer')) {
@@ -76,7 +81,7 @@ export class RegistrationService {
 
     const secretHash = await hashPassword(password);
 
-    const account = await this.db.transaction(async (trx) => {
+    const { account, reservedCode } = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
       const repo = this.repository.with(trx);
 
@@ -88,7 +93,7 @@ export class RegistrationService {
       });
       if (created) {
         await repo.createPasswordIdentity(created.id, secretHash);
-        return { id: created.id, email: created.email, fullName: created.fullName };
+        return { account: created, reservedCode: undefined };
       }
 
       const found = await users.findByEmail(email);
@@ -98,6 +103,8 @@ export class RegistrationService {
         throw new UserEmailTakenException();
       }
 
+      // Reserve the OTP under the user lock so a cooldown rejection leaves the account intact.
+      const code = await this.issueVerificationCode(lockedUser.id, secretHash);
       await users.updateProfile(lockedUser.id, { fullName });
       const lockedIdentity = await repo.lockPasswordIdentity(lockedUser.id);
       if (lockedIdentity) {
@@ -106,10 +113,13 @@ export class RegistrationService {
         await repo.createPasswordIdentity(lockedUser.id, secretHash);
       }
 
-      return { id: lockedUser.id, email: lockedUser.email, fullName };
+      return { account: { ...lockedUser, fullName }, reservedCode: code };
     });
 
-    await this.sendVerificationCode(account, requestId);
+    const code = reservedCode ?? (await this.issueVerificationCode(account.id, secretHash));
+    const accepted = await this.sendVerificationEmail(account, code, requestId);
+    if (!accepted) throw new ServiceUnavailableException();
+
     return { email: account.email };
   }
 
@@ -121,7 +131,7 @@ export class RegistrationService {
     const user = await this.users.findByEmail(email);
     if (!user || user.emailVerifiedAt !== null) throw new OtpInvalidException();
 
-    await this.otp.verifyCode({
+    const otpVersion = await this.otp.verifyCode({
       userId: user.id,
       purpose: 'email_verification',
       code,
@@ -135,6 +145,11 @@ export class RegistrationService {
       }
       if (lockedUser.status === 'banned') throw new AccountBannedException();
 
+      const identity = await this.repository.with(trx).lockPasswordIdentity(lockedUser.id);
+      if (!identity?.secretHash || otpVersion !== passwordVersion(identity.secretHash)) {
+        throw new OtpInvalidException();
+      }
+
       await users.markEmailVerified(lockedUser.id, new Date());
       return this.auth.createSession(trx, lockedUser.id, { remember: false, client });
     });
@@ -145,22 +160,41 @@ export class RegistrationService {
     const user = await this.users.findByEmail(email);
     if (!user || user.emailVerifiedAt !== null || user.status === 'banned') return;
 
-    await this.sendVerificationCode(
-      { id: user.id, email: user.email, fullName: user.fullName },
-      requestId,
-    );
-  }
-
-  private async sendVerificationCode(
-    account: { id: string; email: string; fullName: string },
-    requestId?: string,
-  ): Promise<void> {
-    const code = await this.otp.issueCode({
-      userId: account.id,
-      purpose: 'email_verification',
+    const verification = await this.db.transaction(async (trx) => {
+      const account = await this.users.with(trx).lockById(user.id);
+      if (
+        !account ||
+        account.email !== email ||
+        account.emailVerifiedAt !== null ||
+        account.status === 'banned'
+      ) {
+        return;
+      }
+      const identity = await this.repository.with(trx).lockPasswordIdentity(account.id);
+      if (!identity?.secretHash) return;
+      const code = await this.issueVerificationCode(account.id, identity.secretHash);
+      return { account, code };
     });
 
-    await this.mailer.send({
+    if (verification) {
+      await this.sendVerificationEmail(verification.account, verification.code, requestId);
+    }
+  }
+
+  private issueVerificationCode(userId: string, secretHash: string): Promise<string> {
+    return this.otp.issueCode({
+      userId,
+      purpose: 'email_verification',
+      target: passwordVersion(secretHash),
+    });
+  }
+
+  private sendVerificationEmail(
+    account: { id: string; email: string; fullName: string },
+    code: string,
+    requestId?: string,
+  ): Promise<SendEmailDto | undefined> {
+    return this.mailer.send({
       template: 'email-verification',
       to: account.email,
       data: { fullName: account.fullName, code, expiresInMinutes: this.otp.ttlMinutes },

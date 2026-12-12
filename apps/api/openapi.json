@@ -1364,7 +1364,7 @@
       "post": {
         "operationId": "register",
         "summary": "Register a customer account",
-        "description": "Creates an unverified customer account (or updates the name and password of an existing unverified account) and sends a 6-digit verification code by email. Returns 409 USER.EMAIL_TAKEN when the email is already verified, 429 AUTH.OTP_RESEND_TOO_SOON during the 60-second resend cooldown, and 503 SERVICE_UNAVAILABLE when Redis is unavailable.",
+        "description": "Creates an unverified customer account (or updates the name and password of an existing unverified account) and sends a 6-digit verification code by email. Returns 409 USER.EMAIL_TAKEN when the email is already verified, 429 AUTH.OTP_RESEND_TOO_SOON during the 60-second resend cooldown, and 503 SERVICE_UNAVAILABLE when Redis is unavailable or the notification service does not confirm it accepted the email request.",
         "tags": [
           "Auth"
         ],
