@@ -9,6 +9,19 @@ describe('getErrorMessage', () => {
     );
   });
 
+  it.each([
+    ['AUTH.INVALID_CREDENTIALS', 'Incorrect email or password.'],
+    ['AUTH.ACCOUNT_BANNED', 'This account has been locked. Contact support for help.'],
+    ['AUTH.EMAIL_NOT_VERIFIED', 'Verify your email to continue.'],
+    ['USER.EMAIL_TAKEN', 'This email is already registered. Sign in instead.'],
+    ['AUTH.OTP_RESEND_TOO_SOON', 'A code was sent recently. Wait a moment and try again.'],
+    ['AUTH.GOOGLE_TOKEN_INVALID', 'Google sign-in failed. Please try again.'],
+    ['AUTH.GOOGLE_EMAIL_NOT_VERIFIED', 'Your Google email is not verified.'],
+    ['SERVICE_UNAVAILABLE', 'The service is temporarily unavailable. Please try again later.'],
+  ])('maps %s to a user-facing message', (code, message) => {
+    expect(getErrorMessage(new ApiError(400, code, 'raw'))).toBe(message);
+  });
+
   it('falls back for unknown codes and non-API errors', () => {
     const fallback = 'Something went wrong. Please try again.';
     expect(getErrorMessage(new ApiError(500, 'INTERNAL', 'Boom'))).toBe(fallback);
