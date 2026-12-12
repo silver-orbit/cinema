@@ -6,7 +6,7 @@ import { useForm, type FieldPath, type FieldValues, type UseFormReturn } from 'r
 import { Link, Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { ErrorCode } from '@/api/generated/model';
-import { login, signInWithGoogle } from '@/api/generated/endpoints/auth/auth';
+import { login, register, signInWithGoogle } from '@/api/generated/endpoints/auth/auth';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import loginBackground from '@/assets/login-background.jpg';
 import { Container, headerOffset } from '@/components/layout/container';
@@ -32,7 +32,6 @@ import {
   type RegisterFormValues,
 } from '@/features/auth/auth.schema';
 import { GoogleSignInButton } from '@/features/auth/google-sign-in-button';
-import { useRegister } from '@/features/auth/register.api';
 import { safeReturnTo } from '@/features/auth/return-to';
 import { signIn, useSession } from '@/features/auth/session';
 import { cn } from '@/lib/cn';
@@ -285,7 +284,9 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
     defaultValues: { fullName: '', email: '', password: '' },
   });
 
-  const mutation = useRegister();
+  const mutation = useMutation({
+    mutationFn: (values: RegisterFormValues) => register(values),
+  });
   const pending = mutation.isPending;
   const alertMessage = formError ?? google.error;
 

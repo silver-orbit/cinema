@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { signIn, useSession } from '@/features/auth/session';
-import { resendVerificationEmail, verifyEmail } from '@/features/auth/verify-email.api';
+import { resendVerificationEmail, verifyEmail } from '@/api/generated/endpoints/auth/auth';
 import { VerifyEmailPage } from '@/features/auth/verify-email-page';
 
 vi.mock('@/features/auth/session', () => ({
@@ -13,12 +13,9 @@ vi.mock('@/features/auth/session', () => ({
   signOut: vi.fn(),
 }));
 
-vi.mock('@/features/auth/verify-email.api', () => ({
+vi.mock('@/api/generated/endpoints/auth/auth', () => ({
   verifyEmail: vi.fn(),
   resendVerificationEmail: vi.fn(),
-  useVerifyEmail: () => useMutation({ mutationFn: (body: never) => verifyEmail(body) }),
-  useResendVerificationEmail: () =>
-    useMutation({ mutationFn: (body: never) => resendVerificationEmail(body) }),
 }));
 
 const verifyEmailMock = vi.mocked(verifyEmail);

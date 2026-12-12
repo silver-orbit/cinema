@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation } from '@tanstack/react-query';
 import { ArrowLeftIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -6,7 +7,11 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
-import { ErrorCode } from '@/api/generated/model';
+import {
+  ErrorCode,
+  type ResendVerificationEmailBody,
+  type VerifyEmailBody,
+} from '@/api/generated/model';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -22,7 +27,7 @@ import { OtpInput } from '@/components/ui/otp-input';
 import { safeReturnTo } from '@/features/auth/return-to';
 import { signIn, useSession } from '@/features/auth/session';
 import { resendCooldownSeconds } from '@/features/auth/verify-email';
-import { useResendVerificationEmail, useVerifyEmail } from '@/features/auth/verify-email.api';
+import { resendVerificationEmail, verifyEmail } from '@/api/generated/endpoints/auth/auth';
 import { useCountdown } from '@/hooks/use-countdown';
 import { cn } from '@/lib/cn';
 
@@ -71,8 +76,12 @@ export function VerifyEmailPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
 
-  const verifyMutation = useVerifyEmail();
-  const resendMutation = useResendVerificationEmail();
+  const verifyMutation = useMutation({
+    mutationFn: (body: VerifyEmailBody) => verifyEmail(body),
+  });
+  const resendMutation = useMutation({
+    mutationFn: (body: ResendVerificationEmailBody) => resendVerificationEmail(body),
+  });
 
   const form = useForm<VerifyEmailValues>({
     resolver: zodResolver(verifyEmailSchema),
