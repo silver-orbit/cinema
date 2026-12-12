@@ -91,7 +91,10 @@
           "AUTH.GOOGLE_EMAIL_NOT_VERIFIED",
           "AUTH.OTP_INVALID",
           "AUTH.OTP_ATTEMPTS_EXCEEDED",
-          "AUTH.OTP_RESEND_TOO_SOON"
+          "AUTH.OTP_RESEND_TOO_SOON",
+          "AUTH.CURRENT_PASSWORD_INVALID",
+          "AUTH.PASSWORD_NOT_SET",
+          "AUTH.PASSWORD_UNCHANGED"
         ]
       },
       "ErrorDetail": {

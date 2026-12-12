@@ -3,6 +3,8 @@ import bcrypt from 'bcrypt';
 /** Required by the course. */
 const BCRYPT_COST = 12;
 
+export const PASSWORD_MIN_BYTES = 8;
+
 /** bcrypt ignores the rest, so longer passwords are refused. */
 export const PASSWORD_MAX_BYTES = 72;
 

@@ -10,6 +10,9 @@ export const AUTH_ERROR_CODE = {
   OTP_INVALID: 'AUTH.OTP_INVALID',
   OTP_ATTEMPTS_EXCEEDED: 'AUTH.OTP_ATTEMPTS_EXCEEDED',
   OTP_RESEND_TOO_SOON: 'AUTH.OTP_RESEND_TOO_SOON',
+  CURRENT_PASSWORD_INVALID: 'AUTH.CURRENT_PASSWORD_INVALID',
+  PASSWORD_NOT_SET: 'AUTH.PASSWORD_NOT_SET',
+  PASSWORD_UNCHANGED: 'AUTH.PASSWORD_UNCHANGED',
 } as const;
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODE)[keyof typeof AUTH_ERROR_CODE];
@@ -25,6 +28,10 @@ export const AUTH_ERROR_HTTP_STATUS: Record<AuthErrorCode, number> = {
   [AUTH_ERROR_CODE.OTP_INVALID]: 422,
   [AUTH_ERROR_CODE.OTP_ATTEMPTS_EXCEEDED]: 422,
   [AUTH_ERROR_CODE.OTP_RESEND_TOO_SOON]: 429,
+  // 422, not 401: the user is authenticated, only the current password check failed.
+  [AUTH_ERROR_CODE.CURRENT_PASSWORD_INVALID]: 422,
+  [AUTH_ERROR_CODE.PASSWORD_NOT_SET]: 422,
+  [AUTH_ERROR_CODE.PASSWORD_UNCHANGED]: 422,
 };
 
 /** One error for both, so it does not reveal which emails exist. */
@@ -106,6 +113,39 @@ export class OtpResendTooSoonException extends AppException {
 
   constructor({
     message = 'Please wait before requesting a new verification code',
+    ...options
+  }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class CurrentPasswordInvalidException extends AppException {
+  readonly code = AUTH_ERROR_CODE.CURRENT_PASSWORD_INVALID;
+
+  constructor({
+    message = 'Current password is incorrect',
+    ...options
+  }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class PasswordNotSetException extends AppException {
+  readonly code = AUTH_ERROR_CODE.PASSWORD_NOT_SET;
+
+  constructor({
+    message = 'No password is set for this account; use forgot password to set one',
+    ...options
+  }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class PasswordUnchangedException extends AppException {
+  readonly code = AUTH_ERROR_CODE.PASSWORD_UNCHANGED;
+
+  constructor({
+    message = 'New password must be different from the current password',
     ...options
   }: AppExceptionOptions = {}) {
     super(message, options);
