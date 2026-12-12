@@ -35,6 +35,11 @@ describe('error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.OTP_RESEND_TOO_SOON]).toBe(429);
   });
 
+  it('maps session management error codes', () => {
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.SESSION_NOT_FOUND]).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.CANNOT_REVOKE_CURRENT_SESSION]).toBe(422);
+  });
+
   it('module exceptions carry their code and a default message', () => {
     const error = new UserNotFoundException();
 
