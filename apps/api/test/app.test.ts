@@ -98,6 +98,8 @@ describe('app', () => {
       '/auth/password/change',
       '/auth/refresh',
       '/me',
+      '/me/email',
+      '/me/email/confirm',
       '/me/sessions',
       '/me/sessions/{id}',
       '/users',

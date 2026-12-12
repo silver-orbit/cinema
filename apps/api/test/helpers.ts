@@ -5,6 +5,7 @@ import type { Express } from 'express';
 import type { Logger } from 'pino';
 import { afterAll } from 'vitest';
 import { createDb, type Db } from '@repo/backend/database';
+import { createRedis, type RedisClient } from '@repo/backend/redis';
 import type { Role } from '@repo/contracts';
 import { createApp } from '@/app';
 import { AccessTokenService } from '@/common/auth';
@@ -36,23 +37,27 @@ export function testConfig(): ConfigService {
   return new ConfigService(testEnv());
 }
 
-/** Knex connects lazily, so tests that never query run without Postgres. */
+/** Knex and Redis connect lazily, so tests that never query run without Postgres or Redis. */
 export function createTestApp({
   env = {},
   db,
+  redis,
   logger,
   rateLimitStore,
 }: {
   env?: Record<string, string>;
   db?: Db;
+  redis?: RedisClient;
   logger?: Logger;
   rateLimitStore?: RateLimitStore;
 } = {}) {
   const parsedEnv = testEnv(env);
+  const resolvedLogger = logger ?? createLogger(parsedEnv, SERVICE_NAME);
   return createApp({
     config: new ConfigService(parsedEnv),
     db: db ?? createDb(DB_SCHEMA, parsedEnv),
-    logger: logger ?? createLogger(parsedEnv, SERVICE_NAME),
+    redis: redis ?? createRedis(parsedEnv, resolvedLogger),
+    logger: resolvedLogger,
     rateLimitStore,
   });
 }

@@ -17,6 +17,7 @@ describe('error codes', () => {
   it('maps module codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.NOT_FOUND]).toBe(404);
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.EMAIL_TAKEN]).toBe(409);
+    expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.EMAIL_UNCHANGED]).toBe(422);
   });
 
   it('maps login error codes', () => {

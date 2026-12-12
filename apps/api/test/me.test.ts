@@ -9,6 +9,8 @@ describe('/me routes without a database', () => {
   it.each([
     ['get', '/api/v1/me'],
     ['patch', '/api/v1/me'],
+    ['post', '/api/v1/me/email'],
+    ['post', '/api/v1/me/email/confirm'],
     ['get', '/api/v1/me/sessions'],
     ['delete', '/api/v1/me/sessions/00000000-0000-4000-8000-000000000001'],
   ] as const)('%s %s requires authentication and is never cached', async (method, path) => {
@@ -53,4 +55,43 @@ describe('/me routes without a database', () => {
     expect(res.body.code).toBe('VALIDATION');
     expect(res.body.errors).toEqual([expect.objectContaining({ field: 'id' })]);
   });
+
+  it('validates newEmail and OTP code on /me/email routes before touching stores', async () => {
+    const badEmail = await request(app)
+      .post('/api/v1/me/email')
+      .set('authorization', await bearer('customer'))
+      .send({ newEmail: 'invalid' });
+    expect(badEmail.status).toBe(400);
+    expect(badEmail.body.code).toBe('VALIDATION');
+    expect(badEmail.body.errors).toEqual([expect.objectContaining({ field: 'newEmail' })]);
+
+    const badCode = await request(app)
+      .post('/api/v1/me/email/confirm')
+      .set('authorization', await bearer('customer'))
+      .send({ code: '123' });
+    expect(badCode.status).toBe(400);
+    expect(badCode.body.code).toBe('VALIDATION');
+    expect(badCode.body.errors).toEqual([expect.objectContaining({ field: 'code' })]);
+  });
+
+  it.each<Exclude<Role, 'customer'>>(['staff', 'manager', 'admin'])(
+    'returns 403 FORBIDDEN when a %s tries to change email via /me/email',
+    async (role) => {
+      const token = await bearer(role);
+
+      const reqRes = await request(app)
+        .post('/api/v1/me/email')
+        .set('authorization', token)
+        .send({ newEmail: 'next@example.com' });
+      expect(reqRes.status).toBe(403);
+      expect(reqRes.body.code).toBe('FORBIDDEN');
+
+      const confirmRes = await request(app)
+        .post('/api/v1/me/email/confirm')
+        .set('authorization', token)
+        .send({ code: '123456' });
+      expect(confirmRes.status).toBe(403);
+      expect(confirmRes.body.code).toBe('FORBIDDEN');
+    },
+  );
 });

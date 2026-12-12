@@ -54,12 +54,16 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/auth/password/change` | Đổi mật khẩu bằng mật khẩu hiện tại và thu hồi các thiết bị khác, trả 204 |
 | GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập, có `hasPassword` để web chọn "đổi" hay "đặt" mật khẩu |
 | PATCH | `/api/v1/me` | Sửa `fullName`, `phone`, `dateOfBirth` (gửi `null` để xóa). Chỉ trường có gửi được cập nhật, body rỗng trả 400 |
+| POST | `/api/v1/me/email` | Gửi mã OTP đổi email tới địa chỉ mới (chỉ `customer`), trả 202 |
+| POST | `/api/v1/me/email/confirm` | Xác nhận mã OTP để đổi email và trả hồ sơ mới |
 | GET | `/api/v1/me/sessions` | Danh sách phiên còn hiệu lực của người đang đăng nhập (mới dùng gần đây nhất trước) |
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
 `/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
+
+Đổi email bằng OTP (`POST /api/v1/me/email`, `POST /api/v1/me/email/confirm`) chỉ cho phép vai trò `customer` (`staff`, `manager`, `admin` nhận `403 FORBIDDEN` ở cả hai bước). Bước gửi mã trả `202` khi `notification` xác nhận đã nhận yêu cầu gửi template `email-change` tới `newEmail`. Redis lỗi hoặc `notification` chưa xác nhận thì trả `503 SERVICE_UNAVAILABLE`. Email trùng email hiện tại trả `422 USER.EMAIL_UNCHANGED`. Bước xác nhận mới kiểm tra email đã được dùng (`409 USER.EMAIL_TAKEN` nếu đã có người dùng), cập nhật email, giữ nguyên `email_verified_at` và trả về `MeDto`.
 
 `/me/sessions` cũng dùng `access: 'authenticated'`. `GET /api/v1/me/sessions` chỉ trả các phiên còn hiệu lực của người gọi (sắp từ `lastUsedAt` mới nhất trước), kèm tên thiết bị rút gọn từ `User-Agent` (chuỗi lạ trả `"Unknown device"`), `ipAddress`, `createdAt`, `lastUsedAt` và cờ `current`. `DELETE /api/v1/me/sessions/{id}` thu hồi phiên theo ID với lý do `session_deleted`; phiên của người khác, không tồn tại hoặc không còn hiệu lực trả `404 AUTH.SESSION_NOT_FOUND`, xóa phiên hiện tại trả `422 AUTH.CANNOT_REVOKE_CURRENT_SESSION` (web dùng `POST /api/v1/auth/logout` để đăng xuất thiết bị hiện tại).
 

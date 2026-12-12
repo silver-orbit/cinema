@@ -13,8 +13,8 @@ export function mountRoutes(group: RouteGroup, authenticate: RequestHandler): Ro
       ...(route.rateLimit ?? []),
       async (req, res) => {
         const result = await route.run(req, res);
-        if (route.status === 204) {
-          res.status(204).end();
+        if (!route.response) {
+          res.status(route.status ?? 204).end();
           return;
         }
         res.status(route.status ?? 200).json(result);

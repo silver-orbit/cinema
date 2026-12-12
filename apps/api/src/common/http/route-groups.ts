@@ -16,8 +16,11 @@ export function defineRoutes(prefix: string, tag: string, routes: Route[]): Rout
     const name = `${r.method.toUpperCase()} ${prefix}${r.path}`;
     if (!PATH.test(r.path)) throw new Error(`${name}: unsupported path syntax`);
 
-    if ((r.status === 204) === Boolean(r.response)) {
-      throw new Error(`${name}: a 204 route has no response schema, any other route needs one`);
+    if (r.status === 204 && r.response) {
+      throw new Error(`${name}: a 204 route has no response schema`);
+    }
+    if (r.status !== 202 && r.status !== 204 && !r.response) {
+      throw new Error(`${name}: only 202 and 204 routes may omit a response schema`);
     }
 
     const inPath = [...r.path.matchAll(PATH_PARAM)].map((m) => m[1]).sort();
