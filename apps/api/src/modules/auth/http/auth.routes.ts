@@ -5,10 +5,15 @@ import { noStore, requireAllowedOrigin } from '@/common/middlewares';
 import type { AuthController } from './auth.controller';
 import {
   accessTokenResponseSchema,
+  changePasswordBodySchema,
   googleSignInBodySchema,
   loginBodySchema,
   loginEmailSchema,
   refreshCookiesSchema,
+  registerBodySchema,
+  registerResponseSchema,
+  resendVerificationBodySchema,
+  verifyEmailBodySchema,
 } from './auth.dto';
 import {
   clearRefreshCookieHeaders,
@@ -19,10 +24,16 @@ import {
 const FIFTEEN_MINUTES = 15 * 60_000;
 
 const RATE_LIMIT = {
+  REGISTER_IP: 'register-ip',
+  REGISTER_EMAIL: 'register-email',
+  VERIFY_EMAIL: 'verify-email',
+  VERIFY_RESEND_IP: 'verify-resend-ip',
+  VERIFY_RESEND_EMAIL: 'verify-resend-email',
   LOGIN_IP: 'login-ip',
   LOGIN_EMAIL: 'login-email',
   GOOGLE_IP: 'google-ip',
   REFRESH: 'refresh',
+  PASSWORD_CHANGE: 'password-change',
 } as const;
 
 /** The body is not validated yet. */
@@ -41,6 +52,102 @@ export function authRoutes(
   const allowedOrigin = requireAllowedOrigin(allowedOrigins);
 
   return defineRoutes('/auth', 'Auth', [
+    route({
+      method: 'post',
+      path: '/register',
+      operationId: 'register',
+      summary: 'Register a customer account',
+      description:
+        'Creates an unverified customer account (or updates the name and password of an existing ' +
+        'unverified account) and sends a 6-digit verification code by email. Returns 409 ' +
+        'USER.EMAIL_TAKEN when the email is already verified, 429 AUTH.OTP_RESEND_TOO_SOON during ' +
+        'the 60-second resend cooldown, and 503 SERVICE_UNAVAILABLE when Redis is unavailable ' +
+        'or the notification service does not confirm it accepted the email request.',
+      access: 'public',
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.REGISTER_IP,
+          limit: 10,
+          windowMs: FIFTEEN_MINUTES,
+          store,
+        }),
+        createRateLimit({
+          name: RATE_LIMIT.REGISTER_EMAIL,
+          limit: 5,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => emailKey(req.body),
+          store,
+        }),
+      ],
+      request: { body: registerBodySchema },
+      response: registerResponseSchema,
+      status: 201,
+      errors: [409, 503],
+      handler: ({ body, req }) => auth.register(body, req),
+    }),
+
+    route({
+      method: 'post',
+      path: '/verify-email',
+      operationId: 'verifyEmail',
+      summary: 'Verify an email address with a 6-digit code and sign in',
+      description:
+        'Marks the customer email verified, returns an access token, and sets the refresh token ' +
+        'as an HttpOnly cookie. Unknown or already-verified emails return 422 AUTH.OTP_INVALID ' +
+        'just like a wrong code; five wrong attempts return 422 AUTH.OTP_ATTEMPTS_EXCEEDED; ' +
+        'banned accounts return 403 AUTH.ACCOUNT_BANNED.',
+      access: 'public',
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.VERIFY_EMAIL,
+          limit: 10,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => emailKey(req.body),
+          store,
+        }),
+      ],
+      request: { body: verifyEmailBodySchema },
+      response: accessTokenResponseSchema,
+      responseHeaders: setRefreshCookieHeaders,
+      errors: [403, 422, 503],
+      handler: ({ body, req, res }) => auth.verifyEmail(body, req, res),
+    }),
+
+    route({
+      method: 'post',
+      path: '/verify-email/resend',
+      operationId: 'resendVerificationEmail',
+      summary: 'Resend the email verification code',
+      description:
+        'Sends a new 6-digit verification code when the email belongs to an unverified account. ' +
+        'Unknown or already-verified emails still return 202 without sending anything. Returns ' +
+        '429 AUTH.OTP_RESEND_TOO_SOON during the 60-second cooldown and 503 SERVICE_UNAVAILABLE ' +
+        'when Redis is unavailable.',
+      access: 'public',
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.VERIFY_RESEND_IP,
+          limit: 10,
+          windowMs: FIFTEEN_MINUTES,
+          store,
+        }),
+        createRateLimit({
+          name: RATE_LIMIT.VERIFY_RESEND_EMAIL,
+          limit: 5,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => emailKey(req.body),
+          store,
+        }),
+      ],
+      request: { body: resendVerificationBodySchema },
+      status: 202,
+      errors: [503],
+      handler: ({ body, req }) => auth.resendVerification(body, req),
+    }),
+
     route({
       method: 'post',
       path: '/login',
@@ -149,6 +256,33 @@ export function authRoutes(
       responseHeaders: clearRefreshCookieHeaders.partial(),
       handler: ({ auth: { userId }, cookies, res }) =>
         auth.logoutAll(userId, cookies[REFRESH_COOKIE], res),
+    }),
+
+    route({
+      method: 'post',
+      path: '/password/change',
+      operationId: 'changePassword',
+      summary: 'Change my password',
+      description:
+        'Verifies the current password, sets a new 8–72 UTF-8 byte password, and revokes every ' +
+        'other active session of the caller. Returns 422 AUTH.CURRENT_PASSWORD_INVALID when the ' +
+        'current password is wrong, AUTH.PASSWORD_NOT_SET when the account only signs in with ' +
+        'Google (use forgot password to set one), or AUTH.PASSWORD_UNCHANGED when the new ' +
+        'password matches the current password.',
+      access: 'authenticated',
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.PASSWORD_CHANGE,
+          limit: 5,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => req.auth?.userId ?? clientIpKey(req),
+          store,
+        }),
+      ],
+      request: { body: changePasswordBodySchema },
+      status: 204,
+      errors: [422],
+      handler: ({ auth: caller, body, req }) => auth.changePassword(caller, body, req),
     }),
   ]);
 }

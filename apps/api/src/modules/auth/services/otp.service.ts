@@ -17,7 +17,7 @@ export const OTP_MAX_ATTEMPTS = 5;
 export type IssueOtpInput = {
   userId: string;
   purpose: OtpPurpose;
-  /** New email address when `purpose` is `email_change`. */
+  /** New email for email change, or password version for email verification. */
   target?: string;
 };
 
@@ -27,10 +27,7 @@ export type VerifyOtpInput = {
   code: string;
 };
 
-/**
- * Issues and verifies 6-digit one-time codes outside Postgres transactions:
- * verify before opening a transaction, issue after committing one.
- */
+/** Issues and verifies 6-digit one-time codes in Redis. */
 export class OtpService {
   readonly ttlSeconds = OTP_TTL_SECONDS;
   readonly ttlMinutes = OTP_TTL_MINUTES;

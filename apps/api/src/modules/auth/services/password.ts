@@ -1,10 +1,8 @@
+import { PASSWORD_MAX_BYTES } from '@repo/contracts';
 import bcrypt from 'bcrypt';
 
 /** Required by the course. */
 const BCRYPT_COST = 12;
-
-/** bcrypt ignores the rest, so longer passwords are refused. */
-export const PASSWORD_MAX_BYTES = 72;
 
 /** Compared against for unknown emails, so they take as long as real ones. */
 const DUMMY_HASH = '$2b$12$qk8IP3UQUUy1itcaDC/0keUti.w.wpTJ.z6DFiA8E.W/WYcHkE53m';

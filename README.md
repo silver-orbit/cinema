@@ -18,7 +18,7 @@ Các app và package dùng chung thuộc npm workspaces, dùng một `package-lo
 
 ## Bắt đầu
 
-Cài Node.js 24, Docker và các dependency, rồi tạo file `.env` theo [hướng dẫn chạy local](docs/setup/local-development.md). Sau đó, dùng Docker để chạy Postgres, Redis và Mailpit, rồi khởi động các app trên máy.
+Cài Node.js 24, Docker và các dependency, rồi tạo file `.env` theo [hướng dẫn chạy local](docs/infra/local-development.md). Sau đó, dùng Docker để chạy Postgres, Redis và Mailpit, rồi khởi động các app trên máy.
 
 ```bash
 npm run docker:infra
@@ -52,7 +52,7 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 
 Chạy `npm run docker:up` để khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
 
-Chạy `npm run docker:local` để dev trong container có hot reload. Xem thêm [lệnh Compose tương đương](docs/setup/local-development.md#dev-trong-docker).
+Chạy `npm run docker:local` để dev trong container có hot reload. Xem thêm [lệnh Compose tương đương](docs/infra/local-development.md#dev-trong-docker).
 
 | Dịch vụ | Địa chỉ trên máy | Chạy khi |
 | --- | --- | --- |
@@ -67,19 +67,17 @@ Chạy `npm run docker:local` để dev trong container có hot reload. Xem thê
 
 Xem cách cấu hình hạ tầng, thử image và reset database local trong [hướng dẫn Docker](docs/infra/docker.md).
 
-## CI/CD
+## Kiến trúc tổng thể
 
 ```mermaid
 flowchart LR
-  pr[Pull request] -->|ci.yml: lint, test, build| develop
-  develop -->|staging.yml| ghcr[(GHCR image sha-7)]
-  ghcr -->|Render API: deploy| render[Render: api, payment, notification]
-  develop -->|staging.yml| vercel[Vercel: web]
-  render -->|Render API: deploy live| tag[tag staging]
-  develop -->|PR, merge commit| main
-  main -->|release.yml: tag staging images vX.Y.Z| release[GitHub Release]
-  release -->|production.yml: chọn version, duyệt| prod[Production]
+  web["Vercel<br/>Web"] -->|HTTPS| render["Render<br/>api · payment<br/>notification"]
+  render --> db[("Supabase<br/>PostgreSQL")]
+  render -->|api| redis[("Upstash<br/>Redis")]
+  db -.->|Backup| r2[("Cloudflare R2")]
 ```
+
+## CI/CD
 
 | Bước | Khi nào | Làm gì |
 | --- | --- | --- |
@@ -87,6 +85,7 @@ flowchart LR
 | [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
 | [Release](docs/workflow/deploy.md#release) | Manual trên `main` | Tạo version `vX.Y.Z`: gắn tag cho image `staging` đang chạy (không build lại), tạo GitHub Release. Không deploy |
 | [Production](docs/workflow/deploy.md#production) | Manual, nhập version | Deploy version có sẵn lên Render và Vercel sau khi lead duyệt. Chạy với version cũ để rollback |
+| [Database Backup](docs/workflow/backup.md) | Hằng ngày lúc 02:00 giờ Việt Nam hoặc manual | Backup database staging và production lên Cloudflare R2, giữ 30 ngày |
 
 | Môi trường | Backend | Web | Database |
 | --- | --- | --- | --- |

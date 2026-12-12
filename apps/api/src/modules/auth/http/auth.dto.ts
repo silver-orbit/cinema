@@ -1,9 +1,11 @@
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES, passwordSchema } from '@repo/contracts';
 import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
-import { PASSWORD_MAX_BYTES } from '../services/password';
+import { OTP_CODE_PATTERN } from '../services/otp.service';
 import { REFRESH_TOKEN_PATTERN } from '../services/refresh-token';
 import { REFRESH_COOKIE } from './refresh-cookie';
 import type { SignInResult } from '../services/auth.service';
+import type { RegisterResult } from '../services/registration.service';
 
 export const loginEmailSchema = z
   .string()
@@ -11,18 +13,51 @@ export const loginEmailSchema = z
   .pipe(z.email().max(254).toLowerCase())
   .openapi({ format: 'email', maxLength: 254 });
 
+const passwordInputSchema = z
+  .string()
+  .min(1)
+  .refine((value) => Buffer.byteLength(value) <= PASSWORD_MAX_BYTES, {
+    message: `Password must be at most ${PASSWORD_MAX_BYTES} bytes`,
+  })
+  .openapi({ description: `Password, at most ${PASSWORD_MAX_BYTES} UTF-8 bytes.` });
+
 export const loginBodySchema = z.object({
   email: loginEmailSchema,
-  password: z
-    .string()
-    .min(1)
-    .refine((value) => Buffer.byteLength(value) <= PASSWORD_MAX_BYTES, {
-      message: `Password must be at most ${PASSWORD_MAX_BYTES} bytes`,
-    })
-    .openapi({ description: `Password, at most ${PASSWORD_MAX_BYTES} UTF-8 bytes.` }),
+  password: passwordInputSchema,
   remember: z.boolean().default(false),
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
+
+export const registerBodySchema = z.object({
+  email: loginEmailSchema,
+  password: passwordSchema.describe(
+    `Password, ${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes.`,
+  ),
+  fullName: z.string().trim().min(1).max(100),
+});
+export type RegisterBody = z.infer<typeof registerBodySchema>;
+
+export const verifyEmailBodySchema = z.object({
+  email: loginEmailSchema,
+  code: z
+    .string()
+    .regex(OTP_CODE_PATTERN, 'Must be a 6-digit verification code')
+    .openapi({ example: '123456' }),
+});
+export type VerifyEmailBody = z.infer<typeof verifyEmailBodySchema>;
+
+export const resendVerificationBodySchema = z.object({
+  email: loginEmailSchema,
+});
+export type ResendVerificationBody = z.infer<typeof resendVerificationBodySchema>;
+
+export const changePasswordBodySchema = z.object({
+  currentPassword: passwordInputSchema,
+  newPassword: passwordSchema.describe(
+    `New password, ${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes.`,
+  ),
+});
+export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>;
 
 export const googleSignInBodySchema = z.object({
   credential: z
@@ -64,4 +99,18 @@ export type AccessTokenResponse = z.infer<typeof accessTokenResponseSchema>;
 
 export function toAccessTokenDto({ accessToken, expiresIn }: SignInResult): AccessTokenDto {
   return { accessToken, tokenType: BEARER_TOKEN_TYPE, expiresIn };
+}
+
+const registerDtoSchema = z
+  .object({
+    email: z.email(),
+  })
+  .openapi('RegisteredEmail');
+export type RegisterDto = z.infer<typeof registerDtoSchema>;
+
+export const registerResponseSchema = successResponseSchema(registerDtoSchema, 'RegisterResponse');
+export type RegisterResponse = z.infer<typeof registerResponseSchema>;
+
+export function toRegisterDto({ email }: RegisterResult): RegisterDto {
+  return { email };
 }

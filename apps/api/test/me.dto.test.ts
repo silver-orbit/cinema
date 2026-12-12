@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { todayInVietnam, toMeDto, updateMeBodySchema } from '@/modules/users/http/me.dto';
+import {
+  confirmEmailChangeBodySchema,
+  requestEmailChangeBodySchema,
+  todayInVietnam,
+  toMeDto,
+  updateMeBodySchema,
+} from '@/modules/users/http/me.dto';
 import { makeUser } from './factories/users';
 
 const parse = (body: unknown) => updateMeBodySchema.safeParse(body);
@@ -94,5 +100,29 @@ describe('toMeDto', () => {
     const dto = toMeDto({ ...makeUser({ emailVerifiedAt: null }), hasPassword: false });
 
     expect(dto).toMatchObject({ emailVerified: false, hasPassword: false });
+  });
+});
+
+describe('POST /me/email and POST /me/email/confirm bodies', () => {
+  it('trims and lowercases newEmail', () => {
+    expect(
+      requestEmailChangeBodySchema.safeParse({ newEmail: '  An.Nguyen@Example.COM  ' }),
+    ).toEqual({
+      success: true,
+      data: { newEmail: 'an.nguyen@example.com' },
+    });
+    expect(requestEmailChangeBodySchema.safeParse({ newEmail: 'not-an-email' }).success).toBe(
+      false,
+    );
+  });
+
+  it('accepts a 6-digit OTP code and rejects malformed codes', () => {
+    expect(confirmEmailChangeBodySchema.safeParse({ code: '004812' })).toEqual({
+      success: true,
+      data: { code: '004812' },
+    });
+    for (const code of ['', '12345', '1234567', '12345a', ' 123456']) {
+      expect(confirmEmailChangeBodySchema.safeParse({ code }).success).toBe(false);
+    }
   });
 });

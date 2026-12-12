@@ -27,6 +27,7 @@ Thêm vào `package.json` của app (backend hoặc web):
 | `ErrorDetail` | Kiểu | Chi tiết lỗi theo trường, suy ra từ `errorDetailSchema` |
 | `COMMON_ERROR_CODE`, `CommonErrorCode` | Hằng, kiểu | Mã lỗi chung. Backend dùng cho exception, web dùng để chọn thông báo |
 | `REQUEST_ID_HEADER` | Hằng | Tên header `x-request-id` dùng để trả lại, chuyển tiếp và đọc request ID |
+| `passwordSchema` | Schema | Mật khẩu mới dài 8–72 byte UTF-8. Web và API dùng chung |
 
 ### Backend: trả response
 
@@ -83,7 +84,7 @@ can('manager', 'users:read'); // false
 
 - `api`: route khai báo `access: 'users:read'`, middleware `authorize` gọi `can` với vai trò trong access token.
 - Web: dùng `can(session.role, …)` để ẩn menu, nút và chặn route. Server vẫn luôn kiểm.
-- Xem cách gán quyền và thiết kế phạm vi rạp, route hồ sơ trong [Auth](../../docs/features/auth.md#vai-trò-và-quyền).
+- Xem cách gán quyền và thiết kế phạm vi rạp, route hồ sơ trong [Auth](../../docs/feature/auth.md#vai-trò-và-quyền).
 
 ### Web: đọc lỗi
 

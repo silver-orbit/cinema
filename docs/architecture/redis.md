@@ -22,11 +22,11 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 | Key | Kiểu | TTL | Dùng cho |
 | --- | --- | --- | --- |
-| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`login-ip`, `login-email`, `refresh`) |
+| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`register-ip`, `register-email`, `verify-email`, `verify-resend-ip`, `verify-resend-email`, `login-ip`, `login-email`, `google-ip`, `refresh`, `password-change`) |
 | `api:otp:<purpose>:<userId>` | hash `{ codeHash, attempts, target? }` | 600 giây | Mã OTP đang hiệu lực |
 | `api:otp:cooldown:<purpose>:<userId>` | string | 60 giây | Chờ trước khi gửi lại mã |
 
-`purpose` là `email_verification`, `password_reset`, `email_change`. `target` là email mới, chỉ có ở `email_change`.
+`purpose` là `email_verification`, `password_reset`, `email_change`. `target` giữ email mới cho `email_change` và dấu phiên bản của mật khẩu cho `email_verification`.
 
 ## Rate limit
 
@@ -38,7 +38,7 @@ Xem ví dụ cấu hình trong [README của backend](../../packages/backend/REA
 
 Phần này mô tả thiết kế OTP.
 
-Quy tắc nghiệp vụ ở [Auth](../features/auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
+Quy tắc nghiệp vụ ở [Auth](../feature/auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
 
 **Gửi mã**
 

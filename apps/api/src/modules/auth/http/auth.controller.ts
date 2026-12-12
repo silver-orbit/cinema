@@ -1,16 +1,25 @@
 import { AppException } from '@repo/backend';
 import { SuccessResponse } from '@repo/contracts';
 import type { Request, Response } from 'express';
+import type { AuthContext } from '@/common/auth';
 import {
   toAccessTokenDto,
+  toRegisterDto,
   type AccessTokenResponse,
+  type ChangePasswordBody,
   type GoogleSignInBody,
   type LoginBody,
+  type RegisterBody,
+  type RegisterResponse,
+  type ResendVerificationBody,
+  type VerifyEmailBody,
 } from './auth.dto';
 import { InvalidRefreshTokenException } from '../auth.errors';
 import type { ClientInfo } from '../model/auth.model';
 import type { AuthService } from '../services/auth.service';
 import type { GoogleSignInService } from '../services/google-sign-in.service';
+import type { PasswordService } from '../services/password.service';
+import type { RegistrationService } from '../services/registration.service';
 import { clearRefreshCookie, setRefreshCookie } from './refresh-cookie';
 
 function clientInfo(req: Request): ClientInfo {
@@ -33,7 +42,34 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly google: GoogleSignInService,
+    private readonly password: PasswordService,
+    private readonly registration: RegistrationService,
   ) {}
+
+  async register(body: RegisterBody, req: Request): Promise<RegisterResponse> {
+    const result = await this.registration
+      .register({ ...body, requestId: req.id ? String(req.id) : undefined })
+      .catch(logFailure(req, 'registration failed'));
+    return SuccessResponse.of(toRegisterDto(result));
+  }
+
+  async verifyEmail(
+    { email, code }: VerifyEmailBody,
+    req: Request,
+    res: Response,
+  ): Promise<AccessTokenResponse> {
+    const result = await this.registration
+      .verifyEmail({ email, code, client: clientInfo(req) })
+      .catch(logFailure(req, 'email verification failed'));
+    setRefreshCookie(res, result);
+    return SuccessResponse.of(toAccessTokenDto(result));
+  }
+
+  async resendVerification({ email }: ResendVerificationBody, req: Request): Promise<void> {
+    await this.registration
+      .resendVerification({ email, requestId: req.id ? String(req.id) : undefined })
+      .catch(logFailure(req, 'verification email resend failed'));
+  }
 
   async login(
     { email, password, remember }: LoginBody,
@@ -77,5 +113,15 @@ export class AuthController {
     await this.auth.logoutAll(userId);
     // The cookie may belong to another account signed in since.
     if (await this.auth.ownsRefreshToken(userId, refreshToken)) clearRefreshCookie(res);
+  }
+
+  async changePassword(
+    { userId, sessionId }: AuthContext,
+    { currentPassword, newPassword }: ChangePasswordBody,
+    req: Request,
+  ): Promise<void> {
+    await this.password
+      .changePassword({ userId, sessionId, currentPassword, newPassword })
+      .catch(logFailure(req, 'password change failed'));
   }
 }

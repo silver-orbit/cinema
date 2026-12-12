@@ -1,8 +1,8 @@
-# Dựng môi trường cloud
+# Setup cloud
 
 Các bước tạo tài khoản, key và cấu hình để dựng lại staging hoặc production từ đầu. Cách workflow dùng các cấu hình này xem [Deploy](../workflow/deploy.md).
 
-Trong file, `<domain>` là domain của nhóm, `<env>` là `staging` hoặc `production`. Tên service và tên biến phải giữ đúng như dưới đây vì workflow tìm theo tên. Không dán key, mật khẩu hay connection string vào repo, issue hay chat.
+Trong file, `<domain>` là domain của nhóm, `<env>` là `staging` hoặc `production`. Giữ đúng tên service và tên env key vì workflow đọc theo tên. Key, mật khẩu và connection string chỉ nhập vào nơi quản lý config của dịch vụ tương ứng.
 
 Làm theo thứ tự: Supabase → GHCR → Render → Vercel → Cloudflare → GitHub. Việc cần lead (chủ tài khoản) làm được đánh dấu **(lead)**.
 
@@ -48,7 +48,7 @@ Mỗi môi trường ba service. **New** → **Web Service** → **Existing Imag
 | Image | `ghcr.io/<owner>/cinema/<app>:staging`, credential `ghcr-cinema`. Lần deploy sau do workflow chọn image |
 | Name | `cinema-<app>-staging` cho staging, `cinema-<app>` cho production |
 | Region, plan | Singapore, Free |
-| Environment | Theo bảng [biến trên cloud](../workflow/deploy.md#secret-và-biến). Không đặt `PORT`, `NODE_ENV` |
+| Environment | Theo bảng [API](../workflow/deploy.md#api-render), [Payment](../workflow/deploy.md#payment-render) hoặc [Notification](../workflow/deploy.md#notification-render). Render cấp `PORT` và image đã có `NODE_ENV=production` |
 | Health Check Path | `/health` |
 | Auto-Deploy | Off |
 
@@ -98,14 +98,21 @@ DNS của `<domain>` quản lý ở Cloudflare. Mọi bản ghi để **DNS only
 | `www` | CNAME | Giá trị Vercel hiện cho `www.<domain>` |
 | `api` | CNAME | URL `onrender.com` của service `cinema-api` |
 
+### R2 backup (lead)
+
+1. Vào **Cloudflare Dashboard → R2 Object Storage → Create bucket**. Tạo một bucket private dành cho backup, dùng **Standard** và jurisdiction mặc định để khớp endpoint của workflow. Ghi lại bucket name và Cloudflare Account ID trong **R2 Overview**. [Cloudflare R2 setup](https://developers.cloudflare.com/r2/get-started/s3/)
+2. Trong bucket, vào **Settings → Object Lifecycle Rules → Add rule**. Để trống prefix, đặt rule xóa object sau **30 days** và lưu. Rule áp dụng cho cả hai prefix `staging/` và `production/`. [Object Lifecycle Rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+3. Quay lại **R2 Overview → API Tokens → Manage → Create Account API token**. Chọn **Object Read & Write** và **Apply to specific buckets only**, sau đó chọn đúng bucket backup. Lưu **Access Key ID** và **Secret Access Key** khi tạo xong. [R2 API tokens](https://developers.cloudflare.com/r2/api/tokens/)
+4. Điền key, Account ID và bucket name vào [GitHub Environment `backup`](#backup) bên dưới.
+
 ## 6. GitHub Environments (lead)
 
 Repo → **Settings** → **Environments**:
 
 - `staging`: không cần người duyệt.
-- `production`: **Required reviewers** là lead, **Deployment branches** chỉ `main`. Tạo environment này trước lần chạy Production đầu tiên; nếu không, GitHub tự tạo environment không có người duyệt.
+- `production`: đặt lead làm **Required reviewer** và giới hạn **Deployment branches** ở `main` trước lần chạy Production đầu tiên.
 
-Đặt secret và variable cho từng environment. Lệnh `gh secret set` hỏi giá trị trong terminal, nên giá trị không nằm trong lịch sử lệnh:
+Với `staging` và `production`, thêm secrets và variables theo các key dưới đây. Lệnh `gh secret set` hỏi giá trị trong terminal.
 
 ```bash
 gh secret set RENDER_API_KEY --env <env>
@@ -114,6 +121,21 @@ gh variable set VERCEL_ORG_ID --env <env> --body <org-id>
 gh variable set VERCEL_PROJECT_ID --env <env> --body <project-id>
 gh variable set WEB_DOMAIN --env staging --body staging.<domain>
 ```
+
+### Backup
+
+Tạo environment `backup` tại **Settings → Environments → New environment**. Để trống **Required reviewers** để backup theo lịch tự chạy. Trong environment, dùng **Add secret** và **Add variable** theo bảng sau. [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+| Key | Type | Giá trị |
+| --- | --- | --- |
+| `STAGING_DATABASE_URL` | Secret | Supabase **Session pooler** connection string của role `postgres` ở staging |
+| `PRODUCTION_DATABASE_URL` | Secret | Supabase **Session pooler** connection string của role `postgres` ở production |
+| `R2_ACCESS_KEY_ID` | Secret | Access Key ID của R2 token đã scope vào bucket backup |
+| `R2_SECRET_ACCESS_KEY` | Secret | Secret Access Key của cùng token R2 |
+| `R2_ACCOUNT_ID` | Variable | Cloudflare Account ID |
+| `R2_BUCKET` | Variable | Tên bucket backup đã tạo |
+
+Khi `backup.yml` đã có trên `develop`, chạy **Database Backup** với `both`. Mở **Summary** của từng job và kiểm tra R2 có file dump dưới `staging/` và `production/`. Xem [Backup và restore](../workflow/backup.md).
 
 ## 7. Hạn dùng và thay key
 

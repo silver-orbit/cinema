@@ -22,6 +22,7 @@ await runServer({
     createApp({
       config,
       db,
+      redis,
       logger,
       rateLimitStore: redisRateLimitStore(redis, SERVICE_NAME, logger),
     }),

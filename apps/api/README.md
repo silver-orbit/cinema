@@ -1,6 +1,6 @@
 # api
 
-Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo. Express 5, TypeScript, ESM, Knex. Cổng mặc định `3000`. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Biến đặt trên Render xem [Deploy](../../docs/workflow/deploy.md#secret-và-biến).
+Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo. Express 5, TypeScript, ESM, Knex. Cổng mặc định `3000`. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Xem [env của API trên Render](../../docs/workflow/deploy.md#api-render).
 
 ## Lệnh
 
@@ -35,10 +35,10 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 
 - `src/server.ts`, `src/app.ts`, `src/app.module.ts`: khởi động server, dựng app và nối module.
 - `src/config/`, `src/common/`, `src/types/`: cấu hình, phần dùng chung và khai báo kiểu toàn cục.
-- `src/modules/`: các module nghiệp vụ. Xem [kiến trúc backend](../../docs/architecture/backend.md), [thêm module](../../docs/guides/add-module.md) và [thêm endpoint](../../docs/guides/add-endpoint.md).
+- `src/modules/`: các module nghiệp vụ. Xem [kiến trúc backend](../../docs/architecture/backend.md), [thêm module](../../docs/feature/guide.md#thêm-module-backend) và [thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - `src/db/`: CLI, migration và seed. Xem [schema API](../../docs/architecture/database.md#schema-api).
 - `src/openapi/`: công cụ sinh spec.
-- `test/`: xem [quy ước viết test](../../docs/conventions/testing.md).
+- `test/`: xem [quy ước viết test](../../docs/convention/testing.md).
 
 ## Endpoint
 
@@ -46,23 +46,41 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | --- | --- | --- |
 | GET | `/health` | Trạng thái dịch vụ |
 | GET | `/docs` | Swagger UI (`/docs/openapi.json` là spec) |
+| POST | `/api/v1/auth/register` | Đăng ký tài khoản `customer` (hoặc cập nhật tài khoản chưa xác thực) và gửi mã OTP, trả 201 `{ email }` |
+| POST | `/api/v1/auth/verify-email` | Xác thực email bằng mã OTP, cấp access token và refresh cookie |
+| POST | `/api/v1/auth/verify-email/resend` | Gửi lại mã xác thực email (nếu chưa xác thực), trả 202 |
 | POST | `/api/v1/auth/login` | Đăng nhập bằng email và mật khẩu, nhận access token và refresh cookie |
 | POST | `/api/v1/auth/google` | Đăng nhập hoặc đăng ký bằng ID token của nút Google, nhận access token và refresh cookie |
 | POST | `/api/v1/auth/refresh` | Xoay vòng refresh cookie và cấp access token mới |
 | POST | `/api/v1/auth/logout` | Thu hồi phiên của refresh cookie và xóa cookie, trả 204 |
 | POST | `/api/v1/auth/logout-all` | Dùng Bearer token để thu hồi mọi phiên còn hiệu lực của người gọi, trả 204 |
+| POST | `/api/v1/auth/password/change` | Đổi mật khẩu bằng mật khẩu hiện tại và thu hồi các thiết bị khác, trả 204 |
 | GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập, có `hasPassword` để web chọn "đổi" hay "đặt" mật khẩu |
 | PATCH | `/api/v1/me` | Sửa `fullName`, `phone`, `dateOfBirth` (gửi `null` để xóa). Chỉ trường có gửi được cập nhật, body rỗng trả 400 |
+| POST | `/api/v1/me/email` | Gửi mã OTP đổi email tới địa chỉ mới (chỉ `customer`), trả 202 |
+| POST | `/api/v1/me/email/confirm` | Xác nhận mã OTP để đổi email và trả hồ sơ mới |
+| GET | `/api/v1/me/sessions` | Danh sách phiên còn hiệu lực của người đang đăng nhập (mới dùng gần đây nhất trước) |
+| DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
 `/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
 
-Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/features/auth.md#đăng-nhập-và-phiên).
+Đổi email bằng OTP (`POST /api/v1/me/email`, `POST /api/v1/me/email/confirm`) chỉ cho phép vai trò `customer` (`staff`, `manager`, `admin` nhận `403 FORBIDDEN` ở cả hai bước). Bước gửi mã trả `202` khi `notification` xác nhận đã nhận yêu cầu gửi template `email-change` tới `newEmail`. Redis lỗi hoặc `notification` chưa xác nhận thì trả `503 SERVICE_UNAVAILABLE`. Email trùng email hiện tại trả `422 USER.EMAIL_UNCHANGED`. Bước xác nhận mới kiểm tra email đã được dùng (`409 USER.EMAIL_TAKEN` nếu đã có người dùng), cập nhật email, giữ nguyên `email_verified_at` và trả về `MeDto`.
+
+`/me/sessions` cũng dùng `access: 'authenticated'`. `GET /api/v1/me/sessions` chỉ trả các phiên còn hiệu lực của người gọi (sắp từ `lastUsedAt` mới nhất trước), kèm tên thiết bị rút gọn từ `User-Agent` (chuỗi lạ trả `"Unknown device"`), `ipAddress`, `createdAt`, `lastUsedAt` và cờ `current`. `DELETE /api/v1/me/sessions/{id}` thu hồi phiên theo ID với lý do `session_deleted`; phiên của người khác, không tồn tại hoặc không còn hiệu lực trả `404 AUTH.SESSION_NOT_FOUND`, xóa phiên hiện tại trả `422 AUTH.CANNOT_REVOKE_CURRENT_SESSION` (web dùng `POST /api/v1/auth/logout` để đăng xuất thiết bị hiện tại).
+
+Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/feature/auth.md#đăng-nhập-và-phiên).
 
 Google sign-in nhận `credential` (ID token) từ nút Google Identity Services ở web. API kiểm tra chữ ký bằng khóa công khai của Google, `iss`, `aud` bằng `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`, rồi xử lý theo thứ tự: tài khoản đã liên kết với Google `sub` này thì đăng nhập; có tài khoản cùng email thì liên kết vào; chưa có thì tạo khách hàng mới với email đã xác thực và không có mật khẩu. Nếu tài khoản cùng email chưa xác thực email, API xóa mật khẩu và thu hồi mọi phiên của nó (lý do `google_linked`) trước khi liên kết, vì người đăng ký trước có thể không phải chủ email. Token sai trả `422 AUTH.GOOGLE_TOKEN_INVALID`, email Google chưa xác thực trả `422 AUTH.GOOGLE_EMAIL_NOT_VERIFIED`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`, request khác đổi cùng tài khoản đồng thời trả `409 CONFLICT` (web thử lại), thiếu `GOOGLE_CLIENT_ID` trả `503`. Giới hạn 20 lần mỗi 15 phút theo IP.
 
 Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token không hợp lệ, hết hạn hoặc đã dùng trả `401 AUTH.INVALID_REFRESH_TOKEN`. Quá giới hạn 30 lần/phút theo IP trả `429 TOO_MANY_REQUESTS`. Logout-all chỉ xóa refresh cookie nếu nó thuộc cùng user với Bearer token.
+
+Đổi mật khẩu (`POST /api/v1/auth/password/change`) dùng `access: 'authenticated'`. Mật khẩu mới dài 8–72 byte UTF-8. Sai mật khẩu hiện tại trả `422 AUTH.CURRENT_PASSWORD_INVALID`, tài khoản chưa có mật khẩu (chỉ đăng nhập Google) trả `422 AUTH.PASSWORD_NOT_SET`, mật khẩu mới trùng mật khẩu cũ trả `422 AUTH.PASSWORD_UNCHANGED`. Đổi thành công thu hồi các phiên khác của người gọi (`password_changed`) và giữ nguyên phiên hiện tại; giới hạn 5 lần mỗi 15 phút theo người dùng (`password-change`).
+
+Đăng ký (`POST /api/v1/auth/register`) dùng `passwordSchema` (8–72 byte UTF-8) từ `@repo/contracts` và tạo tài khoản `customer` chưa xác thực. Khi đăng ký lại, API cấp OTP trước khi đổi tên và mật khẩu. Lỗi cooldown `429` giữ thông tin cũ, email đã xác thực trả `409 USER.EMAIL_TAKEN`. API gửi yêu cầu gửi OTP sau khi commit, trả `201` khi `notification` xác nhận và `503` khi Redis lỗi hoặc `notification` chưa xác nhận.
+
+Xác thực email (`POST /api/v1/auth/verify-email`) kiểm mã trước, rồi đối chiếu phiên bản mật khẩu, đánh dấu `email_verified_at` và tạo phiên (`remember: false`) trong cùng transaction. Email không tồn tại hoặc đã xác thực trả `422 AUTH.OTP_INVALID`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Gửi lại mã (`POST /api/v1/auth/verify-email/resend`) luôn trả `202` với email không tồn tại hoặc đã xác thực. Rate limit: `register-ip` (10/15m), `register-email` (5/15m), `verify-email` (10/15m), `verify-resend-ip` (10/15m), `verify-resend-email` (5/15m).
 
 Các module khác nhận `AuthService` qua composition để gọi `createSession(trx, userId, { remember, client })` và `revokeSessions(trx, userId, reason, { exceptSessionId }?)`. Xem [thứ tự khóa](../../docs/architecture/backend.md#transaction-auth).
 

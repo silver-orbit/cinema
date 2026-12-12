@@ -39,7 +39,7 @@ type RouteSpec = {
   /** Runs after authorization, so it can key on `req.auth`. */
   rateLimit?: RequestHandler[];
   request?: RequestSchemas;
-  /** Omit only for 204. */
+  /** Omit for 204 (and bodyless 202). */
   response?: z.ZodType;
   /** Headers of the success response, for the spec only: the handler sets them. */
   responseHeaders?: z.ZodObject;

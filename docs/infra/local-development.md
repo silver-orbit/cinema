@@ -47,7 +47,7 @@ Mở web tại `http://localhost:5173`. Vite gọi API qua mạng Compose. Để
 
 ## Chạy cả hệ thống bằng Docker
 
-Khi muốn thử image dùng để publish, dừng các app đang chạy trực tiếp trên máy rồi chạy `npm run docker:up`. Mở web tại `http://localhost:8080`. API nhận request qua `http://localhost:8080/api/v1`. Để thử riêng `/docs`, xem [cách chạy một image backend](../infra/docker.md#chạy-thử-một-image-backend).
+Khi muốn thử image dùng để publish, dừng các app đang chạy trực tiếp trên máy rồi chạy `npm run docker:up`. Mở web tại `http://localhost:8080`. API nhận request qua `http://localhost:8080/api/v1`. Để thử riêng `/docs`, xem [cách chạy một image backend](docker.md#chạy-thử-một-image-backend).
 
 ## Kiểm tra
 
@@ -57,4 +57,4 @@ Khi muốn thử image dùng để publish, dừng các app đang chạy trực 
 - `npm run format:check` kiểm tra format bằng Prettier.
 - `npm run check` chạy lint, typecheck, unit test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
 
-Xem thêm [Docker](../infra/docker.md) và [CI](../workflow/ci.md).
+Xem thêm [Docker](docker.md) và [CI](../workflow/ci.md).

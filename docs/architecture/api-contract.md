@@ -127,4 +127,4 @@ Với origin được phép, CORS công bố `x-request-id` trong `Access-Contro
 | `payment → api` | Webhook ký HMAC-SHA256, có `x-timestamp` và `x-event-id`. API từ chối request lệch quá 5 phút hoặc trùng `x-event-id` |
 | `api → notification` | `Authorization: Bearer <token Ed25519>` có `aud=notification`, `scope`, hạn 60 giây |
 
-Mỗi cặp dịch vụ dùng một secret riêng, đặt trong biến môi trường.
+Mỗi cặp dịch vụ dùng một secret riêng, đặt trong env.

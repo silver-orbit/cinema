@@ -2,10 +2,15 @@
 
 ## Chạy và vận hành
 
-- [Chạy local](setup/local-development.md)
-- [Dựng môi trường cloud](setup/cloud.md)
+- [Chạy local](infra/local-development.md)
+- [Setup cloud](infra/cloud.md)
 - [Docker](infra/docker.md)
-- [CI](workflow/ci.md) và [Deploy](workflow/deploy.md)
+
+## GitHub Actions
+
+- [CI](workflow/ci.md)
+- [Deploy staging, release và production](workflow/deploy.md)
+- [Database Backup](workflow/backup.md)
 
 ## Kiến trúc
 
@@ -18,21 +23,15 @@
 
 ## Tính năng
 
-- [Bản đồ nghiệp vụ](features/README.md)
-- [Auth, vai trò và quyền](features/auth.md)
-
-## Hướng dẫn
-
-- [Thêm endpoint](guides/add-endpoint.md)
-- [Thêm module backend](guides/add-module.md)
-- [Viết migration và seed](guides/write-migration.md)
-- [Viết test](conventions/testing.md)
+- [Bản đồ nghiệp vụ](feature/README.md)
+- [Auth, vai trò và quyền](feature/auth.md)
+- [Hướng dẫn phát triển tính năng](feature/guide.md)
 
 ## Quy ước
 
-- [Viết code](conventions/code-style.md)
-- [Nhánh](conventions/branching.md), [commit](conventions/commits.md), [issue](conventions/issues.md) và [pull request](conventions/pull-requests.md)
-- [GitHub Rulesets](conventions/rulesets.md)
+- [Viết code](convention/code-style.md) và [viết test](convention/testing.md)
+- [Nhánh](convention/branching.md), [commit](convention/commits.md), [issue](convention/issues.md) và [pull request](convention/pull-requests.md)
+- [GitHub Rulesets](convention/rulesets.md)
 
 ## README cho app và package
 

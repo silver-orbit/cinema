@@ -89,6 +89,11 @@ export class AuthRepository {
     await this.identities().where({ id }).update({ last_used_at: at });
   }
 
+  /** The user row must be locked first. */
+  async updatePasswordHash(id: string, secretHash: string, at: Date): Promise<void> {
+    await this.identities().where({ id }).update({ secret_hash: secretHash, updated_at: at });
+  }
+
   /** `subject` is the provider's account id, such as Google's `sub`. */
   async findIdentityBySubject(
     provider: AuthProvider,
@@ -140,11 +145,15 @@ export class AuthRepository {
     return row && toSession(row);
   }
 
-  /** Oldest refresh first. */
-  async listActiveSessions(userId: string, now: Date): Promise<AuthSession[]> {
+  /** Defaults to oldest refresh first (session-limit eviction). Pass `'desc'` for newest first. */
+  async listActiveSessions(
+    userId: string,
+    now: Date,
+    order: 'asc' | 'desc' = 'asc',
+  ): Promise<AuthSession[]> {
     const rows = await this.activeSessionsOf(userId, now).orderBy([
-      { column: 'last_refreshed_at', order: 'asc' },
-      { column: 'id', order: 'asc' },
+      { column: 'last_refreshed_at', order },
+      { column: 'id', order },
     ]);
     return rows.map(toSession);
   }

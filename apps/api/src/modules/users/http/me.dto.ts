@@ -1,5 +1,7 @@
 import { ROLES } from '@repo/contracts';
 import { successResponseSchema } from '@/common/responses';
+// Direct import to avoid an auth ↔ users cycle through the auth barrel.
+import { OTP_CODE_PATTERN } from '@/modules/auth/services/otp.service';
 import { z } from '@/openapi/zod';
 import type { Profile } from '../services/profile.service';
 
@@ -36,6 +38,27 @@ export const updateMeBodySchema = z
   })
   .openapi('UpdateMeRequest');
 export type UpdateMeBody = z.infer<typeof updateMeBodySchema>;
+
+export const requestEmailChangeBodySchema = z
+  .object({
+    newEmail: z
+      .string()
+      .trim()
+      .pipe(z.email().max(254).toLowerCase())
+      .openapi({ format: 'email', maxLength: 254 }),
+  })
+  .openapi('RequestEmailChangeRequest');
+export type RequestEmailChangeBody = z.infer<typeof requestEmailChangeBodySchema>;
+
+export const confirmEmailChangeBodySchema = z
+  .object({
+    code: z
+      .string()
+      .regex(OTP_CODE_PATTERN, 'Must be a 6-digit verification code')
+      .openapi({ example: '123456' }),
+  })
+  .openapi('ConfirmEmailChangeRequest');
+export type ConfirmEmailChangeBody = z.infer<typeof confirmEmailChangeBodySchema>;
 
 const meDtoSchema = z
   .object({

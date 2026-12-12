@@ -23,7 +23,7 @@ Các dịch vụ dùng REST API với dữ liệu dạng JSON.
 | `payment → api` | Dùng webhook có chữ ký. API chỉ chấp nhận webhook nếu thời gian gửi lệch tối đa 5 phút |
 | `api → notification` | Dùng token Ed25519 ngắn hạn có `aud` và `scope` |
 
-Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần dữ liệu thì gọi API. Mỗi service có một schema cùng tên (`api`, `payment`, `notification`) và một user Postgres chỉ có quyền trên schema của mình. Xem [Docker](../infra/docker.md#database) và [bản đồ nghiệp vụ](../features/README.md).
+Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần dữ liệu thì gọi API. Mỗi service có một schema cùng tên (`api`, `payment`, `notification`) và một user Postgres chỉ có quyền trên schema của mình. Xem [Docker](../infra/docker.md#database) và [bản đồ nghiệp vụ](../feature/README.md).
 
 Sơ đồ dưới đây mô tả kiến trúc đích, gồm các luồng tích hợp dự kiến.
 
@@ -56,4 +56,4 @@ Image backend mặc định dùng `NODE_ENV=production`. Luồng deploy xem [Dep
 
 Khi phát triển hằng ngày, chạy `npm run docker:infra` rồi `npm run dev`. Để chạy cả hệ thống bằng Docker, dùng `npm run docker:up`.
 
-Xem thêm [Docker](../infra/docker.md), [CI](../workflow/ci.md) và [quy ước nhánh](../conventions/branching.md).
+Xem thêm [Docker](../infra/docker.md), [CI](../workflow/ci.md) và [quy ước nhánh](../convention/branching.md).
