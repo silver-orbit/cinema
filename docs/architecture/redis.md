@@ -22,7 +22,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 | Key | Kiểu | TTL | Dùng cho |
 | --- | --- | --- | --- |
-| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`login-ip`, `login-email`, `refresh`) |
+| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`login-ip`, `login-email`, `google-ip`, `refresh`, `password-change`) |
 | `api:otp:<purpose>:<userId>` | hash `{ codeHash, attempts, target? }` | 600 giây | Mã OTP đang hiệu lực |
 | `api:otp:cooldown:<purpose>:<userId>` | string | 60 giây | Chờ trước khi gửi lại mã |
 

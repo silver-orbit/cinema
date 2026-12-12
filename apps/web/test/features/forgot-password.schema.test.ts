@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import {
-  forgotPasswordSchema,
-  passwordSchema,
-  resetPasswordSchema,
-} from '@/features/auth/forgot-password.schema';
+import { forgotPasswordSchema, resetPasswordSchema } from '@/features/auth/forgot-password.schema';
 
-describe('passwordSchema', () => {
+describe('resetPasswordSchema newPassword', () => {
   it('enforces 8 to 72 UTF-8 bytes, including multi-byte characters', () => {
+    const passwordSchema = resetPasswordSchema.shape.newPassword;
     expect(passwordSchema.safeParse('1234567').success).toBe(false);
     expect(passwordSchema.safeParse('12345678').success).toBe(true);
     expect(passwordSchema.safeParse('a'.repeat(72)).success).toBe(true);

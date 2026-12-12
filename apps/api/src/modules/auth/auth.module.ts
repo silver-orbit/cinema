@@ -11,6 +11,7 @@ import { AuthRepository } from './model/auth.repository';
 import { AuthService } from './services/auth.service';
 import { GoogleIdTokenVerifier } from './services/google-id-token.verifier';
 import { GoogleSignInService } from './services/google-sign-in.service';
+import { PasswordService } from './services/password.service';
 import { SessionsService } from './services/sessions.service';
 
 export type AuthModule = {
@@ -41,9 +42,10 @@ export function createAuthModule(
     auth,
     new GoogleIdTokenVerifier(googleClientId),
   );
+  const password = new PasswordService(db, users, repository, auth);
   const sessions = new SessionsService(db, users, repository);
   return {
-    routes: authRoutes(new AuthController(auth, google), allowedOrigins, rateLimitStore),
+    routes: authRoutes(new AuthController(auth, google, password), allowedOrigins, rateLimitStore),
     meRoutes: meSessionsRoutes(new MeSessionsController(sessions)),
     auth,
   };

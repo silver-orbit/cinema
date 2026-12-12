@@ -27,6 +27,7 @@ Thêm vào `package.json` của app (backend hoặc web):
 | `ErrorDetail` | Kiểu | Chi tiết lỗi theo trường, suy ra từ `errorDetailSchema` |
 | `COMMON_ERROR_CODE`, `CommonErrorCode` | Hằng, kiểu | Mã lỗi chung. Backend dùng cho exception, web dùng để chọn thông báo |
 | `REQUEST_ID_HEADER` | Hằng | Tên header `x-request-id` dùng để trả lại, chuyển tiếp và đọc request ID |
+| `passwordSchema` | Schema | Mật khẩu mới dài 8–72 byte UTF-8. Web và API dùng chung |
 
 ### Backend: trả response
 

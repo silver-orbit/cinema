@@ -89,6 +89,11 @@ export class AuthRepository {
     await this.identities().where({ id }).update({ last_used_at: at });
   }
 
+  /** The user row must be locked first. */
+  async updatePasswordHash(id: string, secretHash: string, at: Date): Promise<void> {
+    await this.identities().where({ id }).update({ secret_hash: secretHash, updated_at: at });
+  }
+
   /** `subject` is the provider's account id, such as Google's `sub`. */
   async findIdentityBySubject(
     provider: AuthProvider,

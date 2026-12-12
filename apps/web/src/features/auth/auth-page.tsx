@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES } from '@repo/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm, type FieldPath, type FieldValues, type UseFormReturn } from 'react-hook-form';
@@ -378,7 +379,9 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
                     {...field}
                   />
                 </FormControl>
-                <FormDescription>8–72 characters</FormDescription>
+                <FormDescription>
+                  {PASSWORD_MIN_BYTES}–{PASSWORD_MAX_BYTES} UTF-8 bytes
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
