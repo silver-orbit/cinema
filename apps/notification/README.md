@@ -2,7 +2,7 @@
 
 Dịch vụ thông báo: nhận yêu cầu từ `api` (token Ed25519), ghi vào outbox rồi gửi email qua SMTP (Mailpit khi chạy local, Resend trên cloud). Cổng mặc định `3002`.
 
-Express 5, TypeScript, ESM, Knex. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Biến đặt trên Render xem [Deploy](../../docs/workflow/deploy.md#secret-và-biến).
+Express 5, TypeScript, ESM, Knex. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Xem [env của Notification trên Render](../../docs/workflow/deploy.md#notification-render).
 
 ## Lệnh
 

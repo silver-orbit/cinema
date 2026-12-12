@@ -54,7 +54,7 @@ Tài liệu mô tả thiết kế Sprint 1. API hỗ trợ đăng nhập bằng 
 - Staff, manager và admin do admin tạo. Staff và manager phải được gán một rạp.
 - Tài khoản nhân viên được coi là đã xác thực email vì địa chỉ do admin nhập có thể chưa có hộp thư thật. Hệ thống không gửi mail mời.
 - Nhân viên quên mật khẩu thì admin đặt lại, sau đó nhân viên tự đổi mật khẩu.
-- Admin không tự ban, tự hạ vai trò hoặc hạ vai trò admin cuối cùng. Admin đầu tiên được tạo bằng [seed](../guides/write-migration.md#seed).
+- Admin không tự ban, tự hạ vai trò hoặc hạ vai trò admin cuối cùng. Admin đầu tiên được tạo bằng [seed](guide.md#seed).
 - Tạo, sửa, đổi vai trò, ban, gỡ ban và đặt lại mật khẩu cho user qua trang quản trị đều ghi audit log. Tài khoản đã có lịch sử được giữ lại và ban khi cần chặn truy cập.
 
 ## Luồng

@@ -1,6 +1,6 @@
 # Database
 
-Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, người dùng, gửi mail và audit log. Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../features/README.md), luồng auth ở [Auth](../features/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
+Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, người dùng, gửi mail và audit log. Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
 
 
 ## Quy ước
@@ -14,7 +14,7 @@ Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, ngư�
 - Ràng buộc nghiệp vụ quan trọng đặt cả trong DB (unique, check, exclusion), không chỉ trong code.
 - Không xóa mềm trừ khi có lý do. Dữ liệu đã được tham chiếu (phim, phòng, ghế) thì đổi trạng thái thay vì xóa.
 
-Xem [cách viết migration và seed](../guides/write-migration.md).
+Xem [cách viết migration và seed](../feature/guide.md#viết-migration).
 
 ## Schema API
 

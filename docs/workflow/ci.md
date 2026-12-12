@@ -12,7 +12,7 @@ Workflow [CI](../../.github/workflows/ci.yml) chạy khi có pull request vào `
 | `docker` | PR vào `main` có app cần kiểm tra | Build image bằng action `.github/actions/docker-build` |
 | `ci` | Luôn chạy | Tổng hợp kết quả, gồm cả `test` và `test-int`. Job bị skip theo điều kiện vẫn được tính là hợp lệ |
 
-Theo [GitHub Rulesets](../conventions/rulesets.md), `ci` là check bắt buộc. CI chạy khi mở, cập nhật, mở lại PR hoặc sửa tiêu đề PR (tiêu đề thành commit khi squash merge).
+Theo [GitHub Rulesets](../convention/rulesets.md), `ci` là check bắt buộc. CI chạy khi mở, cập nhật, mở lại PR hoặc sửa tiêu đề PR (tiêu đề thành commit khi squash merge).
 
 Job `test-int` dùng service Postgres và Redis qua `TEST_DATABASE_URL` và `TEST_REDIS_URL`. Các test JWT dùng cấu hình fixture.
 
@@ -22,9 +22,9 @@ Script [detect-changes.sh](../../.github/scripts/detect-changes.sh) chọn app t
 
 ## Deploy
 
-Merge vào `develop` tự deploy staging. Luồng deploy, môi trường, secret và biến xem [Deploy](deploy.md).
+Merge vào `develop` sẽ chạy Staging. Xem workflow và environment config trong [Deploy](deploy.md).
 
-Workflow [Database Backup](../../.github/workflows/backup.yml) sao lưu database staging và production hằng ngày. Xem cách chạy tay và khôi phục trong [Backup và khôi phục](backup.md).
+Workflow [Database Backup](../../.github/workflows/backup.yml) backup database staging và production hằng ngày. Xem cách chạy manual và restore trong [Database Backup](backup.md).
 
 ## Kiểm tra trên máy
 
