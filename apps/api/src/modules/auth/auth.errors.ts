@@ -122,10 +122,7 @@ export class OtpResendTooSoonException extends AppException {
 export class CurrentPasswordInvalidException extends AppException {
   readonly code = AUTH_ERROR_CODE.CURRENT_PASSWORD_INVALID;
 
-  constructor({
-    message = 'Current password is incorrect',
-    ...options
-  }: AppExceptionOptions = {}) {
+  constructor({ message = 'Current password is incorrect', ...options }: AppExceptionOptions = {}) {
     super(message, options);
   }
 }

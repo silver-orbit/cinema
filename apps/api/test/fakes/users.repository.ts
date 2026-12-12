@@ -2,15 +2,21 @@ import type { User, UsersRepository } from '@/modules/users';
 
 export function createFakeUsersRepository(
   initial: readonly User[],
-): Pick<UsersRepository, 'list' | 'findById' | 'updateProfile'> {
+): Pick<UsersRepository, 'with' | 'list' | 'findById' | 'lockById' | 'updateProfile'> {
   const users = initial.map((user) => ({ ...user }));
 
-  return {
+  const repo: Pick<UsersRepository, 'with' | 'list' | 'findById' | 'lockById' | 'updateProfile'> = {
+    with() {
+      return repo as unknown as UsersRepository;
+    },
     async list({ page, limit }) {
       const offset = (page - 1) * limit;
       return { items: users.slice(offset, offset + limit), page, limit, total: users.length };
     },
     async findById(id) {
+      return users.find((user) => user.id === id);
+    },
+    async lockById(id) {
       return users.find((user) => user.id === id);
     },
     async updateProfile(id, params) {
@@ -23,4 +29,6 @@ export function createFakeUsersRepository(
       return { ...user };
     },
   };
+
+  return repo;
 }
