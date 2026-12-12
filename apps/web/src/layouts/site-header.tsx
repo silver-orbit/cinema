@@ -135,7 +135,7 @@ function AccountArea() {
 
   if (status === 'unauthenticated' || !user) {
     const loginTo =
-      location.pathname === '/login'
+      location.pathname === '/login' || location.pathname === '/register'
         ? `/login${location.search}`
         : loginPath(`${location.pathname}${location.search}`);
     return (

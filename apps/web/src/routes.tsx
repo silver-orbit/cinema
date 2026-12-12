@@ -24,7 +24,13 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'login',
-            lazy: () => import('@/features/auth/login').then((m) => ({ Component: m.Login })),
+            lazy: () =>
+              import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
+          },
+          {
+            path: 'register',
+            lazy: () =>
+              import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
           },
           {
             path: 'forgot-password',

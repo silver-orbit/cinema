@@ -54,12 +54,16 @@ describe('routes', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the sign-in page inside the public layout', async () => {
-    renderAt('/login');
+  it.each(['/login', '/register'])(
+    'renders the auth page at %s inside the public layout',
+    async (path) => {
+      renderAt(path);
 
-    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
-  });
+      expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    },
+  );
 
   it('renders the forgot-password page inside the public layout', async () => {
     renderAt('/forgot-password');
@@ -87,7 +91,7 @@ describe('routes', () => {
   it.each(['/admin', '/staff'])('redirects %s to login when unauthenticated', async (path) => {
     renderAt(path);
 
-    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
   });
 
   it('renders the not found page with the header for unknown paths', () => {
