@@ -13,6 +13,7 @@ import {
   type RateLimitStore,
 } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
+import type { RedisClient } from '@repo/backend/redis';
 import { REQUEST_ID_HEADER } from '@repo/contracts';
 import { createAppModule } from '@/app.module';
 import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
@@ -23,12 +24,13 @@ import { buildOpenApiDocument } from '@/openapi';
 export type AppDeps = {
   config: ConfigService;
   db: Db;
+  redis: RedisClient;
   logger: Logger;
   rateLimitStore?: RateLimitStore;
 };
 
-export function createApp({ config, db, logger, rateLimitStore }: AppDeps) {
-  const { routeGroups, authenticate } = createAppModule(config, db, rateLimitStore);
+export function createApp({ config, db, redis, logger, rateLimitStore }: AppDeps) {
+  const { routeGroups, authenticate } = createAppModule(config, db, redis, logger, rateLimitStore);
   const openApiDocument = buildOpenApiDocument(routeGroups);
 
   const app = express();

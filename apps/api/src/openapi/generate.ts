@@ -4,6 +4,7 @@ import { createDb } from '@repo/backend/database';
 import { createRouteGroups } from '@/app.module';
 import { AccessTokenService } from '@/common/auth';
 import { DB_SCHEMA } from '@/config';
+import { OTP_TTL_MINUTES, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import { buildOpenApiDocument } from './document';
 
 const output = join(import.meta.dirname, '../../openapi.json');
@@ -19,9 +20,16 @@ const accessTokens = new AccessTokenService({
   issuer: 'openapi',
   audience: 'openapi',
 });
+const otp: AuthOtp = {
+  ttlMinutes: OTP_TTL_MINUTES,
+  issueCode: async () => '',
+  verifyCode: async () => undefined,
+};
+const mailer: AuthMailer = { send: async () => undefined };
+
 try {
   const document = buildOpenApiDocument(
-    createRouteGroups(db, accessTokens, { allowedOrigins: [] }),
+    createRouteGroups(db, accessTokens, { allowedOrigins: [], otp, mailer }),
   );
   writeFileSync(output, `${JSON.stringify(document, null, 2)}\n`);
   console.log(`OpenAPI written to ${output}`);
