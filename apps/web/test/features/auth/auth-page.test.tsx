@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
-import { login } from '@/api/generated/endpoints/auth/auth';
+import { login, register } from '@/api/generated/endpoints/auth/auth';
 import { AuthPage } from '@/features/auth/auth-page';
-import { register } from '@/features/auth/register.api';
 import { signIn, useSession } from '@/features/auth/session';
 
 vi.mock('@/features/auth/session', () => ({
@@ -17,14 +16,7 @@ vi.mock('@/features/auth/session', () => ({
 vi.mock('@/api/generated/endpoints/auth/auth', () => ({
   login: vi.fn(),
   signInWithGoogle: vi.fn(),
-}));
-
-vi.mock('@/features/auth/register.api', () => ({
   register: vi.fn(),
-  useRegister: () =>
-    useMutation({
-      mutationFn: (body: unknown) => register(body as never),
-    }),
 }));
 
 const loginMock = vi.mocked(login);
@@ -158,6 +150,8 @@ describe('AuthPage tabs and register', () => {
     registerMock.mockResolvedValue({
       success: true,
       data: { email: 'new@cts.vn' },
+      message: 'Registered',
+      timestamp: '2026-01-01T00:00:00Z',
     });
     const router = renderAt('/register');
 
@@ -168,6 +162,7 @@ describe('AuthPage tabs and register', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/verify-email'));
     expect(router.state.location.search).toBe('?email=new%40cts.vn');
+    expect(router.state.location.state).toMatchObject({ codeSentAt: expect.any(Number) });
     expect(registerMock).toHaveBeenCalledWith({
       fullName: 'New User',
       email: 'new@cts.vn',

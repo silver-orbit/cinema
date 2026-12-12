@@ -40,6 +40,13 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'verify-email',
+            lazy: () =>
+              import('@/features/auth/verify-email-page').then((m) => ({
+                Component: m.VerifyEmailPage,
+              })),
+          },
+          {
             element: <RequireAuth />,
             children: [
               {
