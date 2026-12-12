@@ -50,6 +50,13 @@ export const routes: RouteObject[] = [
                         Component: m.AccountProfilePage,
                       })),
                   },
+                  {
+                    path: 'security',
+                    lazy: () =>
+                      import('@/features/account/security-page').then((m) => ({
+                        Component: m.AccountSecurityPage,
+                      })),
+                  },
                 ],
               },
             ],

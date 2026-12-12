@@ -84,7 +84,7 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it.each(['/admin', '/staff', '/account'])(
+  it.each(['/admin', '/staff', '/account', '/account/security'])(
     'redirects %s to login when unauthenticated',
     async (path) => {
       renderAt(path);
@@ -113,6 +113,36 @@ describe('routes', () => {
       'href',
       '/account/security',
     );
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the account security page inside the account layout when authenticated', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith('/me/sessions')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ success: true, data: [] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: true, data: adminUser }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+
+    renderAt('/account/security');
+
+    expect(await screen.findByRole('heading', { name: 'Password' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
