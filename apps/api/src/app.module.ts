@@ -23,13 +23,7 @@ export type RouteGroupsDeps = {
   authOptions: AuthModuleOptions;
 };
 
-export function createRouteGroups({
-  db,
-  accessTokens,
-  otp,
-  mailer,
-  authOptions,
-}: RouteGroupsDeps) {
+export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
   // The reader needs only the database, so creating it first avoids a users ↔ auth cycle.
   const signInMethods = new SignInMethodsReader(db);
   const users = createUsersModule(db, { signInMethods, otp, mailer });
