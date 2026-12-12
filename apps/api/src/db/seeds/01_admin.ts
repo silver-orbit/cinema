@@ -1,7 +1,8 @@
+import { PASSWORD_MAX_BYTES } from '@repo/contracts';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
-import { hashPassword, PASSWORD_MAX_BYTES } from '@/modules/auth/services/password';
+import { hashPassword } from '@/modules/auth/services/password';
 import { UsersRepository } from '@/modules/users';
 
 const adminSchema = z.object({

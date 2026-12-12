@@ -40,6 +40,12 @@ describe('error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.CANNOT_REVOKE_CURRENT_SESSION]).toBe(422);
   });
 
+  it('maps password change error codes', () => {
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.CURRENT_PASSWORD_INVALID]).toBe(422);
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.PASSWORD_NOT_SET]).toBe(422);
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.PASSWORD_UNCHANGED]).toBe(422);
+  });
+
   it('module exceptions carry their code and a default message', () => {
     const error = new UserNotFoundException();
 
