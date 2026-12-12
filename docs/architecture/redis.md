@@ -38,7 +38,7 @@ Xem ví dụ cấu hình trong [README của backend](../../packages/backend/REA
 
 Phần này mô tả thiết kế OTP.
 
-Quy tắc nghiệp vụ ở [Auth](../features/auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
+Quy tắc nghiệp vụ ở [Auth](../feature/auth.md#đăng-ký-và-xác-thực-email). Module OTP đi qua một interface `OtpStore`, bản chính dùng Redis, unit test dùng bản giả trong bộ nhớ.
 
 **Gửi mã**
 

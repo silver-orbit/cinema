@@ -2,7 +2,7 @@
 
 ## Chạy hạ tầng local
 
-Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit. Khi các dịch vụ đã sẵn sàng, chạy `npm run dev` theo [hướng dẫn chạy local](../setup/local-development.md).
+Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit. Khi các dịch vụ đã sẵn sàng, chạy `npm run dev` theo [hướng dẫn chạy local](local-development.md).
 
 | Dịch vụ | Địa chỉ trên máy |
 | --- | --- |
@@ -39,7 +39,7 @@ Tạo cặp khóa bằng `npm run keys:service`. Trong `docker/.env`, đặt kh�
 
 Dừng các backend đang chạy trực tiếp trên máy nếu chúng chiếm các cổng Compose sẽ mở. Chạy `npm run docker:up` để build bốn image và khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
 
-Để dev trong container với hot reload, chạy `npm run docker:local`. Xem [lệnh Compose tương đương](../setup/local-development.md#dev-trong-docker).
+Để dev trong container với hot reload, chạy `npm run docker:local`. Xem [lệnh Compose tương đương](local-development.md#dev-trong-docker).
 
 Compose dùng `/health` để kiểm tra trạng thái các backend, chờ API đạt health check rồi mới khởi động web. Web chạy qua Nginx tại `http://localhost:8080`. Gọi API qua `http://localhost:8080/api/v1`. Compose thường không mở cổng API ra host. Nginx ghi đè `X-Forwarded-For` bằng địa chỉ của client và API tin một hop proxy.
 
