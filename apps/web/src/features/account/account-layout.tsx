@@ -34,7 +34,7 @@ export function AccountLayout() {
                     'inline-flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors',
                     isActive
                       ? 'bg-primary text-primary-foreground'
-                      : 'text-soft-foreground hover:bg-white/10 hover:text-foreground',
+                      : 'text-soft-foreground hover:bg-surface-2 hover:text-foreground',
                   )
                 }
               >

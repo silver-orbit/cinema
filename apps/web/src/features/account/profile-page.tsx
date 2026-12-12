@@ -146,12 +146,12 @@ function ProfileForm({ me }: { me: Me }) {
               {me.email}
             </span>
             {me.emailVerified ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-semibold text-success">
                 <CheckCircle2Icon className="size-3" aria-hidden="true" />
                 Verified
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
+              <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
                 <AlertCircleIcon className="size-3" aria-hidden="true" />
                 Unverified
               </span>

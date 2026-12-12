@@ -4,22 +4,11 @@ import type { Me, UpdateMeRequest } from '@/api/generated/model';
 /** `0` or `+84`, then 9 digits (matches apps/api/src/modules/users/http/me.dto.ts). */
 const VIETNAMESE_PHONE = /^(0|\+84)\d{9}$/;
 export const MIN_DATE_OF_BIRTH = '1900-01-01';
+const isoDateSchema = z.iso.date();
 
 /** Today as `YYYY-MM-DD` in Vietnam time, matching backend validation. */
 export function todayInVietnam(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
-}
-
-function isValidCalendarDate(value: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  );
 }
 
 export function createProfileSchema(today = todayInVietnam()) {
@@ -40,10 +29,9 @@ export function createProfileSchema(today = todayInVietnam()) {
       .string()
       .trim()
       .refine(
-        (value) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value),
-        'Date of birth must use YYYY-MM-DD format',
+        (value) => value === '' || isoDateSchema.safeParse(value).success,
+        'Enter a valid date (YYYY-MM-DD)',
       )
-      .refine((value) => value === '' || isValidCalendarDate(value), 'Enter a valid date')
       .refine(
         (value) => value === '' || value >= MIN_DATE_OF_BIRTH,
         `Date of birth must not be before ${MIN_DATE_OF_BIRTH}`,

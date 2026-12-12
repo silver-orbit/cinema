@@ -35,7 +35,7 @@ export function useSession(): { user: SessionUser | null; status: SessionStatus 
 
 /** Updates the in-memory session user after a profile change so headers stay in sync. */
 export function updateSessionUser(user: SessionUser): void {
-  if (state.status !== 'authenticated') return;
+  if (state.status !== 'authenticated' || state.user?.id !== user.id) return;
   setState({ status: 'authenticated', user });
 }
 

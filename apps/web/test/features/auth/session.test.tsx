@@ -421,7 +421,7 @@ describe('signOut', () => {
     expect(client.getAccessToken()).toBeUndefined();
   });
 
-  it('updates the cached user via updateSessionUser only when authenticated', async () => {
+  it('updates the cached user via updateSessionUser only when authenticated with the same user id', async () => {
     const { session, client } = await loadModules();
     const get = await signedIn(session, client);
 
@@ -429,6 +429,13 @@ describe('signOut', () => {
     act(() => {
       session.updateSessionUser(updated);
     });
+    expect(get().user?.fullName).toBe('Updated Name');
+
+    // A stale response from a different account must not overwrite the active session user.
+    act(() => {
+      session.updateSessionUser({ ...updated, id: 'u2', fullName: 'Different Account' });
+    });
+    expect(get().user?.id).toBe('u1');
     expect(get().user?.fullName).toBe('Updated Name');
 
     logoutMock.mockResolvedValue(undefined);
