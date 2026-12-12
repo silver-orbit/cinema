@@ -10,6 +10,8 @@ export const AUTH_ERROR_CODE = {
   OTP_INVALID: 'AUTH.OTP_INVALID',
   OTP_ATTEMPTS_EXCEEDED: 'AUTH.OTP_ATTEMPTS_EXCEEDED',
   OTP_RESEND_TOO_SOON: 'AUTH.OTP_RESEND_TOO_SOON',
+  SESSION_NOT_FOUND: 'AUTH.SESSION_NOT_FOUND',
+  CANNOT_REVOKE_CURRENT_SESSION: 'AUTH.CANNOT_REVOKE_CURRENT_SESSION',
 } as const;
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODE)[keyof typeof AUTH_ERROR_CODE];
@@ -25,6 +27,8 @@ export const AUTH_ERROR_HTTP_STATUS: Record<AuthErrorCode, number> = {
   [AUTH_ERROR_CODE.OTP_INVALID]: 422,
   [AUTH_ERROR_CODE.OTP_ATTEMPTS_EXCEEDED]: 422,
   [AUTH_ERROR_CODE.OTP_RESEND_TOO_SOON]: 429,
+  [AUTH_ERROR_CODE.SESSION_NOT_FOUND]: 404,
+  [AUTH_ERROR_CODE.CANNOT_REVOKE_CURRENT_SESSION]: 422,
 };
 
 /** One error for both, so it does not reveal which emails exist. */
@@ -106,6 +110,25 @@ export class OtpResendTooSoonException extends AppException {
 
   constructor({
     message = 'Please wait before requesting a new verification code',
+    ...options
+  }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class SessionNotFoundException extends AppException {
+  readonly code = AUTH_ERROR_CODE.SESSION_NOT_FOUND;
+
+  constructor({ message = 'Session not found', ...options }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class CannotRevokeCurrentSessionException extends AppException {
+  readonly code = AUTH_ERROR_CODE.CANNOT_REVOKE_CURRENT_SESSION;
+
+  constructor({
+    message = 'Cannot revoke the current session; use logout instead',
     ...options
   }: AppExceptionOptions = {}) {
     super(message, options);

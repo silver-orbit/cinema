@@ -97,6 +97,8 @@ describe('app', () => {
       '/auth/logout-all',
       '/auth/refresh',
       '/me',
+      '/me/sessions',
+      '/me/sessions/{id}',
       '/users',
       '/users/{id}',
     ]);

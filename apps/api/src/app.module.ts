@@ -15,7 +15,7 @@ export function createRouteGroups(
   const signInMethods = new SignInMethodsReader(db);
   const users = createUsersModule(db, signInMethods);
   const auth = createAuthModule(db, users.repository, accessTokens, authOptions);
-  const routeGroups = [users.adminRoutes, users.meRoutes, auth.routes];
+  const routeGroups = [users.adminRoutes, users.meRoutes, auth.meRoutes, auth.routes];
   checkRouteGroups(routeGroups);
   return routeGroups;
 }
