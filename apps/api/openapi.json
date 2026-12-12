@@ -91,7 +91,9 @@
           "AUTH.GOOGLE_EMAIL_NOT_VERIFIED",
           "AUTH.OTP_INVALID",
           "AUTH.OTP_ATTEMPTS_EXCEEDED",
-          "AUTH.OTP_RESEND_TOO_SOON"
+          "AUTH.OTP_RESEND_TOO_SOON",
+          "AUTH.SESSION_NOT_FOUND",
+          "AUTH.CANNOT_REVOKE_CURRENT_SESSION"
         ]
       },
       "ErrorDetail": {
