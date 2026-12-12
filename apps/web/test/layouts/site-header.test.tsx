@@ -128,6 +128,20 @@ describe('SiteHeader', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
   });
 
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'hides the Account menu link for %s accounts',
+    async (role) => {
+      mockSession('authenticated', { ...user, role });
+      renderAt('/');
+
+      const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+      expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Account' })).not.toBeInTheDocument();
+    },
+  );
+
   it('shows an error toast and stays put when sign-out fails', async () => {
     mockSession('authenticated', user);
     signOutMock.mockRejectedValueOnce(new Error('Network request failed'));
