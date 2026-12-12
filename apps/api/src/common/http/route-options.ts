@@ -1,7 +1,7 @@
 export const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
-export const SUCCESS_STATUSES = [200, 201, 204] as const;
+export const SUCCESS_STATUSES = [200, 201, 202, 204] as const;
 export type SuccessStatus = (typeof SUCCESS_STATUSES)[number];
 
 /** Error statuses the OpenAPI spec has a description for. */

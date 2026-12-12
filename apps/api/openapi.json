@@ -83,6 +83,7 @@
           "GATEWAY_TIMEOUT",
           "USER.NOT_FOUND",
           "USER.EMAIL_TAKEN",
+          "USER.EMAIL_UNCHANGED",
           "AUTH.INVALID_CREDENTIALS",
           "AUTH.EMAIL_NOT_VERIFIED",
           "AUTH.ACCOUNT_BANNED",

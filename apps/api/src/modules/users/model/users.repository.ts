@@ -134,6 +134,15 @@ export class UsersRepository {
       .whereNull('email_verified_at')
       .update({ email_verified_at: at, updated_at: at });
   }
+
+  /** Email must already be lower case. Writes `email` only and preserves `email_verified_at`. */
+  async updateEmail(id: string, email: string): Promise<User | undefined> {
+    const [row] = await this.users()
+      .where({ id })
+      .update({ email, updated_at: this.db.fn.now() })
+      .returning<UserRow[]>(USER_COLUMNS);
+    return row && toUser(row);
+  }
 }
 
 function toUser(row: UserRow): User {

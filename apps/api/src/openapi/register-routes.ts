@@ -54,7 +54,7 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
       },
       responses: {
         [route.status ?? 200]: {
-          description: route.response ? 'OK' : 'No content',
+          description: route.status === 202 ? 'Accepted' : route.response ? 'OK' : 'No content',
           headers: route.responseHeaders,
           content: route.response && { 'application/json': { schema: route.response } },
         },
