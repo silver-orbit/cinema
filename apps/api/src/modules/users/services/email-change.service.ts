@@ -3,6 +3,7 @@ import { ForbiddenException, UnauthorizedException, type OtpEmailData } from '@r
 import type { Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
 import type { OtpService } from '@/modules/auth';
+// Direct import to avoid loading the auth route group from the users module.
 import { OtpInvalidException } from '@/modules/auth/auth.errors';
 import type { UsersRepository } from '../model/users.repository';
 import { UserEmailTakenException, UserEmailUnchangedException } from '../users.errors';
