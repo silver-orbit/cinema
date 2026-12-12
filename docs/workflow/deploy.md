@@ -1,40 +1,17 @@
 # Deploy
 
-Backend chạy trên Render bằng image Docker lấy từ GHCR, web chạy trên Vercel, database dùng Supabase. GitHub Actions build image, gọi Render deploy rồi kiểm tra bản mới đã chạy. Production chỉ chạy image đã chạy trên staging. Kiểm tra PR trước khi merge xem ở [CI](ci.md). Tạo tài khoản, key và cấu hình cloud từ đầu xem [Dựng môi trường cloud](../setup/cloud.md).
+Backend chạy trên Render bằng image Docker lấy từ GHCR, web chạy trên Vercel, database dùng Supabase. GitHub Actions build image, gọi Render deploy rồi kiểm tra bản mới đã chạy. Production dùng image đã chạy trên staging. Xem [CI](ci.md) để kiểm tra PR và [Setup cloud](../infra/cloud.md) để cấu hình các dịch vụ từ đầu.
 
 ```mermaid
 flowchart LR
-  dev([Developer]) -->|squash merge PR| develop
+  s([Staging]) --> dev["staging.yml<br/>develop"] --> sha["GHCR<br/>sha-*"]
+  sha --> sr["Render<br/>Deploy"] --> sw["Vercel<br/>Preview"]
 
-  subgraph github[GitHub]
-    direction TB
-    develop[develop]
-    main[main]
-    actions[Actions: staging.yml]
-    release[Actions: release.yml<br/>production.yml]
-    ghcr[(GHCR<br/>private images)]
-    develop -->|push| actions
-    actions -->|build, push sha-7| ghcr
-    develop -->|PR, merge commit| main
-    main -->|manual| release
-    release -->|tag vX.Y.Z| ghcr
-  end
+  p([Production]) --> rel["release.yml<br/>main"] --> ver["GHCR<br/>vX.Y.Z"]
+  ver --> pr["Render<br/>Deploy vX.Y.Z"] --> pw["Vercel<br/>Production"]
 
-  subgraph cloud[Cloud]
-    direction TB
-    render[Render<br/>api · payment · notification]
-    vercel[Vercel<br/>web]
-    supabase[(Supabase<br/>Postgres)]
-  end
-
-  actions -->|Render API: deploy image| render
-  ghcr -.->|pull image| render
-  actions -->|vercel deploy --prebuilt| vercel
-  render -->|migrate on start| supabase
-  actions -.->|Render API: deploy live?<br/>then tag staging| render
-  release -->|Render API: deploy vX.Y.Z| render
-  release -->|vercel deploy --prod| vercel
-  vercel -->|VITE_API_BASE| render
+  b([Backup]) --> job["backup.yml<br/>02:00 ICT"] --> db["Supabase<br/>Staging · Prod"]
+  db --> dump["pg_dump<br/>3 schemas"] --> r2["Cloudflare R2<br/>30 days"]
 ```
 
 ## Nền tảng
@@ -47,7 +24,7 @@ flowchart LR
 | Image | GitHub Container Registry | `ghcr.io/silver-orbit/cinema/<app>`, package private. Render kéo bằng Registry Credential (PAT classic chỉ có `read:packages`) |
 | DNS | Cloudflare | Subdomain cho web và api, bản ghi để DNS only |
 | Email | Resend qua SMTP | Local dùng Mailpit |
-| CI/CD | GitHub Actions | `ci.yml` cho PR, `staging.yml` cho staging, `release.yml` và `production.yml` cho production |
+| CI/CD | GitHub Actions | `ci.yml` cho PR, `staging.yml` cho staging, `release.yml` và `production.yml` cho production, `backup.yml` để backup database |
 
 ## Môi trường
 
@@ -71,7 +48,7 @@ Deploy lỗi thì job đỏ, tag `staging` giữ bản cũ. Xem log của servic
 
 ## Release
 
-Workflow [release.yml](../../.github/workflows/release.yml) chạy tay trên `main` (Actions → Release → Run workflow), chọn `patch`, `minor` hoặc `major`. Release chỉ tạo version, không deploy.
+Chạy workflow [release.yml](../../.github/workflows/release.yml) trên `main` từ **Actions → Release → Run workflow**, rồi chọn `patch`, `minor` hoặc `major`. Workflow này tạo version để dùng ở bước Production.
 
 1. **Chờ staging** ([wait-for-staging.sh](../../.github/scripts/wait-for-staging.sh)). Lần Staging gần nhất trên `develop` đang chạy thì chờ; không xanh thì dừng.
 2. **Lập kế hoạch** ([release-plan.sh](../../.github/scripts/release-plan.sh)). Code trên `main` phải giống hệt commit staging đang chạy, nên chạy Release ngay sau khi merge PR `develop` → `main`; nếu `develop` đã có merge mới thì Release dừng, mở lại PR rồi chạy lại. Version mới là tag `v*` mới nhất tăng theo lựa chọn; chưa có tag thì tính từ `0.0.0`, nên `minor` ra `v0.1.0`.
@@ -80,7 +57,7 @@ Workflow [release.yml](../../.github/workflows/release.yml) chạy tay trên `ma
 
 ## Production
 
-Workflow [production.yml](../../.github/workflows/production.yml) chạy tay trên `main`, nhập version, ví dụ `v0.1.0`.
+Chạy workflow [production.yml](../../.github/workflows/production.yml) trên `main` từ **Actions → Production → Run workflow** và nhập version, ví dụ `v0.1.0`.
 
 1. **Kiểm version.** Phải có GitHub Release `vX.Y.Z` (chỉ có khi cả ba image đã có tag). Nhập sai thì dừng trước khi hỏi duyệt.
 2. **Chờ duyệt.** Job `deploy` dùng GitHub Environment `production` có required reviewer, nên dừng tới khi lead bấm Approve (Actions → lần chạy → Review deployments).
@@ -92,35 +69,77 @@ Deploy lỗi giữa chừng thì các service trước đó đã chạy version 
 
 Rollback: chạy Production với version cũ. Image cũ vẫn khởi động trên database đã có migration mới, vì `migrate` bỏ qua migration lạ (xem README của [`@repo/backend`](../../packages/backend/README.md)). Điều kiện là migration tương thích ngược.
 
-Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../conventions/branching.md#hotfix).
+Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../convention/branching.md#hotfix).
 
-## Secret và biến
+## Backup và restore
 
-Đặt trong GitHub Environment `staging` và `production`, cùng tên ở cả hai. Ở staging, thiếu `RENDER_API_KEY` hoặc thông tin Vercel thì bước tương ứng bị bỏ qua kèm cảnh báo. Ở production, thiếu thì workflow dừng. Environment `production` có required reviewer là lead và chỉ cho chạy từ `main`.
+[Database Backup](backup.md) lưu dump của Supabase staging và production lên Cloudflare R2 mỗi ngày. Xem hướng dẫn đó để chạy backup manual, tải dump và restore.
 
-| Tên | Loại | Dùng cho |
+## Environment config
+
+### GitHub Actions
+
+Đặt các key dưới đây trong GitHub Environment `staging` và `production`. Nếu thiếu Render API key hoặc token và project ID của Vercel, workflow Staging bỏ qua bước deploy tương ứng và ghi warning. Workflow Production cần đủ key để deploy.
+
+| Key | Type | Dùng cho |
 | --- | --- | --- |
-| `RENDER_API_KEY` | Secret | Tìm service, tạo deploy và đọc trạng thái deploy qua API của Render. Một key cho cả workspace, dùng chung cho staging và production. Tạo ở Render: Account Settings → API Keys |
-| `VERCEL_TOKEN` | Secret | Vercel CLI |
+| `RENDER_API_KEY` | Secret | Gọi Render API để deploy và kiểm tra trạng thái. Dùng chung cho staging và production trong cùng workspace |
+| `VERCEL_TOKEN` | Secret | Đăng nhập Vercel CLI từ workflow |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Variable | Project Vercel của web |
-| `WEB_DOMAIN` | Variable | Chỉ staging. Domain gắn cho bản Preview, ví dụ `staging.<domain>`. Production dùng domain Production của project Vercel |
+| `WEB_DOMAIN` | Variable | Chỉ dùng ở staging để gắn domain Preview, ví dụ `staging.<domain>` |
 
-Biến môi trường của từng app đặt trên Render và Vercel, không đặt trên GitHub. Ý nghĩa và giá trị mặc định của mọi biến xem `.env.example` của app đó. Trên cloud chỉ đặt những biến khác mặc định:
+### API (Render)
 
-| Service | Biến đặt trên cloud |
+Đặt trong tab **Environment** của service `api`. Xem [`.env.example`](../../apps/api/.env.example) để tra các default.
+
+| Key | Giá trị trên Render |
 | --- | --- |
-| api (Render) | `DATABASE_URL`, `REDIS_URL` của Upstash (TLS, `rediss://`), `JWT_SECRET`, `AUTH_OTP_SECRET`, `SERVICE_PRIVATE_KEY`, `TRUST_PROXY=1`, `CORS_ORIGINS=https://staging.<domain>` (production: `https://<domain>`), `GOOGLE_CLIENT_ID` (client do lead tạo cho domain đó; thiếu thì chỉ `POST /auth/google` trả 503) |
-| payment (Render) | `DATABASE_URL`, `TRUST_PROXY=1` |
-| notification (Render) | `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY`, `TRUST_PROXY=1`, sau này thêm `SMTP_*` và `MAIL_FROM` của Resend |
-| web (Vercel) | `VITE_API_BASE`: Preview `https://api-staging.<domain>/api/v1`, Production `https://api.<domain>/api/v1` |
+| `DATABASE_URL` | Supabase Session pooler URL của role `api`, theo đúng môi trường |
+| `REDIS_URL` | URL Upstash của môi trường tương ứng, dùng TLS (`rediss://`) |
+| `JWT_SECRET` | Secret dùng để ký JWT, riêng cho từng môi trường |
+| `AUTH_OTP_SECRET` | Secret dùng cho OTP, tối thiểu 32 ký tự và riêng cho từng môi trường |
+| `SERVICE_PRIVATE_KEY` | Ed25519 private key. Dùng public key cùng cặp cho `notification` |
+| `TRUST_PROXY` | `1` |
+| `CORS_ORIGINS` | Staging: `https://staging.<domain>`. Production: `https://<domain>` |
+| `GOOGLE_CLIENT_ID` | OAuth Client ID cho domain của môi trường. `POST /auth/google` trả 503 nếu thiếu |
 
-Đặt `JWT_SECRET` riêng cho API staging trước khi merge #38 vào `develop` và cho API production trước khi deploy version tương ứng. Xem [file cấu hình mẫu](../../apps/api/.env.example).
-
-Tạo một cặp khóa Ed25519 riêng cho từng môi trường bằng `npm run keys:service`. Trước khi triển khai #41, đặt khóa riêng vào `SERVICE_PRIVATE_KEY` của API và khóa công khai trong cùng cặp vào `API_SERVICE_PUBLIC_KEY` của notification.
-
-`PORT` do Render tự đặt, `NODE_ENV=production` có sẵn trong image. Khi smoke test login, kiểm IP trong log khớp client qua ingress Render và header chuyển tiếp do client tự gửi không thay đổi IP dùng cho rate limit. Image chỉ chạy migration. Nếu cần tài khoản quản trị thử, chạy seed riêng theo [hướng dẫn seed](../guides/write-migration.md#seed).
+Tạo cặp Ed25519 key riêng cho từng môi trường bằng `npm run keys:service`. Khi smoke test login, kiểm tra IP qua Render ingress và rate limit khi client tự gửi header chuyển tiếp. Container chỉ chạy migration khi start. Nếu cần admin để thử, chạy seed theo [hướng dẫn seed](../feature/guide.md#seed).
 
 `CORS_ORIGINS` dùng cho cả CORS và kiểm `Origin` của refresh/logout. Trên staging, thử login rồi refresh và logout từ origin web đã cấu hình, kiểm trình duyệt gửi hoặc xóa cookie qua HTTPS và API trả 403 cho origin ngoài danh sách.
+
+### Payment (Render)
+
+| Key | Giá trị trên Render |
+| --- | --- |
+| `DATABASE_URL` | Supabase Session pooler URL của role `payment`, theo đúng môi trường |
+| `TRUST_PROXY` | `1` |
+
+Xem các default trong [`.env.example`](../../apps/payment/.env.example).
+
+### Notification (Render)
+
+| Key | Giá trị trên Render |
+| --- | --- |
+| `DATABASE_URL` | Supabase Session pooler URL của role `notification`, theo đúng môi trường |
+| `API_SERVICE_PUBLIC_KEY` | Ed25519 public key tương ứng với `SERVICE_PRIVATE_KEY` của `api` |
+| `TRUST_PROXY` | `1` |
+| `SMTP_HOST` | `smtp.resend.com` khi dùng Resend |
+| `SMTP_PORT` | `465` khi dùng Resend |
+| `SMTP_SECURE` | `true` khi dùng Resend |
+| `SMTP_USER` | `resend` khi dùng Resend |
+| `SMTP_PASSWORD` | Resend API key |
+| `MAIL_FROM` | Địa chỉ gửi mail thuộc domain đã verify trên Resend |
+
+Xem các default trong [`.env.example`](../../apps/notification/.env.example). Với cả ba service trên Render, `PORT` do Render cấp và `NODE_ENV=production` đã có trong image.
+
+### Web (Vercel)
+
+| Key | Preview (staging) | Production |
+| --- | --- | --- |
+| `VITE_API_BASE` | `https://api-staging.<domain>/api/v1` | `https://api.<domain>/api/v1` |
+| `VITE_GOOGLE_CLIENT_ID` | Cùng Client ID với `GOOGLE_CLIENT_ID` của API staging | Cùng Client ID với `GOOGLE_CLIENT_ID` của API production |
+
+Vite đưa các key `VITE_*` vào bundle lúc build. Chỉ đặt giá trị công khai. Xem [`.env.example`](../../apps/web/.env.example) cho local.
 
 ## Lưu ý
 

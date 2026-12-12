@@ -83,7 +83,7 @@ can('manager', 'users:read'); // false
 
 - `api`: route khai báo `access: 'users:read'`, middleware `authorize` gọi `can` với vai trò trong access token.
 - Web: dùng `can(session.role, …)` để ẩn menu, nút và chặn route. Server vẫn luôn kiểm.
-- Xem cách gán quyền và thiết kế phạm vi rạp, route hồ sơ trong [Auth](../../docs/features/auth.md#vai-trò-và-quyền).
+- Xem cách gán quyền và thiết kế phạm vi rạp, route hồ sơ trong [Auth](../../docs/feature/auth.md#vai-trò-và-quyền).
 
 ### Web: đọc lỗi
 
