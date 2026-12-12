@@ -4,7 +4,7 @@ import { createDb } from '@repo/backend/database';
 import { createRouteGroups } from '@/app.module';
 import { AccessTokenService } from '@/common/auth';
 import { DB_SCHEMA } from '@/config';
-import { OTP_TTL_MINUTES } from '@/modules/auth';
+import { OTP_TTL_MINUTES, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import type { EmailChangeMailer, EmailChangeOtp } from '@/modules/users';
 import { buildOpenApiDocument } from './document';
 
@@ -21,12 +21,12 @@ const accessTokens = new AccessTokenService({
   issuer: 'openapi',
   audience: 'openapi',
 });
-const otp: EmailChangeOtp = {
+const otp: AuthOtp & EmailChangeOtp = {
   ttlMinutes: OTP_TTL_MINUTES,
   issueCode: async () => '',
   verifyCode: async () => undefined,
 };
-const mailer: EmailChangeMailer = { send: async () => undefined };
+const mailer: AuthMailer & EmailChangeMailer = { send: async () => undefined };
 
 try {
   const document = buildOpenApiDocument(

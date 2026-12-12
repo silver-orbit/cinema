@@ -41,7 +41,7 @@ export function createApp({ config, db, redis, logger, rateLimitStore }: AppDeps
     cors({
       origin: config.app.corsOrigins,
       credentials: true,
-      exposedHeaders: [REQUEST_ID_HEADER],
+      exposedHeaders: [REQUEST_ID_HEADER, 'Retry-After'],
     }),
   );
   // Counted before the body is decompressed and parsed, so rejected bodies use up the budget too.

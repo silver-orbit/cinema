@@ -1,5 +1,6 @@
 export { createAuthModule, type AuthModule, type AuthModuleOptions } from './auth.module';
 export type { AuthService, SignInResult } from './services/auth.service';
+export type { AuthEmailInput, AuthMailer, AuthOtp } from './services/registration.service';
 export {
   OTP_CODE_LENGTH,
   OTP_CODE_PATTERN,

@@ -1,6 +1,7 @@
 import { ROLES } from '@repo/contracts';
 import { successResponseSchema } from '@/common/responses';
-import { OTP_CODE_PATTERN } from '@/modules/auth';
+// Direct import to avoid an auth ↔ users cycle through the auth barrel.
+import { OTP_CODE_PATTERN } from '@/modules/auth/services/otp.service';
 import { z } from '@/openapi/zod';
 import type { Profile } from '../services/profile.service';
 

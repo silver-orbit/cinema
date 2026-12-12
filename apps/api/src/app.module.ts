@@ -10,7 +10,9 @@ import {
   OtpService,
   RedisOtpStore,
   SignInMethodsReader,
+  type AuthMailer,
   type AuthModuleOptions,
+  type AuthOtp,
 } from '@/modules/auth';
 import { NotificationClient } from '@/modules/notification';
 import { createUsersModule, type EmailChangeMailer, type EmailChangeOtp } from '@/modules/users';
@@ -18,16 +20,20 @@ import { createUsersModule, type EmailChangeMailer, type EmailChangeOtp } from '
 export type RouteGroupsDeps = {
   db: Db;
   accessTokens: AccessTokenService;
-  otp: EmailChangeOtp;
-  mailer: EmailChangeMailer;
-  authOptions: AuthModuleOptions;
+  otp: AuthOtp & EmailChangeOtp;
+  mailer: AuthMailer & EmailChangeMailer;
+  authOptions: Omit<AuthModuleOptions, 'otp' | 'mailer'>;
 };
 
 export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
   // The reader needs only the database, so creating it first avoids a users ↔ auth cycle.
   const signInMethods = new SignInMethodsReader(db);
   const users = createUsersModule(db, { signInMethods, otp, mailer });
-  const auth = createAuthModule(db, users.repository, accessTokens, authOptions);
+  const auth = createAuthModule(db, users.repository, accessTokens, {
+    ...authOptions,
+    otp,
+    mailer,
+  });
   const routeGroups = [users.adminRoutes, users.meRoutes, auth.meRoutes, auth.routes];
   checkRouteGroups(routeGroups);
   return routeGroups;
