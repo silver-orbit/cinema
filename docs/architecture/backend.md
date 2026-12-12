@@ -54,17 +54,17 @@ flowchart TD
   Handler --> Controller["Controller"] --> Service["Service"] --> Repository["Repository"] --> DB["Postgres"]
 ```
 
-Các middleware của route chạy theo khai báo. Lỗi đi qua error handler cuối `app.ts` và thành response theo [hợp đồng API](api-contract.md). Xem cách khai báo route trong [hướng dẫn thêm endpoint](../guides/add-endpoint.md).
+Các middleware của route chạy theo khai báo. Lỗi đi qua error handler cuối `app.ts` và thành response theo [hợp đồng API](api-contract.md). Xem cách khai báo route trong [hướng dẫn thêm endpoint](../feature/guide.md#thêm-endpoint).
 
 ## Nối phụ thuộc
 
 - `server.ts` đọc cấu hình runtime, tạo cấu hình, logger và Knex cho app. Server kiểm kết nối Postgres và Redis trước khi listen, rồi truyền factory `redisRateLimitStore` cho app. CLI database đọc riêng cấu hình Postgres.
 - `createRouteGroups` tạo các module theo thứ tự phụ thuộc. Factory `create<Module>Module` tạo repository, service và controller qua constructor rồi trả route group. `createAppModule` dùng chung một `AccessTokenService` cho module auth và middleware xác thực.
-- **Không có đường nối chỉ để test trong `src/`.** Không thêm tham số, option hay biến môi trường trong `src/` chỉ để phục vụ test. Khi test một class, thay phụ thuộc bằng bản giả truyền qua constructor của class đó; khi test client HTTP gọi dịch vụ ngoài, dựng server giả ngay trong `test/`.
+- **Không có đường nối chỉ để test trong `src/`.** Không thêm tham số, option hay env var trong `src/` chỉ để phục vụ test. Khi test một class, thay phụ thuộc bằng bản giả truyền qua constructor của class đó; khi test client HTTP gọi dịch vụ ngoài, dựng server giả ngay trong `test/`.
 
 ## Làm việc giữa các module
 
-Repository chỉ truy vấn bảng do module sở hữu, **không truy vấn hay join bảng của module khác**. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` tạo module users trước rồi truyền repository của nó vào `createAuthModule`. Xem [hướng dẫn thêm module](../guides/add-module.md).
+Repository chỉ truy vấn bảng do module sở hữu, **không truy vấn hay join bảng của module khác**. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` tạo module users trước rồi truyền repository của nó vào `createAuthModule`. Xem [hướng dẫn thêm module](../feature/guide.md#thêm-module-backend).
 
 ### Port
 

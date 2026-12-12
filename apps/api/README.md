@@ -1,6 +1,6 @@
 # api
 
-Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo. Express 5, TypeScript, ESM, Knex. Cổng mặc định `3000`. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Biến đặt trên Render xem [Deploy](../../docs/workflow/deploy.md#secret-và-biến).
+Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo. Express 5, TypeScript, ESM, Knex. Cổng mặc định `3000`. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Xem [env của API trên Render](../../docs/workflow/deploy.md#api-render).
 
 ## Lệnh
 
@@ -35,10 +35,10 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 
 - `src/server.ts`, `src/app.ts`, `src/app.module.ts`: khởi động server, dựng app và nối module.
 - `src/config/`, `src/common/`, `src/types/`: cấu hình, phần dùng chung và khai báo kiểu toàn cục.
-- `src/modules/`: các module nghiệp vụ. Xem [kiến trúc backend](../../docs/architecture/backend.md), [thêm module](../../docs/guides/add-module.md) và [thêm endpoint](../../docs/guides/add-endpoint.md).
+- `src/modules/`: các module nghiệp vụ. Xem [kiến trúc backend](../../docs/architecture/backend.md), [thêm module](../../docs/feature/guide.md#thêm-module-backend) và [thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - `src/db/`: CLI, migration và seed. Xem [schema API](../../docs/architecture/database.md#schema-api).
 - `src/openapi/`: công cụ sinh spec.
-- `test/`: xem [quy ước viết test](../../docs/conventions/testing.md).
+- `test/`: xem [quy ước viết test](../../docs/convention/testing.md).
 
 ## Endpoint
 
@@ -54,12 +54,16 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/auth/password/change` | Đổi mật khẩu bằng mật khẩu hiện tại và thu hồi các thiết bị khác, trả 204 |
 | GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập, có `hasPassword` để web chọn "đổi" hay "đặt" mật khẩu |
 | PATCH | `/api/v1/me` | Sửa `fullName`, `phone`, `dateOfBirth` (gửi `null` để xóa). Chỉ trường có gửi được cập nhật, body rỗng trả 400 |
+| GET | `/api/v1/me/sessions` | Danh sách phiên còn hiệu lực của người đang đăng nhập (mới dùng gần đây nhất trước) |
+| DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
 `/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
 
-Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/features/auth.md#đăng-nhập-và-phiên).
+`/me/sessions` cũng dùng `access: 'authenticated'`. `GET /api/v1/me/sessions` chỉ trả các phiên còn hiệu lực của người gọi (sắp từ `lastUsedAt` mới nhất trước), kèm tên thiết bị rút gọn từ `User-Agent` (chuỗi lạ trả `"Unknown device"`), `ipAddress`, `createdAt`, `lastUsedAt` và cờ `current`. `DELETE /api/v1/me/sessions/{id}` thu hồi phiên theo ID với lý do `session_deleted`; phiên của người khác, không tồn tại hoặc không còn hiệu lực trả `404 AUTH.SESSION_NOT_FOUND`, xóa phiên hiện tại trả `422 AUTH.CANNOT_REVOKE_CURRENT_SESSION` (web dùng `POST /api/v1/auth/logout` để đăng xuất thiết bị hiện tại).
+
+Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/feature/auth.md#đăng-nhập-và-phiên).
 
 Google sign-in nhận `credential` (ID token) từ nút Google Identity Services ở web. API kiểm tra chữ ký bằng khóa công khai của Google, `iss`, `aud` bằng `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`, rồi xử lý theo thứ tự: tài khoản đã liên kết với Google `sub` này thì đăng nhập; có tài khoản cùng email thì liên kết vào; chưa có thì tạo khách hàng mới với email đã xác thực và không có mật khẩu. Nếu tài khoản cùng email chưa xác thực email, API xóa mật khẩu và thu hồi mọi phiên của nó (lý do `google_linked`) trước khi liên kết, vì người đăng ký trước có thể không phải chủ email. Token sai trả `422 AUTH.GOOGLE_TOKEN_INVALID`, email Google chưa xác thực trả `422 AUTH.GOOGLE_EMAIL_NOT_VERIFIED`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`, request khác đổi cùng tài khoản đồng thời trả `409 CONFLICT` (web thử lại), thiếu `GOOGLE_CLIENT_ID` trả `503`. Giới hạn 20 lần mỗi 15 phút theo IP.
 

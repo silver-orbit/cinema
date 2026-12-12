@@ -88,10 +88,36 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it.each(['/admin', '/staff'])('redirects %s to login when unauthenticated', async (path) => {
-    renderAt(path);
+  it.each(['/admin', '/staff', '/account'])(
+    'redirects %s to login when unauthenticated',
+    async (path) => {
+      renderAt(path);
 
-    expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
+    },
+  );
+
+  it('renders the account layout with Profile and Security nav links when authenticated', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: adminUser }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+
+    renderAt('/account');
+
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account');
+    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
+      'href',
+      '/account/security',
+    );
+    vi.unstubAllGlobals();
   });
 
   it('renders the not found page with the header for unknown paths', () => {

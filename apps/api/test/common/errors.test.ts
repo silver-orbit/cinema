@@ -35,6 +35,11 @@ describe('error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.OTP_RESEND_TOO_SOON]).toBe(429);
   });
 
+  it('maps session management error codes', () => {
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.SESSION_NOT_FOUND]).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.CANNOT_REVOKE_CURRENT_SESSION]).toBe(422);
+  });
+
   it('maps password change error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.CURRENT_PASSWORD_INVALID]).toBe(422);
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.PASSWORD_NOT_SET]).toBe(422);

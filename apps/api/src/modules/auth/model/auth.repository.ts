@@ -145,11 +145,15 @@ export class AuthRepository {
     return row && toSession(row);
   }
 
-  /** Oldest refresh first. */
-  async listActiveSessions(userId: string, now: Date): Promise<AuthSession[]> {
+  /** Defaults to oldest refresh first (session-limit eviction). Pass `'desc'` for newest first. */
+  async listActiveSessions(
+    userId: string,
+    now: Date,
+    order: 'asc' | 'desc' = 'asc',
+  ): Promise<AuthSession[]> {
     const rows = await this.activeSessionsOf(userId, now).orderBy([
-      { column: 'last_refreshed_at', order: 'asc' },
-      { column: 'id', order: 'asc' },
+      { column: 'last_refreshed_at', order },
+      { column: 'id', order },
     ]);
     return rows.map(toSession);
   }

@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { logout, logoutAll, refreshToken } from '@/api/generated/endpoints/auth/auth';
@@ -419,5 +419,33 @@ describe('signOut', () => {
     expect(logoutAllMock).toHaveBeenCalledTimes(1);
     expect(get().status).toBe('unauthenticated');
     expect(client.getAccessToken()).toBeUndefined();
+  });
+
+  it('updates the cached user via updateSessionUser only when authenticated with the same user id', async () => {
+    const { session, client } = await loadModules();
+    const get = await signedIn(session, client);
+
+    const updated = { ...get().user!, fullName: 'Updated Name' };
+    act(() => {
+      session.updateSessionUser(updated);
+    });
+    expect(get().user?.fullName).toBe('Updated Name');
+
+    // A stale response from a different account must not overwrite the active session user.
+    act(() => {
+      session.updateSessionUser({ ...updated, id: 'u2', fullName: 'Different Account' });
+    });
+    expect(get().user?.id).toBe('u1');
+    expect(get().user?.fullName).toBe('Updated Name');
+
+    logoutMock.mockResolvedValue(undefined);
+    await act(async () => {
+      await session.signOut();
+    });
+    act(() => {
+      session.updateSessionUser({ ...updated, fullName: 'Should Not Apply' });
+    });
+    expect(get().status).toBe('unauthenticated');
+    expect(get().user).toBeNull();
   });
 });

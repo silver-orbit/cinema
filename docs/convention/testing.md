@@ -39,6 +39,6 @@ expect(screen.getByRole('link', { name: 'Movies' })).toHaveAttribute('href', '/m
 
 Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dùng `-w`, ví dụ `npm test -w apps/api`.
 
-Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt biến môi trường. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
+Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt qua env. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
 
 Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần. Test e2e trên trình duyệt để sau.

@@ -9,6 +9,8 @@ describe('/me routes without a database', () => {
   it.each([
     ['get', '/api/v1/me'],
     ['patch', '/api/v1/me'],
+    ['get', '/api/v1/me/sessions'],
+    ['delete', '/api/v1/me/sessions/00000000-0000-4000-8000-000000000001'],
   ] as const)('%s %s requires authentication and is never cached', async (method, path) => {
     const res = await request(app)[method](path);
 
@@ -40,5 +42,15 @@ describe('/me routes without a database', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION');
+  });
+
+  it('rejects a malformed session id on DELETE /me/sessions/:id with 400', async () => {
+    const res = await request(app)
+      .delete('/api/v1/me/sessions/not-a-uuid')
+      .set('authorization', await bearer('customer'));
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION');
+    expect(res.body.errors).toEqual([expect.objectContaining({ field: 'id' })]);
   });
 });
