@@ -46,6 +46,9 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | --- | --- | --- |
 | GET | `/health` | Trạng thái dịch vụ |
 | GET | `/docs` | Swagger UI (`/docs/openapi.json` là spec) |
+| POST | `/api/v1/auth/register` | Đăng ký tài khoản `customer` (hoặc cập nhật tài khoản chưa xác thực) và gửi mã OTP, trả 201 `{ email }` |
+| POST | `/api/v1/auth/verify-email` | Xác thực email bằng mã OTP, cấp access token và refresh cookie |
+| POST | `/api/v1/auth/verify-email/resend` | Gửi lại mã xác thực email (nếu chưa xác thực), trả 202 |
 | POST | `/api/v1/auth/login` | Đăng nhập bằng email và mật khẩu, nhận access token và refresh cookie |
 | POST | `/api/v1/auth/google` | Đăng nhập hoặc đăng ký bằng ID token của nút Google, nhận access token và refresh cookie |
 | POST | `/api/v1/auth/refresh` | Xoay vòng refresh cookie và cấp access token mới |
@@ -70,6 +73,8 @@ Google sign-in nhận `credential` (ID token) từ nút Google Identity Services
 Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token không hợp lệ, hết hạn hoặc đã dùng trả `401 AUTH.INVALID_REFRESH_TOKEN`. Quá giới hạn 30 lần/phút theo IP trả `429 TOO_MANY_REQUESTS`. Logout-all chỉ xóa refresh cookie nếu nó thuộc cùng user với Bearer token.
 
 Đổi mật khẩu (`POST /api/v1/auth/password/change`) dùng `access: 'authenticated'`. Mật khẩu mới dài 8–72 byte UTF-8. Sai mật khẩu hiện tại trả `422 AUTH.CURRENT_PASSWORD_INVALID`, tài khoản chưa có mật khẩu (chỉ đăng nhập Google) trả `422 AUTH.PASSWORD_NOT_SET`, mật khẩu mới trùng mật khẩu cũ trả `422 AUTH.PASSWORD_UNCHANGED`. Đổi thành công thu hồi các phiên khác của người gọi (`password_changed`) và giữ nguyên phiên hiện tại; giới hạn 5 lần mỗi 15 phút theo người dùng (`password-change`).
+
+Đăng ký (`POST /api/v1/auth/register`) dùng `passwordSchema` (8–72 byte UTF-8) từ `@repo/contracts`, tạo tài khoản `customer` chưa xác thực (hoặc cập nhật tên và mật khẩu mới nếu email chưa xác thực) rồi mới phát mã OTP (`email_verification`) và gửi email sau khi commit; email đã xác thực trả `409 USER.EMAIL_TAKEN`. Xác thực email (`POST /api/v1/auth/verify-email`) kiểm mã trước rồi mới mở transaction đánh dấu `email_verified_at` và tạo phiên (`remember: false`); email không tồn tại hoặc đã xác thực đều trả `422 AUTH.OTP_INVALID`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Gửi lại mã (`POST /api/v1/auth/verify-email/resend`) luôn trả `202` với email không tồn tại hoặc đã xác thực. Rate limit: `register-ip` (10/15m), `register-email` (5/15m), `verify-email` (10/15m), `verify-resend-ip` (10/15m), `verify-resend-email` (5/15m).
 
 Các module khác nhận `AuthService` qua composition để gọi `createSession(trx, userId, { remember, client })` và `revokeSessions(trx, userId, reason, { exceptSessionId }?)`. Xem [thứ tự khóa](../../docs/architecture/backend.md#transaction-auth).
 
