@@ -1,6 +1,6 @@
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES, passwordSchema } from '@repo/contracts';
 import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
-import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES } from '../services/password';
 import { REFRESH_TOKEN_PATTERN } from '../services/refresh-token';
 import { REFRESH_COOKIE } from './refresh-cookie';
 import type { SignInResult } from '../services/auth.service';
@@ -19,18 +19,6 @@ const passwordInputSchema = z
   })
   .openapi({ description: `Password, at most ${PASSWORD_MAX_BYTES} UTF-8 bytes.` });
 
-export const passwordSchema = z
-  .string()
-  .refine((value) => Buffer.byteLength(value) >= PASSWORD_MIN_BYTES, {
-    message: `Password must be at least ${PASSWORD_MIN_BYTES} bytes`,
-  })
-  .refine((value) => Buffer.byteLength(value) <= PASSWORD_MAX_BYTES, {
-    message: `Password must be at most ${PASSWORD_MAX_BYTES} bytes`,
-  })
-  .openapi({
-    description: `New password, ${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes.`,
-  });
-
 export const loginBodySchema = z.object({
   email: loginEmailSchema,
   password: passwordInputSchema,
@@ -40,7 +28,9 @@ export type LoginBody = z.infer<typeof loginBodySchema>;
 
 export const changePasswordBodySchema = z.object({
   currentPassword: passwordInputSchema,
-  newPassword: passwordSchema,
+  newPassword: passwordSchema.describe(
+    `New password, ${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes.`,
+  ),
 });
 export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>;
 

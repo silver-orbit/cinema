@@ -1,16 +1,5 @@
+import { passwordSchema } from '@repo/contracts';
 import { z } from 'zod';
-
-const utf8Encoder = new TextEncoder();
-const utf8ByteLength = (value: string) => utf8Encoder.encode(value).length;
-
-/**
- * 8–72 UTF-8 bytes (bcrypt limit).
- * TODO(#45): import `passwordSchema` from `@repo/contracts` once #45 merges.
- */
-export const passwordSchema = z
-  .string()
-  .refine((value) => utf8ByteLength(value) >= 8, 'Password must be at least 8 characters')
-  .refine((value) => utf8ByteLength(value) <= 72, 'Password must be at most 72 bytes');
 
 export const forgotPasswordSchema = z.object({
   email: z

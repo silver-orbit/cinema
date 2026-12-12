@@ -1,5 +1,5 @@
+import { PASSWORD_MAX_BYTES, passwordSchema } from '@repo/contracts';
 import { z } from 'zod';
-import { passwordSchema } from '@/features/auth/forgot-password.schema';
 
 const utf8Encoder = new TextEncoder();
 const utf8ByteLength = (value: string) => utf8Encoder.encode(value).length;
@@ -15,7 +15,10 @@ export const loginSchema = z.object({
   password: z
     .string()
     .min(1, 'Enter your password')
-    .refine((value) => utf8ByteLength(value) <= 72, 'Password must be at most 72 bytes'),
+    .refine(
+      (value) => utf8ByteLength(value) <= PASSWORD_MAX_BYTES,
+      `Password must be at most ${PASSWORD_MAX_BYTES} bytes`,
+    ),
   remember: z.boolean(),
 });
 

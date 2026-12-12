@@ -11,7 +11,7 @@ import {
   PasswordNotSetException,
   PasswordUnchangedException,
 } from '@/modules/auth/auth.errors';
-import { changePasswordBodySchema, passwordSchema } from '@/modules/auth/http/auth.dto';
+import { changePasswordBodySchema } from '@/modules/auth/http/auth.dto';
 import type { AuthIdentity } from '@/modules/auth/model/auth.model';
 import type { AuthRepository } from '@/modules/auth/model/auth.repository';
 import type { AuthService } from '@/modules/auth/services/auth.service';
@@ -239,14 +239,14 @@ describe('PasswordService', () => {
   });
 });
 
-describe('passwordSchema and changePasswordBodySchema', () => {
+describe('changePasswordBodySchema', () => {
   it.each([
     '12345678',
     'a'.repeat(72),
     // 6 characters, 8 UTF-8 bytes ('ậ' is 3 bytes).
     'mật123',
   ])('accepts 8–72 UTF-8 byte password %j', (value) => {
-    expect(passwordSchema.safeParse(value).success).toBe(true);
+    expect(changePasswordBodySchema.shape.newPassword.safeParse(value).success).toBe(true);
   });
 
   it.each([
@@ -256,7 +256,7 @@ describe('passwordSchema and changePasswordBodySchema', () => {
     // 25 characters, 75 UTF-8 bytes.
     'ậ'.repeat(25),
   ])('rejects out-of-range UTF-8 byte password %j', (value) => {
-    expect(passwordSchema.safeParse(value).success).toBe(false);
+    expect(changePasswordBodySchema.shape.newPassword.safeParse(value).success).toBe(false);
   });
 
   it('lets a short currentPassword pass validation so the service returns 422', () => {

@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES } from '@repo/contracts';
 import { ArrowLeftIcon, InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -279,7 +280,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
                 <FormControl>
                   <PasswordInput
                     autoComplete="new-password"
-                    placeholder="At least 8 characters"
+                    placeholder={`${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes`}
                     disabled={resetMutation.isPending}
                     {...field}
                   />
