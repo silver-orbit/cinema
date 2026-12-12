@@ -1,9 +1,9 @@
 import { defineRoutes, route } from '@/common/http';
 import { idParamsSchema } from '@/common/requests';
-import type { UsersController } from './users.controller';
+import type { AdminUsersController } from './admin-users.controller';
 import { listUsersQuerySchema, userPageResponseSchema, userResponseSchema } from './users.dto';
 
-export function usersRoutes(users: UsersController) {
+export function adminUsersRoutes(users: AdminUsersController) {
   return defineRoutes('/users', 'Users', [
     route({
       method: 'get',

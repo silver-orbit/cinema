@@ -77,7 +77,7 @@ Mỗi lần đăng nhập là một dòng. Phiên còn hiệu lực khi `revoked
 | `remember` | boolean. Có: idle 7 ngày, absolute 30 ngày. Không: cả hai 1 ngày |
 | `last_refreshed_at`, `idle_expires_at` | Mỗi lần refresh: `idle_expires_at = min(now + idle, absolute_expires_at)` |
 | `absolute_expires_at` | Không đổi sau khi tạo |
-| `revoked_at`, `revoked_reason` | `logout`, `logout_all`, `session_deleted`, `session_limit`, `replay`, `password_changed`, `password_reset`, `account_banned` |
+| `revoked_at`, `revoked_reason` | `logout`, `logout_all`, `session_deleted`, `session_limit`, `replay`, `password_changed`, `password_reset`, `account_banned`, `google_linked` |
 | `user_agent`, `ip_address` | Cho danh sách thiết bị |
 
 Index `(user_id, revoked_at)` và `(idle_expires_at)` (cho job dọn phiên hết hạn). Tối đa 5 phiên mỗi user: đăng nhập thêm thì thu hồi phiên refresh lâu nhất (`session_limit`).
@@ -122,9 +122,10 @@ Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(s
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
 | `id` | uuid | Khóa chính |
+| `idempotency_key` | text unique | Khóa chống tạo trùng việc gửi |
 | `type`, `recipient` | varchar(50), varchar(255) | Loại thông báo và người nhận |
-| `payload` | jsonb | Dữ liệu để gửi |
-| `status`, `attempts` | varchar(20), integer | Mặc định `pending` và 0 |
+| `payload` | jsonb | Dữ liệu để gửi (xóa `code` khi kết thúc) |
+| `status`, `attempts` | varchar(20), integer | `pending`, `sent`, `failed`; mặc định `pending` và 0 |
 | `last_error` | text null | Lỗi gần nhất |
 | `available_at` | timestamptz | Thời điểm được phép gửi |
 | `sent_at` | timestamptz null | Thời điểm gửi thành công |

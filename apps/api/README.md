@@ -13,11 +13,23 @@ Dịch vụ chính: tài khoản, phim, rạp, suất chiếu, giá vé, đặt 
 | `npm run openapi:lint` | Kiểm tra spec bằng Redocly |
 | `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
 
-Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này. Điền `JWT_SECRET` theo [file mẫu](.env.example) trước khi chạy server.
+Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api` và Redis. `server.ts` kiểm tra Postgres bằng `select 1` và mở kết nối Redis trước khi listen. API dùng `DATABASE_URL` và `REDIS_URL` cho hai kết nối này. Điền `JWT_SECRET` và `AUTH_OTP_SECRET` theo [file mẫu](.env.example) trước khi chạy server.
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
-Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch vụ của API. Sinh cặp khóa và đặt khóa công khai tương ứng ở notification theo [hướng dẫn token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch vụ của API. Sinh cặp khóa và đặt khóa công khai tương ứng ở notification theo [hướng dẫn token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ). `NotificationClient` (`src/modules/notification/`) dùng khóa này ký token Bearer cho từng lần gọi `POST /emails` tới `NOTIFICATION_URL` (mặc định `http://localhost:3002/api/v1`, timeout `NOTIFICATION_TIMEOUT_MS=5000`) và chuyển tiếp `x-request-id` theo hợp đồng template trong `@repo/backend`. Module cần gửi mail khai báo port trong `services/` của mình, `NotificationClient` thực thi và `app.module.ts` nối khi có luồng dùng; gọi gửi mail sau khi commit transaction, lỗi được ghi log và không làm hỏng kết quả của người dùng.
+
+### Google sign-in trên máy
+
+`POST /auth/google` cần `GOOGLE_CLIENT_ID`. Thiếu biến này thì route trả `503`, các route khác vẫn chạy. Mỗi người tự tạo một OAuth client cho localhost:
+
+1. Vào [Google Cloud Console](https://console.cloud.google.com/), tạo hoặc chọn một project.
+2. **Google Auth Platform → Branding**: điền tên app và email hỗ trợ. Ở **Audience**, chọn **External** và để trạng thái **Testing**, rồi thêm email Google dùng để thử vào **Test users**.
+3. **Clients → Create client**, Application type **Web application**.
+4. **Authorized JavaScript origins**: thêm `http://localhost:5173` (thêm `http://localhost:8080` nếu chạy web bằng Docker). Nút Google không dùng redirect, nên bỏ trống **Authorized redirect URIs**.
+5. Bấm **Create**, chép **Client ID** (dạng `<số>-<chuỗi>.apps.googleusercontent.com`) vào `GOOGLE_CLIENT_ID` trong `apps/api/.env`. Web dùng cùng Client ID này cho nút Google.
+
+API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat; nếu secret bị lộ, vào client đó tạo secret mới rồi xóa secret cũ. Client cho domain thật do lead tạo và đặt trên Render.
 
 ## Cấu trúc
 
@@ -35,17 +47,26 @@ Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch
 | GET | `/health` | Trạng thái dịch vụ |
 | GET | `/docs` | Swagger UI (`/docs/openapi.json` là spec) |
 | POST | `/api/v1/auth/login` | Đăng nhập bằng email và mật khẩu, nhận access token và refresh cookie |
+| POST | `/api/v1/auth/google` | Đăng nhập hoặc đăng ký bằng ID token của nút Google, nhận access token và refresh cookie |
 | POST | `/api/v1/auth/refresh` | Xoay vòng refresh cookie và cấp access token mới |
 | POST | `/api/v1/auth/logout` | Thu hồi phiên của refresh cookie và xóa cookie, trả 204 |
 | POST | `/api/v1/auth/logout-all` | Dùng Bearer token để thu hồi mọi phiên còn hiệu lực của người gọi, trả 204 |
+| GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập, có `hasPassword` để web chọn "đổi" hay "đặt" mật khẩu |
+| PATCH | `/api/v1/me` | Sửa `fullName`, `phone`, `dateOfBirth` (gửi `null` để xóa). Chỉ trường có gửi được cập nhật, body rỗng trả 400 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
+`/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
+
 Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. Nếu mật khẩu đúng, email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED` và tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`. Vượt giới hạn thử trả `429 TOO_MANY_REQUESTS`. Xem [spec OpenAPI](openapi.json) và [quy tắc đăng nhập và phiên](../../docs/features/auth.md#đăng-nhập-và-phiên).
+
+Google sign-in nhận `credential` (ID token) từ nút Google Identity Services ở web. API kiểm tra chữ ký bằng khóa công khai của Google, `iss`, `aud` bằng `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`, rồi xử lý theo thứ tự: tài khoản đã liên kết với Google `sub` này thì đăng nhập; có tài khoản cùng email thì liên kết vào; chưa có thì tạo khách hàng mới với email đã xác thực và không có mật khẩu. Nếu tài khoản cùng email chưa xác thực email, API xóa mật khẩu và thu hồi mọi phiên của nó (lý do `google_linked`) trước khi liên kết, vì người đăng ký trước có thể không phải chủ email. Token sai trả `422 AUTH.GOOGLE_TOKEN_INVALID`, email Google chưa xác thực trả `422 AUTH.GOOGLE_EMAIL_NOT_VERIFIED`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`, request khác đổi cùng tài khoản đồng thời trả `409 CONFLICT` (web thử lại), thiếu `GOOGLE_CLIENT_ID` trả `503`. Giới hạn 20 lần mỗi 15 phút theo IP.
 
 Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token không hợp lệ, hết hạn hoặc đã dùng trả `401 AUTH.INVALID_REFRESH_TOKEN`. Quá giới hạn 30 lần/phút theo IP trả `429 TOO_MANY_REQUESTS`. Logout-all chỉ xóa refresh cookie nếu nó thuộc cùng user với Bearer token.
 
 Các module khác nhận `AuthService` qua composition để gọi `createSession(trx, userId, { remember, client })` và `revokeSessions(trx, userId, reason, { exceptSessionId }?)`. Xem [thứ tự khóa](../../docs/architecture/backend.md#transaction-auth).
+
+Module `auth` còn cung cấp `OtpService` và `RedisOtpStore` (dùng chung cho xác thực email, quên mật khẩu và đổi email; không có endpoint riêng). Mã OTP gồm 6 chữ số, băm bằng HMAC-SHA256 với `AUTH_OTP_SECRET` và chỉ lưu trong Redis (`ttl = 600s`, `cooldown = 60s`, tối đa 5 lần nhập sai); kiểm mã trước khi mở transaction Postgres và cấp mã sau khi commit. Lỗi dùng chung gồm `422 AUTH.OTP_INVALID`, `422 AUTH.OTP_ATTEMPTS_EXCEEDED`, `429 AUTH.OTP_RESEND_TOO_SOON` (kèm `Retry-After`) và `503 SERVICE_UNAVAILABLE` khi Redis không phản hồi. Xem [thiết kế OTP trong Redis](../../docs/architecture/redis.md#otp).
 
 ## Bảng dữ liệu (schema `api`)
 
@@ -60,6 +81,6 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 ## Test
 
-`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ.
+`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
 
-Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit login và refresh dùng Redis qua `TEST_REDIS_URL`.
+Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP (`test/auth/otp.int.test.ts`) dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/auth/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.

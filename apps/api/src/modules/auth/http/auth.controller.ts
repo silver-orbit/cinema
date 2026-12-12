@@ -1,34 +1,64 @@
 import { AppException } from '@repo/backend';
 import { SuccessResponse } from '@repo/contracts';
 import type { Request, Response } from 'express';
-import { toAccessTokenDto, type AccessTokenResponse, type LoginBody } from './auth.dto';
+import {
+  toAccessTokenDto,
+  type AccessTokenResponse,
+  type GoogleSignInBody,
+  type LoginBody,
+} from './auth.dto';
 import { InvalidRefreshTokenException } from '../auth.errors';
+import type { ClientInfo } from '../model/auth.model';
 import type { AuthService } from '../services/auth.service';
+import type { GoogleSignInService } from '../services/google-sign-in.service';
 import { clearRefreshCookie, setRefreshCookie } from './refresh-cookie';
 
+function clientInfo(req: Request): ClientInfo {
+  return {
+    userAgent: req.get('user-agent')?.slice(0, 512) ?? null,
+    ipAddress: req.ip ?? null,
+  };
+}
+
+function logFailure(req: Request, message: string) {
+  return (err: unknown): never => {
+    if (err instanceof AppException) {
+      req.log.warn({ code: err.code, ip: req.ip, requestId: req.id }, message);
+    }
+    throw err;
+  };
+}
+
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly google: GoogleSignInService,
+  ) {}
 
   async login(
     { email, password, remember }: LoginBody,
     req: Request,
     res: Response,
   ): Promise<AccessTokenResponse> {
-    const client = {
-      userAgent: req.get('user-agent')?.slice(0, 512) ?? null,
-      ipAddress: req.ip ?? null,
-    };
     const result = await this.auth
-      .login({ email, password, remember, client })
-      .catch((err: unknown) => {
-        if (err instanceof AppException) {
-          req.log.warn({ code: err.code, ip: req.ip, requestId: req.id }, 'login failed');
-        }
-        throw err;
-      });
+      .login({ email, password, remember, client: clientInfo(req) })
+      .catch(logFailure(req, 'login failed'));
     setRefreshCookie(res, result);
     return SuccessResponse.of(toAccessTokenDto(result));
   }
+
+  async googleSignIn(
+    { credential, remember }: GoogleSignInBody,
+    req: Request,
+    res: Response,
+  ): Promise<AccessTokenResponse> {
+    const result = await this.google
+      .signIn({ credential, remember, client: clientInfo(req) })
+      .catch(logFailure(req, 'google sign-in failed'));
+    setRefreshCookie(res, result);
+    return SuccessResponse.of(toAccessTokenDto(result));
+  }
+
   async refresh(refreshToken: string | undefined, res: Response): Promise<AccessTokenResponse> {
     const result = await this.auth.refresh(refreshToken).catch((err: unknown) => {
       if (err instanceof InvalidRefreshTokenException) clearRefreshCookie(res);

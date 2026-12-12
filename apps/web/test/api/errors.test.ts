@@ -9,10 +9,47 @@ describe('getErrorMessage', () => {
     );
   });
 
+  it.each([
+    ['AUTH.INVALID_CREDENTIALS', 'Incorrect email or password.'],
+    ['AUTH.ACCOUNT_BANNED', 'This account has been locked. Contact support for help.'],
+    ['AUTH.EMAIL_NOT_VERIFIED', 'Verify your email to continue.'],
+    ['USER.EMAIL_TAKEN', 'This email is already registered. Sign in instead.'],
+    ['AUTH.OTP_RESEND_TOO_SOON', 'A code was sent recently. Wait a moment and try again.'],
+    ['AUTH.GOOGLE_TOKEN_INVALID', 'Google sign-in failed. Please try again.'],
+    ['AUTH.GOOGLE_EMAIL_NOT_VERIFIED', 'Your Google email is not verified.'],
+    ['SERVICE_UNAVAILABLE', 'The service is temporarily unavailable. Please try again later.'],
+  ])('maps %s to a user-facing message', (code, message) => {
+    expect(getErrorMessage(new ApiError(400, code, 'raw'))).toBe(message);
+  });
+
   it('falls back for unknown codes and non-API errors', () => {
     const fallback = 'Something went wrong. Please try again.';
     expect(getErrorMessage(new ApiError(500, 'INTERNAL', 'Boom'))).toBe(fallback);
     expect(getErrorMessage(new Error('boom'))).toBe(fallback);
+  });
+
+  it('includes Retry-After seconds on 429 when available, otherwise falls back to generic retry', () => {
+    expect(
+      getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down', [], undefined, 45)),
+    ).toBe('Too many requests. Try again in 45 seconds.');
+    expect(
+      getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down', [], undefined, 1)),
+    ).toBe('Too many requests. Try again in 1 second.');
+    expect(getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down'))).toBe(
+      'Too many requests. Wait a moment and try again.',
+    );
+  });
+
+  it('maps OTP and service unavailable error codes', () => {
+    expect(getErrorMessage(new ApiError(422, 'AUTH.OTP_INVALID', 'Invalid'))).toBe(
+      'The code is invalid or expired. Please try again.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'AUTH.OTP_ATTEMPTS_EXCEEDED', 'Exceeded'))).toBe(
+      'Too many incorrect attempts. Request a new code and try again.',
+    );
+    expect(getErrorMessage(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down'))).toBe(
+      'The service is temporarily unavailable. Please try again later.',
+    );
   });
 });
 

@@ -48,9 +48,8 @@ Quy tắc nghiệp vụ ở [Auth](../features/auth.md#đăng-ký-và-xác-thự
 **Nhập mã**: một Lua script chạy nguyên tử:
 
 1. Không có key (hết hạn, đã dùng, chưa gửi): trả `INVALID`.
-2. `HINCRBY attempts 1`. Lớn hơn 5 thì `DEL` key, trả `ATTEMPTS_EXCEEDED`.
-3. `codeHash` khác hash của mã vừa nhập: trả `INVALID`, giữ key.
-4. Đúng: `DEL` key, trả `target`.
+2. Khớp `codeHash`: `DEL` key, trả `target`.
+3. Sai `codeHash`: `HINCRBY attempts 1`. Từ lần sai thứ 5 (`attempts >= 5`) thì `DEL` key, trả `ATTEMPTS_EXCEEDED`; bốn lần sai đầu trả `INVALID`, giữ key.
 
 Hai request cùng gửi một mã đúng thì chỉ một request qua; hai request sai cùng lúc vẫn được đếm đủ.
 

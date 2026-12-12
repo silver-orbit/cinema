@@ -1,6 +1,6 @@
 # @repo/backend
 
-Phần hạ tầng dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client gọi dịch vụ khác, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ không nằm ở đây.
+Phần hạ tầng và hợp đồng nội bộ dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client cùng schema hợp đồng gọi giữa các dịch vụ, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ riêng của từng dịch vụ không nằm ở đây.
 
 Package xuất thẳng mã TypeScript (`src/`), không có bước build riêng. App chạy dev bằng `tsx`, còn khi build thì tsup gom code của package vào `dist/` của app.
 
@@ -178,6 +178,8 @@ Trên Render, request đi qua load balancer. App phải đặt `app.set('trust p
 
 Import từ `@repo/backend/redis`. `createRedis(env, logger)` dùng `REDIS_URL` và trả về client để app quản lý vòng đời kết nối. Client tự kết nối lại khi mất mạng và ghi lỗi kết nối ở mức `warn`. Xem [quy ước Redis](../../docs/architecture/redis.md).
 
+Client chờ tối đa 5 giây cho các lệnh thông thường, kể cả khi đã gửi lệnh và đang chờ phản hồi. Nếu hết hạn sau khi gửi, Redis có thể đã thực hiện lệnh. Khi gặp lỗi này, tránh tự gửi lại thao tác như xác minh OTP vì thao tác đó có thể đã dùng mã hoặc tăng số lần nhập sai.
+
 ## Khởi động server
 
 ```ts
@@ -275,6 +277,8 @@ try {
 | Không kết nối được, trả HTML (ví dụ 502 của proxy), sai envelope hoặc `data` sai schema | `ServiceUnavailableException` | 503 |
 
 Chỉ bắt những mã cần xử lý riêng, còn lại để error handler trả 503.
+
+Hợp đồng dữ liệu giữa hai backend (danh sách template, kiểu dữ liệu và schema Zod của body/response khi gọi nhau, ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
 
 ## Database
 

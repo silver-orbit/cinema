@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
+import { RequireAuth } from '@/features/auth/require-auth';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
@@ -23,7 +24,20 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'login',
-            lazy: () => import('@/features/auth/login').then((m) => ({ Component: m.Login })),
+            lazy: () =>
+              import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
+          },
+          {
+            path: 'register',
+            lazy: () =>
+              import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
+          },
+          {
+            path: 'forgot-password',
+            lazy: () =>
+              import('@/features/auth/forgot-password').then((m) => ({
+                Component: m.ForgotPassword,
+              })),
           },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
@@ -38,8 +52,14 @@ export const routes: RouteObject[] = [
           { path: '*', Component: NotFound },
         ],
       },
-      { path: '/admin', Component: AdminLayout },
-      { path: '/staff', Component: StaffLayout },
+      {
+        element: <RequireAuth permission="users:read" />,
+        children: [{ path: '/admin', Component: AdminLayout }],
+      },
+      {
+        element: <RequireAuth roles={['staff', 'manager', 'admin']} />,
+        children: [{ path: '/staff', Component: StaffLayout }],
+      },
     ],
   },
 ];

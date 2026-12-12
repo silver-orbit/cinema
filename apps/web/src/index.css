@@ -7,6 +7,7 @@
  */
 @theme {
   --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Tektur', ui-sans-serif, system-ui, sans-serif;
 
   /* Backgrounds and surfaces */
   --color-background: #191b24;
@@ -40,6 +41,10 @@
   --color-error: #ffb4ab;
   --color-required: #ffb4ab;
 
+  /* Feedback (toast and alert icons), reusing the age badge palette */
+  --color-success: var(--color-age-p);
+  --color-warning: var(--color-age-t13);
+
   /* Borders, inputs, focus */
   --color-border: rgb(255 255 255 / 0.063);
   --color-input: rgb(255 255 255 / 0.1);
@@ -47,6 +52,7 @@
 
   /* Age rating badges */
   --color-age-p: #10b981;
+  --color-age-k: #3b82f6;
   --color-age-t13: #fbbf24;
   --color-age-t16: #f97316;
   --color-age-t18: #dc2626;
@@ -76,5 +82,12 @@
   /* 2px yellow focus ring from the design. */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }

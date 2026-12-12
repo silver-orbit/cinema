@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { sendEmailResponseSchema } from '@/modules/emails';
 import { createTestApp, signAsApi } from './helpers';
 
 const app = createTestApp();
@@ -37,12 +38,33 @@ describe('app', () => {
     });
   });
 
-  it('lets a valid token reach the current not-found handler', async () => {
+  it('validates body on POST /api/v1/emails when given a valid service token', async () => {
     const token = await signAsApi('notification', 'emails:send');
-    const res = await request(app).post('/api/v1/emails').set('authorization', `Bearer ${token}`);
+    const res = await request(app)
+      .post('/api/v1/emails')
+      .set('authorization', `Bearer ${token}`)
+      .send({ template: 'unknown', to: 'bad' });
 
-    expect(res.status).toBe(404);
-    expect(res.body.code).toBe('NOT_FOUND');
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION');
+  });
+
+  it('accepts a valid email request with 202 and returns the message id', async () => {
+    const token = await signAsApi('notification', 'emails:send');
+    const res = await request(app)
+      .post('/api/v1/emails')
+      .set('authorization', `Bearer ${token}`)
+      .send({
+        template: 'email-verification',
+        to: 'user@cinema.local',
+        idempotencyKey: 'http-test-1',
+        data: { fullName: 'Nguyen Van A', code: '123456', expiresInMinutes: 10 },
+      });
+
+    expect(res.status).toBe(202);
+    const parsed = sendEmailResponseSchema.parse(res.body);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data.id).toBeTruthy();
   });
 
   it('preserves the response for an unknown method on the email path', async () => {

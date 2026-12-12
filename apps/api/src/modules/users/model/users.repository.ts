@@ -2,7 +2,13 @@ import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import { toOffset, toOrderBy } from '@/common/requests';
-import type { ListUsersParams, NewUser, User, UserSortField } from './users.model';
+import type {
+  ListUsersParams,
+  NewUser,
+  UpdateProfileParams,
+  User,
+  UserSortField,
+} from './users.model';
 
 type UserRow = {
   id: string;
@@ -93,6 +99,20 @@ export class UsersRepository {
     return row && toUser(row);
   }
 
+  /** Writes the profile columns only, so a request body can never reach `role`, `status` or `email`. */
+  async updateProfile(id: string, params: UpdateProfileParams): Promise<User | undefined> {
+    const columns: Partial<Pick<UserRow, 'full_name' | 'phone' | 'date_of_birth'>> = {};
+    if (params.fullName !== undefined) columns.full_name = params.fullName;
+    if (params.phone !== undefined) columns.phone = params.phone;
+    if (params.dateOfBirth !== undefined) columns.date_of_birth = params.dateOfBirth;
+
+    const [row] = await this.users()
+      .where({ id })
+      .update({ ...columns, updated_at: this.db.fn.now() })
+      .returning<UserRow[]>(USER_COLUMNS);
+    return row && toUser(row);
+  }
+
   async createIfEmailFree(user: NewUser): Promise<User | undefined> {
     const [row] = await this.users()
       .insert({
@@ -105,6 +125,14 @@ export class UsersRepository {
       .ignore()
       .returning<UserRow[]>(USER_COLUMNS);
     return row && toUser(row);
+  }
+
+  /** Keeps an earlier verification time. */
+  async markEmailVerified(id: string, at: Date): Promise<void> {
+    await this.users()
+      .where({ id })
+      .whereNull('email_verified_at')
+      .update({ email_verified_at: at, updated_at: at });
   }
 }
 

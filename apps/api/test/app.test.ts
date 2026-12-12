@@ -91,10 +91,12 @@ describe('app', () => {
       refreshCookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
     });
     expect(Object.keys(res.body.paths).sort()).toEqual([
+      '/auth/google',
       '/auth/login',
       '/auth/logout',
       '/auth/logout-all',
       '/auth/refresh',
+      '/me',
       '/users',
       '/users/{id}',
     ]);
