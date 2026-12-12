@@ -5,6 +5,7 @@ import { noStore, requireAllowedOrigin } from '@/common/middlewares';
 import type { AuthController } from './auth.controller';
 import {
   accessTokenResponseSchema,
+  changePasswordBodySchema,
   googleSignInBodySchema,
   loginBodySchema,
   loginEmailSchema,
@@ -23,6 +24,7 @@ const RATE_LIMIT = {
   LOGIN_EMAIL: 'login-email',
   GOOGLE_IP: 'google-ip',
   REFRESH: 'refresh',
+  PASSWORD_CHANGE: 'password-change',
 } as const;
 
 /** The body is not validated yet. */
@@ -149,6 +151,33 @@ export function authRoutes(
       responseHeaders: clearRefreshCookieHeaders.partial(),
       handler: ({ auth: { userId }, cookies, res }) =>
         auth.logoutAll(userId, cookies[REFRESH_COOKIE], res),
+    }),
+
+    route({
+      method: 'post',
+      path: '/password/change',
+      operationId: 'changePassword',
+      summary: 'Change my password',
+      description:
+        'Verifies the current password, sets a new 8–72 UTF-8 byte password, and revokes every ' +
+        'other active session of the caller. Returns 422 AUTH.CURRENT_PASSWORD_INVALID when the ' +
+        'current password is wrong, AUTH.PASSWORD_NOT_SET when the account only signs in with ' +
+        'Google (use forgot password to set one), or AUTH.PASSWORD_UNCHANGED when the new ' +
+        'password matches the current password.',
+      access: 'authenticated',
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.PASSWORD_CHANGE,
+          limit: 5,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => req.auth?.userId ?? clientIpKey(req),
+          store,
+        }),
+      ],
+      request: { body: changePasswordBodySchema },
+      status: 204,
+      errors: [422],
+      handler: ({ auth: caller, body, req }) => auth.changePassword(caller, body, req),
     }),
   ]);
 }
