@@ -5,13 +5,17 @@ import type { RouteGroup } from '@/common/http';
 import type { UsersRepository } from '@/modules/users';
 import { AuthController } from './http/auth.controller';
 import { authRoutes } from './http/auth.routes';
+import { MeSessionsController } from './http/me-sessions.controller';
+import { meSessionsRoutes } from './http/me-sessions.routes';
 import { AuthRepository } from './model/auth.repository';
 import { AuthService } from './services/auth.service';
 import { GoogleIdTokenVerifier } from './services/google-id-token.verifier';
 import { GoogleSignInService } from './services/google-sign-in.service';
+import { SessionsService } from './services/sessions.service';
 
 export type AuthModule = {
   routes: RouteGroup;
+  meRoutes: RouteGroup;
   auth: AuthService;
 };
 
@@ -37,8 +41,10 @@ export function createAuthModule(
     auth,
     new GoogleIdTokenVerifier(googleClientId),
   );
+  const sessions = new SessionsService(db, users, repository);
   return {
     routes: authRoutes(new AuthController(auth, google), allowedOrigins, rateLimitStore),
+    meRoutes: meSessionsRoutes(new MeSessionsController(sessions)),
     auth,
   };
 }
