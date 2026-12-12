@@ -1,6 +1,6 @@
 # Dựng môi trường cloud
 
-Các bước tạo tài khoản, key và cấu hình để dựng lại staging hoặc production từ đầu. Cách workflow dùng các cấu hình này xem [Deploy](../workflows/deploy.md).
+Các bước tạo tài khoản, key và cấu hình để dựng lại staging hoặc production từ đầu. Cách workflow dùng các cấu hình này xem [Deploy](../workflow/deploy.md).
 
 Trong file, `<domain>` là domain của nhóm, `<env>` là `staging` hoặc `production`. Tên service và tên biến phải giữ đúng như dưới đây vì workflow tìm theo tên. Không dán key, mật khẩu hay connection string vào repo, issue hay chat.
 
@@ -48,7 +48,7 @@ Mỗi môi trường ba service. **New** → **Web Service** → **Existing Imag
 | Image | `ghcr.io/<owner>/cinema/<app>:staging`, credential `ghcr-cinema`. Lần deploy sau do workflow chọn image |
 | Name | `cinema-<app>-staging` cho staging, `cinema-<app>` cho production |
 | Region, plan | Singapore, Free |
-| Environment | Theo bảng [biến trên cloud](../workflows/deploy.md#secret-và-biến). Không đặt `PORT`, `NODE_ENV` |
+| Environment | Theo bảng [biến trên cloud](../workflow/deploy.md#secret-và-biến). Không đặt `PORT`, `NODE_ENV` |
 | Health Check Path | `/health` |
 | Auto-Deploy | Off |
 
@@ -131,4 +131,4 @@ curl https://api-staging.<domain>/health        # {"status":"ok","service":"api"
 curl -I https://staging.<domain>                # 200
 ```
 
-Thay `api-staging.` bằng `api.` để kiểm production. Payment và notification kiểm qua URL `onrender.com` của service. Sau đó chạy workflow Staging (hoặc Release rồi Production) và xem [Deploy](../workflows/deploy.md).
+Thay `api-staging.` bằng `api.` để kiểm production. Payment và notification kiểm qua URL `onrender.com` của service. Sau đó chạy workflow Staging (hoặc Release rồi Production) và xem [Deploy](../workflow/deploy.md).

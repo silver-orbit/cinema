@@ -57,4 +57,4 @@ Khi muốn thử image dùng để publish, dừng các app đang chạy trực 
 - `npm run format:check` kiểm tra format bằng Prettier.
 - `npm run check` chạy lint, typecheck, unit test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
 
-Xem thêm [Docker](../infra/docker.md) và [CI](../workflows/ci.md).
+Xem thêm [Docker](../infra/docker.md) và [CI](../workflow/ci.md).

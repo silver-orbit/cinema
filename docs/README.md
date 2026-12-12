@@ -8,9 +8,9 @@
 
 ## GitHub Actions
 
-- [CI](workflows/ci.md)
-- [Deploy staging, release và production](workflows/deploy.md)
-- [Sao lưu và khôi phục database](workflows/backup.md)
+- [CI](workflow/ci.md)
+- [Deploy staging, release và production](workflow/deploy.md)
+- [Sao lưu và khôi phục database](workflow/backup.md)
 
 ## Kiến trúc
 

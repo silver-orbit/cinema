@@ -52,8 +52,8 @@ Xem [kiến trúc backend](backend.md) để biết cách tổ chức code của
 
 Trên cloud, web và API dùng subdomain của cùng domain, môi trường staging thêm hậu tố `-staging` (ví dụ `api.<domain>` và `api-staging.<domain>`). Payment và notification không phục vụ trình duyệt nên dùng URL mặc định của Render. Vì web và API cùng site, trình duyệt vẫn gửi cookie refresh `SameSite=Strict` khi web gọi thẳng API. API chỉ cho phép origin của web qua CORS và kiểm tra `Origin` ở các endpoint dùng cookie. Khi chạy local, Vite hoặc Nginx chuyển tiếp `/api` nên web và API cùng origin.
 
-Image backend mặc định dùng `NODE_ENV=production`. Luồng deploy xem [Deploy](../workflows/deploy.md).
+Image backend mặc định dùng `NODE_ENV=production`. Luồng deploy xem [Deploy](../workflow/deploy.md).
 
 Khi phát triển hằng ngày, chạy `npm run docker:infra` rồi `npm run dev`. Để chạy cả hệ thống bằng Docker, dùng `npm run docker:up`.
 
-Xem thêm [Docker](../infra/docker.md), [CI](../workflows/ci.md) và [quy ước nhánh](../conventions/branching.md).
+Xem thêm [Docker](../infra/docker.md), [CI](../workflow/ci.md) và [quy ước nhánh](../conventions/branching.md).

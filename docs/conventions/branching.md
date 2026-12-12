@@ -22,7 +22,7 @@ Mọi thay đổi vào `main` và `develop` đều đi qua PR theo [ruleset](rul
 2. Mở PR vào `develop` và dùng **squash merge**. Commit trên `develop` lấy tiêu đề của PR.
 3. Merge vào `develop` chạy workflow `staging` để tự deploy staging.
 4. Cuối sprint, mở PR từ `develop` vào `main` và dùng **merge commit** để giữ lịch sử commit khi release.
-5. Chạy workflow Release trên `main` để tạo version `vX.Y.Z` từ image đang chạy trên staging, rồi chạy workflow Production với version đó. Xem [Deploy](../workflows/deploy.md#release).
+5. Chạy workflow Release trên `main` để tạo version `vX.Y.Z` từ image đang chạy trên staging, rồi chạy workflow Production với version đó. Xem [Deploy](../workflow/deploy.md#release).
 
 Vì `develop` là nhánh mặc định, GitHub tự đóng issue khi merge PR có `Closes #N` vào nhánh này.
 
