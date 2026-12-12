@@ -80,4 +80,4 @@ docker compose -f docker/compose.yaml run --rm --build -e TRUST_PROXY=0 -p 127.0
 
 Mở `http://127.0.0.1:3000/health` hoặc `http://127.0.0.1:3000/docs`. Chế độ này gọi trực tiếp vào API nên đặt `TRUST_PROXY=0`.
 
-Image được build và đẩy lên GHCR trong [workflow staging](../workflow/deploy.md#staging). Render lấy image backend từ GHCR; web chạy trên Vercel (xem [môi trường](../architecture/overview.md#môi-trường)).
+Image được build và đẩy lên GHCR trong [workflow staging](../workflows/deploy.md#staging). Render lấy image backend từ GHCR; web chạy trên Vercel (xem [môi trường](../architecture/overview.md#môi-trường)).

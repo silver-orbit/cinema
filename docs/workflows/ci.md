@@ -24,7 +24,7 @@ Script [detect-changes.sh](../../.github/scripts/detect-changes.sh) chọn app t
 
 Merge vào `develop` tự deploy staging. Luồng deploy, môi trường, secret và biến xem [Deploy](deploy.md).
 
-Workflow [Database Backup](../../.github/workflows/backup.yml) sao lưu database staging và production hằng ngày. Xem cách chạy tay và khôi phục trong [Backup và khôi phục](deploy.md#backup-và-khôi-phục).
+Workflow [Database Backup](../../.github/workflows/backup.yml) sao lưu database staging và production hằng ngày. Xem cách chạy tay và khôi phục trong [Backup và khôi phục](backup.md).
 
 ## Kiểm tra trên máy
 

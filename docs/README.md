@@ -5,7 +5,12 @@
 - [Chạy local](setup/local-development.md)
 - [Dựng môi trường cloud](setup/cloud.md)
 - [Docker](infra/docker.md)
-- [CI](workflow/ci.md) và [Deploy](workflow/deploy.md)
+
+## GitHub Actions
+
+- [CI](workflows/ci.md)
+- [Deploy staging, release và production](workflows/deploy.md)
+- [Sao lưu và khôi phục database](workflows/backup.md)
 
 ## Kiến trúc
 

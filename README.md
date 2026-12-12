@@ -83,11 +83,11 @@ flowchart LR
 
 | Bước | Khi nào | Làm gì |
 | --- | --- | --- |
-| [CI](docs/workflow/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format và audit. Chạy lint, unit test với coverage, test tích hợp, build và typecheck cho app bị ảnh hưởng (`turbo --affected`). Build image khi PR vào `main` |
-| [Staging](docs/workflow/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
-| [Release](docs/workflow/deploy.md#release) | Manual trên `main` | Tạo version `vX.Y.Z`: gắn tag cho image `staging` đang chạy (không build lại), tạo GitHub Release. Không deploy |
-| [Production](docs/workflow/deploy.md#production) | Manual, nhập version | Deploy version có sẵn lên Render và Vercel sau khi lead duyệt. Chạy với version cũ để rollback |
-| [Database Backup](docs/workflow/deploy.md#backup-và-khôi-phục) | Hằng ngày lúc 02:00 giờ Việt Nam hoặc chạy tay | Sao lưu database staging và production lên Cloudflare R2, giữ 30 ngày |
+| [CI](docs/workflows/ci.md) | Mỗi PR vào `develop` hoặc `main` | Kiểm tra tiêu đề PR, format và audit. Chạy lint, unit test với coverage, test tích hợp, build và typecheck cho app bị ảnh hưởng (`turbo --affected`). Build image khi PR vào `main` |
+| [Staging](docs/workflows/deploy.md#staging) | Merge vào `develop` | Build image backend lên GHCR, deploy lên Render và chờ Render báo deploy `live`, gắn tag `staging`; deploy web lên Vercel |
+| [Release](docs/workflows/deploy.md#release) | Manual trên `main` | Tạo version `vX.Y.Z`: gắn tag cho image `staging` đang chạy (không build lại), tạo GitHub Release. Không deploy |
+| [Production](docs/workflows/deploy.md#production) | Manual, nhập version | Deploy version có sẵn lên Render và Vercel sau khi lead duyệt. Chạy với version cũ để rollback |
+| [Database Backup](docs/workflows/backup.md) | Hằng ngày lúc 02:00 giờ Việt Nam hoặc chạy tay | Sao lưu database staging và production lên Cloudflare R2, giữ 30 ngày |
 
 | Môi trường | Backend | Web | Database |
 | --- | --- | --- | --- |

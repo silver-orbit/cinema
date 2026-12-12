@@ -2,7 +2,7 @@
 
 Dịch vụ thanh toán: tạo thanh toán cho đơn, nhận kết quả từ payOS hoặc bản giả lập rồi báo về `api` qua webhook ký HMAC. Cổng mặc định `3001`.
 
-Express 5, TypeScript, ESM, Knex. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Biến đặt trên Render xem [Deploy](../../docs/workflow/deploy.md#secret-và-biến).
+Express 5, TypeScript, ESM, Knex. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Biến đặt trên Render xem [Deploy](../../docs/workflows/deploy.md#secret-và-biến).
 
 ## Lệnh
 
