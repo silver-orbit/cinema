@@ -176,5 +176,5 @@ Token sai trên route `optional` trả 401 để web refresh rồi gọi lại v
 
 ## Tham chiếu
 
-- Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Các operation quản lý phiên gồm `login`, `refreshToken`, `logout` và `logoutAll`. Quản trị đọc người dùng dùng `listUsers`, `getUser`.
+- Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Các operation quản lý phiên gồm `login`, `refreshToken`, `logout`, `logoutAll` và `changePassword`. Quản trị đọc người dùng dùng `listUsers`, `getUser`.
 - Cấu hình xem [API](../../apps/api/.env.example), [web](../../apps/web/.env.example) và [notification](../../apps/notification/.env.example).

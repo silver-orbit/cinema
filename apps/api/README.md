@@ -51,6 +51,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/auth/refresh` | Xoay vòng refresh cookie và cấp access token mới |
 | POST | `/api/v1/auth/logout` | Thu hồi phiên của refresh cookie và xóa cookie, trả 204 |
 | POST | `/api/v1/auth/logout-all` | Dùng Bearer token để thu hồi mọi phiên còn hiệu lực của người gọi, trả 204 |
+| POST | `/api/v1/auth/password/change` | Đổi mật khẩu bằng mật khẩu hiện tại và thu hồi các thiết bị khác, trả 204 |
 | GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập, có `hasPassword` để web chọn "đổi" hay "đặt" mật khẩu |
 | PATCH | `/api/v1/me` | Sửa `fullName`, `phone`, `dateOfBirth` (gửi `null` để xóa). Chỉ trường có gửi được cập nhật, body rỗng trả 400 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
@@ -63,6 +64,8 @@ Login trả `401 AUTH.INVALID_CREDENTIALS` cho thông tin đăng nhập sai. N�
 Google sign-in nhận `credential` (ID token) từ nút Google Identity Services ở web. API kiểm tra chữ ký bằng khóa công khai của Google, `iss`, `aud` bằng `GOOGLE_CLIENT_ID`, hạn dùng và `email_verified`, rồi xử lý theo thứ tự: tài khoản đã liên kết với Google `sub` này thì đăng nhập; có tài khoản cùng email thì liên kết vào; chưa có thì tạo khách hàng mới với email đã xác thực và không có mật khẩu. Nếu tài khoản cùng email chưa xác thực email, API xóa mật khẩu và thu hồi mọi phiên của nó (lý do `google_linked`) trước khi liên kết, vì người đăng ký trước có thể không phải chủ email. Token sai trả `422 AUTH.GOOGLE_TOKEN_INVALID`, email Google chưa xác thực trả `422 AUTH.GOOGLE_EMAIL_NOT_VERIFIED`, tài khoản bị khóa trả `403 AUTH.ACCOUNT_BANNED`, request khác đổi cùng tài khoản đồng thời trả `409 CONFLICT` (web thử lại), thiếu `GOOGLE_CLIENT_ID` trả `503`. Giới hạn 20 lần mỗi 15 phút theo IP.
 
 Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token không hợp lệ, hết hạn hoặc đã dùng trả `401 AUTH.INVALID_REFRESH_TOKEN`. Quá giới hạn 30 lần/phút theo IP trả `429 TOO_MANY_REQUESTS`. Logout-all chỉ xóa refresh cookie nếu nó thuộc cùng user với Bearer token.
+
+Đổi mật khẩu (`POST /api/v1/auth/password/change`) dùng `access: 'authenticated'`. Mật khẩu mới dài 8–72 byte UTF-8. Sai mật khẩu hiện tại trả `422 AUTH.CURRENT_PASSWORD_INVALID`, tài khoản chưa có mật khẩu (chỉ đăng nhập Google) trả `422 AUTH.PASSWORD_NOT_SET`, mật khẩu mới trùng mật khẩu cũ trả `422 AUTH.PASSWORD_UNCHANGED`. Đổi thành công thu hồi các phiên khác của người gọi (`password_changed`) và giữ nguyên phiên hiện tại; giới hạn 5 lần mỗi 15 phút theo người dùng (`password-change`).
 
 Các module khác nhận `AuthService` qua composition để gọi `createSession(trx, userId, { remember, client })` và `revokeSessions(trx, userId, reason, { exceptSessionId }?)`. Xem [thứ tự khóa](../../docs/architecture/backend.md#transaction-auth).
 
