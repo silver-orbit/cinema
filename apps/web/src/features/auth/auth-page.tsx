@@ -2,8 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm, type FieldPath, type FieldValues, type UseFormReturn } from 'react-hook-form';
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
+import { ErrorCode } from '@/api/generated/model';
 import { login, signInWithGoogle } from '@/api/generated/endpoints/auth/auth';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import loginBackground from '@/assets/login-background.jpg';
@@ -29,10 +30,7 @@ import {
   type LoginFormValues,
   type RegisterFormValues,
 } from '@/features/auth/auth.schema';
-import {
-  GoogleSignInButton,
-  isGoogleSignInConfigured,
-} from '@/features/auth/google-sign-in-button';
+import { GoogleSignInButton } from '@/features/auth/google-sign-in-button';
 import { useRegister } from '@/features/auth/register.api';
 import { safeReturnTo } from '@/features/auth/return-to';
 import { signIn, useSession } from '@/features/auth/session';
@@ -83,7 +81,7 @@ export function AuthPage() {
   const [searchParams] = useSearchParams();
   const { status } = useSession();
   const returnTo = searchParams.get('returnTo');
-  const isRegister = location.pathname === '/register';
+  const isRegister = useMatch('/register') !== null;
 
   if (status === 'authenticated') {
     return <Navigate replace to={safeReturnTo(returnTo)} />;
@@ -167,7 +165,7 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
       navigate(safeReturnTo(returnTo), { replace: true });
     },
     onError: (error, variables) => {
-      if (error instanceof ApiError && error.code === 'AUTH.EMAIL_NOT_VERIFIED') {
+      if (error instanceof ApiError && error.code === ErrorCode.AUTHEMAIL_NOT_VERIFIED) {
         navigate(verifyEmailPath(variables.email, returnTo));
         return;
       }
@@ -271,12 +269,8 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
         </form>
       </Form>
       {alertMessage && <Alert variant="error">{alertMessage}</Alert>}
-      {isGoogleSignInConfigured && (
-        <>
-          <Divider />
-          <GoogleSignInButton text="signin_with" onCredential={google.onCredential} />
-        </>
-      )}
+      <Divider />
+      <GoogleSignInButton text="signin_with" onCredential={google.onCredential} />
     </div>
   );
 }
@@ -301,7 +295,7 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
         navigate(verifyEmailPath(response.data.email, returnTo));
       },
       onError: (error) => {
-        if (error instanceof ApiError && error.code === 'USER.EMAIL_TAKEN') {
+        if (error instanceof ApiError && error.code === ErrorCode.USEREMAIL_TAKEN) {
           form.setError('email', { message: getErrorMessage(error) });
           return;
         }
@@ -395,12 +389,8 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
         </form>
       </Form>
       {alertMessage && <Alert variant="error">{alertMessage}</Alert>}
-      {isGoogleSignInConfigured && (
-        <>
-          <Divider />
-          <GoogleSignInButton text="signup_with" onCredential={google.onCredential} />
-        </>
-      )}
+      <Divider />
+      <GoogleSignInButton text="signup_with" onCredential={google.onCredential} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Button } from '@/components/ui/button';
 
 // Minimal typings for the Google Identity Services client (loaded from Google's CDN).
 type CredentialResponse = { credential?: string };
@@ -28,11 +29,6 @@ declare global {
   }
 }
 
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
-
-/** Whether the Google sign-in button can render (needs the public client ID). */
-export const isGoogleSignInConfigured = CLIENT_ID !== '';
-
 let scriptPromise: Promise<void> | undefined;
 
 function loadGisClient(): Promise<void> {
@@ -47,14 +43,38 @@ function loadGisClient(): Promise<void> {
   return scriptPromise;
 }
 
+function GoogleLogo() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A11.99 11.99 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42A11.98 11.98 0 0 0 12 0 11.99 11.99 0 0 0 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"
+      />
+    </svg>
+  );
+}
+
 type GoogleSignInButtonProps = {
   text: 'signin_with' | 'signup_with';
   onCredential: (credential: string) => void;
   disabled?: boolean;
 };
 
-/** Official GIS button. Renders nothing until VITE_GOOGLE_CLIENT_ID is configured. */
+/** Official GIS button when VITE_GOOGLE_CLIENT_ID is set, a disabled stand-in otherwise. */
 export function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignInButtonProps) {
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
   const divRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
 
@@ -64,13 +84,13 @@ export function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignI
 
   useEffect(() => {
     const element = divRef.current;
-    if (!CLIENT_ID || !element) return;
+    if (!clientId || !element) return;
 
     let cancelled = false;
     void loadGisClient().then(() => {
       if (cancelled || !window.google || !divRef.current) return;
       window.google.accounts.id.initialize({
-        client_id: CLIENT_ID,
+        client_id: clientId,
         callback: (response) => {
           if (response.credential) onCredentialRef.current(response.credential);
         },
@@ -87,9 +107,16 @@ export function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignI
     return () => {
       cancelled = true;
     };
-  }, [text]);
+  }, [clientId, text]);
 
-  if (!isGoogleSignInConfigured) return null;
+  if (!clientId) {
+    return (
+      <Button type="button" variant="outline" disabled className="h-10 w-full">
+        <GoogleLogo />
+        {text === 'signup_with' ? 'Sign up with Google' : 'Sign in with Google'}
+      </Button>
+    );
+  }
 
   return <div ref={divRef} aria-disabled={disabled} className="min-h-10 w-full" />;
 }

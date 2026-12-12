@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { login } from '@/api/generated/endpoints/auth/auth';
 import { AuthPage } from '@/features/auth/auth-page';
@@ -71,6 +71,10 @@ function fillLoginForm(email = 'member@cts.vn', password = 'secret123') {
   fireEvent.change(screen.getByLabelText(/Password/), { target: { value: password } });
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
@@ -120,13 +124,6 @@ describe('AuthPage login', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/verify-email'));
     expect(router.state.location.search).toBe('?email=new%40cts.vn');
-  });
-
-  it('hides the Google divider when sign-in is not configured', async () => {
-    renderAt('/login');
-
-    await screen.findByRole('button', { name: 'Sign in' });
-    expect(screen.queryByText('or')).not.toBeInTheDocument();
   });
 
   it('disables the submit while the request is pending', async () => {
@@ -191,6 +188,35 @@ describe('AuthPage tabs and register', () => {
       await screen.findByText('This email is already registered. Sign in instead.'),
     ).toBeInTheDocument();
     expect(signInMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthPage trailing-slash register route', () => {
+  it.each(['/register', '/register/'])(
+    'shows the Sign up tab and full name field at %s',
+    async (path) => {
+      renderAt(path);
+
+      expect(await screen.findByRole('tab', { name: 'Sign up' })).toHaveAttribute(
+        'data-state',
+        'active',
+      );
+      expect(await screen.findByLabelText(/Full name/)).toBeInTheDocument();
+    },
+  );
+});
+
+describe('AuthPage Google fallback', () => {
+  it('shows a disabled Google button when the client id is not configured', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '');
+
+    renderAt('/login');
+    const signInBtn = await screen.findByRole('button', { name: 'Sign in with Google' });
+    expect(signInBtn).toBeDisabled();
+
+    renderAt('/register');
+    const signUpBtn = await screen.findByRole('button', { name: 'Sign up with Google' });
+    expect(signUpBtn).toBeDisabled();
   });
 });
 

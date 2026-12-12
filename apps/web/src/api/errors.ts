@@ -1,5 +1,6 @@
 import { COMMON_ERROR_CODE } from '@repo/contracts';
 import { ApiError } from './client';
+import { ErrorCode } from './generated/model';
 
 // User-facing text per API error code (docs/architecture/api-contract.md).
 // Modules add their codes here, for example 'USER.NOT_FOUND'.
@@ -14,15 +15,16 @@ const MESSAGES: Record<string, string> = {
   [COMMON_ERROR_CODE.TOO_MANY_REQUESTS]: 'Too many requests. Wait a moment and try again.',
   [COMMON_ERROR_CODE.SERVICE_UNAVAILABLE]:
     'The service is temporarily unavailable. Please try again later.',
-  'AUTH.OTP_INVALID': 'The code is invalid or expired. Please try again.',
-  'AUTH.OTP_ATTEMPTS_EXCEEDED': 'Too many incorrect attempts. Request a new code and try again.',
-  'AUTH.INVALID_CREDENTIALS': 'Incorrect email or password.',
-  'AUTH.ACCOUNT_BANNED': 'This account has been locked. Contact support for help.',
-  'AUTH.EMAIL_NOT_VERIFIED': 'Verify your email to continue.',
-  'USER.EMAIL_TAKEN': 'This email is already registered. Sign in instead.',
-  'AUTH.OTP_RESEND_TOO_SOON': 'A code was sent recently. Wait a moment and try again.',
-  'AUTH.GOOGLE_TOKEN_INVALID': 'Google sign-in failed. Please try again.',
-  'AUTH.GOOGLE_EMAIL_NOT_VERIFIED': 'Your Google email is not verified.',
+  [ErrorCode.AUTHOTP_INVALID]: 'The code is invalid or expired. Please try again.',
+  [ErrorCode.AUTHOTP_ATTEMPTS_EXCEEDED]:
+    'Too many incorrect attempts. Request a new code and try again.',
+  [ErrorCode.AUTHINVALID_CREDENTIALS]: 'Incorrect email or password.',
+  [ErrorCode.AUTHACCOUNT_BANNED]: 'This account has been locked. Contact support for help.',
+  [ErrorCode.AUTHEMAIL_NOT_VERIFIED]: 'Verify your email to continue.',
+  [ErrorCode.USEREMAIL_TAKEN]: 'This email is already registered. Sign in instead.',
+  [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
+  [ErrorCode.AUTHGOOGLE_TOKEN_INVALID]: 'Google sign-in failed. Please try again.',
+  [ErrorCode.AUTHGOOGLE_EMAIL_NOT_VERIFIED]: 'Your Google email is not verified.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
