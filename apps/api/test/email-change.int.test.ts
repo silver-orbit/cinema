@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createLogger, type SendEmailBody } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
-import { SuccessResponse } from '@repo/contracts';
+import { COMMON_ERROR_CODE, SuccessResponse } from '@repo/contracts';
 import express from 'express';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -10,6 +10,8 @@ import { USER_ERROR_CODE } from '@/modules/users/users.errors';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
 import { bearer, createTestApp, serve, TEST_REDIS_URL, testEnv } from './helpers';
+
+const UNAVAILABLE_EMAIL = 'notification-unavailable@example.com';
 
 type CapturedEmail = {
   body: SendEmailBody;
@@ -35,8 +37,13 @@ describe('/me/email with Postgres and Redis', () => {
     const notifyApp = express();
     notifyApp.use(express.json());
     notifyApp.post('/api/v1/emails', (req, res) => {
+      const body = req.body as SendEmailBody;
+      if (body.to === UNAVAILABLE_EMAIL) {
+        res.status(503).end();
+        return;
+      }
       capturedEmails.push({
-        body: req.body as SendEmailBody,
+        body,
         requestId: req.header('x-request-id'),
       });
       res.status(202).json(SuccessResponse.of({ id: randomUUID() }));
@@ -117,6 +124,19 @@ describe('/me/email with Postgres and Redis', () => {
     const stored = await db<UserEmailRow>('users').where({ id: customer.id }).first();
     expect(stored?.email).toBe('updated@example.com');
     expect(stored?.email_verified_at?.toISOString()).toBe('2026-12-01T08:00:00.000Z');
+  });
+
+  it('returns 503 when the notification service does not accept the email', async () => {
+    const customer = await insertCustomer();
+    const token = await bearer('customer', customer.id);
+
+    const response = await request(app())
+      .post('/api/v1/me/email')
+      .set('authorization', token)
+      .send({ newEmail: UNAVAILABLE_EMAIL });
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe(COMMON_ERROR_CODE.SERVICE_UNAVAILABLE);
   });
 
   it('rejects unchanged email (422) and enforces resend cooldown (429 AUTH.OTP_RESEND_TOO_SOON)', async () => {

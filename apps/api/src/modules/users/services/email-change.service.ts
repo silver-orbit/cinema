@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { ForbiddenException, UnauthorizedException, type OtpEmailData } from '@repo/backend';
+import {
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  type OtpEmailData,
+  type SendEmailDto,
+} from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
 import type { OtpService } from '@/modules/auth';
@@ -20,7 +26,7 @@ export type EmailChangeEmailInput = {
 
 /** Implemented by `NotificationClient` in `app.module.ts`. */
 export type EmailChangeMailer = {
-  send(input: EmailChangeEmailInput): Promise<unknown>;
+  send(input: EmailChangeEmailInput): Promise<SendEmailDto | undefined>;
 };
 
 export type EmailChangeOtp = Pick<OtpService, 'issueCode' | 'verifyCode' | 'ttlMinutes'>;
@@ -71,13 +77,14 @@ export class EmailChangeService {
       target: newEmail,
     });
 
-    await this.mailer.send({
+    const accepted = await this.mailer.send({
       template: 'email-change',
       to: newEmail,
       data: { fullName: user.fullName, code, expiresInMinutes: this.otp.ttlMinutes },
       idempotencyKey: `email-change:${user.id}:${randomUUID()}`,
       requestId,
     });
+    if (!accepted) throw new ServiceUnavailableException();
   }
 
   async confirmChange({ userId, role, code }: ConfirmEmailChangeInput): Promise<Profile> {

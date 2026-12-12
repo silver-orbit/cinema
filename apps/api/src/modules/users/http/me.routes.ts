@@ -39,12 +39,13 @@ export function meRoutes(me: MeController) {
       operationId: 'requestEmailChange',
       summary: 'Request an email change verification code',
       description:
-        'Sends a 6-digit verification code to the new email address. Only customers can change ' +
+        'Queues a 6-digit verification email for the new address. Only customers can change ' +
         'their own email (403 FORBIDDEN for staff, manager and admin). Returns 422 ' +
         'USER.EMAIL_UNCHANGED when newEmail matches the current email, 429 ' +
         'AUTH.OTP_RESEND_TOO_SOON during the 60-second resend cooldown, and 503 ' +
-        'SERVICE_UNAVAILABLE when the OTP store is unavailable. Does not reveal whether newEmail ' +
-        'is already registered.',
+        'SERVICE_UNAVAILABLE when the OTP store is unavailable or the notification service does ' +
+        'not confirm it accepted the email request. Does not reveal whether newEmail is already ' +
+        'registered.',
       access: 'authenticated',
       request: { body: requestEmailChangeBodySchema },
       status: 202,

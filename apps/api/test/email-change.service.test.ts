@@ -63,6 +63,7 @@ describe('EmailChangeService', () => {
     const mailer = {
       async send(input: EmailChangeEmailInput) {
         sentEmails.push(input);
+        return { id: '00000000-0000-4000-8000-000000000001' };
       },
     };
 
