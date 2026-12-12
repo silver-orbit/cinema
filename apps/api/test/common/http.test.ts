@@ -363,4 +363,31 @@ describe('registerRoutes', () => {
     expect(downloadRoute.responses['204']).toHaveProperty('headers', expect.anything());
     expect(byId('getItem').responses['200']).not.toHaveProperty('headers', expect.anything());
   });
+
+  it('supports bodyless 202 Accepted routes in Express and OpenAPI', async () => {
+    const jobs = defineRoutes('/jobs', 'Jobs', [
+      route({
+        method: 'post',
+        path: '/',
+        operationId: 'enqueueJob',
+        summary: 'Enqueue a job',
+        access: 'public',
+        status: 202,
+        handler: async () => {},
+      }),
+    ]);
+    const own = createRegistry();
+    registerRoutes(own, jobs);
+    const [jobRoute] = own.definitions.flatMap((d) => (d.type === 'route' ? [d.route] : []));
+    expect(jobRoute.responses['202']).toMatchObject({ description: 'Accepted' });
+
+    const jobApp = express();
+    jobApp.use(
+      '/jobs',
+      mountRoutes(jobs, createAuthenticate(new AccessTokenService(testConfig().auth.jwt))),
+    );
+    const res = await request(jobApp).post('/jobs');
+    expect(res.status).toBe(202);
+    expect(res.text).toBe('');
+  });
 });
