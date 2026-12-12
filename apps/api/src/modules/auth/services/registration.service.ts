@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, type OtpEmailData } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
-import { UserEmailTakenException, type UsersRepository } from '@/modules/users';
+import type { UsersRepository } from '@/modules/users';
+// Direct import to avoid an auth ↔ users cycle through the users barrel.
+import { UserEmailTakenException } from '@/modules/users/users.errors';
 import { AccountBannedException, OtpInvalidException } from '../auth.errors';
 import type { ClientInfo } from '../model/auth.model';
 import type { AuthRepository } from '../model/auth.repository';

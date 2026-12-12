@@ -101,6 +101,8 @@ describe('app', () => {
       '/auth/verify-email',
       '/auth/verify-email/resend',
       '/me',
+      '/me/email',
+      '/me/email/confirm',
       '/me/sessions',
       '/me/sessions/{id}',
       '/users',

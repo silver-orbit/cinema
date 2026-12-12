@@ -2,10 +2,16 @@ import type { User, UsersRepository } from '@/modules/users';
 
 export function createFakeUsersRepository(
   initial: readonly User[],
-): Pick<UsersRepository, 'with' | 'list' | 'findById' | 'lockById' | 'updateProfile'> {
+): Pick<
+  UsersRepository,
+  'with' | 'list' | 'findById' | 'findByEmail' | 'lockById' | 'updateProfile' | 'updateEmail'
+> {
   const users = initial.map((user) => ({ ...user }));
 
-  const repo: Pick<UsersRepository, 'with' | 'list' | 'findById' | 'lockById' | 'updateProfile'> = {
+  const repo: Pick<
+    UsersRepository,
+    'with' | 'list' | 'findById' | 'findByEmail' | 'lockById' | 'updateProfile' | 'updateEmail'
+  > = {
     with() {
       return repo as unknown as UsersRepository;
     },
@@ -16,6 +22,9 @@ export function createFakeUsersRepository(
     async findById(id) {
       return users.find((user) => user.id === id);
     },
+    async findByEmail(email) {
+      return users.find((user) => user.email === email);
+    },
     async lockById(id) {
       return users.find((user) => user.id === id);
     },
@@ -25,6 +34,13 @@ export function createFakeUsersRepository(
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined) Object.assign(user, { [key]: value });
       }
+      user.updatedAt = new Date();
+      return { ...user };
+    },
+    async updateEmail(id, email) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return undefined;
+      user.email = email;
       user.updatedAt = new Date();
       return { ...user };
     },
