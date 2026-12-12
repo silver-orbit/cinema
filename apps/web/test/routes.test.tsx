@@ -84,10 +84,66 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it.each(['/admin', '/staff'])('redirects %s to login when unauthenticated', async (path) => {
-    renderAt(path);
+  it.each(['/admin', '/staff', '/account', '/account/security'])(
+    'redirects %s to login when unauthenticated',
+    async (path) => {
+      renderAt(path);
 
-    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+    },
+  );
+
+  it('renders the account layout with Profile and Security nav links when authenticated', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: adminUser }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+
+    renderAt('/account');
+
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account');
+    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
+      'href',
+      '/account/security',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the account security page inside the account layout when authenticated', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith('/me/sessions')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ success: true, data: [] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: true, data: adminUser }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+
+    renderAt('/account/security');
+
+    expect(await screen.findByRole('heading', { name: 'Password' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('renders the not found page with the header for unknown paths', () => {

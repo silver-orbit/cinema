@@ -33,6 +33,12 @@ export function useSession(): { user: SessionUser | null; status: SessionStatus 
   return useSyncExternalStore(subscribe, () => state);
 }
 
+/** Updates the in-memory session user after a profile change so headers stay in sync. */
+export function updateSessionUser(user: SessionUser): void {
+  if (state.status !== 'authenticated') return;
+  setState({ status: 'authenticated', user });
+}
+
 type SessionMessage =
   RefreshMessage | { type: 'signed-in'; accessToken: string } | { type: 'signed-out' };
 

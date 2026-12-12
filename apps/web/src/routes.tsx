@@ -33,6 +33,34 @@ export const routes: RouteObject[] = [
                 Component: m.ForgotPassword,
               })),
           },
+          {
+            element: <RequireAuth />,
+            children: [
+              {
+                path: 'account',
+                lazy: () =>
+                  import('@/features/account/account-layout').then((m) => ({
+                    Component: m.AccountLayout,
+                  })),
+                children: [
+                  {
+                    index: true,
+                    lazy: () =>
+                      import('@/features/account/profile-page').then((m) => ({
+                        Component: m.AccountProfilePage,
+                      })),
+                  },
+                  {
+                    path: 'security',
+                    lazy: () =>
+                      import('@/features/account/security-page').then((m) => ({
+                        Component: m.AccountSecurityPage,
+                      })),
+                  },
+                ],
+              },
+            ],
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
