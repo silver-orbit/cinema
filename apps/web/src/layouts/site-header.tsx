@@ -163,9 +163,11 @@ function AccountArea() {
           <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/account">Account</Link>
-        </DropdownMenuItem>
+        {user.role === 'customer' && (
+          <DropdownMenuItem asChild>
+            <Link to="/account">Account</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={() => {
             void signOut()

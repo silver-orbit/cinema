@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { Role } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircleIcon,
@@ -37,13 +36,6 @@ import {
   type ProfileFormValues,
 } from '@/features/account/profile.schema';
 import { updateSessionUser } from '@/features/auth/session';
-
-const ROLE_LABELS: Record<Role, string> = {
-  customer: 'Customer',
-  staff: 'Staff',
-  manager: 'Manager',
-  admin: 'Admin',
-};
 
 function ProfileSkeleton() {
   return (
@@ -137,9 +129,9 @@ function ProfileForm({ me }: { me: Me }) {
         <p className="text-sm text-muted-foreground">Update your personal information.</p>
       </div>
 
-      {/* Read-only account summary */}
-      <dl className="grid gap-4 rounded-xl border border-border bg-surface/60 p-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
+      {/* Read-only email summary */}
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <dl className="min-w-0 space-y-1.5">
           <dt className="text-xs font-semibold text-muted-foreground">Email</dt>
           <dd className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 text-sm font-medium break-all text-foreground">
@@ -157,22 +149,17 @@ function ProfileForm({ me }: { me: Me }) {
               </span>
             )}
           </dd>
-          <div className="pt-0.5">
-            <Button asChild size="sm" variant="outline" className="h-8 px-3 text-xs">
-              <Link to="/account/security">Change</Link>
-            </Button>
-          </div>
-        </div>
+        </dl>
 
-        <div className="space-y-1.5">
-          <dt className="text-xs font-semibold text-muted-foreground">Role</dt>
-          <dd>
-            <span className="inline-flex items-center rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-semibold text-soft-foreground">
-              {ROLE_LABELS[me.role]}
-            </span>
-          </dd>
-        </div>
-      </dl>
+        <Button
+          asChild
+          size="sm"
+          variant="outline"
+          className="h-8 shrink-0 self-start px-3 text-xs sm:self-center"
+        >
+          <Link to="/account/security">Change</Link>
+        </Button>
+      </div>
 
       {formError && (
         <Alert variant="error">

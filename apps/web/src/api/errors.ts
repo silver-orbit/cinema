@@ -22,9 +22,16 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.AUTHACCOUNT_BANNED]: 'This account has been locked. Contact support for help.',
   [ErrorCode.AUTHEMAIL_NOT_VERIFIED]: 'Verify your email to continue.',
   [ErrorCode.USEREMAIL_TAKEN]: 'This email is already registered. Sign in instead.',
+  [ErrorCode.USEREMAIL_UNCHANGED]: 'New email must be different from your current email.',
   [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
   [ErrorCode.AUTHGOOGLE_TOKEN_INVALID]: 'Google sign-in failed. Please try again.',
   [ErrorCode.AUTHGOOGLE_EMAIL_NOT_VERIFIED]: 'Your Google email is not verified.',
+  [ErrorCode.AUTHCURRENT_PASSWORD_INVALID]: 'Current password is incorrect.',
+  [ErrorCode.AUTHPASSWORD_UNCHANGED]: 'New password must be different from your current password.',
+  [ErrorCode.AUTHPASSWORD_NOT_SET]:
+    'This account does not have a password yet. Use Forgot password to set one.',
+  [ErrorCode.AUTHSESSION_NOT_FOUND]: 'This device session was already signed out.',
+  [ErrorCode.AUTHCANNOT_REVOKE_CURRENT_SESSION]: 'Use Sign out to end your current session.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
