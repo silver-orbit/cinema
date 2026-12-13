@@ -57,7 +57,8 @@ describe('AccountProfilePage', () => {
     expect(await screen.findByDisplayValue('Nguyen Van A')).toBeInTheDocument();
     expect(screen.getByText('member@example.com')).toBeInTheDocument();
     expect(screen.getByText('Verified')).toBeInTheDocument();
-    expect(screen.getByText('Customer')).toBeInTheDocument();
+    expect(screen.queryByText('Role')).not.toBeInTheDocument();
+    expect(screen.queryByText('Customer')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute(
       'href',
       '/account/security',
