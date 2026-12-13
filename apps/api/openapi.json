@@ -343,10 +343,6 @@
           "emailVerified": {
             "type": "boolean"
           },
-          "hasPassword": {
-            "type": "boolean",
-            "description": "False when the user only signs in with Google: offer \"set a password\"."
-          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -360,7 +356,6 @@
           "dateOfBirth",
           "role",
           "emailVerified",
-          "hasPassword",
           "createdAt"
         ]
       },

@@ -17,6 +17,7 @@ import type { AuthRepository } from '@/modules/auth/model/auth.repository';
 import type { AuthService } from '@/modules/auth/services/auth.service';
 import { verifyPassword } from '@/modules/auth/services/password';
 import { PasswordService } from '@/modules/auth/services/password.service';
+import type { AuthMailer, AuthOtp } from '@/modules/auth/services/registration.service';
 import type { UsersRepository } from '@/modules/users';
 import { makeUser } from '../factories/users';
 import { createFakeUsersRepository } from '../fakes/users.repository';
@@ -95,11 +96,19 @@ describe('PasswordService', () => {
     const repo = createFakePasswordRepo(identity);
     const revokeSessions = vi.fn().mockResolvedValue(2);
     const auth = { revokeSessions } as unknown as AuthService;
+    const otp = {
+      issueCode: vi.fn(),
+      verifyCode: vi.fn(),
+      ttlMinutes: 10,
+    } as unknown as AuthOtp;
+    const mailer = { send: vi.fn() } as unknown as AuthMailer;
     const service = new PasswordService(
       fakeDb,
       users as unknown as UsersRepository,
       repo as unknown as AuthRepository,
       auth,
+      otp,
+      mailer,
     );
     return { user, repo, revokeSessions, service };
   }
@@ -225,6 +234,8 @@ describe('PasswordService', () => {
       users as unknown as UsersRepository,
       repo as unknown as AuthRepository,
       { revokeSessions } as unknown as AuthService,
+      { issueCode: vi.fn(), verifyCode: vi.fn(), ttlMinutes: 10 } as unknown as AuthOtp,
+      { send: vi.fn() } as unknown as AuthMailer,
     );
 
     await expect(
