@@ -50,7 +50,11 @@ export class AuditLogsRepository {
     if (query.targetType) filtered.where('target_type', query.targetType);
     if (query.targetId) filtered.where('target_id', query.targetId);
     if (query.from) filtered.where('created_at', '>=', query.from);
-    if (query.to) filtered.where('created_at', '<=', query.to);
+    if (query.to) {
+      // Include the full millisecond represented by `to`.
+      const nextMillisecond = new Date(query.to.getTime() + 1);
+      filtered.where('created_at', '<', nextMillisecond);
+    }
     const { limit, offset } = toOffset(query);
 
     const [rows, total] = await Promise.all([
