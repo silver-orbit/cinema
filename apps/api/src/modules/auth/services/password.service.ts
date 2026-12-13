@@ -102,7 +102,11 @@ export class PasswordService implements PasswordCredentials {
 
     let code: string;
     try {
-      code = await this.otp.issueCode({ userId: user.id, purpose: 'password_reset' });
+      code = await this.otp.issueCode({
+        userId: user.id,
+        purpose: 'password_reset',
+        target: user.email,
+      });
     } catch (error) {
       if (error instanceof OtpResendTooSoonException) return;
       throw error;
@@ -125,11 +129,12 @@ export class PasswordService implements PasswordCredentials {
     const user = await this.users.findByEmail(email);
     if (!user || user.status === 'banned') throw new OtpInvalidException();
 
-    await this.otp.verifyCode({
+    const emailAtIssue = await this.otp.verifyCode({
       userId: user.id,
       purpose: 'password_reset',
       code,
     });
+    if (emailAtIssue !== email) throw new OtpInvalidException();
 
     const secretHash = await hashPassword(newPassword);
 

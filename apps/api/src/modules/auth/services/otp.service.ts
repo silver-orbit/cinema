@@ -17,7 +17,7 @@ export const OTP_MAX_ATTEMPTS = 5;
 export type IssueOtpInput = {
   userId: string;
   purpose: OtpPurpose;
-  /** New email for email change, or password version for email verification. */
+  /** Recipient email for email change or password reset, or password version for email verification. */
   target?: string;
 };
 
