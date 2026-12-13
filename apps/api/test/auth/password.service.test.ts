@@ -123,7 +123,7 @@ function setup({
   const auth = { revokeSessions } as unknown as AuthService;
   const otp = {
     issueCode: vi.fn().mockResolvedValue('654321'),
-    verifyCode: vi.fn().mockResolvedValue(undefined),
+    verifyCode: vi.fn().mockResolvedValue(user.email),
     ttlMinutes: 10,
   };
   const mailer = {
@@ -391,6 +391,7 @@ describe('PasswordService options, forgotPassword and resetPassword', () => {
     expect(otp.issueCode).toHaveBeenCalledWith({
       userId: user.id,
       purpose: 'password_reset',
+      target: user.email,
     });
     expect(mailer.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -477,6 +478,21 @@ describe('PasswordService options, forgotPassword and resetPassword', () => {
     expect(await verifyPassword(NEW_PASSWORD, created!.secretHash!)).toBe(true);
     expect((await users.findById(user.id))?.emailVerifiedAt).toBeInstanceOf(Date);
     expect(revokeSessions).toHaveBeenCalledWith(fakeTrx, user.id, 'password_reset');
+  });
+
+  it.each([
+    { reason: 'no recipient', target: undefined },
+    { reason: 'a different recipient', target: 'another@example.com' },
+  ])('rejects resetPassword when the OTP has $reason', async ({ target }) => {
+    const { user, repo, otp, revokeSessions, service } = setup();
+    otp.verifyCode.mockResolvedValueOnce(target);
+
+    await expect(
+      service.resetPassword({ email: user.email, code: '654321', newPassword: NEW_PASSWORD }),
+    ).rejects.toMatchObject({ code: AUTH_ERROR_CODE.OTP_INVALID });
+
+    expect(repo.current()?.secretHash).toBe(oldPasswordHash);
+    expect(revokeSessions).not.toHaveBeenCalled();
   });
 
   it('rejects resetPassword with AUTH.OTP_INVALID for wrong codes, unknown emails, and banned accounts', async () => {
