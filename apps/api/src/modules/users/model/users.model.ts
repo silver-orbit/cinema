@@ -47,6 +47,7 @@ export type ListUsersParams = {
   q?: string;
   role?: Role;
   status?: UserStatus;
+  emailVerified?: boolean;
   /** The first one wins. */
   sort: SortValue<UserSortField>[];
 };

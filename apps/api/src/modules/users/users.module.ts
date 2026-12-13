@@ -34,7 +34,7 @@ export function createUsersModule(
   { signInMethods, otp, mailer }: UsersModuleDeps,
 ): UsersModule {
   const repository = new UsersRepository(db);
-  const admin = new AdminUsersController(new UsersService(repository));
+  const admin = new AdminUsersController(new UsersService(repository, signInMethods));
   const profiles = new ProfileService(repository, signInMethods);
   const emailChanges = new EmailChangeService(db, repository, signInMethods, otp, mailer);
   const me = new MeController(profiles, emailChanges);

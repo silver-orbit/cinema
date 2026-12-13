@@ -32,7 +32,7 @@ Vị trí đặt hằng trong module xem [kiến trúc backend](../architecture/
 | `…Result` | Kết quả của use case trong `services/` khi không phải entity | `SignInResult` |
 | `Row` | Một dòng DB, chỉ nằm trong repository | `UserRow` |
 | `Body`, `Query` | DTO request | `LoginBody`, `ListUsersQuery` |
-| `Dto`, `Response` | DTO response, envelope | `UserDto`, `UserResponse` |
+| `Dto`, `Response` | DTO response, envelope | `UserAdminDto`, `UserAdminResponse` |
 
 ## Đặt tên trong DTO
 
@@ -41,7 +41,7 @@ Vị trí đặt hằng trong module xem [kiến trúc backend](../architecture/
 | Body | `<action>BodySchema` | `<Action>Body` | `loginBodySchema` → `LoginBody` |
 | Query | `<action>QuerySchema` | `<Action>Query` | `listUsersQuerySchema` → `ListUsersQuery` |
 | Params | Dùng chung ở `common/requests` | | `idParamsSchema` |
-| Dữ liệu trả về | `<name>DtoSchema` | `<Name>Dto` | `userDtoSchema` → `UserDto` |
+| Dữ liệu trả về | `<name>DtoSchema` | `<Name>Dto` | `userAdminDtoSchema` → `UserAdminDto` |
 | Envelope | `<name>ResponseSchema` | `<Name>Response` | `userResponseSchema = successResponseSchema(userDtoSchema, 'UserResponse')` → `UserResponse` |
 
 `Response` chỉ dùng cho envelope; dữ liệu bên trong gọi là `Dto`.

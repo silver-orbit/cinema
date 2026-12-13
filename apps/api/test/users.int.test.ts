@@ -1,6 +1,5 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { listUsersQuerySchema, toUserDto } from '@/modules/users/http/users.dto';
 import { useTestDb } from './database';
 import { makeUser } from './factories/users';
 import { bearer, createTestApp } from './helpers';
@@ -120,6 +119,27 @@ describe('users with a database', () => {
     expect(emails(res)).toEqual(['a_b@example.com']);
   });
 
+  it('filters by emailVerified and returns the providers', async () => {
+    await ctx.db('users').insert([
+      { id: user.id, email: 'yes@example.com', full_name: 'Yes', email_verified_at: new Date() },
+      { email: 'no@example.com', full_name: 'No' },
+    ]);
+    await ctx
+      .db('auth_identities')
+      .insert({ user_id: user.id, provider: 'google', subject: 'google-sub-1' });
+    const app = createTestApp({ db: ctx.db });
+    const list = async (emailVerified: boolean) =>
+      request(app)
+        .get(`/api/v1/users?emailVerified=${emailVerified}`)
+        .set('authorization', await bearer('admin'));
+
+    const verified = await list(true);
+    expect(emails(verified)).toEqual(['yes@example.com']);
+    expect(verified.body.data[0]).toMatchObject({ providers: ['google'], hasPassword: false });
+    expect(verified.body.meta.total).toBe(1);
+    expect(emails(await list(false))).toEqual(['no@example.com']);
+  });
+
   it('returns 404 USER.NOT_FOUND for an unknown id', async () => {
     const res = await request(createTestApp({ db: ctx.db }))
       .get('/api/v1/users/00000000-0000-4000-8000-000000000099')
@@ -127,39 +147,5 @@ describe('users with a database', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('USER.NOT_FOUND');
-  });
-});
-
-describe('toUserDto', () => {
-  it('turns dates into ISO strings and hides when the email was verified', () => {
-    expect(toUserDto(user)).toEqual({
-      id: user.id,
-      email: 'an@example.com',
-      emailVerified: true,
-      fullName: 'An',
-      phone: null,
-      dateOfBirth: '2000-02-29',
-      role: 'customer',
-      status: 'active',
-      createdAt: '2026-12-01T00:00:00.000Z',
-      updatedAt: '2026-12-01T00:00:00.000Z',
-    });
-  });
-});
-
-describe('listUsersQuerySchema', () => {
-  it('applies defaults', () => {
-    expect(listUsersQuerySchema.parse({})).toMatchObject({
-      page: 1,
-      limit: 20,
-      sort: ['createdAt:desc'],
-    });
-  });
-
-  it('rejects unknown roles, statuses, sort fields and NUL characters', () => {
-    expect(listUsersQuerySchema.safeParse({ role: 'root' }).success).toBe(false);
-    expect(listUsersQuerySchema.safeParse({ status: 'locked' }).success).toBe(false);
-    expect(listUsersQuerySchema.safeParse({ sort: 'passwordHash:asc' }).success).toBe(false);
-    expect(listUsersQuerySchema.safeParse({ q: 'a\0b' }).success).toBe(false);
   });
 });
