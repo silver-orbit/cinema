@@ -8,15 +8,22 @@ import { useSession } from '@/features/auth/session';
 type RequireAuthProps = {
   permission?: Permission;
   roles?: readonly Role[];
+  /** Shown while the session is loading. Defaults to `PageLoading`. */
+  fallback?: ReactNode;
   children?: ReactNode;
 };
 
 /** Route guard: waits for the session, redirects to /login or /403 as needed. */
-export function RequireAuth({ permission, roles, children }: RequireAuthProps) {
+export function RequireAuth({
+  permission,
+  roles,
+  fallback = <PageLoading />,
+  children,
+}: RequireAuthProps) {
   const { user, status } = useSession();
   const location = useLocation();
 
-  if (status === 'loading') return <PageLoading />;
+  if (status === 'loading') return fallback;
   if (status === 'unauthenticated' || !user) {
     return <Navigate replace to={loginPath(location.pathname + location.search)} />;
   }

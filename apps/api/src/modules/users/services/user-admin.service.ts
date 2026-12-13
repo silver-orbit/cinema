@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
 import type { Knex } from 'knex';
@@ -8,7 +9,12 @@ import {
   type AuditLogsService,
   type NewAuditLog,
 } from '@/modules/audit-logs';
-import type { AdminUpdateUserParams, EmployeeRole, User } from '../model/users.model';
+import {
+  EMPLOYEE_ROLES,
+  type AdminUpdateUserParams,
+  type EmployeeRole,
+  type User,
+} from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
 import {
   CannotBanSelfException,
@@ -37,7 +43,7 @@ const DETAIL_FIELDS = ['fullName', 'email', 'phone', 'dateOfBirth'] as const;
 
 /**
  * What admins change on other accounts. Each action writes its audit log in the same transaction.
- * Lock order: active admins → user → identity → sessions.
+ * Lock order: users by id → identity → sessions.
  */
 export class UserAdminService {
   constructor(
@@ -73,13 +79,20 @@ export class UserAdminService {
     return this.withProviders(created);
   }
 
-  /** Also gives a password to users who only sign in with Google. */
   async resetPassword(userId: string, newPassword: string, audit: AuditContext): Promise<void> {
     const secretHash = await this.passwords.hashPassword(newPassword);
 
     await this.db.transaction(async (trx) => {
-      const user = await this.users.with(trx).lockById(userId);
+      const users = this.users.with(trx);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId);
+      const user = lockedUsers.find(({ id }) => id === userId);
       if (!user) throw new UserNotFoundException();
+      if (!EMPLOYEE_ROLES.some((role) => role === user.role)) {
+        throw new ForbiddenException({
+          message: 'Only employee passwords can be reset by an admin',
+        });
+      }
+
       await this.passwords.setPasswordHash(trx, userId, secretHash);
       await this.sessions.revokeSessions(trx, userId, 'password_reset');
       await this.record(trx, 'user.password_reset', userId, audit);
@@ -93,7 +106,8 @@ export class UserAdminService {
   ): Promise<AdminUser> {
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const user = await users.lockById(userId);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId);
+      const user = lockedUsers.find(({ id }) => id === userId);
       if (!user) throw new UserNotFoundException();
 
       if (params.email !== undefined && params.email !== user.email) {
@@ -120,9 +134,11 @@ export class UserAdminService {
 
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const { user, isLastAdmin } = await this.lockTarget(users, userId);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId, true);
+      const user = lockedUsers.find(({ id }) => id === userId);
+      if (!user) throw new UserNotFoundException();
       if (user.role === role) return user;
-      if (isLastAdmin) throw new LastAdminException();
+      if (isLastActiveAdmin(user, lockedUsers)) throw new LastAdminException();
 
       const saved = await users.updateRole(userId, role);
       if (!saved) throw new UserNotFoundException();
@@ -141,9 +157,11 @@ export class UserAdminService {
 
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const { user, isLastAdmin } = await this.lockTarget(users, userId);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId, true);
+      const user = lockedUsers.find(({ id }) => id === userId);
+      if (!user) throw new UserNotFoundException();
       if (user.status === 'banned') throw new UserAlreadyBannedException();
-      if (isLastAdmin) throw new LastAdminException();
+      if (isLastActiveAdmin(user, lockedUsers)) throw new LastAdminException();
 
       const saved = await users.updateStatus(userId, 'banned');
       if (!saved) throw new UserNotFoundException();
@@ -159,7 +177,8 @@ export class UserAdminService {
   async unban(userId: string, audit: AuditContext): Promise<AdminUser> {
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const user = await users.lockById(userId);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId);
+      const user = lockedUsers.find(({ id }) => id === userId);
       if (!user) throw new UserNotFoundException();
       if (user.status === 'active') throw new UserAlreadyActiveException();
 
@@ -170,17 +189,6 @@ export class UserAdminService {
       return saved;
     });
     return this.withProviders(updated);
-  }
-
-  /** Locks every active admin first, so two admins cannot remove each other at the same time. */
-  private async lockTarget(
-    users: UsersRepository,
-    userId: string,
-  ): Promise<{ user: User; isLastAdmin: boolean }> {
-    const adminIds = await users.lockActiveAdminIds();
-    const user = await users.lockById(userId);
-    if (!user) throw new UserNotFoundException();
-    return { user, isLastAdmin: adminIds.length === 1 && adminIds[0] === userId };
   }
 
   private record(
@@ -203,4 +211,14 @@ export class UserAdminService {
     const providers = await this.signInMethods.providersOf([user.id]);
     return { ...user, providers: providers.get(user.id) ?? [] };
   }
+}
+
+function isLastActiveAdmin(user: User, lockedUsers: readonly User[]): boolean {
+  return (
+    user.role === 'admin' &&
+    user.status === 'active' &&
+    !lockedUsers.some(
+      ({ id, role, status }) => id !== user.id && role === 'admin' && status === 'active',
+    )
+  );
 }

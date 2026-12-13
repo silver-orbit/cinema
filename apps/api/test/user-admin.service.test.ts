@@ -308,25 +308,29 @@ describe('UserAdminService.createEmployee', () => {
 });
 
 describe('UserAdminService.resetPassword', () => {
-  it('stores the new hash, signs the user out and logs it in one transaction', async () => {
-    const { customer, service, audit, passwords, revoked, logs } = setup();
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'stores the new hash, revokes sessions and writes audit for role %s in one transaction',
+    async (role) => {
+      const employee = makeUser({ role });
+      const { service, audit, passwords, revoked, logs } = setup([employee]);
 
-    await service.resetPassword(customer.id, 'secret-123', audit);
+      await service.resetPassword(employee.id, 'secret-123', audit);
 
-    expect(passwords).toEqual([{ trx, userId: customer.id, secretHash: 'hash:secret-123' }]);
-    expect(revoked).toEqual([{ trx, userId: customer.id, reason: 'password_reset' }]);
-    expect(logs).toEqual([
-      {
-        trx,
-        log: {
-          ...audit,
-          action: 'user.password_reset',
-          targetType: 'user',
-          targetId: customer.id,
+      expect(passwords).toEqual([{ trx, userId: employee.id, secretHash: 'hash:secret-123' }]);
+      expect(revoked).toEqual([{ trx, userId: employee.id, reason: 'password_reset' }]);
+      expect(logs).toEqual([
+        {
+          trx,
+          log: {
+            ...audit,
+            action: 'user.password_reset',
+            targetType: 'user',
+            targetId: employee.id,
+          },
         },
-      },
-    ]);
-  });
+      ]);
+    },
+  );
 
   it('returns USER.NOT_FOUND for an unknown id', async () => {
     const { service, audit, passwords } = setup();

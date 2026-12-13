@@ -106,6 +106,20 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
+  it.each(['/account', '/account/security'])(
+    'shows the account skeleton below the header while session is loading at %s',
+    async (path) => {
+      useSessionMock.mockReturnValue({ user: null, status: 'loading' });
+
+      renderAt(path);
+
+      const status = await screen.findByRole('status', { name: 'Loading account' });
+      expect(status).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toBeInTheDocument();
+    },
+  );
+
   it.each(['/admin', '/staff', '/account', '/account/security'])(
     'redirects %s to login when unauthenticated',
     async (path) => {

@@ -76,7 +76,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
-| POST | `/api/v1/users/{id}/password` | Admin đặt lại mật khẩu (`newPassword`) và thu hồi mọi phiên của user, trả 204 |
+| POST | `/api/v1/users/{id}/password` | Admin đặt lại mật khẩu (`newPassword`) và thu hồi mọi phiên của `staff`, `manager` hoặc `admin`, trả 204. Với `customer`, trả `403 FORBIDDEN` |
 | PATCH | `/api/v1/users/{id}` | Admin sửa `fullName`, `email`, `phone`, `dateOfBirth`. Email mới coi như đã xác thực, trùng trả `409 USER.EMAIL_TAKEN` |
 | PATCH | `/api/v1/users/{id}/role` | Admin đổi vai trò và thu hồi mọi phiên của user. `422 USER.CANNOT_CHANGE_OWN_ROLE` khi tự đổi, `422 USER.LAST_ADMIN` khi hạ admin cuối cùng |
 | POST | `/api/v1/users/{id}/ban` | Admin ban user, body `{ reason? }` (tối đa 500 ký tự, lưu vào audit log), thu hồi mọi phiên. `409 USER.ALREADY_BANNED`, `422 USER.CANNOT_BAN_SELF`, `422 USER.LAST_ADMIN` |

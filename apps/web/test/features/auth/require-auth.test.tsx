@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequireAuth } from '@/features/auth/require-auth';
@@ -30,7 +31,11 @@ function LocationDisplay() {
 }
 
 function renderGuarded(
-  guardProps: { permission?: 'users:read'; roles?: readonly SessionUser['role'][] },
+  guardProps: {
+    permission?: 'users:read';
+    roles?: readonly SessionUser['role'][];
+    fallback?: ReactNode;
+  },
   path = '/admin?tab=users',
 ) {
   const router = createMemoryRouter(
@@ -57,6 +62,17 @@ describe('RequireAuth', () => {
     renderGuarded({ permission: 'users:read' });
 
     expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByText('Protected')).not.toBeInTheDocument();
+  });
+
+  it('renders a custom fallback while the session is loading', () => {
+    useSessionMock.mockReturnValue({ user: null, status: 'loading' });
+    renderGuarded({
+      roles: ['customer'],
+      fallback: <div role="status">Custom loading skeleton</div>,
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Custom loading skeleton');
     expect(screen.queryByText('Protected')).not.toBeInTheDocument();
   });
 

@@ -120,8 +120,10 @@ export function adminUsersRoutes(users: AdminUsersController) {
       method: 'post',
       path: '/:id/password',
       operationId: 'resetUserPassword',
-      summary: "Reset a user's password (admin)",
-      description: 'Signs the user out of every device. Returns 404 USER.NOT_FOUND.',
+      summary: 'Reset an employee password (admin)',
+      description:
+        'Resets the password and revokes all sessions for staff, managers or admins. ' +
+        'Returns 403 FORBIDDEN for a customer or 404 USER.NOT_FOUND.',
       access: 'users:update',
       request: { params: idParamsSchema, body: resetUserPasswordBodySchema },
       status: 204,

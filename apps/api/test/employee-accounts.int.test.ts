@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
 import { bearer, createTestApp } from './helpers';
@@ -73,9 +74,9 @@ describe('employee accounts', () => {
     expect(customer.status).toBe(400);
   });
 
-  it('gives a password to a user who only signs in with Google', async () => {
+  it('gives a password to an employee who only signs in with Google', async () => {
     const user = makeUserRow();
-    await db('users').insert(user);
+    await db('users').insert({ ...user, role: 'staff' });
     await db('auth_identities').insert({ user_id: user.id, provider: 'google', subject: 'sub-1' });
 
     const res = await post(`/${user.id}/password`, { newPassword: 'new-password' });
@@ -85,6 +86,53 @@ describe('employee accounts', () => {
       .where({ user_id: user.id })
       .orderBy('provider');
     expect(identities.map(({ provider }) => provider)).toEqual(['google', 'password']);
+  });
+
+  it('rejects a password reset for a customer', async () => {
+    const customer = makeUserRow();
+    await db('users').insert(customer);
+    await db('auth_identities').insert({
+      user_id: customer.id,
+      provider: 'google',
+      subject: 'sub-2',
+    });
+
+    const res = await post(`/${customer.id}/password`, { newPassword: 'new-password' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('FORBIDDEN');
+    const identities = await db<IdentityRow>('auth_identities').where({ user_id: customer.id });
+    expect(identities.map(({ provider }) => provider)).toEqual(['google']);
+    expect(await db('audit_logs').where({ target_id: customer.id })).toEqual([]);
+  });
+
+  it('locks the actor and employee before writing the password identity', async () => {
+    const staff = makeUserRow();
+    await db('users').insert({ ...staff, role: 'staff' });
+
+    const lockPasswordIdentity = AuthRepository.prototype.lockPasswordIdentity;
+    const lockedIds: string[] = [];
+    const probe = vi.spyOn(AuthRepository.prototype, 'lockPasswordIdentity');
+    probe.mockImplementationOnce(async function (this: AuthRepository, ...args) {
+      for (const id of [admin.id, staff.id]) {
+        try {
+          await db('users').where({ id }).forUpdate().noWait().first('id');
+        } catch (error) {
+          if ((error as { code?: string }).code !== '55P03') throw error;
+          lockedIds.push(id);
+        }
+      }
+      return lockPasswordIdentity.call(this, ...args);
+    });
+
+    try {
+      expect((await post(`/${staff.id}/password`, { newPassword: 'new-password' })).status).toBe(
+        204,
+      );
+      expect(lockedIds).toEqual([admin.id, staff.id]);
+    } finally {
+      probe.mockRestore();
+    }
   });
 
   it('returns 404 when resetting the password of an unknown user', async () => {
