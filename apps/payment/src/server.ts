@@ -1,19 +1,17 @@
-import { createApp } from './app';
-import { createLogger } from '@repo/backend';
-import { loadEnv, SERVICE_NAME } from './config';
+import { createLogger, runServer } from '@repo/backend';
+import { checkDatabase, createDb } from '@repo/backend/database';
+import { createApp } from '@/app';
+import { DB_SCHEMA, loadEnv, SERVICE_NAME } from '@/config';
 
 const env = loadEnv();
 const logger = createLogger(env, SERVICE_NAME);
+const db = createDb(DB_SCHEMA, env);
 
-const server = createApp({ env, logger }).listen(env.PORT, () => {
-  logger.info(`${SERVICE_NAME} listening on port ${env.PORT}`);
+await runServer({
+  service: SERVICE_NAME,
+  port: env.PORT,
+  logger,
+  start: () => checkDatabase(db),
+  app: () => createApp({ env, logger }),
+  stop: () => db.destroy(),
 });
-
-function shutdown() {
-  server.close(() => {
-    process.exit(0);
-  });
-}
-
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);

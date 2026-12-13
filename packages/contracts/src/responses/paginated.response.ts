@@ -9,7 +9,7 @@ export const paginationMetaSchema = z.object({
   hasPreviousPage: z.boolean(),
 });
 
-export function paginatedResponseSchema(item: z.ZodType) {
+export function paginatedResponseSchema<T extends z.ZodType>(item: T) {
   return z.object({
     success: z.literal(true),
     data: z.array(item),

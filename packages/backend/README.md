@@ -1,6 +1,6 @@
 # @repo/backend
 
-Phần hạ tầng dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client gọi dịch vụ khác, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ không nằm ở đây.
+Phần hạ tầng và hợp đồng nội bộ dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client cùng schema hợp đồng gọi giữa các dịch vụ, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ riêng của từng dịch vụ không nằm ở đây.
 
 Package xuất thẳng mã TypeScript (`src/`), không có bước build riêng. App chạy dev bằng `tsx`, còn khi build thì tsup gom code của package vào `dist/` của app.
 
@@ -27,15 +27,16 @@ Khai báo trong `package.json` của app:
 
 - `express` và `knex` là peer dependency: app chọn phiên bản, package dùng chung bản đó.
 - Các dependency còn lại của package (`axios`, `pino`, `pino-http`, `express-rate-limit`, `zod`) cũng phải khai báo ở app. Repo cài theo kiểu `linked` (`.npmrc`), nên app không thấy dependency của package. Thiếu thì `node dist/server.js` báo `ERR_MODULE_NOT_FOUND` dù `tsx` vẫn chạy được.
-- Thêm dependency mới cho package thì thêm luôn vào cả ba app.
+- App dùng `@repo/backend/redis` khai báo thêm `redis` và `rate-limit-redis` trong `dependencies` của app.
 - `pino-pretty` để ở `devDependencies` của app, chỉ dùng khi `NODE_ENV=development`.
 
-Có hai đường import:
+Có ba đường import:
 
 | Import | Nội dung |
 | --- | --- |
-| `@repo/backend` | Logger, exception, middleware, service client |
-| `@repo/backend/database` | `createDb`, `runDatabaseCommand` (tách riêng để code không dùng database không kéo Knex vào) |
+| `@repo/backend` | Logger, exception, middleware, service client, `runServer` |
+| `@repo/backend/database` | `createDb`, `checkDatabase`, `runDatabaseCommand` (tách riêng để code không dùng database không kéo Knex vào) |
+| `@repo/backend/redis` | `createRedis`, kiểu `RedisClient` và `redisRateLimitStore` |
 
 ## Dựng app
 
@@ -68,6 +69,7 @@ import { createLogger } from '@repo/backend';
 const logger = createLogger(env, 'api'); // env cần LOG_LEVEL, NODE_ENV
 ```
 
+- Env schema của app dùng `z.enum(NODE_ENVS)` và `z.enum(LOG_LEVELS)` (kiểu `NodeEnv`, `LogLevel`). Tên dịch vụ lấy từ `SERVICE_NAMES`; mỗi app khai báo `SERVICE_NAME` với `satisfies ServiceName`.
 - Log JSON bằng pino, mỗi dòng có `service`. `NODE_ENV=development` in một dòng dễ đọc qua `pino-pretty`, `test` tắt log.
 - Ẩn `authorization`, `cookie`, `x-api-key` trong request và `set-cookie` trong response.
 - `createHttpLogger(logger)` log mỗi request (bỏ `/health`): 5xx là `error`, 4xx là `warn`.
@@ -89,11 +91,11 @@ Mọi exception nhận các tùy chọn sau, đều không bắt buộc:
 | Tùy chọn | Dùng để |
 | --- | --- |
 | `message` | Câu tiếng Anh trả cho client. Mỗi exception có câu mặc định |
-| `details` | Lỗi theo từng trường, trả trong `errors` |
+| `details` | Lỗi theo từng trường dùng kiểu `ErrorDetail` từ `@repo/contracts`, trả trong `errors` |
 | `cause` | Lỗi gốc, chỉ ghi vào log |
 | `retryAfterSeconds` | Đặt header `Retry-After` (dùng với 429, 503) |
 
-Exception có sẵn (`COMMON_ERROR_CODE`, status trong `COMMON_ERROR_HTTP_STATUS`):
+Các exception dùng mã từ `COMMON_ERROR_CODE` của `@repo/contracts`. Status tương ứng nằm trong `COMMON_ERROR_HTTP_STATUS`.
 
 | Exception | `code` | Status |
 | --- | --- | --- |
@@ -137,66 +139,106 @@ Status của mã module đặt trong bảng của app (ở api là `MODULE_ERROR
 | Hàm | Việc |
 | --- | --- |
 | `createErrorHandler(moduleStatuses?)` | Đổi mọi lỗi thành response lỗi chung (`ErrorResponse` của `@repo/contracts`). Lỗi zod → `400 VALIDATION` kèm `errors`. Body quá lớn → `413`, JSON hỏng → `400 BAD_REQUEST`. Trùng khóa Postgres (`23505`) chưa được module xử lý → `409`. Mã không có trong bảng và lỗi lạ → `500 INTERNAL`, chỉ trả câu chung. Lỗi từ 500 trở lên được ghi log `error` |
+| `readBearerToken(req)` | Đọc JWT từ header Bearer, chấp nhận scheme không phân biệt hoa thường, trả `undefined` nếu thiếu hoặc sai định dạng |
+| `clientIpKey(req)` | Tạo khóa theo IP, gom các địa chỉ trong cùng dải IPv6 /56 |
 | `notFoundHandler` | Route không tồn tại → `404 NOT_FOUND` |
-| `createRateLimit({ limit, windowMs?, key? })` | Giới hạn số request trong một cửa sổ thời gian. Xem [Rate limit](#rate-limit) |
+| `createRateLimit({ name?, limit, windowMs?, key?, store? })` | Giới hạn số request trong một cửa sổ thời gian. Xem [Rate limit](#rate-limit) |
+
+Lỗi Postgres được ánh xạ sang response HTTP theo SQLSTATE. Response dùng thông báo chung, còn mã lỗi và thông tin ràng buộc được ghi vào log của server.
+
+| SQLSTATE | HTTP |
+| --- | --- |
+| `23505`, `23503` | 409 |
+| `23514`, `23502` | 422 |
+| `22P02` | 400 |
 
 ## Rate limit
 
-```ts
-createRateLimit({
-  limit: 5, // số request cho phép trong một cửa sổ
-  windowMs: 15 * 60_000, // độ dài cửa sổ, mặc định 60_000 (1 phút)
-  key: (req) => req.user.id, // đếm theo gì, mặc định theo IP
-});
-```
-
-- Đếm theo cửa sổ cố định, lưu trong bộ nhớ của tiến trình. Vượt giới hạn → `429 TOO_MANY_REQUESTS` kèm `Retry-After` bằng độ dài cửa sổ, và header chuẩn `RateLimit`.
-- Mỗi lần gọi `createRateLimit` có bộ đếm riêng. Gắn vào route nào thì chỉ đếm request của route đó.
-- Chạy nhiều instance thì mỗi instance đếm riêng (Render Free chỉ có một instance). Khi nào cần chia sẻ bộ đếm mới tính tới Redis.
-
-### Hai tầng giới hạn
-
-| Tầng | Đặt ở đâu | Giá trị |
-| --- | --- | --- |
-| Chung | `app.ts`, trên `/api/v1` | `RATE_LIMIT_PER_MINUTE` trong env, đổi theo môi trường |
-| Theo route | File `<module>.routes.ts`, gắn trước controller | Hằng số trong code, ngay cạnh route |
-
-Request vào route có giới hạn riêng bị đếm ở cả hai tầng. `/health` đặt trước tầng chung nên không bị giới hạn.
-
-### Giới hạn cho một route
+`createRateLimit` đếm request theo cửa sổ cố định. Mặc định mỗi cửa sổ dài một phút và khóa là IP từ `clientIpKey(req)`. Vượt giới hạn trả `429 TOO_MANY_REQUESTS` kèm `Retry-After` và header `RateLimit`.
 
 ```ts
-// apps/api/src/modules/auth/auth.routes.ts
 import { createRateLimit } from '@repo/backend';
-import { ipKeyGenerator } from 'express-rate-limit';
+import { redisRateLimitStore } from '@repo/backend/redis';
 
-// Chống dò mật khẩu một tài khoản từ một nơi.
-const loginLimit = createRateLimit({
-  limit: 5,
-  windowMs: 15 * 60_000,
-  key: (req) => `${String(req.body?.email).toLowerCase()}:${ipKeyGenerator(req.ip ?? '')}`,
-});
-
-router.post('/login', loginLimit, controller.login);
-router.post('/holds', authenticate, createRateLimit({ limit: 10, key: (req) => req.user.id }), controller.hold);
+const store = redisRateLimitStore(redis, 'api', logger);
+const reportLimit = createRateLimit({ name: 'report-read', limit: 20, store });
+router.get('/reports', reportLimit, listReports);
 ```
 
-Chọn `key` theo thứ cần chặn:
-
-| Muốn chặn | `key` | Ví dụ |
-| --- | --- | --- |
-| Một máy gửi quá nhiều | Mặc định (IP) | Tra cứu, danh sách công khai |
-| Dò mật khẩu một tài khoản | Email + IP | Đăng nhập |
-| Spam một tài khoản | Email | Quên mật khẩu, gửi lại email xác nhận |
-| Một người dùng lạm dụng | User id (đặt sau `authenticate`) | Giữ ghế, soát vé |
-
-- Có IP trong `key` thì bọc bằng `ipKeyGenerator` của `express-rate-limit`. Hàm này gom cả dải IPv6 thành một khóa; không bọc thì một máy đổi địa chỉ IPv6 là thoát giới hạn.
-- Giới hạn theo user id phải đặt sau `authenticate`, vì trước đó chưa có `req.user`.
-- `key` đọc body thì route phải đi sau `express.json()` (đã có trong `app.ts`).
+- Có `store`, mọi instance dùng cùng prefix, tên limit và khóa sẽ cộng vào cùng bộ đếm Redis. Ví dụ trên dùng key `api:rl:report-read:<key>`. Đặt tên riêng cho các limit cần đếm độc lập. Tên mặc định là `global`.
+- Redis lỗi thì `passOnStoreError` cho request đi tiếp và ghi log `warn` kèm tên limit. Store thử nạp lại script nếu lần khởi tạo trước bị lỗi.
+- Không truyền `store` thì mỗi middleware có bộ đếm trong bộ nhớ. API dùng cách này cho giới hạn toàn cục và có thể dùng trong test.
+- Trong API, truyền middleware theo route qua `rateLimit: [reportLimit]`. Middleware chạy sau `authenticate` và `authorize`, trước khi parse bằng Zod. Nếu cần đếm theo người dùng, có thể lấy khóa từ `req.auth` trên route bảo vệ. Nếu ghép IP với khóa khác, lấy phần IP bằng `clientIpKey(req)`.
 
 ### `trust proxy`
 
 Trên Render, request đi qua load balancer. App phải đặt `app.set('trust proxy', env.TRUST_PROXY)` với `TRUST_PROXY=1` thì `req.ip` mới là IP người dùng. Để `0` thì mọi người có chung IP của load balancer và hết lượt cùng lúc; đặt lớn hơn số proxy thật thì client tự ghi `X-Forwarded-For` để đổi IP.
+
+## Redis
+
+Import từ `@repo/backend/redis`. `createRedis(env, logger)` dùng `REDIS_URL` và trả về client để app quản lý vòng đời kết nối. Client tự kết nối lại khi mất mạng và ghi lỗi kết nối ở mức `warn`. Xem [quy ước Redis](../../docs/architecture/redis.md).
+
+Client chờ tối đa 5 giây cho các lệnh thông thường, kể cả khi đã gửi lệnh và đang chờ phản hồi. Nếu hết hạn sau khi gửi, Redis có thể đã thực hiện lệnh. Khi gặp lỗi này, tránh tự gửi lại thao tác như xác minh OTP vì thao tác đó có thể đã dùng mã hoặc tăng số lần nhập sai.
+
+## Khởi động server
+
+```ts
+import { runServer } from '@repo/backend';
+import { checkDatabase } from '@repo/backend/database';
+import { createRedis } from '@repo/backend/redis';
+
+const redis = createRedis(env, logger);
+
+await runServer({
+  service: SERVICE_NAME,
+  port: env.PORT,
+  logger,
+  start: async () => {
+    await checkDatabase(db);
+    await redis.connect();
+  },
+  app: () => createApp({ config, db, logger }),
+  stop: async () => {
+    await Promise.all([redis.isOpen ? redis.close() : undefined, db.destroy()]);
+  },
+});
+```
+
+- `checkDatabase(db)` chạy `select 1`. `runServer` gọi `start` trước khi listen. Nếu `start` lỗi hoặc vượt 30 giây, server ghi log `fatal`, thử dọn tài nguyên rồi thoát mã 1.
+- Với `unhandledRejection` hoặc `uncaughtException`, server ghi log `fatal` rồi thoát mã 1.
+- Với `SIGTERM` hoặc `SIGINT`, server ngừng nhận kết nối, chờ request đang xử lý rồi gọi `stop`. Sau 10 giây, timer báo lỗi shutdown nếu tiến trình còn chạy. Khi thoát, server chờ logger flush tối đa một giây.
+
+## Token giữa các dịch vụ
+
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519. Lệnh in khóa riêng `private` theo định dạng PKCS#8 DER và khóa công khai `public` theo SPKI DER, cả hai đều mã hóa base64. Mỗi dịch vụ ký token dùng một cặp khóa riêng cho từng môi trường. Giữ khóa riêng ở dịch vụ phát hành và đặt khóa công khai tương ứng ở dịch vụ nhận.
+
+Ví dụ ký token cho một yêu cầu từ API đến notification.
+
+```ts
+import { createServiceTokenSigner, importServicePrivateKey } from '@repo/backend';
+
+const sign = createServiceTokenSigner('api', importServicePrivateKey(env.SERVICE_PRIVATE_KEY));
+const token = await sign('notification', 'emails:send');
+const headers = { Authorization: `Bearer ${token}` };
+```
+
+Ở notification, gắn guard trước handler gửi email.
+
+```ts
+import { importServicePublicKey, requireServiceToken } from '@repo/backend';
+
+app.post(
+  '/api/v1/emails',
+  requireServiceToken({
+    audience: 'notification',
+    scope: 'emails:send',
+    trustedKeys: { api: importServicePublicKey(env.API_SERVICE_PUBLIC_KEY) },
+  }),
+  sendEmail,
+);
+```
+
+Token có thời hạn 60 giây kể từ `iat`. Verifier chấp nhận `iat` tối đa 5 giây trong tương lai và `exp` tối đa 5 giây trong quá khứ để bù lệch đồng hồ giữa hai máy. Thời hạn `exp - iat` phải lớn hơn 0 và tối đa 60 giây. Token thiếu hoặc không hợp lệ trả `401 UNAUTHORIZED` kèm `WWW-Authenticate: Bearer` qua middleware xử lý lỗi chung.
 
 ## Gọi dịch vụ khác
 
@@ -236,6 +278,8 @@ try {
 
 Chỉ bắt những mã cần xử lý riêng, còn lại để error handler trả 503.
 
+Hợp đồng dữ liệu giữa hai backend (danh sách template, kiểu dữ liệu và schema Zod của body/response khi gọi nhau, ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
+
 ## Database
 
 ```ts
@@ -244,7 +288,7 @@ import { createDb } from '@repo/backend/database';
 const db = createDb('api', env); // env cần DATABASE_URL, DB_STATEMENT_TIMEOUT_MS
 ```
 
-`createDb(schema, env)` tạo Knex với `searchPath` là schema của dịch vụ, pool 0–10 kết nối và đặt `statement_timeout` cho mỗi kết nối. Mỗi dịch vụ chỉ dùng schema của mình.
+`createDb(schema, env)` tạo Knex với `searchPath` là schema của dịch vụ, pool 0–10 kết nối và đặt `statement_timeout` cho mỗi kết nối. Cột Postgres `date` được đọc dưới dạng chuỗi `YYYY-MM-DD`, giữ nguyên ngày theo dữ liệu đã lưu. Mỗi dịch vụ chỉ dùng schema của mình.
 
 `runDatabaseCommand` chạy lệnh database cho `src/db/cli.ts` của mỗi app:
 
@@ -275,4 +319,4 @@ await runDatabaseCommand(DB_SCHEMA, import.meta.dirname, () => createDb(DB_SCHEM
 
 ## Kiểm tra
 
-Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vitest). Test của service client dựng một HTTP server thật trên cổng ngẫu nhiên, không cần mạng ngoài.
+Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vitest). Unit test HTTP dùng cổng ngẫu nhiên. Chạy `npm run test:int` để kiểm tra store Redis qua `TEST_REDIS_URL` (mặc định `redis://localhost:6379`, có trong `npm run docker:infra`).

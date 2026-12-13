@@ -24,3 +24,6 @@ AGENTS.md
 
 # Vercel CLI (vercel pull / build)
 /.vercel/
+
+# Test coverage reports
+coverage/

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from './helpers';
@@ -49,7 +50,7 @@ describe('app', () => {
   });
 
   it('limits requests per minute', async () => {
-    const limited = createTestApp({ RATE_LIMIT_PER_MINUTE: '1' });
+    const limited = createTestApp({ env: { RATE_LIMIT_PER_MINUTE: '1' } });
 
     await request(limited).get('/api/v1/nope');
     const res = await request(limited).get('/api/v1/nope');
@@ -57,6 +58,15 @@ describe('app', () => {
     expect(res.status).toBe(429);
     expect(res.body.code).toBe('TOO_MANY_REQUESTS');
     expect(res.headers['retry-after']).toBe('60');
+  });
+
+  it('counts rejected bodies against the API-wide limit', async () => {
+    const limited = createTestApp({ env: { RATE_LIMIT_PER_MINUTE: '1' } });
+    const malformed = () =>
+      request(limited).post('/api/v1/users').set('content-type', 'application/json').send('{');
+
+    expect((await malformed()).status).toBe(400);
+    expect((await malformed()).status).toBe(429);
   });
 
   it('sets security headers', async () => {
@@ -72,6 +82,78 @@ describe('app', () => {
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.1.0');
     expect(res.body.servers).toEqual([{ url: '/api/v1' }]);
-    expect(res.body.paths).toHaveProperty('/users');
+    const generated: unknown = JSON.parse(
+      readFileSync(new URL('../openapi.json', import.meta.url), 'utf8'),
+    );
+    expect(res.body).toEqual(generated);
+    expect(res.body.components.securitySchemes).toMatchObject({
+      bearerAuth: { type: 'http', scheme: 'bearer' },
+      refreshCookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
+    });
+    expect(Object.keys(res.body.paths).sort()).toEqual([
+      '/audit-logs',
+      '/auth/google',
+      '/auth/login',
+      '/auth/logout',
+      '/auth/logout-all',
+      '/auth/password/change',
+      '/auth/password/forgot',
+      '/auth/password/options',
+      '/auth/password/reset',
+      '/auth/refresh',
+      '/auth/register',
+      '/auth/verify-email',
+      '/auth/verify-email/resend',
+      '/me',
+      '/me/email',
+      '/me/email/confirm',
+      '/me/sessions',
+      '/me/sessions/{id}',
+      '/users',
+      '/users/{id}',
+      '/users/{id}/ban',
+      '/users/{id}/password',
+      '/users/{id}/role',
+      '/users/{id}/unban',
+    ]);
+    expect(res.body.paths['/auth/login'].post).toMatchObject({
+      operationId: 'login',
+      security: [],
+    });
+    expect(res.body.paths['/auth/login'].post.responses['200'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/auth/refresh'].post).toMatchObject({
+      operationId: 'refreshToken',
+      security: [{ refreshCookie: [] }],
+    });
+    expect(res.body.paths['/auth/refresh'].post.parameters).toBeUndefined();
+    expect(res.body.paths['/auth/refresh'].post.responses['200'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/auth/logout'].post).toMatchObject({
+      operationId: 'logout',
+      security: [{}, { refreshCookie: [] }],
+    });
+    expect(res.body.paths['/auth/logout'].post.responses['204'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/auth/logout-all'].post).toMatchObject({
+      operationId: 'logoutAll',
+      security: [{ bearerAuth: [] }],
+      parameters: [{ in: 'cookie', name: 'refresh_token', required: false }],
+    });
+    expect(res.body.paths['/auth/logout-all'].post.responses['204'].headers).toHaveProperty(
+      'Set-Cookie',
+    );
+    expect(res.body.paths['/users'].get).toMatchObject({
+      operationId: 'listUsers',
+      security: [{ bearerAuth: [] }],
+    });
+    expect(res.body.paths['/users/{id}'].get).toMatchObject({
+      operationId: 'getUser',
+      security: [{ bearerAuth: [] }],
+    });
+    expect(res.body.paths['/users'].get.responses).toHaveProperty('403');
   });
 });

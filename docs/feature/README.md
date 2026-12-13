@@ -1,0 +1,85 @@
+# Bản đồ nghiệp vụ
+
+## Dịch vụ và module
+
+| Dịch vụ | Module |
+| --- | --- |
+| `api` | `auth`, `users`, `cinemas` (cụm rạp), `rooms` (phòng và sơ đồ ghế), `genres`, `movies`, `showtimes`, `pricing` (bảng giá), `combos`, `bookings` (giữ ghế, đơn, vé), `checkin`, `reports` |
+| `payment` | `payments`, `providers` (payOS và bản giả lập) |
+| `notification` | `outbox`, `emails` (mẫu email, vé điện tử có QR) |
+
+Bảng trên mô tả phạm vi dự án, gồm cả module dự kiến. Xem [ranh giới dữ liệu](../architecture/database.md) và [tổng quan dịch vụ](../architecture/overview.md).
+
+## Tài liệu tính năng
+
+- [Auth, vai trò và quyền](auth.md), gồm đăng nhập, phiên, nhân viên và [phạm vi của customer, staff, manager, admin](auth.md#vai-trò-và-quyền).
+
+## Trạng thái dự kiến
+
+Chỉ cụm rạp `active` hiển thị cho khách và nhận suất mới. Trạng thái tài khoản và phiên nằm trong [Auth](auth.md#trạng-thái).
+
+**Suất chiếu**
+
+```mermaid
+stateDiagram-v2
+  draft --> on_sale
+  on_sale --> started
+  started --> completed
+  draft --> cancelled
+  on_sale --> cancelled
+```
+
+**Đơn đặt vé**
+
+```mermaid
+stateDiagram-v2
+  pending --> paid
+  paid --> cancelled
+  pending --> expired
+```
+
+Đơn `pending` đang giữ ghế. Khi hết hạn giữ, đơn chuyển `expired` và nhả ghế.
+
+**Vé**
+
+```mermaid
+stateDiagram-v2
+  issued --> checked_in
+  issued --> cancelled
+```
+
+**Thanh toán**
+
+```mermaid
+stateDiagram-v2
+  pending --> succeeded
+  pending --> failed
+  pending --> expired
+```
+
+## Luồng đặt vé giữa các dịch vụ (thiết kế)
+
+```mermaid
+sequenceDiagram
+  actor Customer as Khách
+  participant Web as Web
+  participant API as API
+  participant Payment as Payment
+  participant Notify as Notification
+  Customer->>Web: Chọn ghế và đặt vé
+  Web->>API: Giữ ghế và tạo đơn
+  API->>Payment: Tạo thanh toán bằng API key và HMAC
+  Payment->>API: Webhook payment.succeeded có chữ ký HMAC
+  API->>API: Đánh dấu đơn paid và phát vé
+  API->>Notify: Yêu cầu gửi vé bằng token Ed25519
+  Notify-->>Customer: Email vé có QR
+```
+
+Xem [hợp đồng gọi giữa các dịch vụ](../architecture/api-contract.md#gọi-giữa-các-dịch-vụ).
+
+## Đặt vé cho khách vãng lai (thiết kế)
+
+- Đơn có `auth` gắn với người dùng và lấy thông tin liên hệ từ hồ sơ. Đơn của khách lưu email, họ tên và số điện thoại. Email bắt buộc để nhận vé.
+- Mã đặt chỗ gồm 10 ký tự base32 ngẫu nhiên, bỏ các ký tự dễ nhầm (`0`/`O`, `1`/`I`).
+- Để tra cứu hoặc hủy vé, mã đặt chỗ phải khớp với email đặt vé. Mã có thể lộ qua vé hoặc ảnh chụp. Cả hai thao tác giới hạn lượt theo IP và theo mã.
+- Giữ ghế và tạo đơn giới hạn lượt theo IP để áp dụng được cả với khách chưa đăng nhập.

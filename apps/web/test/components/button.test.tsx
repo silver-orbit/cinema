@@ -1,11 +1,6 @@
-// @vitest-environment jsdom
-
-import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { Button } from '@/components/ui/button';
-
-afterEach(cleanup);
 
 describe('Button', () => {
   it('applies the variant classes', () => {

@@ -1,1 +1,0 @@
-export { createApiRouter } from './router';

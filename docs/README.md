@@ -1,22 +1,42 @@
 # Tài liệu dự án
 
-Khi làm việc trên máy, chạy `npm run docker:infra`, `npm run db:setup` rồi `npm run dev`. Để chạy cả hệ thống bằng Docker, dùng `npm run docker:up`.
+## Chạy và vận hành
 
-- [Chạy local](setup/local-development.md)
-- [Dựng môi trường cloud](setup/cloud.md)
+- [Chạy local](infra/local-development.md)
+- [Setup cloud](infra/cloud.md)
 - [Docker](infra/docker.md)
+
+## GitHub Actions
+
 - [CI](workflow/ci.md)
-- [Deploy](workflow/deploy.md)
-- Package dùng chung: [`@repo/backend`](../packages/backend/README.md), [`@repo/contracts`](../packages/contracts/README.md)
-- [Tổng quan kiến trúc](architecture/overview.md)
-  - [Hợp đồng API](architecture/api-contract.md)
-  - [OpenAPI](architecture/openapi.md)
-  - [Bản đồ nghiệp vụ](architecture/domain.md)
-- Quy ước
-  - [Nhánh](conventions/branching.md)
-  - [Commit](conventions/commits.md)
-  - [Issue](conventions/issues.md)
-  - [Pull request](conventions/pull-requests.md)
-  - [GitHub Rulesets](conventions/rulesets.md)
-  - [Viết code](conventions/code-style.md)
-  - [Viết test](conventions/testing.md)
+- [Deploy staging, release và production](workflow/deploy.md)
+- [Database Backup](workflow/backup.md)
+
+## Kiến trúc
+
+- [Tổng quan dịch vụ, hạ tầng và môi trường](architecture/overview.md)
+- [Phân lớp và cấu trúc backend](architecture/backend.md)
+- [Database và thiết kế dữ liệu](architecture/database.md)
+- [Hợp đồng API](architecture/api-contract.md) và [OpenAPI](architecture/openapi.md)
+- [Redis](architecture/redis.md)
+- Package dùng chung [`@repo/backend`](../packages/backend/README.md) và [`@repo/contracts`](../packages/contracts/README.md)
+
+## Tính năng
+
+- [Bản đồ nghiệp vụ](feature/README.md)
+- [Auth, vai trò và quyền](feature/auth.md)
+- [Hướng dẫn phát triển tính năng](feature/guide.md)
+
+## Quy ước
+
+- [Viết code](convention/code-style.md) và [viết test](convention/testing.md)
+- [Nhánh](convention/branching.md), [commit](convention/commits.md), [issue](convention/issues.md) và [pull request](convention/pull-requests.md)
+- [GitHub Rulesets](convention/rulesets.md)
+
+## README cho app và package
+
+Mỗi thư mục trong `apps/` và `packages/` phải có `README.md`. Thêm app hoặc package mới thì viết README trong cùng PR.
+
+- **App** ghi ngắn vai trò, lệnh hay dùng, cấu trúc thư mục và nơi tra hợp đồng API hoặc màn hình chính. Hướng dẫn chung của repo (chạy local, Docker, CI) để ở `docs/` và chỉ link tới.
+- **Package** dùng README làm tài liệu đầy đủ cho người sử dụng package. Ghi rõ package dùng để làm gì, cách khai báo dependency, từng export kèm ví dụ dùng, hành vi khi lỗi, quy tắc phụ thuộc và cách kiểm tra. Không tách nội dung của package sang `docs/`; tài liệu ở `docs/` chỉ link tới README của package.
+- Đổi API của package (thêm, đổi, bỏ export hoặc hành vi) thì sửa README trong cùng PR.

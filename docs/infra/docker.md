@@ -2,11 +2,12 @@
 
 ## Chạy hạ tầng local
 
-Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgres và Mailpit. Khi cả hai đã sẵn sàng, chạy `npm run dev` theo [hướng dẫn chạy local](../setup/local-development.md).
+Từ thư mục gốc, chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit. Khi các dịch vụ đã sẵn sàng, chạy `npm run dev` theo [hướng dẫn chạy local](local-development.md).
 
 | Dịch vụ | Địa chỉ trên máy |
 | --- | --- |
 | Postgres | `127.0.0.1:5432` |
+| Redis | `127.0.0.1:6379` (chính sách `noeviction`) |
 | Mailpit SMTP | `localhost:1025` |
 | Mailpit UI | `http://localhost:8025` |
 
@@ -30,13 +31,17 @@ Compose đọc `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` và mật kh�
 
 `npm run docker:down` dừng và gỡ các container, giữ lại volume Postgres. Để reset database local, chạy `docker compose -f docker/compose.yaml down -v` rồi khởi động lại hạ tầng. Tùy chọn `-v` xóa toàn bộ dữ liệu trong volume Postgres. Mở giao diện Mailpit để xem email ứng dụng đã gửi.
 
+API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Điền `API_JWT_SECRET` và `API_AUTH_OTP_SECRET` trong `docker/.env` theo [file mẫu](../../docker/.env.example) trước khi chạy container API. Đặt `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong `docker/.env` để tạo admin khi container chạy `setup`. Có thể đặt thêm `SEED_ADMIN_NAME`.
+
+Tạo cặp khóa bằng `npm run keys:service`. Trong `docker/.env`, đặt khóa riêng vào `API_SERVICE_PRIVATE_KEY` và khóa công khai vào `API_SERVICE_PUBLIC_KEY`. Compose truyền khóa riêng cho API qua `SERVICE_PRIVATE_KEY` và khóa công khai cho notification qua `API_SERVICE_PUBLIC_KEY`.
+
 ## Chạy cả hệ thống bằng Docker
 
-Dừng các backend đang chạy trực tiếp trên máy để giải phóng cổng 3000–3002. Chạy `npm run docker:up` để build bốn image và khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
+Dừng các backend đang chạy trực tiếp trên máy nếu chúng chiếm các cổng Compose sẽ mở. Chạy `npm run docker:up` để build bốn image và khởi động cả hệ thống ở chế độ nền. Để xem log ngay trong terminal, chạy `docker compose up --build` trong thư mục `docker/`.
 
-Để dev trong container với hot reload, chạy `npm run docker:local`. Xem [lệnh Compose tương đương](../setup/local-development.md#dev-trong-docker).
+Để dev trong container với hot reload, chạy `npm run docker:local`. Xem [lệnh Compose tương đương](local-development.md#dev-trong-docker).
 
-Compose dùng `/health` để kiểm tra trạng thái các backend, chờ API đạt health check rồi mới khởi động web. Web chạy qua Nginx tại `http://localhost:8080`.
+Compose dùng `/health` để kiểm tra trạng thái các backend, chờ API đạt health check rồi mới khởi động web. Web chạy qua Nginx tại `http://localhost:8080`. Gọi API qua `http://localhost:8080/api/v1`. Compose thường không mở cổng API ra host. Nginx ghi đè `X-Forwarded-For` bằng địa chỉ của client và API tin một hop proxy.
 
 Dùng `npm run docker:logs` để theo dõi log. Nếu chỉ cần build image, chạy `docker compose -f docker/compose.yaml build` hoặc thêm tên app, chẳng hạn `api`. Khi thử xong, chạy `npm run docker:down`.
 
@@ -67,12 +72,12 @@ Dockerfile gồm các stage:
 
 ## Chạy thử một image backend
 
-Cần một Postgres có user và schema của service đó:
+Compose khởi động Postgres, Redis và tạo user database cho API trước khi chạy image.
 
 ```bash
-docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://api:api@host.docker.internal:5432/cinema cinema-api
+docker compose -f docker/compose.yaml run --rm --build -e TRUST_PROXY=0 -p 127.0.0.1:3000:3000 api
 ```
 
-Mở `http://localhost:3000/health`.
+Mở `http://127.0.0.1:3000/health` hoặc `http://127.0.0.1:3000/docs`. Chế độ này gọi trực tiếp vào API nên đặt `TRUST_PROXY=0`.
 
 Image được build và đẩy lên GHCR trong [workflow staging](../workflow/deploy.md#staging). Render lấy image backend từ GHCR; web chạy trên Vercel (xem [môi trường](../architecture/overview.md#môi-trường)).

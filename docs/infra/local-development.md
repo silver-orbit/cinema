@@ -1,0 +1,60 @@
+# Chạy local
+
+## Yêu cầu
+
+- Node.js 24 theo `.nvmrc`. Nếu dùng nvm, chạy `nvm install` rồi `nvm use`.
+- Docker và Docker Compose v2 để chạy hạ tầng hoặc cả hệ thống.
+
+## Cài đặt lần đầu
+
+Từ thư mục gốc, chạy `npm ci` hoặc `npm run install:all` để cài dependency cho tất cả workspace. Script `prepare` dùng Lefthook để cài Git hooks.
+
+Chép file mẫu thành `.env` ở những thư mục chưa có file này.
+
+```bash
+cp docker/.env.example docker/.env
+cp apps/api/.env.example apps/api/.env
+cp apps/payment/.env.example apps/payment/.env
+cp apps/notification/.env.example apps/notification/.env
+cp apps/web/.env.example apps/web/.env
+```
+
+Compose dùng `docker/.env`. Khi chạy trực tiếp trên máy, mỗi ứng dụng đọc file `.env` trong thư mục riêng. Backend mặc định dùng chế độ `development` khi chưa đặt `NODE_ENV`. Khi chạy API trên máy, điền `JWT_SECRET` và `AUTH_OTP_SECRET` trong `apps/api/.env` theo [file mẫu](../../apps/api/.env.example). Khi chạy API trong Compose, điền `API_JWT_SECRET` và `API_AUTH_OTP_SECRET` theo [file mẫu của Compose](../../docker/.env.example).
+
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi notification. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+
+## Chạy app trên máy
+
+Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy cả bốn app. Mỗi khi pull về có migration mới, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (ba backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.
+
+Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
+
+## Dev trong Docker
+
+Để dev trong container với hot reload, dừng các app đang chạy trên máy rồi chạy lệnh sau từ thư mục gốc.
+
+```bash
+npm run docker:local
+```
+
+Có thể chạy lệnh Compose tương đương từ thư mục gốc.
+
+```bash
+docker compose -f docker/compose.yaml -f docker/compose.local.yaml up --build --watch
+```
+
+Mở web tại `http://localhost:5173`. Vite gọi API qua mạng Compose. Để mở Swagger UI hoặc gọi API trực tiếp khi debug, dùng `http://127.0.0.1:3000`. API tắt tin cậy proxy trong cấu hình dev này, nên các request qua Vite dùng chung IP upstream để tính giới hạn. Compose Watch đồng bộ code web và `packages/contracts/src/` vào container, rồi khởi động lại web khi spec OpenAPI đổi. Orval sinh client trong container. Backend đọc code qua bind mount và tự khởi động lại khi code app hoặc code trong `packages/backend/src/`, `packages/contracts/src/` thay đổi. Docker local dùng stage `dev` trong cùng Dockerfile với bản build thông thường. Khi đổi dependency hoặc cấu hình app, dừng rồi chạy lại lệnh trên để build lại image. Dùng `npm run docker:down` để dừng và gỡ container.
+
+## Chạy cả hệ thống bằng Docker
+
+Khi muốn thử image dùng để publish, dừng các app đang chạy trực tiếp trên máy rồi chạy `npm run docker:up`. Mở web tại `http://localhost:8080`. API nhận request qua `http://localhost:8080/api/v1`. Để thử riêng `/docs`, xem [cách chạy một image backend](docker.md#chạy-thử-một-image-backend).
+
+## Kiểm tra
+
+- Trong thư mục app, chạy `npm run lint`, `npm run typecheck`, `npm test` và `npm run build`.
+- `npm run build`, `npm run lint`, `npm run typecheck` và `npm test` ở thư mục gốc chạy qua Turbo.
+- `npm test` và `npm run test:coverage` chạy unit test khi chưa khởi động Postgres hay Redis. Với test tích hợp, chạy `npm run docker:infra` rồi `npm run test:int`.
+- `npm run format:check` kiểm tra format bằng Prettier.
+- `npm run check` chạy lint, typecheck, unit test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
+
+Xem thêm [Docker](docker.md) và [CI](../workflow/ci.md).

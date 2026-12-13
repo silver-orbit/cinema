@@ -1,7 +1,7 @@
 import { paginatedResponseSchema as responseSchema, paginationMetaSchema } from '@repo/contracts';
 import { z } from '@/openapi/zod';
 
-export function paginatedResponseSchema(item: z.ZodType, name: string) {
+export function paginatedResponseSchema<T extends z.ZodType>(item: T, name: string) {
   return z
     .object({
       ...responseSchema(item).shape,

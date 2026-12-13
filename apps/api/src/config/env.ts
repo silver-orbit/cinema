@@ -1,13 +1,16 @@
+import { importServicePrivateKey, LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
 
-const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
-
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  LOG_LEVEL: z.enum(logLevels).default('info'),
+const databaseEnvSchema = z.object({
   DATABASE_URL: z.url(),
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+});
+
+const envSchema = databaseEnvSchema.extend({
+  NODE_ENV: z.enum(NODE_ENVS).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:5173')
@@ -19,12 +22,41 @@ const envSchema = z.object({
     ),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_ISSUER: z.string().min(1).default('cinema-api'),
+  JWT_AUDIENCE: z.string().min(1).default('cinema-web'),
+  AUTH_OTP_SECRET: z.string().min(32, 'AUTH_OTP_SECRET must be at least 32 characters'),
+  SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
+  NOTIFICATION_URL: z.url().default('http://localhost:3002/api/v1'),
+  NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(source);
+  return parseEnv(envSchema, source);
+}
+
+export function loadDatabaseEnv(source: NodeJS.ProcessEnv = process.env) {
+  return parseEnv(databaseEnvSchema, source);
+}
+
+function isServicePrivateKey(value: string): boolean {
+  try {
+    importServicePrivateKey(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseEnv<Schema extends z.ZodType>(
+  schema: Schema,
+  source: NodeJS.ProcessEnv,
+): z.output<Schema> {
+  const result = schema.safeParse(source);
 
   if (!result.success) {
     console.error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);

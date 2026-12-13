@@ -1,30 +1,55 @@
-import type { Request } from 'express';
-import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import type { Request, RequestHandler } from 'express';
+import { ipKeyGenerator, rateLimit, type Store } from 'express-rate-limit';
 import { TooManyRequestsException } from '../errors/common.exception';
 
-export type RateLimitOptions = {
-  /** Requests allowed per window for one key. */
-  limit: number;
-  /** Window length. Default one minute. */
-  windowMs?: number;
-  /**
-   * What is counted, for example the user id or `email:ip`. Default: the client IP.
-   * Wrap an IP in `ipKeyGenerator` so all addresses of one IPv6 subnet share a counter.
-   */
-  key?: (req: Request) => string;
+/**
+ * Where counters live, per limit name. Build one with `redisRateLimitStore` of
+ * `@repo/backend/redis`; a store failure goes to `onError` and the request goes through.
+ */
+export type RateLimitStore = (name: string) => {
+  store: Store;
+  onError: (err: unknown, message?: string) => void;
 };
 
-/**
- * Fixed-window limit kept in memory. Each call has its own counter, so a limit mounted on a route
- * only counts that route. Over the limit → 429 TOO_MANY_REQUESTS with `Retry-After`.
- */
-export function createRateLimit({ limit, windowMs = 60_000, key }: RateLimitOptions) {
+export type RateLimitOptions = {
+  /** Names the counter; two limits with different names never share one. Default `global`. */
+  name?: string;
+  /** Requests allowed per window for one key. */
+  limit: number;
+  /** Default one minute. */
+  windowMs?: number;
+  /** Default: the client IP. Build keys holding an IP with `clientIpKey`. */
+  key?: (req: Request) => string;
+  /** Without it, the limit counts in memory (tests, API-wide limit). */
+  store?: RateLimitStore;
+};
+
+/** All addresses of one IPv6 /56 subnet share this key. */
+export function clientIpKey(req: Request): string {
+  return ipKeyGenerator(req.ip ?? '');
+}
+
+/** Fixed window. Over the limit → 429 TOO_MANY_REQUESTS with `Retry-After`. */
+export function createRateLimit({
+  name = 'global',
+  limit,
+  windowMs = 60_000,
+  key,
+  store,
+}: RateLimitOptions): RequestHandler {
+  const shared = store?.(name);
   return rateLimit({
     windowMs,
     limit,
-    keyGenerator: key ?? ((req) => ipKeyGenerator(req.ip ?? '')),
+    keyGenerator: key ?? clientIpKey,
     standardHeaders: 'draft-8',
+    identifier: name,
     legacyHeaders: false,
+    ...(shared && {
+      store: shared.store,
+      passOnStoreError: true,
+      logger: { error: shared.onError, warn: shared.onError },
+    }),
     handler: (_req, _res, next) => {
       next(new TooManyRequestsException({ retryAfterSeconds: windowMs / 1000 }));
     },

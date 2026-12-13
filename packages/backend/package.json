@@ -5,19 +5,25 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./database": "./src/database.ts"
+    "./database": "./src/database.ts",
+    "./redis": "./src/redis.ts"
   },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:int": "vitest run --mode integration",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**'"
   },
   "dependencies": {
     "@repo/contracts": "*",
     "axios": "^1.21.1",
     "express-rate-limit": "^8.7.5",
+    "jose": "^6.3.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "rate-limit-redis": "^6.0.2",
+    "redis": "^6.4.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -29,6 +35,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.14.0",

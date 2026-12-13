@@ -22,3 +22,7 @@ export const formatDate = (value: string | Date) => date.format(new Date(value))
 
 /** ISO string or Date → "19:30" in Vietnam time. */
 export const formatTime = (value: string | Date) => time.format(new Date(value));
+
+/** (145, 2026) → "145 min · 2026" */
+export const formatMovieMeta = (durationMinutes: number, releaseYear: number) =>
+  `${durationMinutes} min · ${releaseYear}`;

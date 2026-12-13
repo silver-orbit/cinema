@@ -1,23 +1,5 @@
-import { AppException, type AppExceptionOptions, type ExceptionDetail } from './app.exception';
-
-export const COMMON_ERROR_CODE = {
-  BAD_REQUEST: 'BAD_REQUEST',
-  VALIDATION: 'VALIDATION',
-  UNAUTHORIZED: 'UNAUTHORIZED',
-  FORBIDDEN: 'FORBIDDEN',
-  NOT_FOUND: 'NOT_FOUND',
-  TIMEOUT: 'TIMEOUT',
-  CONFLICT: 'CONFLICT',
-  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
-  UNPROCESSABLE_ENTITY: 'UNPROCESSABLE_ENTITY',
-  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
-  INTERNAL: 'INTERNAL',
-  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
-  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
-  GATEWAY_TIMEOUT: 'GATEWAY_TIMEOUT',
-} as const;
-
-export type CommonErrorCode = (typeof COMMON_ERROR_CODE)[keyof typeof COMMON_ERROR_CODE];
+import { COMMON_ERROR_CODE, type ErrorDetail } from '@repo/contracts';
+import { AppException, type AppExceptionOptions } from './app.exception';
 
 export class BadRequestException extends AppException {
   readonly code = COMMON_ERROR_CODE.BAD_REQUEST;
@@ -28,7 +10,7 @@ export class BadRequestException extends AppException {
 }
 
 export type ValidationExceptionOptions = AppExceptionOptions & {
-  readonly details: ExceptionDetail[];
+  readonly details: ErrorDetail[];
 };
 
 export class ValidationException extends AppException {

@@ -1,49 +1,212 @@
-// @vitest-environment jsdom
-
-import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSession, type SessionUser } from '@/features/auth/session';
 import { RouteError } from '@/features/public/route-error';
 import { routes } from '@/routes';
+import { createTestQueryClient } from './render';
+
+vi.mock('@/features/auth/session', () => ({
+  useSession: vi.fn(),
+  signOut: vi.fn(),
+}));
+
+const useSessionMock = vi.mocked(useSession);
+
+const adminUser: SessionUser = {
+  id: 'u1',
+  email: 'admin@example.com',
+  fullName: 'Admin User',
+  phone: null,
+  dateOfBirth: null,
+  role: 'admin',
+  emailVerified: true,
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+const customerUser: SessionUser = {
+  ...adminUser,
+  id: 'u2',
+  email: 'customer@example.com',
+  fullName: 'Customer User',
+  role: 'customer',
+};
 
 function renderAt(path: string, routeList: RouteObject[] = routes) {
   const router = createMemoryRouter(routeList, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
 }
 
+beforeEach(() => {
+  useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
+});
+
 afterEach(() => {
-  cleanup();
   vi.restoreAllMocks();
 });
 
 describe('routes', () => {
-  it('lazy loads the home page in the main layout', async () => {
+  it('lazy loads the home page in the public layout', async () => {
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: 'Book Movie Tickets' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Cinema' })).toHaveAttribute('href', '/');
+    expect(
+      await screen.findByRole('heading', { name: 'Now Showing' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(
+      screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
+    ).toBeInTheDocument();
   });
 
-  it('renders the sign-in page in the auth layout', async () => {
-    renderAt('/login');
+  it.each(['/login', '/register'])(
+    'renders the auth page at %s inside the public layout',
+    async (path) => {
+      renderAt(path);
 
-    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    },
+  );
+
+  it('renders the forgot-password page inside the public layout', async () => {
+    renderAt('/forgot-password');
+
+    expect(await screen.findByRole('heading', { name: 'Forgot password' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
+  it('renders the verify-email page inside the public layout', async () => {
+    renderAt('/verify-email?email=a@b.c');
+
+    expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
+  it('renders the forbidden page at /403', () => {
+    renderAt('/403');
+
+    expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
   it.each([
     ['/admin', 'Cinema Administration'],
     ['/staff', 'Ticket Check-In'],
-  ])('renders the layout at %s', (path, heading) => {
+  ])('renders the layout at %s for an admin', (path, heading) => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt(path);
 
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('renders the not found page for unknown paths', () => {
+  it.each(['/account', '/account/security'])(
+    'shows the account skeleton below the header while session is loading at %s',
+    async (path) => {
+      useSessionMock.mockReturnValue({ user: null, status: 'loading' });
+
+      renderAt(path);
+
+      const status = await screen.findByRole('status', { name: 'Loading account' });
+      expect(status).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toBeInTheDocument();
+    },
+  );
+
+  it.each(['/admin', '/staff', '/account', '/account/security'])(
+    'redirects %s to login when unauthenticated',
+    async (path) => {
+      renderAt(path);
+
+      expect(
+        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('renders the account layout with Profile and Security nav links for a customer', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: customerUser }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+
+    renderAt('/account');
+
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account');
+    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
+      'href',
+      '/account/security',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the account security page inside the account layout for a customer', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith('/me/sessions')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ success: true, data: [] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: true, data: customerUser }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+
+    renderAt('/account/security');
+
+    expect(await screen.findByRole('heading', { name: 'Password' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['staff', '/account'],
+    ['staff', '/account/security'],
+    ['manager', '/account'],
+    ['manager', '/account/security'],
+    ['admin', '/account'],
+    ['admin', '/account/security'],
+  ] as const)('redirects %s navigating directly to %s to /403', async (role, path) => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role },
+      status: 'authenticated',
+    });
+
+    renderAt(path);
+
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it('renders the not found page with the header for unknown paths', () => {
     renderAt('/nope/deeper');
 
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
   });
 
   it('renders the error page when a route throws', () => {

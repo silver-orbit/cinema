@@ -1,11 +1,10 @@
+import { LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
 
-const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
-
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z.enum(NODE_ENVS).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  LOG_LEVEL: z.enum(logLevels).default('info'),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   DATABASE_URL: z.url(),
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),

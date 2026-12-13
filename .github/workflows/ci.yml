@@ -83,7 +83,48 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - run: npm test -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+      - name: Run unit tests and report coverage
+        run: npm run test:coverage -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+
+  test-int:
+    needs: changes
+    if: needs.changes.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Integration tests create a schema per test file (api_test_<random>) in this database and drop it after.
+    services:
+      postgres:
+        image: postgres:17.11-alpine
+        env:
+          POSTGRES_USER: api
+          POSTGRES_PASSWORD: api
+          POSTGRES_DB: cinema
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U api -d cinema"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://api:api@localhost:5432/cinema
+      TEST_REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Run integration tests
+        run: npm run test:int -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
 
   build:
     needs: changes
@@ -117,7 +158,7 @@ jobs:
   # The only check the ruleset requires. Skipped jobs count as passed, so docs-only PRs still go green.
   ci:
     name: ci
-    needs: [changes, lint, test, build, docker]
+    needs: [changes, lint, test, test-int, build, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

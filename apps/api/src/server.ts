@@ -1,21 +1,32 @@
-import { createApp } from './app';
-import { createLogger } from '@repo/backend';
-import { DB_SCHEMA, loadEnv, SERVICE_NAME } from './config';
-import { createDb } from '@repo/backend/database';
+import { createLogger, runServer } from '@repo/backend';
+import { checkDatabase, createDb } from '@repo/backend/database';
+import { createRedis, redisRateLimitStore } from '@repo/backend/redis';
+import { createApp } from '@/app';
+import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME } from '@/config';
 
 const env = loadEnv();
+const config = new ConfigService(env);
 const logger = createLogger(env, SERVICE_NAME);
 const db = createDb(DB_SCHEMA, env);
+const redis = createRedis(env, logger);
 
-const server = createApp({ env, db, logger }).listen(env.PORT, () => {
-  logger.info(`${SERVICE_NAME} listening on port ${env.PORT}`);
+await runServer({
+  service: SERVICE_NAME,
+  port: config.app.port,
+  logger,
+  start: async () => {
+    await checkDatabase(db);
+    await redis.connect();
+  },
+  app: () =>
+    createApp({
+      config,
+      db,
+      redis,
+      logger,
+      rateLimitStore: redisRateLimitStore(redis, SERVICE_NAME, logger),
+    }),
+  stop: async () => {
+    await Promise.all([redis.isOpen ? redis.close() : undefined, db.destroy()]);
+  },
 });
-
-function shutdown() {
-  server.close(() => {
-    void db.destroy().finally(() => process.exit(0));
-  });
-}
-
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);

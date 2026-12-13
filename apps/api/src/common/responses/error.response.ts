@@ -1,6 +1,6 @@
 import { errorDetailSchema, errorResponseSchema as responseSchema } from '@repo/contracts';
 import { z } from '@/openapi/zod';
-import { ERROR_CODE_HTTP_STATUS } from '@/common/errors/http-status';
+import { ERROR_CODE_HTTP_STATUS } from '@/common/errors';
 
 // Every code is published as ErrorCode for generated clients.
 const errorCodes = Object.keys(ERROR_CODE_HTTP_STATUS) as [string, ...string[]];
