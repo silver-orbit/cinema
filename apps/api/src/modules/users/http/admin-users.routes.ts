@@ -2,6 +2,7 @@ import { defineRoutes, route } from '@/common/http';
 import { idParamsSchema } from '@/common/requests';
 import type { AdminUsersController } from './admin-users.controller';
 import {
+  banUserBodySchema,
   changeUserRoleBodySchema,
   listUsersQuerySchema,
   updateUserBodySchema,
@@ -66,6 +67,35 @@ export function adminUsersRoutes(users: AdminUsersController) {
       response: userAdminResponseSchema,
       errors: [404, 422],
       handler: ({ params, body, auth, req }) => users.changeRole(params.id, body, auth, req),
+    }),
+
+    route({
+      method: 'post',
+      path: '/:id/ban',
+      operationId: 'banUser',
+      summary: 'Ban a user (admin)',
+      description:
+        'Signs the user out of every device and blocks signing in. Access tokens already issued ' +
+        'last until they expire (15 minutes). Returns 404 USER.NOT_FOUND, 409 USER.ALREADY_BANNED, ' +
+        'or 422 USER.CANNOT_BAN_SELF or USER.LAST_ADMIN.',
+      access: 'users:ban',
+      request: { params: idParamsSchema, body: banUserBodySchema },
+      response: userAdminResponseSchema,
+      errors: [404, 409, 422],
+      handler: ({ params, body, auth, req }) => users.ban(params.id, body, auth, req),
+    }),
+
+    route({
+      method: 'post',
+      path: '/:id/unban',
+      operationId: 'unbanUser',
+      summary: 'Unban a user (admin)',
+      description: 'Returns 404 USER.NOT_FOUND or 409 USER.ALREADY_ACTIVE.',
+      access: 'users:ban',
+      request: { params: idParamsSchema },
+      response: userAdminResponseSchema,
+      errors: [404, 409],
+      handler: ({ params, auth, req }) => users.unban(params.id, auth, req),
     }),
   ]);
 }

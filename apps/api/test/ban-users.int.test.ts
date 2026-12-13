@@ -1,0 +1,117 @@
+import bcrypt from 'bcrypt';
+import request from 'supertest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { User } from '@/modules/users';
+import { useTestDb } from './database';
+import { makeUserRow } from './factories/users';
+import { bearer, createTestApp } from './helpers';
+
+const PASSWORD = 'correct horse battery';
+const WEB_ORIGIN = 'http://localhost:5173';
+const { db } = useTestDb();
+
+type LogRow = { actor_id: string; target_id: string; action: string; reason: string | null };
+
+async function insertUser(role: User['role']) {
+  const user = makeUserRow();
+  await db('users').insert({ ...user, role, email_verified_at: new Date() });
+  await db('auth_identities').insert({
+    user_id: user.id,
+    provider: 'password',
+    subject: user.id,
+    secret_hash: await bcrypt.hash(PASSWORD, 4),
+  });
+  return user;
+}
+
+describe('ban and unban', () => {
+  const app = createTestApp({ db });
+  let admin: { id: string };
+  beforeEach(async () => {
+    admin = await insertUser('admin');
+  });
+
+  const post = async (path: string, body?: object, actorId = admin.id) =>
+    request(app)
+      .post(`/api/v1/users/${path}`)
+      .set('authorization', await bearer('admin', actorId))
+      .send(body);
+  const login = (email: string) =>
+    request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
+
+  it('blocks refresh and login while banned, and allows login after unban', async () => {
+    const user = await insertUser('customer');
+    const signedIn = await login(user.email);
+    expect(signedIn.status).toBe(200);
+    const cookie = signedIn.headers['set-cookie'] as unknown as string[];
+    const refreshCookie = cookie.map((value) => value.split(';')[0]).join('; ');
+
+    const banned = await post(`${user.id}/ban`, { reason: 'Spam bookings' });
+    expect(banned.status).toBe(200);
+    expect(banned.body.data.status).toBe('banned');
+
+    const refreshed = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', refreshCookie);
+    expect(refreshed.status).toBe(401);
+    expect(refreshed.body.code).toBe('AUTH.INVALID_REFRESH_TOKEN');
+    const blocked = await login(user.email);
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe('AUTH.ACCOUNT_BANNED');
+
+    const unbanned = await post(`${user.id}/unban`);
+    expect(unbanned.status).toBe(200);
+    expect(unbanned.body.data.status).toBe('active');
+    expect((await login(user.email)).status).toBe(200);
+
+    const logs = await db<LogRow>('audit_logs').orderBy('created_at').select();
+    expect(logs).toMatchObject([
+      { actor_id: admin.id, target_id: user.id, action: 'user.ban', reason: 'Spam bookings' },
+      { actor_id: admin.id, target_id: user.id, action: 'user.unban', reason: null },
+    ]);
+  });
+
+  it('accepts a ban without a body', async () => {
+    const user = await insertUser('staff');
+
+    const res = await post(`${user.id}/ban`);
+
+    expect(res.status).toBe(200);
+    expect(await db<LogRow>('audit_logs').first()).toMatchObject({ reason: null });
+  });
+
+  it('returns 409 for a repeated ban or unban, and 422 for yourself', async () => {
+    const user = await insertUser('customer');
+
+    expect((await post(`${user.id}/unban`)).body.code).toBe('USER.ALREADY_ACTIVE');
+    await post(`${user.id}/ban`);
+    const again = await post(`${user.id}/ban`);
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe('USER.ALREADY_BANNED');
+    const self = await post(`${admin.id}/ban`);
+    expect(self.status).toBe(422);
+    expect(self.body.code).toBe('USER.CANNOT_BAN_SELF');
+  });
+
+  it('keeps one active admin when two admins ban each other at the same time', async () => {
+    const other = await insertUser('admin');
+
+    const results = await Promise.all([
+      post(`${other.id}/ban`, {}, admin.id),
+      post(`${admin.id}/ban`, {}, other.id),
+    ]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 422]);
+    expect(await db('users').where({ role: 'admin', status: 'active' })).toHaveLength(1);
+  });
+
+  it('is for admins only', async () => {
+    for (const action of ['ban', 'unban']) {
+      const res = await request(app)
+        .post(`/api/v1/users/${admin.id}/${action}`)
+        .set('authorization', await bearer('manager'));
+      expect(res.status).toBe(403);
+    }
+  });
+});

@@ -130,6 +130,10 @@ export class UsersRepository {
     return this.update(id, { role });
   }
 
+  async updateStatus(id: string, status: User['status']): Promise<User | undefined> {
+    return this.update(id, { status });
+  }
+
   /** Requires a transaction. Ordered by id, so concurrent callers cannot deadlock. */
   async lockActiveAdminIds(): Promise<string[]> {
     const rows = await this.users()

@@ -169,3 +169,94 @@ describe('UserAdminService.changeRole', () => {
     });
   });
 });
+
+describe('UserAdminService.ban', () => {
+  it('bans the user, signs them out and logs the reason in one transaction', async () => {
+    const { customer, service, audit, logs, revoked } = setup();
+
+    const result = await service.ban(customer.id, 'Spam', audit);
+
+    expect(result.status).toBe('banned');
+    expect(revoked).toEqual([{ trx, userId: customer.id, reason: 'account_banned' }]);
+    expect(logs).toEqual([
+      {
+        trx,
+        log: {
+          ...audit,
+          action: 'user.ban',
+          targetType: 'user',
+          targetId: customer.id,
+          changes: { status: ['active', 'banned'] },
+          reason: 'Spam',
+        },
+      },
+    ]);
+  });
+
+  it('works without a reason', async () => {
+    const { customer, service, audit, logs } = setup();
+
+    await service.ban(customer.id, undefined, audit);
+
+    expect(logs[0]?.log.reason).toBeUndefined();
+  });
+
+  it('refuses to ban yourself', async () => {
+    const { admin, service, audit } = setup();
+
+    await expect(service.ban(admin.id, undefined, audit)).rejects.toMatchObject({
+      code: 'USER.CANNOT_BAN_SELF',
+    });
+  });
+
+  it('refuses to ban the last active admin', async () => {
+    const banned = makeUser({ role: 'admin', status: 'banned' });
+    const { admin, users, service, logs, revoked } = setup([banned]);
+
+    await expect(service.ban(admin.id, undefined, { actorId: banned.id })).rejects.toMatchObject({
+      code: 'USER.LAST_ADMIN',
+    });
+    expect((await users.findById(admin.id))?.status).toBe('active');
+    expect(revoked).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+
+  it('reports a banned account and an unknown id', async () => {
+    const banned = makeUser({ status: 'banned' });
+    const { service, audit, revoked, logs } = setup([banned]);
+
+    await expect(service.ban(banned.id, undefined, audit)).rejects.toMatchObject({
+      code: 'USER.ALREADY_BANNED',
+    });
+    await expect(service.ban(unknownId, undefined, audit)).rejects.toMatchObject({
+      code: 'USER.NOT_FOUND',
+    });
+    expect(revoked).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+});
+
+describe('UserAdminService.unban', () => {
+  it('activates the user and logs it', async () => {
+    const banned = makeUser({ status: 'banned' });
+    const { service, audit, logs, revoked } = setup([banned]);
+
+    await expect(service.unban(banned.id, audit)).resolves.toMatchObject({ status: 'active' });
+    expect(logs).toMatchObject([
+      { trx, log: { action: 'user.unban', changes: { status: ['banned', 'active'] } } },
+    ]);
+    expect(revoked).toEqual([]);
+  });
+
+  it('reports an active account and an unknown id', async () => {
+    const { customer, service, audit, logs } = setup();
+
+    await expect(service.unban(customer.id, audit)).rejects.toMatchObject({
+      code: 'USER.ALREADY_ACTIVE',
+    });
+    await expect(service.unban(unknownId, audit)).rejects.toMatchObject({
+      code: 'USER.NOT_FOUND',
+    });
+    expect(logs).toEqual([]);
+  });
+});

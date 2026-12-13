@@ -4,6 +4,7 @@ import type { AuthContext } from '@/common/auth';
 import type { AuditContext } from '@/modules/audit-logs';
 import {
   toUserAdminDto,
+  type BanUserBody,
   type ChangeUserRoleBody,
   type UpdateUserBody,
   type ListUsersQuery,
@@ -53,6 +54,21 @@ export class AdminUsersController {
     req: Request,
   ): Promise<UserAdminResponse> {
     const user = await this.admin.changeRole(id, role, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
+  }
+
+  async ban(
+    id: string,
+    body: BanUserBody,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<UserAdminResponse> {
+    const user = await this.admin.ban(id, body?.reason, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
+  }
+
+  async unban(id: string, auth: AuthContext, req: Request): Promise<UserAdminResponse> {
+    const user = await this.admin.unban(id, auditContext(auth, req));
     return SuccessResponse.of(toUserAdminDto(user));
   }
 }

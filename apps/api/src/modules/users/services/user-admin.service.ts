@@ -4,15 +4,18 @@ import type { Knex } from 'knex';
 import {
   diffChanges,
   type AuditAction,
-  type AuditChanges,
   type AuditContext,
   type AuditLogsService,
+  type NewAuditLog,
 } from '@/modules/audit-logs';
 import type { AdminUpdateUserParams, User } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
 import {
+  CannotBanSelfException,
   CannotChangeOwnRoleException,
   LastAdminException,
+  UserAlreadyActiveException,
+  UserAlreadyBannedException,
   UserEmailTakenException,
   UserNotFoundException,
 } from '../users.errors';
@@ -58,7 +61,7 @@ export class UserAdminService {
 
       const changes = diffChanges(user, saved, DETAIL_FIELDS);
       if (Object.keys(changes).length > 0) {
-        await this.record(trx, 'user.update', userId, audit, changes);
+        await this.record(trx, 'user.update', userId, audit, { changes });
       }
       return saved;
     });
@@ -78,7 +81,45 @@ export class UserAdminService {
       if (!saved) throw new UserNotFoundException();
       // Access tokens carry the role, so the user must sign in again.
       await this.sessions.revokeSessions(trx, userId, 'role_changed');
-      await this.record(trx, 'user.role_change', userId, audit, diffChanges(user, saved, ['role']));
+      const changes = diffChanges(user, saved, ['role']);
+      await this.record(trx, 'user.role_change', userId, audit, { changes });
+      return saved;
+    });
+    return this.withProviders(updated);
+  }
+
+  /** Login and Google sign-in answer 403 AUTH.ACCOUNT_BANNED from now on. */
+  async ban(userId: string, reason: string | undefined, audit: AuditContext): Promise<AdminUser> {
+    if (userId === audit.actorId) throw new CannotBanSelfException();
+
+    const updated = await this.db.transaction(async (trx) => {
+      const users = this.users.with(trx);
+      const { user, isLastAdmin } = await this.lockTarget(users, userId);
+      if (user.status === 'banned') throw new UserAlreadyBannedException();
+      if (isLastAdmin) throw new LastAdminException();
+
+      const saved = await users.updateStatus(userId, 'banned');
+      if (!saved) throw new UserNotFoundException();
+      await this.sessions.revokeSessions(trx, userId, 'account_banned');
+      const changes = diffChanges(user, saved, ['status']);
+      await this.record(trx, 'user.ban', userId, audit, { changes, reason });
+      return saved;
+    });
+    return this.withProviders(updated);
+  }
+
+  /** The user signs in again themselves: revoked sessions stay revoked. */
+  async unban(userId: string, audit: AuditContext): Promise<AdminUser> {
+    const updated = await this.db.transaction(async (trx) => {
+      const users = this.users.with(trx);
+      const user = await users.lockById(userId);
+      if (!user) throw new UserNotFoundException();
+      if (user.status === 'active') throw new UserAlreadyActiveException();
+
+      const saved = await users.updateStatus(userId, 'active');
+      if (!saved) throw new UserNotFoundException();
+      const changes = diffChanges(user, saved, ['status']);
+      await this.record(trx, 'user.unban', userId, audit, { changes });
       return saved;
     });
     return this.withProviders(updated);
@@ -100,14 +141,14 @@ export class UserAdminService {
     action: AuditAction,
     userId: string,
     audit: AuditContext,
-    changes?: AuditChanges,
+    details: Pick<NewAuditLog, 'changes' | 'reason'>,
   ): Promise<void> {
     return this.auditLogs.record(trx, {
       ...audit,
       action,
       targetType: 'user',
       targetId: userId,
-      changes,
+      ...details,
     });
   }
 
