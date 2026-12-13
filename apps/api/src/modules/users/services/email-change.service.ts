@@ -11,10 +11,9 @@ import type { Role } from '@repo/contracts';
 import type { OtpService } from '@/modules/auth';
 // Direct import to avoid loading the auth route group from the users module.
 import { OtpInvalidException } from '@/modules/auth/auth.errors';
+import type { User } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
 import { UserEmailTakenException, UserEmailUnchangedException } from '../users.errors';
-import type { Profile } from './profile.service';
-import type { SignInMethods } from './sign-in-methods';
 import { isUniqueViolation } from './unique-violation';
 
 export type EmailChangeEmailInput = {
@@ -50,7 +49,6 @@ export class EmailChangeService {
   constructor(
     private readonly db: Db,
     private readonly users: UsersRepository,
-    private readonly signInMethods: SignInMethods,
     private readonly otp: EmailChangeOtp,
     private readonly mailer: EmailChangeMailer,
   ) {}
@@ -86,7 +84,7 @@ export class EmailChangeService {
     if (!accepted) throw new ServiceUnavailableException();
   }
 
-  async confirmChange({ userId, role, code }: ConfirmEmailChangeInput): Promise<Profile> {
+  async confirmChange({ userId, role, code }: ConfirmEmailChangeInput): Promise<User> {
     assertCustomer(role);
 
     // Verify OTP outside the Postgres transaction.
@@ -118,11 +116,7 @@ export class EmailChangeService {
       }
     });
 
-    const providers = await this.signInMethods.providersOf([updated.id]);
-    return {
-      ...updated,
-      hasPassword: providers.get(updated.id)?.includes('password') ?? false,
-    };
+    return updated;
   }
 }
 

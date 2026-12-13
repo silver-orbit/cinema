@@ -118,7 +118,6 @@ describe('/me/email with Postgres and Redis', () => {
       id: customer.id,
       email: 'updated@example.com',
       emailVerified: true,
-      hasPassword: false,
     });
 
     const stored = await db<UserEmailRow>('users').where({ id: customer.id }).first();

@@ -22,7 +22,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 | Key | Kiểu | TTL | Dùng cho |
 | --- | --- | --- | --- |
-| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`register-ip`, `register-email`, `verify-email`, `verify-resend-ip`, `verify-resend-email`, `login-ip`, `login-email`, `google-ip`, `refresh`, `password-change`) |
+| `api:rl:<name>:<khóa>` | string (bộ đếm) | Bằng cửa sổ của limit | Rate limit theo route (`register-ip`, `register-email`, `verify-email`, `verify-resend-ip`, `verify-resend-email`, `login-ip`, `login-email`, `google-ip`, `refresh`, `password-change`, `password-forgot-ip`, `password-forgot-email`, `password-reset-email`) |
 | `api:otp:<purpose>:<userId>` | hash `{ codeHash, attempts, target? }` | 600 giây | Mã OTP đang hiệu lực |
 | `api:otp:cooldown:<purpose>:<userId>` | string | 60 giây | Chờ trước khi gửi lại mã |
 
@@ -32,7 +32,7 @@ Redis giữ dữ liệu ngắn hạn, tự hết hạn: bộ đếm rate limit v
 
 `redisRateLimitStore` tạo store theo tên limit. Instance dùng cùng prefix, tên và khóa sẽ đếm chung. Khi Redis lỗi, middleware cho request đi tiếp và ghi log `warn`. Giới hạn toàn cục của API vẫn đếm trong bộ nhớ. Login dùng `login-ip` (20 lượt/15 phút theo IP) và `login-email` (5 lượt/15 phút theo SHA-256 của email chuẩn hóa kết hợp IP). Refresh dùng `refresh` (30 lượt/phút theo IP), chỉ đếm request đã qua kiểm `Origin`.
 
-Xem ví dụ cấu hình trong [README của backend](../../packages/backend/README.md#rate-limit).
+Forgot password dùng `password-forgot-ip` (10 lần/15 phút theo IP) và `password-forgot-email` (5 lần/15 phút theo email); reset password dùng `password-reset-email` (10 lần/15 phút theo email). Xem ví dụ cấu hình trong [README của backend](../../packages/backend/README.md#rate-limit).
 
 ## OTP
 

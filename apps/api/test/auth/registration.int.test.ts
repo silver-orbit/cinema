@@ -134,8 +134,8 @@ describe('registration and email verification with Postgres and Redis', () => {
       email,
       fullName: 'Nguyễn Văn An',
       emailVerified: true,
-      hasPassword: true,
     });
+    expect(meRes.body.data).not.toHaveProperty('hasPassword');
 
     const login = await request(app()).post('/api/v1/auth/login').send({ email, password });
     expect(login.status).toBe(200);

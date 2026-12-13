@@ -3,7 +3,7 @@ import { successResponseSchema } from '@/common/responses';
 // Direct import to avoid an auth ↔ users cycle through the auth barrel.
 import { OTP_CODE_PATTERN } from '@/modules/auth/services/otp.service';
 import { z } from '@/openapi/zod';
-import type { Profile } from '../services/profile.service';
+import type { User } from '../model/users.model';
 import { hasValue, profileFields } from './profile-fields';
 
 export const updateMeBodySchema = z
@@ -44,9 +44,6 @@ const meDtoSchema = z
     dateOfBirth: z.iso.date().nullable(),
     role: z.enum(ROLES),
     emailVerified: z.boolean(),
-    hasPassword: z.boolean().openapi({
-      description: 'False when the user only signs in with Google: offer "set a password".',
-    }),
     createdAt: z.iso.datetime(),
   })
   .openapi('Me');
@@ -55,16 +52,15 @@ type MeDto = z.infer<typeof meDtoSchema>;
 export const meResponseSchema = successResponseSchema(meDtoSchema, 'MeResponse');
 export type MeResponse = z.infer<typeof meResponseSchema>;
 
-export function toMeDto(profile: Profile): MeDto {
+export function toMeDto(user: User): MeDto {
   return {
-    id: profile.id,
-    email: profile.email,
-    fullName: profile.fullName,
-    phone: profile.phone,
-    dateOfBirth: profile.dateOfBirth,
-    role: profile.role,
-    emailVerified: profile.emailVerifiedAt !== null,
-    hasPassword: profile.hasPassword,
-    createdAt: profile.createdAt.toISOString(),
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone,
+    dateOfBirth: user.dateOfBirth,
+    role: user.role,
+    emailVerified: user.emailVerifiedAt !== null,
+    createdAt: user.createdAt.toISOString(),
   };
 }

@@ -4,14 +4,18 @@ import type { Request, Response } from 'express';
 import type { AuthContext } from '@/common/auth';
 import {
   toAccessTokenDto,
+  toPasswordOptionsDto,
   toRegisterDto,
   type AccessTokenResponse,
   type ChangePasswordBody,
+  type ForgotPasswordBody,
   type GoogleSignInBody,
   type LoginBody,
+  type PasswordOptionsResponse,
   type RegisterBody,
   type RegisterResponse,
   type ResendVerificationBody,
+  type ResetPasswordBody,
   type VerifyEmailBody,
 } from './auth.dto';
 import { InvalidRefreshTokenException } from '../auth.errors';
@@ -123,5 +127,25 @@ export class AuthController {
     await this.password
       .changePassword({ userId, sessionId, currentPassword, newPassword })
       .catch(logFailure(req, 'password change failed'));
+  }
+
+  async getPasswordOptions({ userId }: AuthContext): Promise<PasswordOptionsResponse> {
+    const result = await this.password.getOptions(userId);
+    return SuccessResponse.of(toPasswordOptionsDto(result));
+  }
+
+  async forgotPassword({ email }: ForgotPasswordBody, req: Request): Promise<void> {
+    await this.password
+      .forgotPassword({ email, requestId: req.id ? String(req.id) : undefined })
+      .catch(logFailure(req, 'forgot password request failed'));
+  }
+
+  async resetPassword(
+    { email, code, newPassword }: ResetPasswordBody,
+    req: Request,
+  ): Promise<void> {
+    await this.password
+      .resetPassword({ email, code, newPassword })
+      .catch(logFailure(req, 'password reset failed'));
   }
 }
