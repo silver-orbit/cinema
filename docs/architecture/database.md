@@ -24,7 +24,7 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | --- | --- | --- |
 | `users` (sửa), `auth_identities`, `auth_sessions`, `auth_refresh_tokens` | `api` | #37 |
 | `cinemas`, `users.cinema_id` | `api` | `20261207000000_create_cinemas.ts` (lead) |
-| `audit_logs` | `api` | Người làm quản lý user của admin, cùng PR với endpoint đầu tiên ghi log |
+| `audit_logs` | `api` | `20261213000000_create_audit_logs.ts` (#53) |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
@@ -106,14 +106,15 @@ Nhật ký thao tác của nhân viên, chỉ thêm, không sửa hay xóa. Dùn
 | Cột | Ghi chú |
 | --- | --- |
 | `id` | |
-| `actor_id` | User thực hiện |
+| `actor_id` | User thực hiện (→ `users`) |
 | `action` | `user.create`, `user.update`, `user.role_change`, `user.ban`, `user.unban`, `user.password_reset`… |
 | `target_type`, `target_id` | Đối tượng bị tác động (hiện là `user`) |
-| `changes` | jsonb, giá trị trước và sau của các trường đã đổi. Không ghi mật khẩu hay hash |
+| `changes` | jsonb, giá trị trước và sau của các trường đã đổi. Không ghi mật khẩu hay hash. Null khi không có gì để so (đặt lại mật khẩu) |
+| `reason` | Lý do, hiện chỉ dùng cho `user.ban`. Null nếu không nhập |
 | `ip_address`, `request_id` | Đối chiếu với log |
 | `created_at` | |
 
-Index `(target_type, target_id, created_at)` và `(actor_id, created_at)`. Ghi trong cùng transaction với thao tác.
+Index `(target_type, target_id, created_at)`, `(actor_id, created_at)` và `(created_at)`. Ghi trong cùng transaction với thao tác.
 
 ### Schema notification
 
