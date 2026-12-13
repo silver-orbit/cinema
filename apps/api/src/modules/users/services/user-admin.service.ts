@@ -25,7 +25,7 @@ const DETAIL_FIELDS = ['fullName', 'email', 'phone', 'dateOfBirth'] as const;
 
 /**
  * What admins change on other accounts. Each action writes its audit log in the same transaction.
- * Lock order: active admins → user → sessions.
+ * Lock order: users by id → sessions.
  */
 export class UserAdminService {
   constructor(
@@ -43,7 +43,8 @@ export class UserAdminService {
   ): Promise<AdminUser> {
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const user = await users.lockById(userId);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId);
+      const user = lockedUsers.find(({ id }) => id === userId);
       if (!user) throw new UserNotFoundException();
 
       if (params.email !== undefined && params.email !== user.email) {
@@ -70,9 +71,16 @@ export class UserAdminService {
 
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const { user, isLastAdmin } = await this.lockTarget(users, userId);
+      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId, true);
+      const user = lockedUsers.find(({ id }) => id === userId);
+      if (!user) throw new UserNotFoundException();
       if (user.role === role) return user;
-      if (isLastAdmin) throw new LastAdminException();
+      if (user.role === 'admin' && user.status === 'active') {
+        const hasOtherAdmin = lockedUsers.some(
+          ({ id, role, status }) => id !== userId && role === 'admin' && status === 'active',
+        );
+        if (!hasOtherAdmin) throw new LastAdminException();
+      }
 
       const saved = await users.updateRole(userId, role);
       if (!saved) throw new UserNotFoundException();
@@ -82,17 +90,6 @@ export class UserAdminService {
       return saved;
     });
     return this.withProviders(updated);
-  }
-
-  /** Locks every active admin first, so two admins cannot remove each other at the same time. */
-  private async lockTarget(
-    users: UsersRepository,
-    userId: string,
-  ): Promise<{ user: User; isLastAdmin: boolean }> {
-    const adminIds = await users.lockActiveAdminIds();
-    const user = await users.lockById(userId);
-    if (!user) throw new UserNotFoundException();
-    return { user, isLastAdmin: adminIds.length === 1 && adminIds[0] === userId };
   }
 
   private record(
