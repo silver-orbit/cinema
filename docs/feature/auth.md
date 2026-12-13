@@ -33,7 +33,7 @@ Tài liệu mô tả thiết kế Sprint 1. API hỗ trợ đăng nhập bằng 
 - Refresh hợp lệ đánh dấu token cũ đã dùng rồi phát refresh token và access token mới cho cùng phiên. Gửi lại token đã dùng thu hồi toàn bộ phiên (`replay`) và trả `401 AUTH.INVALID_REFRESH_TOKEN`. Khi hai lần refresh dùng cùng một token, chỉ một lần có thể phát token mới. Lần còn lại thu hồi cả phiên, kể cả token vừa phát.
 - Web (#59) phải thực hiện refresh theo cơ chế **single-flight giữa tất cả các tab**. Tại một thời điểm chỉ một request refresh được gửi cho cùng phiên. Các request và tab khác phải chờ và dùng kết quả của request đó. Hai tab tự refresh có thể làm cả hai mất phiên.
 - Logout thu hồi phiên của cookie và xóa cookie. Logout mọi thiết bị cần Bearer token, thu hồi các phiên còn hiệu lực của người gọi và chỉ xóa cookie nếu nó thuộc cùng tài khoản. Access token đã phát vẫn có thể dùng đến khi hết hạn. Người dùng đã đăng nhập có thể xem hoặc thu hồi phiên của mình (`session_deleted`, theo thiết kế). Đổi mật khẩu thu hồi các phiên khác (`password_changed`), đặt lại mật khẩu hoặc ban thu hồi mọi phiên (`password_reset`, `account_banned`). Đăng nhập Google vào tài khoản chưa xác thực email thu hồi mọi phiên (`google_linked`).
-- Khi một luồng cần khóa nhiều bảng auth, lấy khóa theo thứ tự `users`, `auth_identities`, `auth_sessions`, `auth_refresh_tokens` để tránh deadlock. Áp dụng cho login, refresh, logout-all, đổi mật khẩu và ban.
+- Khi một luồng cần khóa nhiều bảng auth, lấy khóa theo thứ tự `users`, `auth_identities`, `auth_sessions`, `auth_refresh_tokens` để tránh deadlock. Áp dụng cho login, refresh, logout-all, đổi/đặt lại mật khẩu và ban.
 
 ### Đăng nhập Google
 
@@ -45,8 +45,10 @@ Tài liệu mô tả thiết kế Sprint 1. API hỗ trợ đăng nhập bằng 
 
 ### Mật khẩu và đổi email
 
-- Yêu cầu quên mật khẩu luôn trả 202 và có rate limit. Chỉ email đã có tài khoản mới nhận OTP mục đích `password_reset`. Bước đặt lại mật khẩu cũng công khai và có rate limit.
-- Đặt lại mật khẩu bằng OTP hợp lệ đồng thời xác thực email nếu trước đó chưa xác thực, vì người dùng đã chứng minh nhận được mail. Đổi mật khẩu khi đang đăng nhập cần mật khẩu hiện tại.
+- `GET /auth/password/options` yêu cầu đăng nhập và chỉ đọc password identity. Trả `change` nếu tài khoản đã có mật khẩu, nếu không trả `set_via_email`; `/me` không mang thông tin `hasPassword`.
+- `POST /auth/password/forgot` luôn trả `202` với email hợp lệ để không tiết lộ tài khoản có tồn tại hay đang bị ban. Chỉ tài khoản `active` đã hết cooldown nhận OTP mục đích `password_reset`; email chưa có tài khoản, tài khoản bị ban và yêu cầu còn cooldown không phát mã hoặc gửi mail. Rate limit là 10/15 phút theo IP và 5/15 phút theo email. Redis lỗi trả `503`.
+- `POST /auth/password/reset` là endpoint công khai có rate limit 10/15 phút theo email. Mã đúng đặt hoặc cập nhật mật khẩu dài 8–72 byte UTF-8, xác thực email nếu cần và thu hồi mọi phiên với lý do `password_reset` trong cùng transaction. User không tồn tại, bị ban hoặc mã sai trả `422 AUTH.OTP_INVALID`; 5 lần nhập sai trả `422 AUTH.OTP_ATTEMPTS_EXCEEDED`, Redis lỗi trả `503`. Tài khoản chỉ đăng nhập Google cũng dùng luồng này để đặt mật khẩu lần đầu.
+- Đổi mật khẩu khi đang đăng nhập cần mật khẩu hiện tại. Tài khoản chưa có password identity phải đặt mật khẩu qua email.
 - Đổi email khi đang đăng nhập gửi mã mục đích `email_change` tới email mới. Kiểm tra email mới đã được dùng ở bước xác nhận mã để tránh tiết lộ tài khoản ở bước gửi.
 
 ### Tài khoản nhân viên
@@ -176,5 +178,5 @@ Token sai trên route `optional` trả 401 để web refresh rồi gọi lại v
 
 ## Tham chiếu
 
-- Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Các operation xác thực và quản lý phiên gồm `register`, `verifyEmail`, `resendVerificationEmail`, `login`, `refreshToken`, `logout`, `logoutAll`, `listMySessions`, `revokeMySession`, `changePassword`, `requestEmailChange` và `confirmEmailChange`. Quản trị đọc người dùng dùng `listUsers`, `getUser`.
+- Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Các operation xác thực và quản lý phiên gồm `register`, `verifyEmail`, `resendVerificationEmail`, `login`, `refreshToken`, `logout`, `logoutAll`, `listMySessions`, `revokeMySession`, `changePassword`, `getPasswordOptions`, `forgotPassword`, `resetPassword`, `requestEmailChange` và `confirmEmailChange`. Quản trị đọc người dùng dùng `listUsers`, `getUser`.
 - Cấu hình xem [API](../../apps/api/.env.example), [web](../../apps/web/.env.example) và [notification](../../apps/notification/.env.example).
