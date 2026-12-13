@@ -5,6 +5,7 @@ import { OTP_CODE_PATTERN } from '../services/otp.service';
 import { REFRESH_TOKEN_PATTERN } from '../services/refresh-token';
 import { REFRESH_COOKIE } from './refresh-cookie';
 import type { SignInResult } from '../services/auth.service';
+import { PASSWORD_ACTIONS, type PasswordOptionsResult } from '../services/password.service';
 import type { RegisterResult } from '../services/registration.service';
 
 export const loginEmailSchema = z
@@ -37,12 +38,14 @@ export const registerBodySchema = z.object({
 });
 export type RegisterBody = z.infer<typeof registerBodySchema>;
 
+const otpCodeSchema = z
+  .string()
+  .regex(OTP_CODE_PATTERN, 'Must be a 6-digit verification code')
+  .openapi({ example: '123456' });
+
 export const verifyEmailBodySchema = z.object({
   email: loginEmailSchema,
-  code: z
-    .string()
-    .regex(OTP_CODE_PATTERN, 'Must be a 6-digit verification code')
-    .openapi({ example: '123456' }),
+  code: otpCodeSchema,
 });
 export type VerifyEmailBody = z.infer<typeof verifyEmailBodySchema>;
 
@@ -58,6 +61,20 @@ export const changePasswordBodySchema = z.object({
   ),
 });
 export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>;
+
+export const forgotPasswordBodySchema = z.object({
+  email: loginEmailSchema,
+});
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordBodySchema>;
+
+export const resetPasswordBodySchema = z.object({
+  email: loginEmailSchema,
+  code: otpCodeSchema,
+  newPassword: passwordSchema.describe(
+    `New password, ${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes.`,
+  ),
+});
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>;
 
 export const googleSignInBodySchema = z.object({
   credential: z
@@ -113,4 +130,21 @@ export type RegisterResponse = z.infer<typeof registerResponseSchema>;
 
 export function toRegisterDto({ email }: RegisterResult): RegisterDto {
   return { email };
+}
+
+const passwordOptionsDtoSchema = z
+  .object({
+    action: z.enum(PASSWORD_ACTIONS),
+  })
+  .openapi('PasswordOptions');
+type PasswordOptionsDto = z.infer<typeof passwordOptionsDtoSchema>;
+
+export const passwordOptionsResponseSchema = successResponseSchema(
+  passwordOptionsDtoSchema,
+  'PasswordOptionsResponse',
+);
+export type PasswordOptionsResponse = z.infer<typeof passwordOptionsResponseSchema>;
+
+export function toPasswordOptionsDto({ action }: PasswordOptionsResult): PasswordOptionsDto {
+  return { action };
 }

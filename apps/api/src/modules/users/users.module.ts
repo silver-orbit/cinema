@@ -43,8 +43,8 @@ export function createUsersModule(
     new UsersService(repository, signInMethods),
     new UserAdminService(db, repository, signInMethods, sessions, auditLogs),
   );
-  const profiles = new ProfileService(repository, signInMethods);
-  const emailChanges = new EmailChangeService(db, repository, signInMethods, otp, mailer);
+  const profiles = new ProfileService(repository);
+  const emailChanges = new EmailChangeService(db, repository, otp, mailer);
   const me = new MeController(profiles, emailChanges);
 
   return { adminRoutes: adminUsersRoutes(admin), meRoutes: meRoutes(me) };

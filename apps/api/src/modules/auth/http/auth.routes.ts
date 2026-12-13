@@ -6,13 +6,16 @@ import type { AuthController } from './auth.controller';
 import {
   accessTokenResponseSchema,
   changePasswordBodySchema,
+  forgotPasswordBodySchema,
   googleSignInBodySchema,
   loginBodySchema,
   loginEmailSchema,
+  passwordOptionsResponseSchema,
   refreshCookiesSchema,
   registerBodySchema,
   registerResponseSchema,
   resendVerificationBodySchema,
+  resetPasswordBodySchema,
   verifyEmailBodySchema,
 } from './auth.dto';
 import {
@@ -34,6 +37,9 @@ const RATE_LIMIT = {
   GOOGLE_IP: 'google-ip',
   REFRESH: 'refresh',
   PASSWORD_CHANGE: 'password-change',
+  PASSWORD_FORGOT_IP: 'password-forgot-ip',
+  PASSWORD_FORGOT_EMAIL: 'password-forgot-email',
+  PASSWORD_RESET_EMAIL: 'password-reset-email',
 } as const;
 
 /** The body is not validated yet. */
@@ -283,6 +289,81 @@ export function authRoutes(
       status: 204,
       errors: [422],
       handler: ({ auth: caller, body, req }) => auth.changePassword(caller, body, req),
+    }),
+
+    route({
+      method: 'get',
+      path: '/password/options',
+      operationId: 'getPasswordOptions',
+      summary: 'Get password action for the current account',
+      description:
+        'Returns `change` when the account already has a password identity or `set_via_email` ' +
+        'when it does not (for example Google-only sign-in). Read-only.',
+      access: 'authenticated',
+      before: [noStore],
+      response: passwordOptionsResponseSchema,
+      handler: ({ auth: caller }) => auth.getPasswordOptions(caller),
+    }),
+
+    route({
+      method: 'post',
+      path: '/password/forgot',
+      operationId: 'forgotPassword',
+      summary: 'Request a password reset code',
+      description:
+        'Sends a 6-digit password reset code when the email belongs to an active account past ' +
+        'its resend cooldown. Unknown, banned, or cooldown-throttled emails still return 202 ' +
+        'without sending anything. Returns 429 TOO_MANY_REQUESTS when rate-limited and 503 ' +
+        'SERVICE_UNAVAILABLE when Redis is unavailable.',
+      access: 'public',
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.PASSWORD_FORGOT_IP,
+          limit: 10,
+          windowMs: FIFTEEN_MINUTES,
+          store,
+        }),
+        createRateLimit({
+          name: RATE_LIMIT.PASSWORD_FORGOT_EMAIL,
+          limit: 5,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => emailKey(req.body),
+          store,
+        }),
+      ],
+      request: { body: forgotPasswordBodySchema },
+      status: 202,
+      errors: [503],
+      handler: ({ body, req }) => auth.forgotPassword(body, req),
+    }),
+
+    route({
+      method: 'post',
+      path: '/password/reset',
+      operationId: 'resetPassword',
+      summary: 'Reset password with a 6-digit code',
+      description:
+        'Verifies the 6-digit code, sets or updates the password identity with a new 8–72 UTF-8 ' +
+        'byte password, marks unverified emails as verified, and revokes every active session. ' +
+        'Unknown or banned accounts return 422 AUTH.OTP_INVALID just like a wrong code; five ' +
+        'wrong attempts return 422 AUTH.OTP_ATTEMPTS_EXCEEDED; Redis errors return 503 ' +
+        'SERVICE_UNAVAILABLE.',
+      access: 'public',
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: RATE_LIMIT.PASSWORD_RESET_EMAIL,
+          limit: 10,
+          windowMs: FIFTEEN_MINUTES,
+          key: (req) => emailKey(req.body),
+          store,
+        }),
+      ],
+      request: { body: resetPasswordBodySchema },
+      status: 204,
+      errors: [422, 503],
+      handler: ({ body, req }) => auth.resetPassword(body, req),
     }),
   ]);
 }

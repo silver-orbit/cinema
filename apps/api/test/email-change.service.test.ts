@@ -17,7 +17,6 @@ import {
 import { UserEmailTakenException, UserEmailUnchangedException } from '@/modules/users/users.errors';
 import { makeUser } from './factories/users';
 import { createFakeOtpStore } from './fakes/otp.store';
-import { createFakeSignInMethods } from './fakes/sign-in-methods';
 import { createFakeUsersRepository } from './fakes/users.repository';
 import { TEST_OTP_SECRET } from './helpers';
 
@@ -53,10 +52,6 @@ describe('EmailChangeService', () => {
     const staff = makeUser({ email: 'staff@cinema.local', role: 'staff' });
 
     const users = createFakeUsersRepository([customer, otherCustomer, staff]);
-    const signInMethods = createFakeSignInMethods({
-      [customer.id]: ['password'],
-      [otherCustomer.id]: ['google'],
-    });
     const otpStore = createFakeOtpStore();
     const otp = new OtpService(otpStore, { secret: TEST_OTP_SECRET });
     const sentEmails: EmailChangeEmailInput[] = [];
@@ -70,12 +65,11 @@ describe('EmailChangeService', () => {
     const service = new EmailChangeService(
       fakeDb,
       users as unknown as UsersRepository,
-      signInMethods,
       otp,
       mailer,
     );
 
-    return { customer, otherCustomer, staff, users, signInMethods, otp, sentEmails, service };
+    return { customer, otherCustomer, staff, users, otp, sentEmails, service };
   }
 
   it.each<Exclude<Role, 'customer'>>(['staff', 'manager', 'admin'])(
@@ -204,7 +198,6 @@ describe('EmailChangeService', () => {
       id: customer.id,
       email: 'fresh@example.com',
       emailVerifiedAt: VERIFIED_AT,
-      hasPassword: true,
     });
     expect((await users.findById(customer.id))?.email).toBe('fresh@example.com');
     expect((await users.findById(customer.id))?.emailVerifiedAt).toEqual(VERIFIED_AT);
@@ -241,7 +234,7 @@ describe('EmailChangeService', () => {
   });
 
   it('translates a concurrent Postgres 23505 unique violation into 409 USER.EMAIL_TAKEN', async () => {
-    const { customer, users, otp, signInMethods } = setup();
+    const { customer, users, otp } = setup();
     const racingUsers = {
       ...users,
       with() {
@@ -256,7 +249,6 @@ describe('EmailChangeService', () => {
     const racingService = new EmailChangeService(
       fakeDb,
       racingUsers as unknown as UsersRepository,
-      signInMethods,
       otp,
       { send: async () => undefined },
     );

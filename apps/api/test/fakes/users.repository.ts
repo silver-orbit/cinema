@@ -12,6 +12,7 @@ type FakeUsersRepository = Pick<
   | 'updateEmail'
   | 'updateByAdmin'
   | 'updateRole'
+  | 'markEmailVerified'
 >;
 
 export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRepository {
@@ -65,6 +66,12 @@ export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRe
     },
     async updateRole(id, role) {
       return update(id, { role });
+    },
+    async markEmailVerified(id, at) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return;
+      user.emailVerifiedAt = at;
+      user.updatedAt = at;
     },
   };
 

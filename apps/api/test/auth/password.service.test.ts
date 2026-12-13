@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { UnauthorizedException } from '@repo/backend';
+import { ServiceUnavailableException, UnauthorizedException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import bcrypt from 'bcrypt';
 import type { Knex } from 'knex';
@@ -8,15 +8,22 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_ERROR_CODE,
   CurrentPasswordInvalidException,
+  OtpInvalidException,
+  OtpResendTooSoonException,
   PasswordNotSetException,
   PasswordUnchangedException,
 } from '@/modules/auth/auth.errors';
-import { changePasswordBodySchema } from '@/modules/auth/http/auth.dto';
+import {
+  changePasswordBodySchema,
+  forgotPasswordBodySchema,
+  resetPasswordBodySchema,
+} from '@/modules/auth/http/auth.dto';
 import type { AuthIdentity } from '@/modules/auth/model/auth.model';
 import type { AuthRepository } from '@/modules/auth/model/auth.repository';
 import type { AuthService } from '@/modules/auth/services/auth.service';
 import { verifyPassword } from '@/modules/auth/services/password';
 import { PasswordService } from '@/modules/auth/services/password.service';
+import type { AuthMailer, AuthOtp } from '@/modules/auth/services/registration.service';
 import type { UsersRepository } from '@/modules/users';
 import { makeUser } from '../factories/users';
 import { createFakeUsersRepository } from '../fakes/users.repository';
@@ -43,7 +50,11 @@ function createFakePasswordRepo(initial: AuthIdentity | undefined) {
 
   const repo: Pick<
     AuthRepository,
-    'with' | 'findIdentity' | 'lockPasswordIdentity' | 'updatePasswordHash'
+    | 'with'
+    | 'findIdentity'
+    | 'lockPasswordIdentity'
+    | 'createPasswordIdentity'
+    | 'updatePasswordHash'
   > & {
     current(): AuthIdentity | undefined;
     onLock(hook: () => void): void;
@@ -60,6 +71,14 @@ function createFakePasswordRepo(initial: AuthIdentity | undefined) {
       beforeLock?.();
       if (!stored || stored.userId !== userId || stored.provider !== 'password') return undefined;
       return { ...stored };
+    },
+    async createPasswordIdentity(userId, secretHash) {
+      stored = {
+        id: randomUUID(),
+        userId,
+        provider: 'password',
+        secretHash,
+      };
     },
     async updatePasswordHash(id, secretHash) {
       if (stored?.id === id) {
@@ -80,30 +99,48 @@ function createFakePasswordRepo(initial: AuthIdentity | undefined) {
   return repo;
 }
 
-describe('PasswordService', () => {
-  function setup({ hasPassword = true }: { hasPassword?: boolean } = {}) {
-    const user = makeUser();
-    const users = createFakeUsersRepository([user]);
-    const identity: AuthIdentity | undefined = hasPassword
-      ? {
-          id: randomUUID(),
-          userId: user.id,
-          provider: 'password',
-          secretHash: oldPasswordHash,
-        }
-      : undefined;
-    const repo = createFakePasswordRepo(identity);
-    const revokeSessions = vi.fn().mockResolvedValue(2);
-    const auth = { revokeSessions } as unknown as AuthService;
-    const service = new PasswordService(
-      fakeDb,
-      users as unknown as UsersRepository,
-      repo as unknown as AuthRepository,
-      auth,
-    );
-    return { user, repo, revokeSessions, service };
-  }
+function setup({
+  hasPassword = true,
+  status = 'active',
+  emailVerifiedAt = new Date('2026-01-01T00:00:00Z'),
+}: {
+  hasPassword?: boolean;
+  status?: 'active' | 'banned';
+  emailVerifiedAt?: Date | null;
+} = {}) {
+  const user = makeUser({ status, emailVerifiedAt });
+  const users = createFakeUsersRepository([user]);
+  const identity: AuthIdentity | undefined = hasPassword
+    ? {
+        id: randomUUID(),
+        userId: user.id,
+        provider: 'password',
+        secretHash: oldPasswordHash,
+      }
+    : undefined;
+  const repo = createFakePasswordRepo(identity);
+  const revokeSessions = vi.fn().mockResolvedValue(2);
+  const auth = { revokeSessions } as unknown as AuthService;
+  const otp = {
+    issueCode: vi.fn().mockResolvedValue('654321'),
+    verifyCode: vi.fn().mockResolvedValue(undefined),
+    ttlMinutes: 10,
+  };
+  const mailer = {
+    send: vi.fn().mockResolvedValue({ id: randomUUID() }),
+  };
+  const service = new PasswordService(
+    fakeDb,
+    users as unknown as UsersRepository,
+    repo as unknown as AuthRepository,
+    auth,
+    otp as unknown as AuthOtp,
+    mailer as unknown as AuthMailer,
+  );
+  return { user, users, repo, revokeSessions, otp, mailer, service };
+}
 
+describe('PasswordService', () => {
   it('rejects accounts without a password identity with AUTH.PASSWORD_NOT_SET', async () => {
     const { user, revokeSessions, service } = setup({ hasPassword: false });
 
@@ -225,6 +262,8 @@ describe('PasswordService', () => {
       users as unknown as UsersRepository,
       repo as unknown as AuthRepository,
       { revokeSessions } as unknown as AuthService,
+      { issueCode: vi.fn(), verifyCode: vi.fn(), ttlMinutes: 10 } as unknown as AuthOtp,
+      { send: vi.fn() } as unknown as AuthMailer,
     );
 
     await expect(
@@ -328,5 +367,237 @@ describe('POST /api/v1/auth/password/change without a database', () => {
       .set('authorization', userBToken)
       .send({ currentPassword: OLD_PASSWORD, newPassword: 'short' });
     expect(allowedB.status).toBe(400);
+  });
+});
+
+describe('PasswordService options, forgotPassword and resetPassword', () => {
+  it('returns action "change" when the account has a password identity and "set_via_email" otherwise', async () => {
+    const withPassword = setup({ hasPassword: true });
+    await expect(withPassword.service.getOptions(withPassword.user.id)).resolves.toEqual({
+      action: 'change',
+    });
+
+    const withoutPassword = setup({ hasPassword: false });
+    await expect(withoutPassword.service.getOptions(withoutPassword.user.id)).resolves.toEqual({
+      action: 'set_via_email',
+    });
+  });
+
+  it('issues a password_reset OTP and emails an active account past cooldown', async () => {
+    const { user, otp, mailer, service } = setup();
+
+    await service.forgotPassword({ email: user.email, requestId: 'req-1' });
+
+    expect(otp.issueCode).toHaveBeenCalledWith({
+      userId: user.id,
+      purpose: 'password_reset',
+    });
+    expect(mailer.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: 'password-reset',
+        to: user.email,
+        data: { fullName: user.fullName, code: '654321', expiresInMinutes: 10 },
+        requestId: 'req-1',
+      }),
+    );
+  });
+
+  it('silently resolves forgotPassword for banned accounts, unknown emails, and cooldown', async () => {
+    const banned = setup({ status: 'banned' });
+    await expect(
+      banned.service.forgotPassword({ email: banned.user.email }),
+    ).resolves.toBeUndefined();
+    expect(banned.otp.issueCode).not.toHaveBeenCalled();
+    expect(banned.mailer.send).not.toHaveBeenCalled();
+
+    const unknown = setup();
+    await expect(
+      unknown.service.forgotPassword({ email: 'missing@example.com' }),
+    ).resolves.toBeUndefined();
+    expect(unknown.otp.issueCode).not.toHaveBeenCalled();
+    expect(unknown.mailer.send).not.toHaveBeenCalled();
+
+    const cooling = setup();
+    cooling.otp.issueCode.mockRejectedValueOnce(
+      new OtpResendTooSoonException({ retryAfterSeconds: 45 }),
+    );
+    await expect(
+      cooling.service.forgotPassword({ email: cooling.user.email }),
+    ).resolves.toBeUndefined();
+    expect(cooling.mailer.send).not.toHaveBeenCalled();
+  });
+
+  it('propagates 503 ServiceUnavailableException when Redis fails during forgotPassword', async () => {
+    const { user, otp, mailer, service } = setup();
+    otp.issueCode.mockRejectedValueOnce(new ServiceUnavailableException());
+
+    await expect(service.forgotPassword({ email: user.email })).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(mailer.send).not.toHaveBeenCalled();
+  });
+
+  it('updates an existing password identity and revokes all sessions with password_reset', async () => {
+    const { user, users, repo, otp, revokeSessions, service } = setup({ hasPassword: true });
+    const verifiedBefore = user.emailVerifiedAt;
+
+    await service.resetPassword({
+      email: user.email,
+      code: '654321',
+      newPassword: NEW_PASSWORD,
+    });
+
+    expect(otp.verifyCode).toHaveBeenCalledWith({
+      userId: user.id,
+      purpose: 'password_reset',
+      code: '654321',
+    });
+    const updated = repo.current();
+    expect(updated?.secretHash).toBeDefined();
+    expect(await verifyPassword(NEW_PASSWORD, updated!.secretHash!)).toBe(true);
+    expect(revokeSessions).toHaveBeenCalledWith(fakeTrx, user.id, 'password_reset');
+    expect((await users.findById(user.id))?.emailVerifiedAt).toEqual(verifiedBefore);
+  });
+
+  it('creates a password identity for Google-only accounts, marks email verified if needed, and revokes sessions', async () => {
+    const { user, users, repo, revokeSessions, service } = setup({
+      hasPassword: false,
+      emailVerifiedAt: null,
+    });
+
+    await service.resetPassword({
+      email: user.email,
+      code: '654321',
+      newPassword: NEW_PASSWORD,
+    });
+
+    const created = repo.current();
+    expect(created).toBeDefined();
+    expect(created?.provider).toBe('password');
+    expect(await verifyPassword(NEW_PASSWORD, created!.secretHash!)).toBe(true);
+    expect((await users.findById(user.id))?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(revokeSessions).toHaveBeenCalledWith(fakeTrx, user.id, 'password_reset');
+  });
+
+  it('rejects resetPassword with AUTH.OTP_INVALID for wrong codes, unknown emails, and banned accounts', async () => {
+    const wrongCode = setup();
+    wrongCode.otp.verifyCode.mockRejectedValueOnce(new OtpInvalidException());
+    await expect(
+      wrongCode.service.resetPassword({
+        email: wrongCode.user.email,
+        code: '000000',
+        newPassword: NEW_PASSWORD,
+      }),
+    ).rejects.toMatchObject({ code: AUTH_ERROR_CODE.OTP_INVALID });
+    expect(wrongCode.revokeSessions).not.toHaveBeenCalled();
+
+    const unknown = setup();
+    await expect(
+      unknown.service.resetPassword({
+        email: 'missing@example.com',
+        code: '654321',
+        newPassword: NEW_PASSWORD,
+      }),
+    ).rejects.toMatchObject({ code: AUTH_ERROR_CODE.OTP_INVALID });
+    expect(unknown.otp.verifyCode).not.toHaveBeenCalled();
+
+    const banned = setup({ status: 'banned' });
+    await expect(
+      banned.service.resetPassword({
+        email: banned.user.email,
+        code: '654321',
+        newPassword: NEW_PASSWORD,
+      }),
+    ).rejects.toMatchObject({ code: AUTH_ERROR_CODE.OTP_INVALID });
+    expect(banned.otp.verifyCode).not.toHaveBeenCalled();
+    expect(banned.revokeSessions).not.toHaveBeenCalled();
+  });
+});
+
+describe('forgotPasswordBodySchema and resetPasswordBodySchema', () => {
+  it('normalizes uppercase emails to lowercase and validates code and 8–72 UTF-8 byte passwords', () => {
+    expect(forgotPasswordBodySchema.parse({ email: ' User@Example.COM ' })).toEqual({
+      email: 'user@example.com',
+    });
+
+    expect(
+      resetPasswordBodySchema.parse({
+        email: 'User@Example.COM',
+        code: '123456',
+        newPassword: 'mật123',
+      }),
+    ).toEqual({
+      email: 'user@example.com',
+      code: '123456',
+      newPassword: 'mật123',
+    });
+
+    expect(
+      resetPasswordBodySchema.safeParse({
+        email: 'user@example.com',
+        code: '12345',
+        newPassword: 'valid-password',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      resetPasswordBodySchema.safeParse({
+        email: 'user@example.com',
+        code: '123456',
+        newPassword: 'a'.repeat(73),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('password options, forgot, and reset routes without a database', () => {
+  it('GET /api/v1/auth/password/options requires authentication and sets Cache-Control: no-store', async () => {
+    const app = createTestApp();
+    const res = await request(app).get('/api/v1/auth/password/options');
+
+    expect(res.status).toBe(401);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body.code).toBe('UNAUTHORIZED');
+  });
+
+  it('POST /api/v1/auth/password/forgot validates body and rate-limits per normalized email', async () => {
+    const app = createTestApp({ env: { TRUST_PROXY: '1' } });
+
+    // Invalid email triggers 400 after rateLimit without touching Postgres; emailKey hashes '' consistently.
+    for (let i = 0; i < 5; i++) {
+      const res = await request(app)
+        .post('/api/v1/auth/password/forgot')
+        .set('x-forwarded-for', `203.0.113.${20 + i}`)
+        .send({ email: 'not-an-email' });
+      expect(res.status).toBe(400);
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+
+    const emailBlocked = await request(app)
+      .post('/api/v1/auth/password/forgot')
+      .set('x-forwarded-for', '203.0.113.99')
+      .send({ email: 'not-an-email' });
+    expect(emailBlocked.status).toBe(429);
+    expect(emailBlocked.body.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('POST /api/v1/auth/password/reset validates body and rate-limits per normalized email', async () => {
+    const app = createTestApp({ env: { TRUST_PROXY: '1' } });
+
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app)
+        .post('/api/v1/auth/password/reset')
+        .set('x-forwarded-for', `203.0.113.${30 + i}`)
+        .send({ email: i % 2 === 0 ? 'Reset@Example.com' : 'reset@example.com', code: 'bad' });
+      expect(res.status).toBe(400);
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+
+    const blocked = await request(app)
+      .post('/api/v1/auth/password/reset')
+      .set('x-forwarded-for', '203.0.113.99')
+      .send({ email: 'RESET@EXAMPLE.COM', code: 'bad' });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.code).toBe('TOO_MANY_REQUESTS');
   });
 });
