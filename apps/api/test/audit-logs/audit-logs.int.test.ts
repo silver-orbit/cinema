@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createAuditLogsModule } from '@/modules/audit-logs';
+import { AuditActorsReader } from '@/modules/users';
+import { useTestDb } from '../database';
+import { makeUserRow } from '../factories/users';
+import { bearer, createTestApp } from '../helpers';
+
+describe('audit logs with a database', () => {
+  const { db } = useTestDb();
+  const { auditLogs } = createAuditLogsModule(db, new AuditActorsReader(db));
+
+  async function insertAdmin() {
+    const admin = makeUserRow({ full_name: 'Admin' });
+    await db('users').insert({ ...admin, role: 'admin' });
+    return admin;
+  }
+
+  it('records an action and lists it with its actor', async () => {
+    const admin = await insertAdmin();
+    const targetId = randomUUID();
+    await db.transaction(async (trx) => {
+      await auditLogs.record(trx, {
+        actorId: admin.id,
+        action: 'user.ban',
+        targetType: 'user',
+        targetId,
+        changes: { status: ['active', 'banned'] },
+        reason: 'Spam',
+        ipAddress: '127.0.0.1',
+        requestId: 'req-1',
+      });
+      await auditLogs.record(trx, {
+        actorId: admin.id,
+        action: 'user.password_reset',
+        targetType: 'user',
+        targetId: randomUUID(),
+      });
+    });
+
+    const res = await request(createTestApp({ db }))
+      .get('/api/v1/audit-logs')
+      .query({ action: 'user.ban', targetType: 'user', targetId, actorId: admin.id })
+      .set('authorization', await bearer('admin'));
+
+    expect(res.status).toBe(200);
+    expect(res.body.meta.total).toBe(1);
+    expect(res.body.data).toMatchObject([
+      {
+        actor: { id: admin.id, email: admin.email, fullName: 'Admin' },
+        action: 'user.ban',
+        targetType: 'user',
+        targetId,
+        changes: { status: ['active', 'banned'] },
+        reason: 'Spam',
+        ipAddress: '127.0.0.1',
+        requestId: 'req-1',
+      },
+    ]);
+  });
+
+  it('lists newest first, within from and to', async () => {
+    const admin = await insertAdmin();
+    const row = (created_at: string) => ({
+      actor_id: admin.id,
+      action: 'user.update',
+      target_type: 'user',
+      target_id: randomUUID(),
+      created_at,
+    });
+    await db('audit_logs').insert([
+      row('2026-12-01T00:00:00Z'),
+      row('2026-12-02T00:00:00Z'),
+      row('2026-12-03T00:00:00Z'),
+    ]);
+
+    const { items, total } = await auditLogs.list({
+      page: 1,
+      limit: 20,
+      from: new Date('2026-12-02T00:00:00Z'),
+      to: new Date('2026-12-03T00:00:00Z'),
+    });
+
+    expect(total).toBe(2);
+    expect(items.map(({ createdAt }) => createdAt.toISOString())).toEqual([
+      '2026-12-03T00:00:00.000Z',
+      '2026-12-02T00:00:00.000Z',
+    ]);
+  });
+
+  it('rolls the action back when logging fails', async () => {
+    const admin = await insertAdmin();
+
+    await expect(
+      db.transaction(async (trx) => {
+        await trx('users').where({ id: admin.id }).update({ full_name: 'Changed' });
+        // Unknown actor: the foreign key rejects the log.
+        await auditLogs.record(trx, {
+          actorId: randomUUID(),
+          action: 'user.update',
+          targetType: 'user',
+          targetId: admin.id,
+        });
+      }),
+    ).rejects.toThrow(/audit_logs_actor_id_fkey/);
+
+    expect(await db('users').where({ id: admin.id }).first()).toHaveProperty('full_name', 'Admin');
+  });
+});
