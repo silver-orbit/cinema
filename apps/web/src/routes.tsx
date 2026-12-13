@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
+import { AccountLoading } from '@/features/account/account-loading';
 import { RequireAuth } from '@/features/auth/require-auth';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
@@ -47,7 +48,7 @@ export const routes: RouteObject[] = [
               })),
           },
           {
-            element: <RequireAuth roles={['customer']} />,
+            element: <RequireAuth roles={['customer']} fallback={<AccountLoading />} />,
             children: [
               {
                 path: 'account',
