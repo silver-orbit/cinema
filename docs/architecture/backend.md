@@ -98,7 +98,7 @@ Chưa chốt: kiểu cho truy vấn đọc có join, phụ thuộc vòng giữa 
 
 `AuthService.login` so mật khẩu trước transaction. Trong transaction, service khóa user và password identity rồi kiểm lại email, ID identity và hash trước khi tạo phiên. Các luồng ghi lấy khóa theo thứ tự user → identity → session → refresh token khi cần khóa các dòng tương ứng. Dòng user tuần tự hóa các thay đổi phiên của cùng một tài khoản.
 
-Khi admin sửa thông tin hoặc unban, transaction khóa người thực hiện và user đích theo thứ tự `id`. Khi đổi vai trò hoặc ban, cùng câu query khóa thêm các admin đang hoạt động để kiểm tra admin cuối cùng.
+Khi admin sửa thông tin, reset mật khẩu nhân viên hoặc unban, transaction khóa người thực hiện và user đích theo thứ tự `id`. Khi đổi vai trò hoặc ban, cùng câu query khóa thêm các admin đang hoạt động để kiểm tra admin cuối cùng.
 
 Refresh tra digest để xác định phiên, sau đó khóa user → session → refresh token trong transaction. Logout khóa user trước khi cập nhật phiên. Khi phát hiện replay, service commit cập nhật thu hồi rồi mới trả lỗi 401.
 

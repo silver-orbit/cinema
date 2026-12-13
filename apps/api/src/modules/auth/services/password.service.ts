@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { UnauthorizedException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
-import type { UsersRepository } from '@/modules/users';
+import type { Knex } from 'knex';
+import type { PasswordCredentials, UsersRepository } from '@/modules/users';
 import {
   CurrentPasswordInvalidException,
   OtpInvalidException,
@@ -42,7 +43,7 @@ export type ResetPasswordInput = {
 };
 
 // Lock order: user → identity → session, as in AuthService.
-export class PasswordService {
+export class PasswordService implements PasswordCredentials {
   constructor(
     private readonly db: Db,
     private readonly users: UsersRepository,
@@ -139,20 +140,25 @@ export class PasswordService {
         throw new OtpInvalidException();
       }
 
-      const now = new Date();
-      const repo = this.repository.with(trx);
-      const lockedIdentity = await repo.lockPasswordIdentity(lockedUser.id);
-      if (lockedIdentity) {
-        await repo.updatePasswordHash(lockedIdentity.id, secretHash, now);
-      } else {
-        await repo.createPasswordIdentity(lockedUser.id, secretHash);
-      }
+      await this.setPasswordHash(trx, lockedUser.id, secretHash);
 
       if (lockedUser.emailVerifiedAt === null) {
-        await users.markEmailVerified(lockedUser.id, now);
+        await users.markEmailVerified(lockedUser.id, new Date());
       }
 
       await this.auth.revokeSessions(trx, lockedUser.id, 'password_reset');
     });
+  }
+
+  hashPassword(password: string): Promise<string> {
+    return hashPassword(password);
+  }
+
+  /** The user row must be locked first. Does not revoke sessions. */
+  async setPasswordHash(trx: Knex.Transaction, userId: string, secretHash: string): Promise<void> {
+    const repo = this.repository.with(trx);
+    const identity = await repo.lockPasswordIdentity(userId);
+    if (identity) await repo.updatePasswordHash(identity.id, secretHash, new Date());
+    else await repo.createPasswordIdentity(userId, secretHash);
   }
 }

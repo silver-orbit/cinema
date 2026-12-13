@@ -6,6 +6,8 @@ import {
   toUserAdminDto,
   type BanUserBody,
   type ChangeUserRoleBody,
+  type CreateUserBody,
+  type ResetUserPasswordBody,
   type UpdateUserBody,
   type ListUsersQuery,
   type UserAdminPageResponse,
@@ -35,6 +37,20 @@ export class AdminUsersController {
 
   async get(id: string): Promise<UserAdminResponse> {
     return SuccessResponse.of(toUserAdminDto(await this.users.get(id)));
+  }
+
+  async create(body: CreateUserBody, auth: AuthContext, req: Request): Promise<UserAdminResponse> {
+    const user = await this.admin.createEmployee(body, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
+  }
+
+  async resetPassword(
+    id: string,
+    { newPassword }: ResetUserPasswordBody,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<void> {
+    await this.admin.resetPassword(id, newPassword, auditContext(auth, req));
   }
 
   async update(

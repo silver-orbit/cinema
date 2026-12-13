@@ -23,6 +23,7 @@ export type AuthModule = {
   routes: RouteGroup;
   meRoutes: RouteGroup;
   auth: AuthService;
+  passwords: PasswordService;
 };
 
 export type AuthModuleOptions = {
@@ -60,5 +61,6 @@ export function createAuthModule(
     ),
     meRoutes: meSessionsRoutes(new MeSessionsController(sessions)),
     auth,
+    passwords: password,
   };
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { User, UsersRepository } from '@/modules/users';
 
 type FakeUsersRepository = Pick<
@@ -8,6 +9,7 @@ type FakeUsersRepository = Pick<
   | 'findByEmail'
   | 'lockById'
   | 'lockForAdminWrite'
+  | 'createIfEmailFree'
   | 'updateProfile'
   | 'updateEmail'
   | 'updateByAdmin'
@@ -58,6 +60,21 @@ export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRe
         )
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((user) => ({ ...user }));
+    },
+    async createIfEmailFree(params) {
+      if (users.some((user) => user.email === params.email)) return undefined;
+      const now = new Date();
+      const user: User = {
+        ...params,
+        id: randomUUID(),
+        phone: null,
+        dateOfBirth: null,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      users.push(user);
+      return { ...user };
     },
     async updateProfile(id, params) {
       return update(id, params);

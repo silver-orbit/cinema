@@ -11,6 +11,7 @@ import {
   type EmailChangeMailer,
   type EmailChangeOtp,
 } from './services/email-change.service';
+import type { PasswordCredentials } from './services/password-credentials';
 import { ProfileService } from './services/profile.service';
 import type { SignInMethods } from './services/sign-in-methods';
 import { UserAdminService } from './services/user-admin.service';
@@ -29,6 +30,8 @@ export type UsersModuleDeps = {
   signInMethods: SignInMethods;
   /** Comes from the auth module, which owns `auth_sessions`. */
   sessions: UserSessions;
+  /** Comes from the auth module, which owns `auth_identities`. */
+  passwords: PasswordCredentials;
   auditLogs: Pick<AuditLogsService, 'record'>;
   otp: EmailChangeOtp;
   mailer: EmailChangeMailer;
@@ -36,12 +39,12 @@ export type UsersModuleDeps = {
 
 export function createUsersModule(
   db: Db,
-  { signInMethods, sessions, auditLogs, otp, mailer }: UsersModuleDeps,
+  { signInMethods, sessions, passwords, auditLogs, otp, mailer }: UsersModuleDeps,
 ): UsersModule {
   const repository = new UsersRepository(db);
   const admin = new AdminUsersController(
     new UsersService(repository, signInMethods),
-    new UserAdminService(db, repository, signInMethods, sessions, auditLogs),
+    new UserAdminService(db, repository, signInMethods, sessions, passwords, auditLogs),
   );
   const profiles = new ProfileService(repository);
   const emailChanges = new EmailChangeService(db, repository, otp, mailer);

@@ -17,6 +17,15 @@ Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
+`db:seed` cũng tạo mỗi vai trò một tài khoản demo, dùng chung mật khẩu trong `SEED_DEMO_PASSWORD` (local: `demo12345` theo [file mẫu](.env.example)). Không đặt biến này thì seed bỏ qua. Staging truy cập công khai và có tài khoản admin demo, nên **phải đặt mật khẩu riêng ở staging và không đặt biến này ở production**.
+
+| Vai trò | Email |
+| --- | --- |
+| `customer` | `demo-customer@cinema.local` |
+| `staff` | `demo-staff@cinema.local` |
+| `manager` | `demo-manager@cinema.local` |
+| `admin` | `demo-admin@cinema.local` |
+
 Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch vụ của API. Sinh cặp khóa và đặt khóa công khai tương ứng ở notification theo [hướng dẫn token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ). `NotificationClient` (`src/modules/notification/`) dùng khóa này ký token Bearer cho từng lần gọi `POST /emails` tới `NOTIFICATION_URL` (mặc định `http://localhost:3002/api/v1`, timeout `NOTIFICATION_TIMEOUT_MS=5000`) và chuyển tiếp `x-request-id` theo hợp đồng template trong `@repo/backend`. Module cần gửi mail khai báo port trong `services/` của mình, `NotificationClient` thực thi và `app.module.ts` nối khi có luồng dùng; gọi gửi mail sau khi commit transaction, lỗi được ghi log và không làm hỏng kết quả của người dùng.
 
 ### Google sign-in trên máy
@@ -66,6 +75,8 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
+| POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
+| POST | `/api/v1/users/{id}/password` | Admin đặt lại mật khẩu (`newPassword`) và thu hồi mọi phiên của `staff`, `manager` hoặc `admin`, trả 204. Với `customer`, trả `403 FORBIDDEN` |
 | PATCH | `/api/v1/users/{id}` | Admin sửa `fullName`, `email`, `phone`, `dateOfBirth`. Email mới coi như đã xác thực, trùng trả `409 USER.EMAIL_TAKEN` |
 | PATCH | `/api/v1/users/{id}/role` | Admin đổi vai trò và thu hồi mọi phiên của user. `422 USER.CANNOT_CHANGE_OWN_ROLE` khi tự đổi, `422 USER.LAST_ADMIN` khi hạ admin cuối cùng |
 | POST | `/api/v1/users/{id}/ban` | Admin ban user, body `{ reason? }` (tối đa 500 ký tự, lưu vào audit log), thu hồi mọi phiên. `409 USER.ALREADY_BANNED`, `422 USER.CANNOT_BAN_SELF`, `422 USER.LAST_ADMIN` |

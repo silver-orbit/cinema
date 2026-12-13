@@ -4,6 +4,8 @@ import type { AdminUsersController } from './admin-users.controller';
 import {
   banUserBodySchema,
   changeUserRoleBodySchema,
+  createUserBodySchema,
+  resetUserPasswordBodySchema,
   listUsersQuerySchema,
   updateUserBodySchema,
   userAdminPageResponseSchema,
@@ -23,6 +25,22 @@ export function adminUsersRoutes(users: AdminUsersController) {
       request: { query: listUsersQuerySchema },
       response: userAdminPageResponseSchema,
       handler: ({ query }) => users.list(query),
+    }),
+
+    route({
+      method: 'post',
+      path: '/',
+      operationId: 'createUser',
+      summary: 'Create an employee account (admin)',
+      description:
+        'For staff, managers and admins; customers register themselves. The email counts as ' +
+        'verified and no mail is sent. Returns 409 USER.EMAIL_TAKEN.',
+      access: 'users:create',
+      request: { body: createUserBodySchema },
+      response: userAdminResponseSchema,
+      status: 201,
+      errors: [409],
+      handler: ({ body, auth, req }) => users.create(body, auth, req),
     }),
 
     route({
@@ -96,6 +114,21 @@ export function adminUsersRoutes(users: AdminUsersController) {
       response: userAdminResponseSchema,
       errors: [404, 409],
       handler: ({ params, auth, req }) => users.unban(params.id, auth, req),
+    }),
+
+    route({
+      method: 'post',
+      path: '/:id/password',
+      operationId: 'resetUserPassword',
+      summary: 'Reset an employee password (admin)',
+      description:
+        'Resets the password and revokes all sessions for staff, managers or admins. ' +
+        'Returns 403 FORBIDDEN for a customer or 404 USER.NOT_FOUND.',
+      access: 'users:update',
+      request: { params: idParamsSchema, body: resetUserPasswordBodySchema },
+      status: 204,
+      errors: [404],
+      handler: ({ params, body, auth, req }) => users.resetPassword(params.id, body, auth, req),
     }),
   ]);
 }

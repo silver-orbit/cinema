@@ -43,6 +43,10 @@ export type NewUser = {
   emailVerifiedAt: Date | null;
 };
 
+/** Roles an admin may create; customers register themselves. */
+export const EMPLOYEE_ROLES = ['staff', 'manager', 'admin'] as const satisfies readonly Role[];
+export type EmployeeRole = (typeof EMPLOYEE_ROLES)[number];
+
 export const USER_SORT_FIELDS = ['createdAt', 'email', 'fullName'] as const;
 export type UserSortField = (typeof USER_SORT_FIELDS)[number];
 
