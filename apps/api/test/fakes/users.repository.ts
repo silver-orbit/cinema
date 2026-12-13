@@ -7,7 +7,7 @@ type FakeUsersRepository = Pick<
   | 'findById'
   | 'findByEmail'
   | 'lockById'
-  | 'lockActiveAdminIds'
+  | 'lockForAdminWrite'
   | 'updateProfile'
   | 'updateEmail'
   | 'updateByAdmin'
@@ -48,11 +48,16 @@ export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRe
       const user = users.find((u) => u.id === id);
       return user && { ...user };
     },
-    async lockActiveAdminIds() {
+    async lockForAdminWrite(actorId, targetId, includeActiveAdmins = false) {
       return users
-        .filter((user) => user.role === 'admin' && user.status === 'active')
-        .map(({ id }) => id)
-        .sort();
+        .filter(
+          ({ id, role, status }) =>
+            id === actorId ||
+            id === targetId ||
+            (includeActiveAdmins && role === 'admin' && status === 'active'),
+        )
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((user) => ({ ...user }));
     },
     async updateProfile(id, params) {
       return update(id, params);

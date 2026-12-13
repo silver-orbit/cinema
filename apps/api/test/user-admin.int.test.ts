@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { User } from '@/modules/users';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type User, UsersRepository } from '@/modules/users';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
 import { bearer, createTestApp } from './helpers';
@@ -62,6 +62,31 @@ describe('admin changes users', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.emailVerified).toBe(false);
     expect(await logs()).toEqual([]);
+  });
+
+  it('locks the actor and target before updating a profile', async () => {
+    const target = await insertUser('admin');
+    const updateByAdmin = UsersRepository.prototype.updateByAdmin;
+    const lockedIds: string[] = [];
+    const update = vi.spyOn(UsersRepository.prototype, 'updateByAdmin');
+    update.mockImplementationOnce(async function (this: UsersRepository, ...args) {
+      for (const id of [admin.id, target.id]) {
+        try {
+          await db('users').where({ id }).forUpdate().noWait().first('id');
+        } catch (error) {
+          if ((error as { code?: string }).code !== '55P03') throw error;
+          lockedIds.push(id);
+        }
+      }
+      return updateByAdmin.call(this, ...args);
+    });
+
+    try {
+      expect((await patch(target.id, { phone: '0901234567' })).status).toBe(200);
+      expect(lockedIds).toEqual([admin.id, target.id]);
+    } finally {
+      update.mockRestore();
+    }
   });
 
   it('PATCH /users/:id returns 409 for a taken email and 404 for an unknown user', async () => {

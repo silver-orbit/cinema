@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { User } from '@/modules/users';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type User, UsersRepository } from '@/modules/users';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
 import { bearer, createTestApp } from './helpers';
@@ -79,6 +79,33 @@ describe('ban and unban', () => {
 
     expect(res.status).toBe(200);
     expect(await db<LogRow>('audit_logs').first()).toMatchObject({ reason: null });
+  });
+
+  it('locks the actor and target before unbanning a user', async () => {
+    const user = await insertUser('customer');
+    await db('users').where({ id: user.id }).update({ status: 'banned' });
+
+    const updateStatus = UsersRepository.prototype.updateStatus;
+    const lockedIds: string[] = [];
+    const update = vi.spyOn(UsersRepository.prototype, 'updateStatus');
+    update.mockImplementationOnce(async function (this: UsersRepository, ...args) {
+      for (const id of [admin.id, user.id]) {
+        try {
+          await db('users').where({ id }).forUpdate().noWait().first('id');
+        } catch (error) {
+          if ((error as { code?: string }).code !== '55P03') throw error;
+          lockedIds.push(id);
+        }
+      }
+      return updateStatus.call(this, ...args);
+    });
+
+    try {
+      expect((await post(`${user.id}/unban`)).status).toBe(200);
+      expect(lockedIds).toEqual([admin.id, user.id]);
+    } finally {
+      update.mockRestore();
+    }
   });
 
   it('returns 409 for a repeated ban or unban, and 422 for yourself', async () => {

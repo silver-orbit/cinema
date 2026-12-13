@@ -134,14 +134,16 @@ export class UsersRepository {
     return this.update(id, { status });
   }
 
-  /** Requires a transaction. Ordered by id, so concurrent callers cannot deadlock. */
-  async lockActiveAdminIds(): Promise<string[]> {
-    const rows = await this.users()
-      .where({ role: 'admin', status: 'active' })
-      .orderBy('id')
-      .forUpdate()
-      .select<Pick<UserRow, 'id'>[]>('id');
-    return rows.map(({ id }) => id);
+  // Lock the actor up front because inserting the audit log also locks that row.
+  async lockForAdminWrite(
+    actorId: string,
+    targetId: string,
+    includeActiveAdmins = false,
+  ): Promise<User[]> {
+    const query = this.users().whereIn('id', [actorId, targetId]);
+    if (includeActiveAdmins) query.orWhere({ role: 'admin', status: 'active' });
+    const rows = await query.orderBy('id').forUpdate().select<UserRow[]>(USER_COLUMNS);
+    return rows.map(toUser);
   }
 
   private async update(id: string, columns: Knex.DbRecord<UserRow>): Promise<User | undefined> {
