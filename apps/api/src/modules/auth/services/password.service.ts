@@ -1,20 +1,44 @@
+import { randomUUID } from 'node:crypto';
 import { UnauthorizedException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type { PasswordCredentials, UsersRepository } from '@/modules/users';
 import {
   CurrentPasswordInvalidException,
+  OtpInvalidException,
+  OtpResendTooSoonException,
   PasswordNotSetException,
   PasswordUnchangedException,
 } from '../auth.errors';
 import type { AuthRepository } from '../model/auth.repository';
 import type { AuthService } from './auth.service';
 import { hashPassword, verifyPassword } from './password';
+import type { AuthMailer, AuthOtp } from './registration.service';
+
+export const PASSWORD_ACTIONS = ['change', 'set_via_email'] as const;
+export type PasswordAction = (typeof PASSWORD_ACTIONS)[number];
+
+export type PasswordOptionsResult = {
+  action: PasswordAction;
+};
 
 export type ChangePasswordInput = {
   userId: string;
   sessionId: string;
   currentPassword: string;
+  newPassword: string;
+};
+
+export type ForgotPasswordInput = {
+  /** Lower case. */
+  email: string;
+  requestId?: string;
+};
+
+export type ResetPasswordInput = {
+  /** Lower case. */
+  email: string;
+  code: string;
   newPassword: string;
 };
 
@@ -25,7 +49,14 @@ export class PasswordService implements PasswordCredentials {
     private readonly users: UsersRepository,
     private readonly repository: AuthRepository,
     private readonly auth: AuthService,
+    private readonly otp: AuthOtp,
+    private readonly mailer: AuthMailer,
   ) {}
+
+  async getOptions(userId: string): Promise<PasswordOptionsResult> {
+    const identity = await this.repository.findIdentity(userId, 'password');
+    return { action: identity?.secretHash ? 'change' : 'set_via_email' };
+  }
 
   /**
    * Runs bcrypt before taking locks, re-checks the password identity inside the transaction,
@@ -61,6 +92,61 @@ export class PasswordService implements PasswordCredentials {
       await this.auth.revokeSessions(trx, lockedUser.id, 'password_changed', {
         exceptSessionId: sessionId,
       });
+    });
+  }
+
+  /** Silently returns for unknown, banned, or cooldown-throttled emails to avoid leaking state. */
+  async forgotPassword({ email, requestId }: ForgotPasswordInput): Promise<void> {
+    const user = await this.users.findByEmail(email);
+    if (!user || user.status === 'banned') return;
+
+    let code: string;
+    try {
+      code = await this.otp.issueCode({ userId: user.id, purpose: 'password_reset' });
+    } catch (error) {
+      if (error instanceof OtpResendTooSoonException) return;
+      throw error;
+    }
+
+    await this.mailer.send({
+      template: 'password-reset',
+      to: user.email,
+      data: { fullName: user.fullName, code, expiresInMinutes: this.otp.ttlMinutes },
+      idempotencyKey: `password-reset:${user.id}:${randomUUID()}`,
+      requestId,
+    });
+  }
+
+  /**
+   * Verifies the reset OTP before hashing and taking Postgres locks, then sets or updates
+   * the password identity, marks unverified emails as verified, and revokes all sessions.
+   */
+  async resetPassword({ email, code, newPassword }: ResetPasswordInput): Promise<void> {
+    const user = await this.users.findByEmail(email);
+    if (!user || user.status === 'banned') throw new OtpInvalidException();
+
+    await this.otp.verifyCode({
+      userId: user.id,
+      purpose: 'password_reset',
+      code,
+    });
+
+    const secretHash = await hashPassword(newPassword);
+
+    await this.db.transaction(async (trx) => {
+      const users = this.users.with(trx);
+      const lockedUser = await users.lockById(user.id);
+      if (!lockedUser || lockedUser.email !== email || lockedUser.status === 'banned') {
+        throw new OtpInvalidException();
+      }
+
+      await this.setPasswordHash(trx, lockedUser.id, secretHash);
+
+      if (lockedUser.emailVerifiedAt === null) {
+        await users.markEmailVerified(lockedUser.id, new Date());
+      }
+
+      await this.auth.revokeSessions(trx, lockedUser.id, 'password_reset');
     });
   }
 

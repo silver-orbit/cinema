@@ -46,20 +46,9 @@ describe('/me with a database', () => {
       dateOfBirth: '2000-02-29',
       role: 'customer',
       emailVerified: true,
-      hasPassword: true,
       createdAt: '2026-12-01T00:00:00.000Z',
     });
     expect(JSON.stringify(res.body)).not.toMatch(/hash|secret/i);
-  });
-
-  it('reports hasPassword false for a user without a password identity', async () => {
-    const user = await insertUser();
-
-    const res = await request(app())
-      .get('/api/v1/me')
-      .set('authorization', await bearer('customer', user.id));
-
-    expect(res.body.data.hasPassword).toBe(false);
   });
 
   it('returns 401 when the token belongs to no user', async () => {

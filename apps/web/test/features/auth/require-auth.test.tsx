@@ -20,7 +20,6 @@ function makeUser(role: SessionUser['role']): SessionUser {
     dateOfBirth: null,
     role,
     emailVerified: true,
-    hasPassword: true,
     createdAt: '2026-01-01T00:00:00Z',
   };
 }

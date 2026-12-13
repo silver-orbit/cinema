@@ -50,7 +50,7 @@ export function createAuthModule(
     auth,
     new GoogleIdTokenVerifier(googleClientId),
   );
-  const password = new PasswordService(db, users, repository, auth);
+  const password = new PasswordService(db, users, repository, auth, otp, mailer);
   const registration = new RegistrationService(db, users, repository, auth, otp, mailer);
   const sessions = new SessionsService(db, users, repository);
   return {
