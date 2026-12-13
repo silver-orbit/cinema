@@ -83,7 +83,7 @@ describe('toMeDto', () => {
   it('exposes the profile fields only', () => {
     const user = makeUser({ phone: '0901234567', dateOfBirth: '2000-02-29' });
 
-    expect(toMeDto({ ...user, hasPassword: true })).toEqual({
+    expect(toMeDto(user)).toEqual({
       id: user.id,
       email: user.email,
       fullName: user.fullName,
@@ -91,15 +91,14 @@ describe('toMeDto', () => {
       dateOfBirth: '2000-02-29',
       role: 'customer',
       emailVerified: true,
-      hasPassword: true,
       createdAt: '2026-12-01T00:00:00.000Z',
     });
   });
 
-  it('reports a Google-only user without a verified email', () => {
-    const dto = toMeDto({ ...makeUser({ emailVerifiedAt: null }), hasPassword: false });
+  it('reports an unverified email as emailVerified: false', () => {
+    const dto = toMeDto(makeUser({ emailVerifiedAt: null }));
 
-    expect(dto).toMatchObject({ emailVerified: false, hasPassword: false });
+    expect(dto).toMatchObject({ emailVerified: false });
   });
 });
 

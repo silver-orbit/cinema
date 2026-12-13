@@ -4,13 +4,27 @@ export function createFakeUsersRepository(
   initial: readonly User[],
 ): Pick<
   UsersRepository,
-  'with' | 'list' | 'findById' | 'findByEmail' | 'lockById' | 'updateProfile' | 'updateEmail'
+  | 'with'
+  | 'list'
+  | 'findById'
+  | 'findByEmail'
+  | 'lockById'
+  | 'updateProfile'
+  | 'updateEmail'
+  | 'markEmailVerified'
 > {
   const users = initial.map((user) => ({ ...user }));
 
   const repo: Pick<
     UsersRepository,
-    'with' | 'list' | 'findById' | 'findByEmail' | 'lockById' | 'updateProfile' | 'updateEmail'
+    | 'with'
+    | 'list'
+    | 'findById'
+    | 'findByEmail'
+    | 'lockById'
+    | 'updateProfile'
+    | 'updateEmail'
+    | 'markEmailVerified'
   > = {
     with() {
       return repo as unknown as UsersRepository;
@@ -43,6 +57,12 @@ export function createFakeUsersRepository(
       user.email = email;
       user.updatedAt = new Date();
       return { ...user };
+    },
+    async markEmailVerified(id, at) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return;
+      user.emailVerifiedAt = at;
+      user.updatedAt = at;
     },
   };
 

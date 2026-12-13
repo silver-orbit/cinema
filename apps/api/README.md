@@ -55,7 +55,10 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/auth/logout` | Thu hồi phiên của refresh cookie và xóa cookie, trả 204 |
 | POST | `/api/v1/auth/logout-all` | Dùng Bearer token để thu hồi mọi phiên còn hiệu lực của người gọi, trả 204 |
 | POST | `/api/v1/auth/password/change` | Đổi mật khẩu bằng mật khẩu hiện tại và thu hồi các thiết bị khác, trả 204 |
-| GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập, có `hasPassword` để web chọn "đổi" hay "đặt" mật khẩu |
+| GET | `/api/v1/auth/password/options` | Chọn hành động mật khẩu cho tài khoản hiện tại: `change` hoặc `set_via_email` |
+| POST | `/api/v1/auth/password/forgot` | Yêu cầu mã OTP đặt lại mật khẩu, luôn trả 202 với email hợp lệ |
+| POST | `/api/v1/auth/password/reset` | Đặt mật khẩu mới bằng email và mã OTP, trả 204 |
+| GET | `/api/v1/me` | Hồ sơ của người đang đăng nhập |
 | PATCH | `/api/v1/me` | Sửa `fullName`, `phone`, `dateOfBirth` (gửi `null` để xóa). Chỉ trường có gửi được cập nhật, body rỗng trả 400 |
 | POST | `/api/v1/me/email` | Gửi mã OTP đổi email tới địa chỉ mới (chỉ `customer`), trả 202 |
 | POST | `/api/v1/me/email/confirm` | Xác nhận mã OTP để đổi email và trả hồ sơ mới |
@@ -78,6 +81,12 @@ Google sign-in nhận `credential` (ID token) từ nút Google Identity Services
 Refresh và logout yêu cầu `Origin` trong danh sách cho phép. Refresh token không hợp lệ, hết hạn hoặc đã dùng trả `401 AUTH.INVALID_REFRESH_TOKEN`. Quá giới hạn 30 lần/phút theo IP trả `429 TOO_MANY_REQUESTS`. Logout-all chỉ xóa refresh cookie nếu nó thuộc cùng user với Bearer token.
 
 Đổi mật khẩu (`POST /api/v1/auth/password/change`) dùng `access: 'authenticated'`. Mật khẩu mới dài 8–72 byte UTF-8. Sai mật khẩu hiện tại trả `422 AUTH.CURRENT_PASSWORD_INVALID`, tài khoản chưa có mật khẩu (chỉ đăng nhập Google) trả `422 AUTH.PASSWORD_NOT_SET`, mật khẩu mới trùng mật khẩu cũ trả `422 AUTH.PASSWORD_UNCHANGED`. Đổi thành công thu hồi các phiên khác của người gọi (`password_changed`) và giữ nguyên phiên hiện tại; giới hạn 5 lần mỗi 15 phút theo người dùng (`password-change`).
+
+`GET /api/v1/auth/password/options` chỉ đọc và yêu cầu đăng nhập. API trả `data.action: "change"` nếu tài khoản có password identity, hoặc `"set_via_email"` nếu chưa có (ví dụ tài khoản chỉ đăng nhập Google); `/me` không chứa `hasPassword`.
+
+Quên mật khẩu (`POST /api/v1/auth/password/forgot`) nhận `{ email }` và luôn trả `202` với email hợp lệ, dù email chưa có tài khoản, thuộc tài khoản bị ban hoặc đang trong cooldown. Chỉ tài khoản `active` đã hết cooldown được cấp OTP mục đích `password_reset` và gửi template `password-reset`. Lỗi Redis trả `503 SERVICE_UNAVAILABLE`. Rate limit là 10 lần/15 phút theo IP (`password-forgot-ip`) và 5 lần/15 phút theo email (`password-forgot-email`).
+
+Đặt lại mật khẩu (`POST /api/v1/auth/password/reset`) nhận `{ email, code, newPassword }`, trong đó mật khẩu mới theo `passwordSchema` (8–72 byte UTF-8). Mã OTP hợp lệ sẽ tạo hoặc cập nhật password identity, đánh dấu email đã xác thực nếu cần và thu hồi mọi phiên (`password_reset`) trong cùng transaction. Tài khoản không tồn tại, bị ban hoặc mã sai trả `422 AUTH.OTP_INVALID`; nhập sai 5 lần trả `422 AUTH.OTP_ATTEMPTS_EXCEEDED`; Redis lỗi trả `503 SERVICE_UNAVAILABLE`. Rate limit là 10 lần/15 phút theo email (`password-reset-email`). Người dùng chỉ đăng nhập Google cũng có thể dùng luồng này để đặt mật khẩu lần đầu.
 
 Đăng ký (`POST /api/v1/auth/register`) dùng `passwordSchema` (8–72 byte UTF-8) từ `@repo/contracts` và tạo tài khoản `customer` chưa xác thực. Khi đăng ký lại, API cấp OTP trước khi đổi tên và mật khẩu. Lỗi cooldown `429` giữ thông tin cũ, email đã xác thực trả `409 USER.EMAIL_TAKEN`. API gửi yêu cầu gửi OTP sau khi commit, trả `201` khi `notification` xác nhận và `503` khi Redis lỗi hoặc `notification` chưa xác nhận.
 
@@ -105,4 +114,4 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 `npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
 
-Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP (`test/auth/otp.int.test.ts`) dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/auth/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.
+`npm test` chạy độc lập với Postgres và Redis; unit test luồng đặt lại mật khẩu nằm trong `test/auth/password.service.test.ts`. Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng, bao gồm `test/auth/password-reset.int.test.ts`. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/auth/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.
