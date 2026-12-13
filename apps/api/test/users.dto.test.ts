@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  banUserBodySchema,
   changeUserRoleBodySchema,
   listUsersQuerySchema,
   toUserAdminDto,
@@ -97,5 +98,19 @@ describe('changeUserRoleBodySchema', () => {
     expect(changeUserRoleBodySchema.safeParse({ role: 'manager' }).success).toBe(true);
     expect(changeUserRoleBodySchema.safeParse({ role: 'root' }).success).toBe(false);
     expect(changeUserRoleBodySchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('banUserBodySchema', () => {
+  it('accepts no body, an empty body and a blank reason as no reason', () => {
+    for (const body of [undefined, {}, { reason: '  ' }]) {
+      expect(banUserBodySchema.parse(body)?.reason).toBeUndefined();
+    }
+  });
+
+  it('trims the reason and limits it to 500 characters', () => {
+    expect(banUserBodySchema.parse({ reason: ' Spam ' })).toEqual({ reason: 'Spam' });
+    expect(banUserBodySchema.safeParse({ reason: 'a'.repeat(500) }).success).toBe(true);
+    expect(banUserBodySchema.safeParse({ reason: 'a'.repeat(501) }).success).toBe(false);
   });
 });

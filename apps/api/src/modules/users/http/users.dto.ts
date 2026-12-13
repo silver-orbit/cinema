@@ -47,6 +47,26 @@ export const changeUserRoleBodySchema = z
   .openapi('ChangeUserRoleRequest');
 export type ChangeUserRoleBody = z.infer<typeof changeUserRoleBodySchema>;
 
+/** The body may be left out. */
+export const banUserBodySchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((value) => !value.includes('\0'), 'Must not contain a NUL character')
+      .transform((value) => value || undefined)
+      .optional()
+      .openapi({
+        type: 'string',
+        maxLength: 500,
+        description: 'Kept in the audit log. The user does not see it.',
+      }),
+  })
+  .openapi('BanUserRequest')
+  .optional();
+export type BanUserBody = z.infer<typeof banUserBodySchema>;
+
 const userAdminDtoSchema = z
   .object({
     id: z.uuid(),

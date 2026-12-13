@@ -50,7 +50,10 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
         params,
         query,
         cookies: cookieParams,
-        body: body && { required: true, content: { 'application/json': { schema: body } } },
+        body: body && {
+          required: !body.safeParse(undefined).success,
+          content: { 'application/json': { schema: body } },
+        },
       },
       responses: {
         [route.status ?? 200]: {

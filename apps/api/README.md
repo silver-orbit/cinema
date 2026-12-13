@@ -68,6 +68,8 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | PATCH | `/api/v1/users/{id}` | Admin sửa `fullName`, `email`, `phone`, `dateOfBirth`. Email mới coi như đã xác thực, trùng trả `409 USER.EMAIL_TAKEN` |
 | PATCH | `/api/v1/users/{id}/role` | Admin đổi vai trò và thu hồi mọi phiên của user. `422 USER.CANNOT_CHANGE_OWN_ROLE` khi tự đổi, `422 USER.LAST_ADMIN` khi hạ admin cuối cùng |
+| POST | `/api/v1/users/{id}/ban` | Admin ban user, body `{ reason? }` (tối đa 500 ký tự, lưu vào audit log), thu hồi mọi phiên. `409 USER.ALREADY_BANNED`, `422 USER.CANNOT_BAN_SELF`, `422 USER.LAST_ADMIN` |
+| POST | `/api/v1/users/{id}/unban` | Admin gỡ ban, user tự đăng nhập lại. `409 USER.ALREADY_ACTIVE` |
 | GET | `/api/v1/audit-logs` | Nhật ký thao tác của nhân viên (admin), mới nhất trước, có `actorId`, `action`, `targetType`, `targetId`, `from`, `to`, `page`, `limit` |
 
 `/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.

@@ -130,6 +130,10 @@ export class UsersRepository {
     return this.update(id, { role });
   }
 
+  async updateStatus(id: string, status: User['status']): Promise<User | undefined> {
+    return this.update(id, { status });
+  }
+
   // Lock the actor up front because inserting the audit log also locks that row.
   async lockForAdminWrite(
     actorId: string,
