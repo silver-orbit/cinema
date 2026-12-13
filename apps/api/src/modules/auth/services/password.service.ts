@@ -1,6 +1,7 @@
 import { UnauthorizedException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
-import type { UsersRepository } from '@/modules/users';
+import type { Knex } from 'knex';
+import type { PasswordCredentials, UsersRepository } from '@/modules/users';
 import {
   CurrentPasswordInvalidException,
   PasswordNotSetException,
@@ -18,7 +19,7 @@ export type ChangePasswordInput = {
 };
 
 // Lock order: user → identity → session, as in AuthService.
-export class PasswordService {
+export class PasswordService implements PasswordCredentials {
   constructor(
     private readonly db: Db,
     private readonly users: UsersRepository,
@@ -61,5 +62,17 @@ export class PasswordService {
         exceptSessionId: sessionId,
       });
     });
+  }
+
+  hashPassword(password: string): Promise<string> {
+    return hashPassword(password);
+  }
+
+  /** The user row must be locked first. Does not revoke sessions. */
+  async setPasswordHash(trx: Knex.Transaction, userId: string, secretHash: string): Promise<void> {
+    const repo = this.repository.with(trx);
+    const identity = await repo.lockPasswordIdentity(userId);
+    if (identity) await repo.updatePasswordHash(identity.id, secretHash, new Date());
+    else await repo.createPasswordIdentity(userId, secretHash);
   }
 }

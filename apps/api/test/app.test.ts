@@ -109,6 +109,7 @@ describe('app', () => {
       '/users',
       '/users/{id}',
       '/users/{id}/ban',
+      '/users/{id}/password',
       '/users/{id}/role',
       '/users/{id}/unban',
     ]);

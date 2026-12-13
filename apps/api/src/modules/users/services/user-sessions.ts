@@ -6,6 +6,6 @@ export interface UserSessions {
   revokeSessions(
     trx: Knex.Transaction,
     userId: string,
-    reason: 'role_changed' | 'account_banned',
+    reason: 'role_changed' | 'account_banned' | 'password_reset',
   ): Promise<unknown>;
 }

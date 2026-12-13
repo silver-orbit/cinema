@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   banUserBodySchema,
   changeUserRoleBodySchema,
+  createUserBodySchema,
   listUsersQuerySchema,
   toUserAdminDto,
   updateUserBodySchema,
@@ -112,5 +113,28 @@ describe('banUserBodySchema', () => {
     expect(banUserBodySchema.parse({ reason: ' Spam ' })).toEqual({ reason: 'Spam' });
     expect(banUserBodySchema.safeParse({ reason: 'a'.repeat(500) }).success).toBe(true);
     expect(banUserBodySchema.safeParse({ reason: 'a'.repeat(501) }).success).toBe(false);
+  });
+});
+
+describe('createUserBodySchema', () => {
+  const body = {
+    email: 'LeTan@Cinova.vn',
+    fullName: 'Le Tan',
+    role: 'staff',
+    password: 'secret-123',
+  };
+
+  it('accepts employee roles and lowercases the email', () => {
+    for (const role of ['staff', 'manager', 'admin']) {
+      expect(createUserBodySchema.parse({ ...body, role })).toMatchObject({
+        email: 'letan@cinova.vn',
+        role,
+      });
+    }
+  });
+
+  it('rejects customers and short passwords', () => {
+    expect(createUserBodySchema.safeParse({ ...body, role: 'customer' }).success).toBe(false);
+    expect(createUserBodySchema.safeParse({ ...body, password: 'short' }).success).toBe(false);
   });
 });

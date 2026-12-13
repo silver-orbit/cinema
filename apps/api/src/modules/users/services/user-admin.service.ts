@@ -8,7 +8,7 @@ import {
   type AuditLogsService,
   type NewAuditLog,
 } from '@/modules/audit-logs';
-import type { AdminUpdateUserParams, User } from '../model/users.model';
+import type { AdminUpdateUserParams, EmployeeRole, User } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
 import {
   CannotBanSelfException,
@@ -19,16 +19,25 @@ import {
   UserEmailTakenException,
   UserNotFoundException,
 } from '../users.errors';
+import type { PasswordCredentials } from './password-credentials';
 import type { SignInMethods } from './sign-in-methods';
 import { isUniqueViolation } from './unique-violation';
 import type { UserSessions } from './user-sessions';
 import type { AdminUser } from './users.service';
 
+export type CreateEmployeeInput = {
+  /** Lower case. */
+  email: string;
+  fullName: string;
+  role: EmployeeRole;
+  password: string;
+};
+
 const DETAIL_FIELDS = ['fullName', 'email', 'phone', 'dateOfBirth'] as const;
 
 /**
  * What admins change on other accounts. Each action writes its audit log in the same transaction.
- * Lock order: active admins → user → sessions.
+ * Lock order: active admins → user → identity → sessions.
  */
 export class UserAdminService {
   constructor(
@@ -36,8 +45,46 @@ export class UserAdminService {
     private readonly users: UsersRepository,
     private readonly signInMethods: SignInMethods,
     private readonly sessions: UserSessions,
+    private readonly passwords: PasswordCredentials,
     private readonly auditLogs: Pick<AuditLogsService, 'record'>,
   ) {}
+
+  /** Counts the email as verified: a shared mailbox such as `letan@cinova.vn` may not exist. */
+  async createEmployee(
+    { email, fullName, role, password }: CreateEmployeeInput,
+    audit: AuditContext,
+  ): Promise<AdminUser> {
+    const secretHash = await this.passwords.hashPassword(password);
+
+    const created = await this.db.transaction(async (trx) => {
+      const user = await this.users
+        .with(trx)
+        .createIfEmailFree({ email, fullName, role, emailVerifiedAt: new Date() });
+      if (!user) throw new UserEmailTakenException();
+      await this.passwords.setPasswordHash(trx, user.id, secretHash);
+      const changes = {
+        email: [null, user.email],
+        fullName: [null, user.fullName],
+        role: [null, user.role],
+      } satisfies NewAuditLog['changes'];
+      await this.record(trx, 'user.create', user.id, audit, { changes });
+      return user;
+    });
+    return this.withProviders(created);
+  }
+
+  /** Also gives a password to users who only sign in with Google. */
+  async resetPassword(userId: string, newPassword: string, audit: AuditContext): Promise<void> {
+    const secretHash = await this.passwords.hashPassword(newPassword);
+
+    await this.db.transaction(async (trx) => {
+      const user = await this.users.with(trx).lockById(userId);
+      if (!user) throw new UserNotFoundException();
+      await this.passwords.setPasswordHash(trx, userId, secretHash);
+      await this.sessions.revokeSessions(trx, userId, 'password_reset');
+      await this.record(trx, 'user.password_reset', userId, audit);
+    });
+  }
 
   async update(
     userId: string,
@@ -141,7 +188,7 @@ export class UserAdminService {
     action: AuditAction,
     userId: string,
     audit: AuditContext,
-    details: Pick<NewAuditLog, 'changes' | 'reason'>,
+    details: Pick<NewAuditLog, 'changes' | 'reason'> = {},
   ): Promise<void> {
     return this.auditLogs.record(trx, {
       ...audit,

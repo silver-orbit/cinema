@@ -20,15 +20,21 @@ function setup(extra: User[] = []) {
   const users = createFakeUsersRepository([admin, customer, ...extra]);
   const revoked: { trx: Knex.Transaction; userId: string; reason: string }[] = [];
   const logs: { trx: Knex.Transaction; log: NewAuditLog }[] = [];
+  const passwords: { trx: Knex.Transaction; userId: string; secretHash: string }[] = [];
   const service = new UserAdminService(
     fakeDb,
     users as unknown as UsersRepository,
     createFakeSignInMethods({ [customer.id]: ['password'] }),
     { revokeSessions: async (trx, userId, reason) => void revoked.push({ trx, userId, reason }) },
+    {
+      hashPassword: async (password) => `hash:${password}`,
+      setPasswordHash: async (trx, userId, secretHash) =>
+        void passwords.push({ trx, userId, secretHash }),
+    },
     { record: async (trx, log) => void logs.push({ trx, log }) },
   );
   const audit = { actorId: admin.id, ipAddress: '127.0.0.1', requestId: 'req-1' };
-  return { admin, customer, users, service, revoked, logs, audit };
+  return { admin, customer, users, service, passwords, revoked, logs, audit };
 }
 
 describe('UserAdminService.update', () => {
@@ -258,5 +264,76 @@ describe('UserAdminService.unban', () => {
       code: 'USER.NOT_FOUND',
     });
     expect(logs).toEqual([]);
+  });
+});
+
+describe('UserAdminService.createEmployee', () => {
+  const employee = { email: 'letan@cinova.vn', fullName: 'Le Tan', role: 'staff' } as const;
+
+  it('creates a verified account with a hashed password and logs no secret', async () => {
+    const { service, audit, passwords, logs } = setup();
+
+    const user = await service.createEmployee({ ...employee, password: 'secret-123' }, audit);
+
+    expect(user).toMatchObject({ ...employee, status: 'active' });
+    expect(user.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(passwords).toEqual([{ trx, userId: user.id, secretHash: 'hash:secret-123' }]);
+    expect(logs).toEqual([
+      {
+        trx,
+        log: {
+          ...audit,
+          action: 'user.create',
+          targetType: 'user',
+          targetId: user.id,
+          changes: {
+            email: [null, employee.email],
+            fullName: [null, employee.fullName],
+            role: [null, 'staff'],
+          },
+        },
+      },
+    ]);
+  });
+
+  it('rejects a taken email', async () => {
+    const { customer, service, audit, passwords, logs } = setup();
+
+    await expect(
+      service.createEmployee({ ...employee, email: customer.email, password: 'secret-123' }, audit),
+    ).rejects.toMatchObject({ code: 'USER.EMAIL_TAKEN' });
+    expect(passwords).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+});
+
+describe('UserAdminService.resetPassword', () => {
+  it('stores the new hash, signs the user out and logs it in one transaction', async () => {
+    const { customer, service, audit, passwords, revoked, logs } = setup();
+
+    await service.resetPassword(customer.id, 'secret-123', audit);
+
+    expect(passwords).toEqual([{ trx, userId: customer.id, secretHash: 'hash:secret-123' }]);
+    expect(revoked).toEqual([{ trx, userId: customer.id, reason: 'password_reset' }]);
+    expect(logs).toEqual([
+      {
+        trx,
+        log: {
+          ...audit,
+          action: 'user.password_reset',
+          targetType: 'user',
+          targetId: customer.id,
+        },
+      },
+    ]);
+  });
+
+  it('returns USER.NOT_FOUND for an unknown id', async () => {
+    const { service, audit, passwords } = setup();
+
+    await expect(service.resetPassword(unknownId, 'secret-123', audit)).rejects.toMatchObject({
+      code: 'USER.NOT_FOUND',
+    });
+    expect(passwords).toEqual([]);
   });
 });

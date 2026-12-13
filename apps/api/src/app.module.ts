@@ -44,6 +44,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const users = createUsersModule(db, {
     signInMethods,
     sessions: auth.auth,
+    passwords: auth.passwords,
     auditLogs: auditLogs.auditLogs,
     otp,
     mailer,

@@ -1,10 +1,10 @@
-import { ROLES } from '@repo/contracts';
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES, passwordSchema, ROLES } from '@repo/contracts';
 import { pageQuerySchema, sortQuerySchema } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 // Direct import to avoid an auth ↔ users cycle through the auth barrel.
 import { AUTH_PROVIDERS } from '@/modules/auth/model/auth.model';
 import { z } from '@/openapi/zod';
-import { USER_SORT_FIELDS, USER_STATUSES } from '../model/users.model';
+import { EMPLOYEE_ROLES, USER_SORT_FIELDS, USER_STATUSES } from '../model/users.model';
 import type { AdminUser } from '../services/users.service';
 import { hasValue, profileFields } from './profile-fields';
 
@@ -28,10 +28,31 @@ export const listUsersQuerySchema = pageQuerySchema.extend({
 });
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 
+const emailSchema = z.string().trim().pipe(z.email().max(254).toLowerCase());
+
+const newPasswordSchema = passwordSchema.describe(
+  `Password, ${PASSWORD_MIN_BYTES}–${PASSWORD_MAX_BYTES} UTF-8 bytes.`,
+);
+
+export const createUserBodySchema = z
+  .object({
+    email: emailSchema.openapi({ type: 'string', format: 'email', maxLength: 254 }),
+    fullName: z.string().trim().min(1).max(100),
+    role: z.enum(EMPLOYEE_ROLES),
+    password: newPasswordSchema,
+  })
+  .openapi('CreateUserRequest');
+export type CreateUserBody = z.infer<typeof createUserBodySchema>;
+
+export const resetUserPasswordBodySchema = z
+  .object({ newPassword: newPasswordSchema })
+  .openapi('ResetUserPasswordRequest');
+export type ResetUserPasswordBody = z.infer<typeof resetUserPasswordBodySchema>;
+
 export const updateUserBodySchema = z
   .object({
     ...profileFields,
-    email: z.string().trim().pipe(z.email().max(254).toLowerCase()).optional().openapi({
+    email: emailSchema.optional().openapi({
       type: 'string',
       format: 'email',
       maxLength: 254,
