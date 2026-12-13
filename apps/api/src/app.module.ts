@@ -9,6 +9,7 @@ import {
   createAuthModule,
   OtpService,
   RedisOtpStore,
+  SignInMethodsReader,
   type AuthMailer,
   type AuthModuleOptions,
   type AuthOtp,
@@ -25,7 +26,7 @@ export type RouteGroupsDeps = {
 };
 
 export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
-  const users = createUsersModule(db, { otp, mailer });
+  const users = createUsersModule(db, { otp, mailer, signInMethods: new SignInMethodsReader(db) });
   const auth = createAuthModule(db, users.repository, accessTokens, {
     ...authOptions,
     otp,

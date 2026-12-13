@@ -64,7 +64,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/me/email/confirm` | Xác nhận mã OTP để đổi email và trả hồ sơ mới |
 | GET | `/api/v1/me/sessions` | Danh sách phiên còn hiệu lực của người đang đăng nhập (mới dùng gần đây nhất trước) |
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
-| GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `page`, `limit`, `sort` |
+| GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 
 `/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.

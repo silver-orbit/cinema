@@ -61,6 +61,8 @@ export class UsersRepository {
     }
     if (query.role) filtered.where('role', query.role);
     if (query.status) filtered.where('status', query.status);
+    if (query.emailVerified === true) filtered.whereNotNull('email_verified_at');
+    if (query.emailVerified === false) filtered.whereNull('email_verified_at');
     const { limit, offset } = toOffset(query);
 
     const [rows, total] = await Promise.all([

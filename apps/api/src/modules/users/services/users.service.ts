@@ -1,18 +1,37 @@
 import type { Page } from '@repo/contracts';
+// Type-only: no runtime import, so users does not depend on auth when the app starts.
+import type { AuthProvider } from '@/modules/auth';
 import { UserNotFoundException } from '../users.errors';
 import type { ListUsersParams, User } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
+import type { SignInMethods } from './sign-in-methods';
+
+/** A user as admins see them. */
+export type AdminUser = User & {
+  /** Empty when the user has no way to sign in yet. */
+  providers: AuthProvider[];
+};
 
 export class UsersService {
-  constructor(private readonly users: UsersRepository) {}
+  constructor(
+    private readonly users: UsersRepository,
+    private readonly signInMethods: SignInMethods,
+  ) {}
 
-  list(query: ListUsersParams): Promise<Page<User>> {
-    return this.users.list(query);
+  async list(query: ListUsersParams): Promise<Page<AdminUser>> {
+    const page = await this.users.list(query);
+    // One call for the whole page.
+    const providers = await this.signInMethods.providersOf(page.items.map(({ id }) => id));
+    return {
+      ...page,
+      items: page.items.map((user) => ({ ...user, providers: providers.get(user.id) ?? [] })),
+    };
   }
 
-  async get(id: string): Promise<User> {
+  async get(id: string): Promise<AdminUser> {
     const user = await this.users.findById(id);
     if (!user) throw new UserNotFoundException();
-    return user;
+    const providers = await this.signInMethods.providersOf([id]);
+    return { ...user, providers: providers.get(id) ?? [] };
   }
 }

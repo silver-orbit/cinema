@@ -11,6 +11,7 @@ import {
   type EmailChangeOtp,
 } from './services/email-change.service';
 import { ProfileService } from './services/profile.service';
+import type { SignInMethods } from './services/sign-in-methods';
 import { UsersService } from './services/users.service';
 
 export type UsersModule = {
@@ -24,11 +25,15 @@ export type UsersModule = {
 export type UsersModuleDeps = {
   otp: EmailChangeOtp;
   mailer: EmailChangeMailer;
+  signInMethods: SignInMethods;
 };
 
-export function createUsersModule(db: Db, { otp, mailer }: UsersModuleDeps): UsersModule {
+export function createUsersModule(
+  db: Db,
+  { otp, mailer, signInMethods }: UsersModuleDeps,
+): UsersModule {
   const repository = new UsersRepository(db);
-  const admin = new AdminUsersController(new UsersService(repository));
+  const admin = new AdminUsersController(new UsersService(repository, signInMethods));
   const profiles = new ProfileService(repository);
   const emailChanges = new EmailChangeService(db, repository, otp, mailer);
   const me = new MeController(profiles, emailChanges);

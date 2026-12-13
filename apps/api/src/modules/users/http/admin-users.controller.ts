@@ -1,21 +1,21 @@
 import { PaginatedResponse, SuccessResponse } from '@repo/contracts';
 import {
-  toUserDto,
+  toUserAdminDto,
   type ListUsersQuery,
-  type UserPageResponse,
-  type UserResponse,
+  type UserAdminPageResponse,
+  type UserAdminResponse,
 } from './users.dto';
 import type { UsersService } from '../services/users.service';
 
 export class AdminUsersController {
   constructor(private readonly users: UsersService) {}
 
-  async list(query: ListUsersQuery): Promise<UserPageResponse> {
+  async list(query: ListUsersQuery): Promise<UserAdminPageResponse> {
     const page = await this.users.list(query);
-    return PaginatedResponse.of({ ...page, items: page.items.map(toUserDto) });
+    return PaginatedResponse.of({ ...page, items: page.items.map(toUserAdminDto) });
   }
 
-  async get(id: string): Promise<UserResponse> {
-    return SuccessResponse.of(toUserDto(await this.users.get(id)));
+  async get(id: string): Promise<UserAdminResponse> {
+    return SuccessResponse.of(toUserAdminDto(await this.users.get(id)));
   }
 }

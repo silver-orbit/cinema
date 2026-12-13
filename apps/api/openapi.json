@@ -117,7 +117,7 @@
           "message"
         ]
       },
-      "UserPage": {
+      "UserAdminPage": {
         "type": "object",
         "properties": {
           "success": {
@@ -129,7 +129,7 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/User"
+              "$ref": "#/components/schemas/UserAdmin"
             }
           },
           "meta": {
@@ -151,7 +151,7 @@
           "timestamp"
         ]
       },
-      "User": {
+      "UserAdmin": {
         "type": "object",
         "properties": {
           "id": {
@@ -161,9 +161,6 @@
           "email": {
             "type": "string",
             "format": "email"
-          },
-          "emailVerified": {
-            "type": "boolean"
           },
           "fullName": {
             "type": "string"
@@ -197,6 +194,26 @@
               "banned"
             ]
           },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "password",
+                "google"
+              ]
+            },
+            "example": [
+              "google",
+              "password"
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -209,12 +226,14 @@
         "required": [
           "id",
           "email",
-          "emailVerified",
           "fullName",
           "phone",
           "dateOfBirth",
           "role",
           "status",
+          "emailVerified",
+          "hasPassword",
+          "providers",
           "createdAt",
           "updatedAt"
         ]
@@ -250,7 +269,7 @@
           "hasPreviousPage"
         ]
       },
-      "UserResponse": {
+      "UserAdminResponse": {
         "type": "object",
         "properties": {
           "success": {
@@ -260,7 +279,7 @@
             ]
           },
           "data": {
-            "$ref": "#/components/schemas/User"
+            "$ref": "#/components/schemas/UserAdmin"
           },
           "message": {
             "type": "string"
@@ -619,6 +638,7 @@
       "get": {
         "operationId": "listUsers",
         "summary": "List users (admin)",
+        "description": "Customers and employees. `q` matches part of the email or full name, ignoring case.",
         "tags": [
           "Users"
         ],
@@ -687,6 +707,14 @@
           },
           {
             "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "name": "emailVerified",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "array",
               "items": {
                 "type": "string",
@@ -714,7 +742,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserPage"
+                  "$ref": "#/components/schemas/UserAdminPage"
                 }
               }
             }
@@ -802,7 +830,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
+                  "$ref": "#/components/schemas/UserAdminResponse"
                 }
               }
             }
