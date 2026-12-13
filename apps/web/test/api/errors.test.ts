@@ -51,6 +51,27 @@ describe('getErrorMessage', () => {
       'The service is temporarily unavailable. Please try again later.',
     );
   });
+
+  it('maps account security error codes', () => {
+    expect(getErrorMessage(new ApiError(422, 'AUTH.CURRENT_PASSWORD_INVALID', 'Invalid'))).toBe(
+      'Current password is incorrect.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'AUTH.PASSWORD_UNCHANGED', 'Same'))).toBe(
+      'New password must be different from your current password.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'AUTH.PASSWORD_NOT_SET', 'Not set'))).toBe(
+      'This account does not have a password yet. Use Forgot password to set one.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.EMAIL_UNCHANGED', 'Same email'))).toBe(
+      'New email must be different from your current email.',
+    );
+    expect(getErrorMessage(new ApiError(404, 'AUTH.SESSION_NOT_FOUND', 'Gone'))).toBe(
+      'This device session was already signed out.',
+    );
+    expect(
+      getErrorMessage(new ApiError(422, 'AUTH.CANNOT_REVOKE_CURRENT_SESSION', 'Current')),
+    ).toBe('Use Sign out to end your current session.');
+  });
 });
 
 describe('toFieldErrors', () => {
