@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuditLogsModule } from '@/modules/audit-logs';
+import type { AuditLogPageResponse } from '@/modules/audit-logs/http/audit-logs.dto';
 import { AuditActorsReader } from '@/modules/users';
 import { useTestDb } from '../database';
 import { makeUserRow } from '../factories/users';
@@ -87,6 +88,42 @@ describe('audit logs with a database', () => {
       '2026-12-03T00:00:00.000Z',
       '2026-12-02T00:00:00.000Z',
     ]);
+  });
+
+  it('includes an entry when its returned createdAt is used as the end time', async () => {
+    const admin = await insertAdmin();
+    const targetId = randomUUID();
+    const boundaryId = randomUUID();
+    const row = {
+      actor_id: admin.id,
+      action: 'user.update',
+      target_type: 'user',
+      target_id: targetId,
+    };
+    await db('audit_logs').insert([
+      { ...row, id: boundaryId, created_at: '2026-12-02T00:00:00.123456Z' },
+      { ...row, created_at: '2026-12-02T00:00:00.124Z' },
+    ]);
+
+    const app = createTestApp({ db });
+    const authorization = await bearer('admin');
+    const initial = await request(app)
+      .get('/api/v1/audit-logs')
+      .set('authorization', authorization)
+      .query({ targetId })
+      .expect(200);
+    const { data } = initial.body as AuditLogPageResponse;
+    const [, boundary] = data;
+    expect(boundary).toMatchObject({ id: boundaryId, createdAt: '2026-12-02T00:00:00.123Z' });
+
+    const filtered = await request(app)
+      .get('/api/v1/audit-logs')
+      .set('authorization', authorization)
+      .query({ targetId, to: boundary.createdAt })
+      .expect(200);
+
+    expect(filtered.body.meta.total).toBe(1);
+    expect(filtered.body.data).toMatchObject([{ id: boundaryId }]);
   });
 
   it('rolls the action back when logging fails', async () => {
