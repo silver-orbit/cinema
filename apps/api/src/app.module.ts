@@ -5,6 +5,7 @@ import type { Logger } from 'pino';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
+import { createAuditLogsModule } from '@/modules/audit-logs';
 import {
   createAuthModule,
   OtpService,
@@ -15,7 +16,12 @@ import {
   type AuthOtp,
 } from '@/modules/auth';
 import { NotificationClient } from '@/modules/notification';
-import { createUsersModule, type EmailChangeMailer, type EmailChangeOtp } from '@/modules/users';
+import {
+  AuditActorsReader,
+  createUsersModule,
+  type EmailChangeMailer,
+  type EmailChangeOtp,
+} from '@/modules/users';
 
 export type RouteGroupsDeps = {
   db: Db;
@@ -26,15 +32,22 @@ export type RouteGroupsDeps = {
 };
 
 export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
-  // The reader needs only the database, so creating it first avoids a users ↔ auth cycle.
+  // The readers need only the database, so creating them first avoids cycles between modules.
   const signInMethods = new SignInMethodsReader(db);
+  const auditLogs = createAuditLogsModule(db, new AuditActorsReader(db));
   const users = createUsersModule(db, { signInMethods, otp, mailer });
   const auth = createAuthModule(db, users.repository, accessTokens, {
     ...authOptions,
     otp,
     mailer,
   });
-  const routeGroups = [users.adminRoutes, users.meRoutes, auth.meRoutes, auth.routes];
+  const routeGroups = [
+    users.adminRoutes,
+    users.meRoutes,
+    auth.meRoutes,
+    auth.routes,
+    auditLogs.routes,
+  ];
   checkRouteGroups(routeGroups);
   return routeGroups;
 }

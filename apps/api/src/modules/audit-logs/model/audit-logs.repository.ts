@@ -1,0 +1,92 @@
+import type { Db } from '@repo/backend/database';
+import type { Page } from '@repo/contracts';
+import type { Knex } from 'knex';
+import { toOffset } from '@/common/requests';
+import type { AuditLog, ListAuditLogsParams, NewAuditLog } from './audit-logs.model';
+
+type AuditLogRow = {
+  id: string;
+  actor_id: string;
+  action: AuditLog['action'];
+  target_type: AuditLog['targetType'];
+  target_id: string;
+  changes: AuditLog['changes'];
+  reason: string | null;
+  ip_address: string | null;
+  request_id: string | null;
+  created_at: Date;
+};
+
+/** Append-only: no update or delete. */
+export class AuditLogsRepository {
+  constructor(private readonly db: Db) {}
+
+  with(trx: Knex.Transaction): AuditLogsRepository {
+    return new AuditLogsRepository(trx);
+  }
+
+  private logs() {
+    return this.db<AuditLogRow>('audit_logs');
+  }
+
+  async create(log: NewAuditLog): Promise<void> {
+    await this.logs().insert({
+      actor_id: log.actorId,
+      action: log.action,
+      target_type: log.targetType,
+      target_id: log.targetId,
+      changes: log.changes ?? null,
+      reason: log.reason ?? null,
+      ip_address: log.ipAddress ?? null,
+      request_id: log.requestId ?? null,
+    });
+  }
+
+  /** Newest first. */
+  async list(query: ListAuditLogsParams): Promise<Page<AuditLog>> {
+    const filtered = this.logs();
+    if (query.actorId) filtered.where('actor_id', query.actorId);
+    if (query.action) filtered.where('action', query.action);
+    if (query.targetType) filtered.where('target_type', query.targetType);
+    if (query.targetId) filtered.where('target_id', query.targetId);
+    if (query.from) filtered.where('created_at', '>=', query.from);
+    if (query.to) filtered.where('created_at', '<=', query.to);
+    const { limit, offset } = toOffset(query);
+
+    const [rows, total] = await Promise.all([
+      filtered
+        .clone()
+        .select<AuditLogRow[]>('*')
+        // `id` last keeps paging stable.
+        .orderBy([
+          { column: 'created_at', order: 'desc' },
+          { column: 'id', order: 'asc' },
+        ])
+        .limit(limit)
+        .offset(offset),
+      filtered.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+
+    return {
+      items: rows.map(toAuditLog),
+      page: query.page,
+      limit: query.limit,
+      total: Number(total?.count ?? 0),
+    };
+  }
+}
+
+function toAuditLog(row: AuditLogRow): AuditLog {
+  return {
+    id: row.id,
+    actorId: row.actor_id,
+    action: row.action,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    changes: row.changes,
+    reason: row.reason,
+    ipAddress: row.ip_address,
+    requestId: row.request_id,
+    createdAt: row.created_at,
+  };
+}

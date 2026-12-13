@@ -91,6 +91,7 @@ describe('app', () => {
       refreshCookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
     });
     expect(Object.keys(res.body.paths).sort()).toEqual([
+      '/audit-logs',
       '/auth/google',
       '/auth/login',
       '/auth/logout',
