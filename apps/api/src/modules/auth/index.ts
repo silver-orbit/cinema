@@ -12,7 +12,7 @@ export {
   type IssueOtpInput,
   type VerifyOtpInput,
 } from './services/otp.service';
-export type { AuthProvider } from './model/auth.model';
+export type { AuthProvider, SessionRevokedReason } from './model/auth.model';
 export { OTP_PURPOSES, type OtpPurpose, type OtpStore } from './model/otp.model';
 export { RedisOtpStore } from './model/redis-otp.store';
 export { SignInMethodsReader } from './model/sign-in-methods.reader';

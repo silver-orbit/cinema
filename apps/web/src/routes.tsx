@@ -47,7 +47,7 @@ export const routes: RouteObject[] = [
               })),
           },
           {
-            element: <RequireAuth />,
+            element: <RequireAuth roles={['customer']} />,
             children: [
               {
                 path: 'account',
@@ -61,6 +61,13 @@ export const routes: RouteObject[] = [
                     lazy: () =>
                       import('@/features/account/profile-page').then((m) => ({
                         Component: m.AccountProfilePage,
+                      })),
+                  },
+                  {
+                    path: 'security',
+                    lazy: () =>
+                      import('@/features/account/security-page').then((m) => ({
+                        Component: m.AccountSecurityPage,
                       })),
                   },
                 ],

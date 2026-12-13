@@ -25,6 +25,14 @@ const adminUser: SessionUser = {
   createdAt: '2026-01-01T00:00:00Z',
 };
 
+const customerUser: SessionUser = {
+  ...adminUser,
+  id: 'u2',
+  email: 'customer@example.com',
+  fullName: 'Customer User',
+  role: 'customer',
+};
+
 function renderAt(path: string, routeList: RouteObject[] = routes) {
   const router = createMemoryRouter(routeList, { initialEntries: [path] });
   render(
@@ -98,7 +106,7 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it.each(['/admin', '/staff', '/account'])(
+  it.each(['/admin', '/staff', '/account', '/account/security'])(
     'redirects %s to login when unauthenticated',
     async (path) => {
       renderAt(path);
@@ -109,12 +117,12 @@ describe('routes', () => {
     },
   );
 
-  it('renders the account layout with Profile and Security nav links when authenticated', async () => {
-    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+  it('renders the account layout with Profile and Security nav links for a customer', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ success: true, data: adminUser }), {
+        new Response(JSON.stringify({ success: true, data: customerUser }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         }),
@@ -130,6 +138,54 @@ describe('routes', () => {
       '/account/security',
     );
     vi.unstubAllGlobals();
+  });
+
+  it('renders the account security page inside the account layout for a customer', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith('/me/sessions')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ success: true, data: [] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: true, data: customerUser }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+
+    renderAt('/account/security');
+
+    expect(await screen.findByRole('heading', { name: 'Password' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['staff', '/account'],
+    ['staff', '/account/security'],
+    ['manager', '/account'],
+    ['manager', '/account/security'],
+    ['admin', '/account'],
+    ['admin', '/account/security'],
+  ] as const)('redirects %s navigating directly to %s to /403', async (role, path) => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role },
+      status: 'authenticated',
+    });
+
+    renderAt(path);
+
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
   it('renders the not found page with the header for unknown paths', () => {
