@@ -4,6 +4,8 @@ export const USER_ERROR_CODE = {
   NOT_FOUND: 'USER.NOT_FOUND',
   EMAIL_TAKEN: 'USER.EMAIL_TAKEN',
   EMAIL_UNCHANGED: 'USER.EMAIL_UNCHANGED',
+  CANNOT_CHANGE_OWN_ROLE: 'USER.CANNOT_CHANGE_OWN_ROLE',
+  LAST_ADMIN: 'USER.LAST_ADMIN',
 } as const;
 
 export type UserErrorCode = (typeof USER_ERROR_CODE)[keyof typeof USER_ERROR_CODE];
@@ -12,6 +14,8 @@ export const USER_ERROR_HTTP_STATUS: Record<UserErrorCode, number> = {
   [USER_ERROR_CODE.NOT_FOUND]: 404,
   [USER_ERROR_CODE.EMAIL_TAKEN]: 409,
   [USER_ERROR_CODE.EMAIL_UNCHANGED]: 422,
+  [USER_ERROR_CODE.CANNOT_CHANGE_OWN_ROLE]: 422,
+  [USER_ERROR_CODE.LAST_ADMIN]: 422,
 };
 
 export class UserNotFoundException extends AppException {
@@ -37,6 +41,26 @@ export class UserEmailUnchangedException extends AppException {
     message = 'New email must be different from the current email',
     ...options
   }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class CannotChangeOwnRoleException extends AppException {
+  readonly code = USER_ERROR_CODE.CANNOT_CHANGE_OWN_ROLE;
+
+  constructor({
+    message = 'You cannot change your own role',
+    ...options
+  }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+/** The system must keep at least one active admin. */
+export class LastAdminException extends AppException {
+  readonly code = USER_ERROR_CODE.LAST_ADMIN;
+
+  constructor({ message = 'This is the last active admin', ...options }: AppExceptionOptions = {}) {
     super(message, options);
   }
 }

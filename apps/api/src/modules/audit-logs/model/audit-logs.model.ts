@@ -40,6 +40,9 @@ export type NewAuditLog = {
   requestId?: string;
 };
 
+/** Who does an action and from which request; controllers build it. */
+export type AuditContext = Pick<NewAuditLog, 'actorId' | 'ipAddress' | 'requestId'>;
+
 export type ListAuditLogsParams = {
   page: number;
   limit: number;

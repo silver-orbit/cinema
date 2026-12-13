@@ -4,36 +4,11 @@ import { successResponseSchema } from '@/common/responses';
 import { OTP_CODE_PATTERN } from '@/modules/auth/services/otp.service';
 import { z } from '@/openapi/zod';
 import type { Profile } from '../services/profile.service';
-
-/** `0` or `+84`, then 9 digits. */
-const VIETNAMESE_PHONE = /^(0|\+84)\d{9}$/;
-const MIN_DATE_OF_BIRTH = '1900-01-01';
-
-/** Today as a `YYYY-MM-DD` date in Vietnam, where users enter their birthday. */
-export function todayInVietnam(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
-}
+import { hasValue, profileFields } from './profile-fields';
 
 export const updateMeBodySchema = z
-  .object({
-    fullName: z.string().trim().min(1).max(100).optional(),
-    phone: z
-      .string()
-      .trim()
-      .regex(VIETNAMESE_PHONE, 'Must be 0 or +84 followed by 9 digits')
-      .nullable()
-      .optional()
-      .openapi({ description: 'Send `null` to clear.', example: '0901234567' }),
-    dateOfBirth: z.iso
-      .date()
-      .refine((date) => date >= MIN_DATE_OF_BIRTH, `Must not be before ${MIN_DATE_OF_BIRTH}`)
-      .refine((date) => date <= todayInVietnam(), 'Must not be in the future')
-      .nullable()
-      .optional()
-      .openapi({ description: '`YYYY-MM-DD`. Send `null` to clear.', example: '2000-02-29' }),
-  })
-  // Unknown fields such as `role` or `email` are stripped, so a body of only those is empty.
-  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+  .object(profileFields)
+  .refine(hasValue, {
     message: 'Send at least one of fullName, phone, dateOfBirth',
   })
   .openapi('UpdateMeRequest');

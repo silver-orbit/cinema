@@ -1,0 +1,118 @@
+import type { Db } from '@repo/backend/database';
+import type { Role } from '@repo/contracts';
+import type { Knex } from 'knex';
+import {
+  diffChanges,
+  type AuditAction,
+  type AuditChanges,
+  type AuditContext,
+  type AuditLogsService,
+} from '@/modules/audit-logs';
+import type { AdminUpdateUserParams, User } from '../model/users.model';
+import type { UsersRepository } from '../model/users.repository';
+import {
+  CannotChangeOwnRoleException,
+  LastAdminException,
+  UserEmailTakenException,
+  UserNotFoundException,
+} from '../users.errors';
+import type { SignInMethods } from './sign-in-methods';
+import { isUniqueViolation } from './unique-violation';
+import type { UserSessions } from './user-sessions';
+import type { AdminUser } from './users.service';
+
+const DETAIL_FIELDS = ['fullName', 'email', 'phone', 'dateOfBirth'] as const;
+
+/**
+ * What admins change on other accounts. Each action writes its audit log in the same transaction.
+ * Lock order: active admins → user → sessions.
+ */
+export class UserAdminService {
+  constructor(
+    private readonly db: Db,
+    private readonly users: UsersRepository,
+    private readonly signInMethods: SignInMethods,
+    private readonly sessions: UserSessions,
+    private readonly auditLogs: Pick<AuditLogsService, 'record'>,
+  ) {}
+
+  async update(
+    userId: string,
+    params: AdminUpdateUserParams,
+    audit: AuditContext,
+  ): Promise<AdminUser> {
+    const updated = await this.db.transaction(async (trx) => {
+      const users = this.users.with(trx);
+      const user = await users.lockById(userId);
+      if (!user) throw new UserNotFoundException();
+
+      if (params.email !== undefined && params.email !== user.email) {
+        if (await users.findByEmail(params.email)) throw new UserEmailTakenException();
+      }
+      const saved = await users.updateByAdmin(userId, params, new Date()).catch((err: unknown) => {
+        // Someone took the email after the check.
+        if (isUniqueViolation(err)) throw new UserEmailTakenException({ cause: err });
+        throw err;
+      });
+      if (!saved) throw new UserNotFoundException();
+
+      const changes = diffChanges(user, saved, DETAIL_FIELDS);
+      if (Object.keys(changes).length > 0) {
+        await this.record(trx, 'user.update', userId, audit, changes);
+      }
+      return saved;
+    });
+    return this.withProviders(updated);
+  }
+
+  async changeRole(userId: string, role: Role, audit: AuditContext): Promise<AdminUser> {
+    if (userId === audit.actorId) throw new CannotChangeOwnRoleException();
+
+    const updated = await this.db.transaction(async (trx) => {
+      const users = this.users.with(trx);
+      const { user, isLastAdmin } = await this.lockTarget(users, userId);
+      if (user.role === role) return user;
+      if (isLastAdmin) throw new LastAdminException();
+
+      const saved = await users.updateRole(userId, role);
+      if (!saved) throw new UserNotFoundException();
+      // Access tokens carry the role, so the user must sign in again.
+      await this.sessions.revokeSessions(trx, userId, 'role_changed');
+      await this.record(trx, 'user.role_change', userId, audit, diffChanges(user, saved, ['role']));
+      return saved;
+    });
+    return this.withProviders(updated);
+  }
+
+  /** Locks every active admin first, so two admins cannot remove each other at the same time. */
+  private async lockTarget(
+    users: UsersRepository,
+    userId: string,
+  ): Promise<{ user: User; isLastAdmin: boolean }> {
+    const adminIds = await users.lockActiveAdminIds();
+    const user = await users.lockById(userId);
+    if (!user) throw new UserNotFoundException();
+    return { user, isLastAdmin: adminIds.length === 1 && adminIds[0] === userId };
+  }
+
+  private record(
+    trx: Knex.Transaction,
+    action: AuditAction,
+    userId: string,
+    audit: AuditContext,
+    changes?: AuditChanges,
+  ): Promise<void> {
+    return this.auditLogs.record(trx, {
+      ...audit,
+      action,
+      targetType: 'user',
+      targetId: userId,
+      changes,
+    });
+  }
+
+  private async withProviders(user: User): Promise<AdminUser> {
+    const providers = await this.signInMethods.providersOf([user.id]);
+    return { ...user, providers: providers.get(user.id) ?? [] };
+  }
+}

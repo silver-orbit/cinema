@@ -3,6 +3,7 @@ import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import { toOffset, toOrderBy } from '@/common/requests';
 import type {
+  AdminUpdateUserParams,
   ListUsersParams,
   NewUser,
   UpdateProfileParams,
@@ -103,11 +104,43 @@ export class UsersRepository {
 
   /** Writes the profile columns only, so a request body can never reach `role`, `status` or `email`. */
   async updateProfile(id: string, params: UpdateProfileParams): Promise<User | undefined> {
-    const columns: Partial<Pick<UserRow, 'full_name' | 'phone' | 'date_of_birth'>> = {};
-    if (params.fullName !== undefined) columns.full_name = params.fullName;
-    if (params.phone !== undefined) columns.phone = params.phone;
-    if (params.dateOfBirth !== undefined) columns.date_of_birth = params.dateOfBirth;
+    return this.update(id, profileColumns(params));
+  }
 
+  /** A changed email is marked verified at `at`; the same email keeps its verification. */
+  async updateByAdmin(
+    id: string,
+    { email, ...profile }: AdminUpdateUserParams,
+    at: Date,
+  ): Promise<User | undefined> {
+    const emailColumns =
+      email === undefined
+        ? {}
+        : {
+            email,
+            email_verified_at: this.db.raw<Date | null>(
+              'CASE WHEN email = ? THEN email_verified_at ELSE ?::timestamptz END',
+              [email, at],
+            ),
+          };
+    return this.update(id, { ...profileColumns(profile), ...emailColumns });
+  }
+
+  async updateRole(id: string, role: User['role']): Promise<User | undefined> {
+    return this.update(id, { role });
+  }
+
+  /** Requires a transaction. Ordered by id, so concurrent callers cannot deadlock. */
+  async lockActiveAdminIds(): Promise<string[]> {
+    const rows = await this.users()
+      .where({ role: 'admin', status: 'active' })
+      .orderBy('id')
+      .forUpdate()
+      .select<Pick<UserRow, 'id'>[]>('id');
+    return rows.map(({ id }) => id);
+  }
+
+  private async update(id: string, columns: Knex.DbRecord<UserRow>): Promise<User | undefined> {
     const [row] = await this.users()
       .where({ id })
       .update({ ...columns, updated_at: this.db.fn.now() })
@@ -139,12 +172,18 @@ export class UsersRepository {
 
   /** Email must already be lower case. Writes `email` only and preserves `email_verified_at`. */
   async updateEmail(id: string, email: string): Promise<User | undefined> {
-    const [row] = await this.users()
-      .where({ id })
-      .update({ email, updated_at: this.db.fn.now() })
-      .returning<UserRow[]>(USER_COLUMNS);
-    return row && toUser(row);
+    return this.update(id, { email });
   }
+}
+
+function profileColumns(
+  params: UpdateProfileParams,
+): Partial<Pick<UserRow, 'full_name' | 'phone' | 'date_of_birth'>> {
+  const columns: ReturnType<typeof profileColumns> = {};
+  if (params.fullName !== undefined) columns.full_name = params.fullName;
+  if (params.phone !== undefined) columns.phone = params.phone;
+  if (params.dateOfBirth !== undefined) columns.date_of_birth = params.dateOfBirth;
+  return columns;
 }
 
 function toUser(row: UserRow): User {

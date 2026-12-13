@@ -15,6 +15,7 @@ import type { UsersRepository } from '../model/users.repository';
 import { UserEmailTakenException, UserEmailUnchangedException } from '../users.errors';
 import type { Profile } from './profile.service';
 import type { SignInMethods } from './sign-in-methods';
+import { isUniqueViolation } from './unique-violation';
 
 export type EmailChangeEmailInput = {
   template: 'email-change';
@@ -44,8 +45,6 @@ export type ConfirmEmailChangeInput = {
   role: Role;
   code: string;
 };
-
-const PG_UNIQUE_VIOLATION = '23505';
 
 export class EmailChangeService {
   constructor(
@@ -131,12 +130,4 @@ function assertCustomer(role: Role): void {
   if (role !== 'customer') {
     throw new ForbiddenException({ message: 'Only customers can change their own email' });
   }
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    (err as { code?: unknown }).code === PG_UNIQUE_VIOLATION
-  );
 }

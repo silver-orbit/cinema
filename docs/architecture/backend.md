@@ -64,7 +64,7 @@ Các middleware của route chạy theo khai báo. Lỗi đi qua error handler c
 
 ## Làm việc giữa các module
 
-Repository chỉ truy vấn bảng do module sở hữu, **không truy vấn hay join bảng của module khác**. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` tạo module users trước rồi truyền repository của nó vào `createAuthModule`. Xem [hướng dẫn thêm module](../feature/guide.md#thêm-module-backend).
+Repository chỉ truy vấn bảng do module sở hữu, **không truy vấn hay join bảng của module khác**. App nối các phụ thuộc giữa module qua factory và bề mặt export ở `index.ts`. Ví dụ `createRouteGroups` truyền `UsersRepository` vào `createAuthModule`, rồi truyền `AuthService` vào `createUsersModule` qua port `UserSessions`. Xem [hướng dẫn thêm module](../feature/guide.md#thêm-module-backend).
 
 ### Port
 
@@ -75,13 +75,13 @@ Khi module A cần dữ liệu thuộc module B, A khai báo một interface (po
 - Service nhận port qua constructor. Unit test truyền bản giả.
 - Port nhận danh sách ID để trang danh sách chỉ gọi một lần, không gọi theo từng dòng.
 
-Ví dụ: module users cần biết người dùng đăng nhập bằng cách nào, nhưng `auth_identities` thuộc module auth. Users khai báo `SignInMethods { providersOf(userIds) }` trong `users/services/sign-in-methods.ts`. Auth viết `SignInMethodsReader` đọc `auth_identities`. Vì auth đã phụ thuộc users, reader chỉ cần `db` nên được tạo trước, tránh phụ thuộc vòng:
+Ví dụ: module users cần biết người dùng đăng nhập bằng cách nào, nhưng `auth_identities` thuộc module auth. Users khai báo `SignInMethods { providersOf(userIds) }` trong `users/services/sign-in-methods.ts`. Auth viết `SignInMethodsReader` đọc `auth_identities`. Reader và repository chỉ cần `db` nên được tạo trước, tránh phụ thuộc vòng:
 
 ```ts
 // app.module.ts
 const signInMethods = new SignInMethodsReader(db);
-const users = createUsersModule(db, signInMethods);
-const auth = createAuthModule(db, users.repository, ...);
+const auth = createAuthModule(db, new UsersRepository(db), ...);
+const users = createUsersModule(db, { signInMethods, sessions: auth.auth, ... });
 ```
 
 Port chỉ import kiểu của module kia (`import type`), nên lúc chạy không sinh import và không bị vòng.
@@ -97,6 +97,8 @@ Chưa chốt: kiểu cho truy vấn đọc có join, phụ thuộc vòng giữa 
 ## Transaction auth
 
 `AuthService.login` so mật khẩu trước transaction. Trong transaction, service khóa user và password identity rồi kiểm lại email, ID identity và hash trước khi tạo phiên. Các luồng ghi lấy khóa theo thứ tự user → identity → session → refresh token khi cần khóa các dòng tương ứng. Dòng user tuần tự hóa các thay đổi phiên của cùng một tài khoản.
+
+Thao tác của admin có thể làm mất admin cuối cùng (đổi vai trò, ban) khóa mọi admin đang hoạt động theo thứ tự `id` trước, rồi mới khóa user bị tác động, để hai admin không hạ nhau cùng lúc.
 
 Refresh tra digest để xác định phiên, sau đó khóa user → session → refresh token trong transaction. Logout khóa user trước khi cập nhật phiên. Khi phát hiện replay, service commit cập nhật thu hồi rồi mới trả lỗi 401.
 

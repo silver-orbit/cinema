@@ -2,7 +2,9 @@ import { defineRoutes, route } from '@/common/http';
 import { idParamsSchema } from '@/common/requests';
 import type { AdminUsersController } from './admin-users.controller';
 import {
+  changeUserRoleBodySchema,
   listUsersQuerySchema,
+  updateUserBodySchema,
   userAdminPageResponseSchema,
   userAdminResponseSchema,
 } from './users.dto';
@@ -33,6 +35,37 @@ export function adminUsersRoutes(users: AdminUsersController) {
       response: userAdminResponseSchema,
       errors: [404],
       handler: ({ params }) => users.get(params.id),
+    }),
+
+    route({
+      method: 'patch',
+      path: '/:id',
+      operationId: 'updateUser',
+      summary: 'Update a user (admin)',
+      description:
+        'Only the fields sent are changed, and a new email counts as verified. Returns 404 ' +
+        'USER.NOT_FOUND or 409 USER.EMAIL_TAKEN.',
+      access: 'users:update',
+      request: { params: idParamsSchema, body: updateUserBodySchema },
+      response: userAdminResponseSchema,
+      errors: [404, 409],
+      handler: ({ params, body, auth, req }) => users.update(params.id, body, auth, req),
+    }),
+
+    route({
+      method: 'patch',
+      path: '/:id/role',
+      operationId: 'changeUserRole',
+      summary: "Change a user's role (admin)",
+      description:
+        'Signs the user out of every device. Access tokens already issued keep the old role until ' +
+        'they expire (15 minutes). Returns 404 USER.NOT_FOUND, or 422 USER.CANNOT_CHANGE_OWN_ROLE ' +
+        'or USER.LAST_ADMIN.',
+      access: 'users:update-role',
+      request: { params: idParamsSchema, body: changeUserRoleBodySchema },
+      response: userAdminResponseSchema,
+      errors: [404, 422],
+      handler: ({ params, body, auth, req }) => users.changeRole(params.id, body, auth, req),
     }),
   ]);
 }

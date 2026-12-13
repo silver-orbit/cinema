@@ -11,6 +11,7 @@ export const SESSION_REVOKED_REASONS = [
   'password_reset',
   'account_banned',
   'google_linked',
+  'role_changed',
 ] as const;
 export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
 
