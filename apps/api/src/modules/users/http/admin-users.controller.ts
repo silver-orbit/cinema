@@ -1,14 +1,31 @@
 import { PaginatedResponse, SuccessResponse } from '@repo/contracts';
+import type { Request } from 'express';
+import type { AuthContext } from '@/common/auth';
+import type { AuditContext } from '@/modules/audit-logs';
 import {
   toUserAdminDto,
+  type ChangeUserRoleBody,
+  type UpdateUserBody,
   type ListUsersQuery,
   type UserAdminPageResponse,
   type UserAdminResponse,
 } from './users.dto';
+import type { UserAdminService } from '../services/user-admin.service';
 import type { UsersService } from '../services/users.service';
 
+function auditContext({ userId }: AuthContext, req: Request): AuditContext {
+  return {
+    actorId: userId,
+    ipAddress: req.ip,
+    requestId: req.id ? String(req.id) : undefined,
+  };
+}
+
 export class AdminUsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly admin: UserAdminService,
+  ) {}
 
   async list(query: ListUsersQuery): Promise<UserAdminPageResponse> {
     const page = await this.users.list(query);
@@ -17,5 +34,25 @@ export class AdminUsersController {
 
   async get(id: string): Promise<UserAdminResponse> {
     return SuccessResponse.of(toUserAdminDto(await this.users.get(id)));
+  }
+
+  async update(
+    id: string,
+    body: UpdateUserBody,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<UserAdminResponse> {
+    const user = await this.admin.update(id, body, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
+  }
+
+  async changeRole(
+    id: string,
+    { role }: ChangeUserRoleBody,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<UserAdminResponse> {
+    const user = await this.admin.changeRole(id, role, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
   }
 }

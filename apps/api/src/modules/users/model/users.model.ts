@@ -29,6 +29,12 @@ export type UpdateProfileParams = {
   dateOfBirth?: string | null;
 };
 
+/** What an admin may change on any account. A new email counts as verified. */
+export type AdminUpdateUserParams = UpdateProfileParams & {
+  /** Lower case. */
+  email?: string;
+};
+
 export type NewUser = {
   /** Lower case. */
   email: string;

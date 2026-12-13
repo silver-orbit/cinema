@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   confirmEmailChangeBodySchema,
   requestEmailChangeBodySchema,
-  todayInVietnam,
   toMeDto,
   updateMeBodySchema,
 } from '@/modules/users/http/me.dto';
+import { todayInVietnam } from '@/modules/users/http/profile-fields';
 import { makeUser } from './factories/users';
 
 const parse = (body: unknown) => updateMeBodySchema.safeParse(body);

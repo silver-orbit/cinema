@@ -21,6 +21,7 @@ import {
   createUsersModule,
   type EmailChangeMailer,
   type EmailChangeOtp,
+  UsersRepository,
 } from '@/modules/users';
 
 export type RouteGroupsDeps = {
@@ -35,9 +36,15 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   // The readers need only the database, so creating them first avoids cycles between modules.
   const signInMethods = new SignInMethodsReader(db);
   const auditLogs = createAuditLogsModule(db, new AuditActorsReader(db));
-  const users = createUsersModule(db, { signInMethods, otp, mailer });
-  const auth = createAuthModule(db, users.repository, accessTokens, {
+  const auth = createAuthModule(db, new UsersRepository(db), accessTokens, {
     ...authOptions,
+    otp,
+    mailer,
+  });
+  const users = createUsersModule(db, {
+    signInMethods,
+    sessions: auth.auth,
+    auditLogs: auditLogs.auditLogs,
     otp,
     mailer,
   });

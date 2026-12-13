@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { listUsersQuerySchema, toUserAdminDto } from '@/modules/users/http/users.dto';
+import {
+  changeUserRoleBodySchema,
+  listUsersQuerySchema,
+  toUserAdminDto,
+  updateUserBodySchema,
+} from '@/modules/users/http/users.dto';
 import { makeUser } from './factories/users';
 
 const user = makeUser({
@@ -62,5 +67,35 @@ describe('listUsersQuerySchema', () => {
     expect(listUsersQuerySchema.parse({ emailVerified: 'false' }).emailVerified).toBe(false);
     expect(listUsersQuerySchema.parse({}).emailVerified).toBeUndefined();
     expect(listUsersQuerySchema.safeParse({ emailVerified: 'yes' }).success).toBe(false);
+  });
+});
+
+describe('updateUserBodySchema', () => {
+  it('lowercases the email and keeps only known fields', () => {
+    expect(
+      updateUserBodySchema.parse({ email: ' An@Example.com ', phone: null, role: 'admin' }),
+    ).toEqual({ email: 'an@example.com', phone: null });
+  });
+
+  it('rejects an empty body, a bad email and the same bad values as PATCH /me', () => {
+    for (const body of [
+      {},
+      { role: 'admin' },
+      { email: 'not-an-email' },
+      { email: null },
+      { fullName: ' ' },
+      { phone: '123' },
+      { dateOfBirth: '1899-12-31' },
+    ]) {
+      expect(updateUserBodySchema.safeParse(body).success).toBe(false);
+    }
+  });
+});
+
+describe('changeUserRoleBodySchema', () => {
+  it('accepts known roles only', () => {
+    expect(changeUserRoleBodySchema.safeParse({ role: 'manager' }).success).toBe(true);
+    expect(changeUserRoleBodySchema.safeParse({ role: 'root' }).success).toBe(false);
+    expect(changeUserRoleBodySchema.safeParse({}).success).toBe(false);
   });
 });

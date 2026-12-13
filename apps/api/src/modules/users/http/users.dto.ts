@@ -6,6 +6,7 @@ import { AUTH_PROVIDERS } from '@/modules/auth/model/auth.model';
 import { z } from '@/openapi/zod';
 import { USER_SORT_FIELDS, USER_STATUSES } from '../model/users.model';
 import type { AdminUser } from '../services/users.service';
+import { hasValue, profileFields } from './profile-fields';
 
 export const listUsersQuerySchema = pageQuerySchema.extend({
   q: z
@@ -26,6 +27,25 @@ export const listUsersQuerySchema = pageQuerySchema.extend({
   sort: sortQuerySchema(USER_SORT_FIELDS, ['createdAt:desc']),
 });
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
+
+export const updateUserBodySchema = z
+  .object({
+    ...profileFields,
+    email: z.string().trim().pipe(z.email().max(254).toLowerCase()).optional().openapi({
+      type: 'string',
+      format: 'email',
+      maxLength: 254,
+      description: 'A new email counts as verified.',
+    }),
+  })
+  .refine(hasValue, { message: 'Send at least one of fullName, email, phone, dateOfBirth' })
+  .openapi('UpdateUserRequest');
+export type UpdateUserBody = z.infer<typeof updateUserBodySchema>;
+
+export const changeUserRoleBodySchema = z
+  .object({ role: z.enum(ROLES) })
+  .openapi('ChangeUserRoleRequest');
+export type ChangeUserRoleBody = z.infer<typeof changeUserRoleBodySchema>;
 
 const userAdminDtoSchema = z
   .object({

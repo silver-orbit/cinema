@@ -1,0 +1,171 @@
+import type { Db } from '@repo/backend/database';
+import type { Knex } from 'knex';
+import { describe, expect, it } from 'vitest';
+import type { NewAuditLog } from '@/modules/audit-logs';
+import type { User, UsersRepository } from '@/modules/users';
+import { UserAdminService } from '@/modules/users/services/user-admin.service';
+import { makeUser } from './factories/users';
+import { createFakeSignInMethods } from './fakes/sign-in-methods';
+import { createFakeUsersRepository } from './fakes/users.repository';
+
+const trx = {} as Knex.Transaction;
+const fakeDb = {
+  transaction: <T>(fn: (trx: Knex.Transaction) => Promise<T>) => fn(trx),
+} as unknown as Db;
+const unknownId = '00000000-0000-4000-8000-000000000099';
+
+function setup(extra: User[] = []) {
+  const admin = makeUser({ role: 'admin' });
+  const customer = makeUser({ email: 'an@example.com', fullName: 'An', emailVerifiedAt: null });
+  const users = createFakeUsersRepository([admin, customer, ...extra]);
+  const revoked: { trx: Knex.Transaction; userId: string; reason: string }[] = [];
+  const logs: { trx: Knex.Transaction; log: NewAuditLog }[] = [];
+  const service = new UserAdminService(
+    fakeDb,
+    users as unknown as UsersRepository,
+    createFakeSignInMethods({ [customer.id]: ['password'] }),
+    { revokeSessions: async (trx, userId, reason) => void revoked.push({ trx, userId, reason }) },
+    { record: async (trx, log) => void logs.push({ trx, log }) },
+  );
+  const audit = { actorId: admin.id, ipAddress: '127.0.0.1', requestId: 'req-1' };
+  return { admin, customer, users, service, revoked, logs, audit };
+}
+
+describe('UserAdminService.update', () => {
+  it('changes only the fields sent and logs the difference', async () => {
+    const { customer, service, audit, logs, revoked } = setup();
+
+    const result = await service.update(customer.id, { fullName: 'Binh' }, audit);
+
+    expect(result).toMatchObject({
+      fullName: 'Binh',
+      email: 'an@example.com',
+      emailVerifiedAt: null,
+      providers: ['password'],
+    });
+    expect(logs).toEqual([
+      {
+        trx,
+        log: {
+          ...audit,
+          action: 'user.update',
+          targetType: 'user',
+          targetId: customer.id,
+          changes: { fullName: ['An', 'Binh'] },
+        },
+      },
+    ]);
+    expect(revoked).toEqual([]);
+  });
+
+  it('marks a new email as verified, but not the same email sent again', async () => {
+    const { customer, service, audit, logs } = setup();
+
+    const same = await service.update(customer.id, { email: 'an@example.com' }, audit);
+    expect(same.emailVerifiedAt).toBeNull();
+    expect(logs).toEqual([]);
+
+    const changed = await service.update(customer.id, { email: 'new@example.com' }, audit);
+    expect(changed.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(logs[0]?.log.changes).toEqual({ email: ['an@example.com', 'new@example.com'] });
+  });
+
+  it('rejects an email of another user', async () => {
+    const { admin, customer, service, audit, logs } = setup();
+
+    await expect(service.update(customer.id, { email: admin.email }, audit)).rejects.toMatchObject({
+      code: 'USER.EMAIL_TAKEN',
+    });
+    expect(logs).toEqual([]);
+  });
+
+  it('reports an email taken between the check and the write', async () => {
+    const { customer, users, service, audit } = setup();
+    users.updateByAdmin = async () => {
+      throw Object.assign(new Error('duplicate key'), { code: '23505' });
+    };
+
+    await expect(
+      service.update(customer.id, { email: 'new@example.com' }, audit),
+    ).rejects.toMatchObject({ code: 'USER.EMAIL_TAKEN' });
+  });
+
+  it('returns USER.NOT_FOUND for an unknown id', async () => {
+    const { service, audit } = setup();
+
+    await expect(service.update(unknownId, { fullName: 'X' }, audit)).rejects.toMatchObject({
+      code: 'USER.NOT_FOUND',
+    });
+  });
+});
+
+describe('UserAdminService.changeRole', () => {
+  it('changes the role, signs the user out and logs it in one transaction', async () => {
+    const { customer, service, audit, logs, revoked } = setup();
+
+    const result = await service.changeRole(customer.id, 'staff', audit);
+
+    expect(result.role).toBe('staff');
+    expect(revoked).toEqual([{ trx, userId: customer.id, reason: 'role_changed' }]);
+    expect(logs).toEqual([
+      {
+        trx,
+        log: {
+          ...audit,
+          action: 'user.role_change',
+          targetType: 'user',
+          targetId: customer.id,
+          changes: { role: ['customer', 'staff'] },
+        },
+      },
+    ]);
+  });
+
+  it('does nothing when the user already has the role', async () => {
+    const { customer, service, audit, logs, revoked } = setup();
+
+    await expect(service.changeRole(customer.id, 'customer', audit)).resolves.toMatchObject({
+      role: 'customer',
+    });
+    expect(revoked).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+
+  it('refuses to change your own role', async () => {
+    const { admin, service, audit } = setup();
+
+    await expect(service.changeRole(admin.id, 'staff', audit)).rejects.toMatchObject({
+      code: 'USER.CANNOT_CHANGE_OWN_ROLE',
+    });
+  });
+
+  it('refuses to demote the last active admin', async () => {
+    const banned = makeUser({ role: 'admin', status: 'banned' });
+    const { admin, users, service, logs, revoked } = setup([banned]);
+
+    // The caller was banned a moment ago, but their access token still works.
+    await expect(
+      service.changeRole(admin.id, 'staff', { actorId: banned.id }),
+    ).rejects.toMatchObject({ code: 'USER.LAST_ADMIN' });
+    expect((await users.findById(admin.id))?.role).toBe('admin');
+    expect(revoked).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+
+  it('demotes an admin while another one is active', async () => {
+    const other = makeUser({ role: 'admin' });
+    const { service, audit } = setup([other]);
+
+    await expect(service.changeRole(other.id, 'customer', audit)).resolves.toMatchObject({
+      role: 'customer',
+    });
+  });
+
+  it('returns USER.NOT_FOUND for an unknown id', async () => {
+    const { service, audit } = setup();
+
+    await expect(service.changeRole(unknownId, 'staff', audit)).rejects.toMatchObject({
+      code: 'USER.NOT_FOUND',
+    });
+  });
+});
