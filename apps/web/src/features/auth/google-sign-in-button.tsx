@@ -31,10 +31,12 @@ declare global {
 
 let scriptPromise: Promise<void> | undefined;
 
+const GIS_CLIENT_URL = 'https://accounts.google.com/gsi/client?hl=en';
+
 function loadGisClient(): Promise<void> {
   scriptPromise ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
+    script.src = GIS_CLIENT_URL;
     script.async = true;
     script.onload = () => resolve();
     script.onerror = () => reject(new Error('Failed to load Google sign-in'));
