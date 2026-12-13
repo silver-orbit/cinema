@@ -66,6 +66,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
+| GET | `/api/v1/audit-logs` | Nhật ký thao tác của nhân viên (admin), mới nhất trước, có `actorId`, `action`, `targetType`, `targetId`, `from`, `to`, `page`, `limit` |
 
 `/me` chỉ cần đăng nhập (`access: 'authenticated'`), không cần quyền riêng vì là hồ sơ của chính người gọi. Số điện thoại là `0` hoặc `+84` rồi 9 chữ số. Ngày sinh dạng `YYYY-MM-DD`, từ 1900-01-01 đến hôm nay theo giờ Việt Nam. Body không được đổi email, vai trò hay trạng thái: các trường lạ bị bỏ qua.
 
@@ -95,6 +96,8 @@ Các module khác nhận `AuthService` qua composition để gọi `createSessio
 
 Module `auth` còn cung cấp `OtpService` và `RedisOtpStore` (dùng chung cho xác thực email, quên mật khẩu và đổi email; không có endpoint riêng). Mã OTP gồm 6 chữ số, băm bằng HMAC-SHA256 với `AUTH_OTP_SECRET` và chỉ lưu trong Redis (`ttl = 600s`, `cooldown = 60s`, tối đa 5 lần nhập sai); kiểm mã trước khi mở transaction Postgres và cấp mã sau khi commit. Lỗi dùng chung gồm `422 AUTH.OTP_INVALID`, `422 AUTH.OTP_ATTEMPTS_EXCEEDED`, `429 AUTH.OTP_RESEND_TOO_SOON` (kèm `Retry-After`) và `503 SERVICE_UNAVAILABLE` khi Redis không phản hồi. Xem [thiết kế OTP trong Redis](../../docs/architecture/redis.md#otp).
 
+Thao tác ghi của nhân viên phải gọi `AuditLogsService.record(trx, { actorId, action, targetType, targetId, changes, reason, ipAddress, requestId })` (module `audit-logs`) trong cùng transaction: ghi log lỗi thì thao tác cũng rollback. Tạo `changes` bằng `diffChanges(before, after, fields)`, hàm này chỉ giữ trường đã đổi và luôn bỏ mật khẩu, hash. Thêm `action` hoặc `targetType` mới thì sửa `audit-logs.model.ts` và viết migration đổi `CHECK`.
+
 ## Bảng dữ liệu (schema `api`)
 
 | Bảng | Mô tả |
@@ -103,6 +106,7 @@ Module `auth` còn cung cấp `OtpService` và `RedisOtpStore` (dùng chung cho 
 | `auth_identities` | Phương thức đăng nhập và hash mật khẩu |
 | `auth_sessions` | Phiên đăng nhập |
 | `auth_refresh_tokens` | Chuỗi refresh token theo phiên |
+| `audit_logs` | Nhật ký thao tác của nhân viên, chỉ thêm |
 
 Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/database.md).
 
