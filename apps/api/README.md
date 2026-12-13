@@ -17,7 +17,7 @@ Chạy `npm run docker:infra` ở thư mục gốc để có Postgres, user `api
 
 `db:seed` và `db:setup` đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME` từ env để tạo admin local. Seed tạo tài khoản và mật khẩu trong cùng transaction, giữ nguyên mọi tài khoản đã có cùng email. CLI chỉ cần cấu hình Postgres và các biến seed tương ứng.
 
-Đặt `SEED_DEMO_ACCOUNTS=true` rồi chạy `db:seed` để có mỗi vai trò một tài khoản demo, cùng mật khẩu `demo12345`. Mật khẩu này công khai, **chỉ dùng ở local và staging, không bật ở production**.
+`db:seed` cũng tạo mỗi vai trò một tài khoản demo, dùng chung mật khẩu trong `SEED_DEMO_PASSWORD` (local: `demo12345` theo [file mẫu](.env.example)). Không đặt biến này thì seed bỏ qua. Staging truy cập công khai và có tài khoản admin demo, nên **phải đặt mật khẩu riêng ở staging và không đặt biến này ở production**.
 
 | Vai trò | Email |
 | --- | --- |

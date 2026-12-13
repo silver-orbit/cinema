@@ -1,10 +1,10 @@
+import { passwordSchema } from '@repo/contracts';
 import type { Knex } from 'knex';
+import { z } from 'zod';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { hashPassword } from '@/modules/auth/services/password';
 import { UsersRepository } from '@/modules/users';
 
-/** Public: it is in the README. */
-const DEMO_PASSWORD = 'demo12345';
 const DEMO_ACCOUNTS = [
   { email: 'demo-customer@cinema.local', fullName: 'Demo Customer', role: 'customer' },
   { email: 'demo-staff@cinema.local', fullName: 'Demo Staff', role: 'staff' },
@@ -12,14 +12,20 @@ const DEMO_ACCOUNTS = [
   { email: 'demo-admin@cinema.local', fullName: 'Demo Admin', role: 'admin' },
 ] as const;
 
-/** One account per role, for local and staging only. Never touches an existing account. */
+/**
+ * One account per role, for local and staging only. Never touches an existing account.
+ * There is no default password: staging is public, and one of the accounts is an admin.
+ */
 export async function seed(knex: Knex) {
-  // Opt-in, because the staging and production images both run with NODE_ENV=production.
-  if (process.env.SEED_DEMO_ACCOUNTS !== 'true') {
-    console.log('Demo seed skipped: SEED_DEMO_ACCOUNTS is not "true"');
+  if (!process.env.SEED_DEMO_PASSWORD) {
+    console.log('Demo seed skipped: SEED_DEMO_PASSWORD is not set');
     return;
   }
-  const secretHash = await hashPassword(DEMO_PASSWORD);
+  const password = passwordSchema.safeParse(process.env.SEED_DEMO_PASSWORD);
+  if (!password.success) {
+    throw new Error(`Demo seed: SEED_DEMO_PASSWORD: ${z.prettifyError(password.error)}`);
+  }
+  const secretHash = await hashPassword(password.data);
 
   const created = await knex.transaction(async (trx) => {
     let count = 0;

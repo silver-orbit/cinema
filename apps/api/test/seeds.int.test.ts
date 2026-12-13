@@ -75,8 +75,8 @@ describe('demo seed', () => {
     process.env = { ...saved };
   });
 
-  it('does nothing unless SEED_DEMO_ACCOUNTS is true', async () => {
-    delete process.env.SEED_DEMO_ACCOUNTS;
+  it('does nothing without SEED_DEMO_PASSWORD', async () => {
+    delete process.env.SEED_DEMO_PASSWORD;
 
     await seedDemo(ctx.db);
 
@@ -84,7 +84,7 @@ describe('demo seed', () => {
   });
 
   it('creates one verified account per role, once', async () => {
-    process.env.SEED_DEMO_ACCOUNTS = 'true';
+    process.env.SEED_DEMO_PASSWORD = 'demo-password';
 
     await seedDemo(ctx.db);
     await seedDemo(ctx.db);
@@ -94,6 +94,15 @@ describe('demo seed', () => {
       .select('role', 'email_verified_at');
     expect(users.map(({ role }) => role).sort()).toEqual(['admin', 'customer', 'manager', 'staff']);
     expect(users.every((user) => user.email_verified_at !== null)).toBe(true);
-    expect(await ctx.db('auth_identities')).toHaveLength(4);
+    const identities = await ctx.db<{ secret_hash: string }>('auth_identities');
+    expect(identities).toHaveLength(4);
+    expect(await bcrypt.compare('demo-password', identities[0].secret_hash)).toBe(true);
+  });
+
+  it('refuses a short password', async () => {
+    process.env.SEED_DEMO_PASSWORD = 'short';
+
+    await expect(seedDemo(ctx.db)).rejects.toThrow(/SEED_DEMO_PASSWORD/);
+    expect(await ctx.db('users')).toHaveLength(0);
   });
 });
