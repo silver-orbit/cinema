@@ -1,0 +1,237 @@
+# Phim, suất chiếu và giá vé
+
+[ERD tổng thể](../architecture/database.md) · [Migration và thứ tự khóa](guide.md#triển-khai-catalog) · [Rạp và phòng](cinemas.md) · [Migration](../../apps/api/src/db/migrations/20261215000100_create_movies_and_showtimes.ts)
+
+## Nghiệp vụ
+
+Khách xem phim đang chiếu và sắp chiếu trên toàn chuỗi. Khi xếp lịch, người vận hành chọn phiên bản phim phù hợp với phòng. Khi mở bán, mỗi loại ghế cần có giá áp dụng cho suất.
+
+### Từ phim nháp đến giá vé
+
+```mermaid
+flowchart TD
+    A["Admin nhập tay hoặc điền form từ TMDB"] --> B["Lưu phim draft và gắn thể loại"]
+    B --> C["Thêm phiên bản và công bố phim"]
+    C --> D["Quản lý chọn phòng, phiên bản và giờ"]
+    D --> E{"Phòng phù hợp và lịch trống?"}
+    E -->|Chưa| D
+    E -->|Có| F["Lưu suất draft và xem thử giá"]
+    F --> P{"Layout mới nhất có đủ giá hợp lệ?"}
+    P -->|Chưa| Q["Admin sửa bảng giá"] --> F
+    P -->|Có| G["Publish suất, chốt layout và giờ mở bán"]
+    G --> H{"Đang trong giờ bán?"}
+    H -->|Chưa mở| I["Khách xem lịch và giờ mở bán"]
+    H -->|Đã đóng| J["Dừng nhận đơn"]
+    H -->|Đang bán| K["Khách chọn suất và xem giá theo loại ghế"]
+    K --> L{"Mỗi loại ghế có giá cơ bản?"}
+    L -->|Có| M["Chuyển sang giữ ghế"]
+    L -->|Thiếu| N["Báo lỗi để admin bổ sung giá cơ bản"]
+    N --> K
+```
+
+## Database
+
+Dấu `?` chỉ cột cho phép NULL.
+
+### Phim, thể loại và phiên bản
+
+Phục vụ #109, #111–#115, #127, #132 và #144. Một phim có thể được nhập tay hoặc điền form bằng dữ liệu TMDB. Cùng một phim có thể chiếu nhiều định dạng và ngôn ngữ.
+
+```mermaid
+erDiagram
+    movies ||--o{ movie_versions : movie_id
+
+    movies {
+        uuid id PK
+        integer tmdb_id UK "? ID từ TMDB"
+        text title
+        text slug UK
+        text original_title "?"
+        text synopsis "?"
+        smallint duration_minutes "? nháp"
+        date release_date "? nháp"
+        text age_rating "? nháp"
+        text poster_url "? nháp"
+        text backdrop_url "?"
+        text trailer_url "?"
+        text[] genres "mặc định rỗng"
+        text[] director_names "mặc định rỗng"
+        text[] cast_names "mặc định rỗng"
+        boolean is_featured "mặc định false"
+        text status "draft / published / archived"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    movie_versions {
+        uuid id PK
+        uuid movie_id FK
+        text dimension "2D / 3D"
+        text experience "STANDARD / IMAX ..."
+        text audio_language_code "vi / en / ko ..."
+        text subtitle_language_code "? null nếu không phụ đề"
+        text status "active / inactive"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+```
+
+- Tra cứu TMDB chỉ điền form. Khi admin lưu, DB chặn trùng slug và `tmdb_id` nếu có. Mảng tên diễn viên và đạo diễn giữ thứ tự hiển thị. Thể loại nằm trong `movies.genres`, ví dụ `["Action", "Sci-Fi"]`.
+- BE khai báo [MOVIE_GENRES](../../apps/api/src/modules/movies/model/movies.model.ts). Khi triển khai form phim, dùng `z.array(z.enum(MOVIE_GENRES))` để kiểm tra tên. Chuẩn hóa tên từ TMDB trước khi điền form, ví dụ `Science Fiction` thành `Sci-Fi`. Lưu thay đổi thể loại cùng phim và ghi audit `movie.update` khi sửa.
+- DB giữ thứ tự, mặc định mảng rỗng và chặn mảng nhiều chiều, phần tử NULL, chuỗi rỗng hoặc tên trùng. Lọc phim theo một thể loại bằng `genres @> ARRAY[?]::text[]`.
+- Phim published cần thời lượng dương, ngày khởi chiếu, phân loại tuổi và poster. Service kiểm tra thêm phiên bản active. Trạng thái đang chiếu và sắp chiếu được suy ra khi đọc catalog.
+- Mã ngôn ngữ gồm hai chữ cái thường. Trong cùng phim, tổ hợp định dạng, trải nghiệm, tiếng thoại và phụ đề là duy nhất. `NULLS NOT DISTINCT` chặn tạo hai bản giống nhau cùng thiếu phụ đề. Dùng [reader suất](guide.md#reader-cho-các-module) trước khi sửa hoặc ngừng phiên bản đã xếp lịch.
+
+### Suất chiếu và cửa sổ bán
+
+Phục vụ #107, #116, #117, #123 và #134. Draft tham chiếu layout published hiện tại để admin xem trước giá. Khi publish, API kiểm lại phòng và chốt layout published mới nhất trong transaction. Từ đó, mỗi lần đọc sơ đồ đều dùng `showtimes.layout_id`.
+
+```mermaid
+erDiagram
+    cinemas ||--o{ rooms : cinema_id
+    rooms ||--o{ room_layouts : room_id
+    movies ||--o{ movie_versions : movie_id
+    cinemas ||--o{ showtimes : cinema_id
+    rooms ||--o{ showtimes : "room_id + cinema_id"
+    room_layouts ||--o{ showtimes : "layout_id + room_id"
+    movies ||--o{ showtimes : movie_id
+    movie_versions ||--o{ showtimes : "movie_version_id + movie_id"
+
+    cinemas {
+        uuid id PK
+    }
+    rooms {
+        uuid id PK
+        uuid cinema_id FK
+    }
+    room_layouts {
+        uuid id PK
+        uuid room_id FK
+        integer version
+    }
+    movies {
+        uuid id PK
+        smallint duration_minutes "? khi phim còn draft"
+    }
+    movie_versions {
+        uuid id PK
+        uuid movie_id FK
+    }
+    showtimes {
+        uuid id PK
+        uuid cinema_id FK
+        uuid room_id FK
+        uuid layout_id FK
+        uuid movie_id FK
+        uuid movie_version_id FK
+        date show_date "generated stored từ start_at"
+        smallint duration_minutes "snapshot thời lượng phim"
+        smallint preroll_minutes "quảng cáo đầu suất"
+        timestamptz start_at
+        timestamptz end_at
+        timestamptz blocked_until "đã cộng dọn phòng"
+        timestamptz sales_open_at "? mặc định khi publish"
+        timestamptz sales_close_at
+        text status "draft / published / cancelled"
+        timestamptz published_at "? trước khi publish"
+        text cancel_reason "? mã lý do"
+        text cancel_note "?"
+        timestamptz cancelled_at "?"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+```
+
+| Mốc | Ví dụ giờ Việt Nam | Cách xác định |
+| --- | --- | --- |
+| Ngày kinh doanh | 20/12/2026 | Ngày kinh doanh bắt đầu lúc 05:00. Suất 01:00 sáng 21/12 vẫn thuộc ngày 20/12. |
+| Mở bán | 17/12 lúc 05:00 | Nếu draft để trống, publish điền 05:00 trước `show_date` ba ngày lịch. Giữ giá trị nhập tay hợp lệ. |
+| Bắt đầu | 20/12 lúc 19:00 | Giờ in trên lịch. |
+| Đóng bán | 20/12 lúc 19:00 | Ví dụ dùng chính giờ bắt đầu. Giới hạn bán muộn do service quyết định. |
+| Hết phim | 20/12 lúc 21:10 | Bắt đầu + 10 phút quảng cáo + 120 phút phim. |
+| Phòng trống | 20/12 lúc 21:25 | Ví dụ dọn 15 phút. Suất tiếp theo cùng phòng bắt đầu đúng 21:25 là hợp lệ. |
+
+**Trạng thái lưu và trạng thái trả về.** DB lưu vòng đời quản trị. API ưu tiên draft/cancelled, sau đó suy `completed` khi đã hết phim, `started` khi đã bắt đầu. Trước giờ chiếu có thể hiển thị chờ mở bán, đang bán hoặc đã đóng bán. Trả thêm `canBook` dựa trên published và `sales_open_at <= now < sales_close_at` cùng các điều kiện vận hành. Nếu cho bán muộn, suất started vẫn có thể nhận đơn trong số phút được phép. Thay đổi thời lượng phim về sau giữ nguyên snapshot của suất đã chốt.
+
+#### Ràng buộc và cách ghi
+
+- Ba FK ghép kiểm tra đồng thời phòng thuộc rạp, layout thuộc phòng và phiên bản thuộc phim. FK dùng RESTRICT kể cả khi suất đã hủy. Service kiểm tra trạng thái tài nguyên, khả năng chiếu 3D và trải nghiệm của phòng sau khi khóa.
+- Khi ghi, bỏ qua `show_date`. PostgreSQL tự tính `((start_at AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '5 hours')::date`. Hai index theo rạp hoặc phim, tiếp đến ngày kinh doanh và giờ bắt đầu, phục vụ truy vấn lịch.
+- Service tính `end_at` và `blocked_until`. DB kiểm tra `start_at < end_at <= blocked_until`. Exclusion GiST giữ khoảng `[start_at, blocked_until)` của cả draft và published. Nếu hai người xếp lịch đồng thời, ánh xạ lỗi `23P01` của `showtimes_room_overlap` thành HTTP 409.
+- `sales_close_at` bắt buộc ngay từ draft và không được sau giờ kết thúc phim. Nếu có giờ mở bán thì phải trước giờ bắt đầu và giờ đóng bán. Khi publish phải có cả `published_at` và `sales_open_at`. Khi hủy, ghi `cancel_reason` và `cancelled_at` cùng lúc để giải phóng lịch. Chỉ suất đã hủy được có `cancel_note`.
+
+### Bảng giá vé
+
+Một bảng giá áp dụng cho toàn chuỗi hoặc một rạp trong một khoảng ngày kinh doanh. Admin có thể thay đổi riêng giá ghế VIP của một rạp mà vẫn dùng phụ thu chung cho mọi suất 3D.
+
+```mermaid
+erDiagram
+    cinemas o|--o{ price_lists : cinema_id
+    price_lists ||--o{ seat_prices : price_list_id
+    seat_types ||--o{ seat_prices : seat_type_code
+    price_lists ||--o{ dimension_surcharges : price_list_id
+    price_lists ||--o{ experience_surcharges : price_list_id
+    price_lists ||--o{ weekday_surcharges : price_list_id
+    price_lists {
+        uuid id PK
+        uuid cinema_id FK "NULL áp dụng toàn chuỗi"
+        text name
+        date valid_from
+        date valid_to "NULL nếu vô thời hạn"
+        boolean active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    seat_prices {
+        uuid price_list_id PK, FK
+        text seat_type_code PK, FK
+        integer amount
+    }
+    dimension_surcharges {
+        uuid price_list_id PK, FK
+        text dimension PK "2D hoặc 3D"
+        integer amount
+    }
+    experience_surcharges {
+        uuid price_list_id PK, FK
+        text experience PK "STANDARD, IMAX, 4DX, SCREENX"
+        integer amount
+    }
+    weekday_surcharges {
+        uuid price_list_id PK, FK
+        smallint weekday PK "ISO 1 đến 7"
+        integer amount
+    }
+```
+
+#### Hiệu lực và ràng buộc
+
+- Dùng `show_date` của suất để xét ngày và thứ ISO (thứ Hai là 1). Hai đầu khoảng ngày đều có hiệu lực. Nếu bảng cũ kết thúc 31/12 thì bảng kế tiếp cùng phạm vi có thể bắt đầu 01/01.
+- Hai exclusion constraint GiST kiểm tra riêng toàn chuỗi và từng rạp. Mỗi phạm vi có tối đa một bảng active vào một ngày. #118 cần xử lý lỗi `23P01` thành HTTP 409 khi lưu hoặc kích hoạt bảng trùng ngày.
+- Mỗi bảng con có khóa chính ghép để mỗi giá trị chỉ xuất hiện một lần trong bảng giá. Số tiền là VND nguyên, từ 0 trở lên. Xóa bảng giá sẽ xóa các dòng thành phần. FK tới rạp và loại ghế dùng RESTRICT.
+
+#### Cách tính giá một ghế
+
+Với **từng thành phần**, dùng dòng đúng rạp trước, sau đó mới tìm dòng toàn chuỗi. Nhập 0 tại rạp sẽ thay thế giá chung bằng 0. Thiếu phụ thu ở cả hai cấp thì tính 0. Thiếu giá cơ bản thì trả về `null` để caller báo loại ghế thiếu giá.
+
+```text
+Giá một ghế = giá cơ bản + (phụ thu định dạng + phụ thu trải nghiệm) × maxOccupancy
+             + phụ thu theo thứ
+```
+
+Ví dụ suất 3D IMAX vào Chủ nhật, đơn vị đồng.
+
+| Thành phần | Toàn chuỗi | Rạp A | Áp dụng cho VIP tại A |
+| --- | ---: | ---: | ---: |
+| Giá VIP | 90.000 | 100.000 | 100.000 |
+| 3D | 20.000 | — | 20.000 |
+| IMAX | 40.000 | — | 40.000 |
+| Chủ nhật | 10.000 | 15.000 | 15.000 |
+| **Tổng** | | | **175.000** |
+
+Ghế COUPLE giá cơ bản 150.000 đồng, sức chứa 2, cùng suất sẽ có giá 150.000 + (20.000 + 40.000) × 2 + 15.000 = **285.000 đồng**. Bề rộng trên sơ đồ độc lập với sức chứa.
+
+#### Bàn giao
+
+- #108 cấp giá nền, tải bảng giá cùng các dòng thành phần theo lô và triển khai `calculateSeatPrice` cho từng loại ghế. Kết quả tách giá cơ bản, ba khoản phụ thu đã nhân theo quy tắc trên và tổng tiền.
+- #107 kiểm tra đủ giá cho layout khi publish. #149 tính lại lúc tạo đơn, lưu giá cuối cùng trên từng dòng ghế.
+- #118 lưu bảng giá và các dòng con trong cùng transaction. Kiểm tra các suất đang bán trước khi gỡ giá nền. #135 dùng bốn nhóm nhập liệu tương ứng bốn bảng con, phân biệt ô trống (kế thừa) và số 0.

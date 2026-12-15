@@ -4,7 +4,7 @@
 
 | Dịch vụ | Module |
 | --- | --- |
-| `api` | `auth`, `users`, `cinemas` (cụm rạp), `rooms` (phòng và sơ đồ ghế), `genres`, `movies`, `showtimes`, `pricing` (bảng giá), `combos`, `bookings` (giữ ghế, đơn, vé), `checkin`, `reports` |
+| `api` | `auth`, `users`, `cinemas` (rạp, phòng, sơ đồ và loại ghế), `movies` (phim, thể loại và phiên bản), `showtimes`, `pricing` (bảng giá), `combos`, `bookings` (giữ ghế, đơn, vé), `checkin`, `reports` |
 | `payment` | `payments`, `providers` (payOS và bản giả lập) |
 | `notification` | `outbox`, `emails` (mẫu email, vé điện tử có QR) |
 
@@ -13,6 +13,8 @@ Bảng trên mô tả phạm vi dự án, gồm cả module dự kiến. Xem [ra
 ## Tài liệu tính năng
 
 - [Auth, vai trò và quyền](auth.md), gồm đăng nhập, phiên, nhân viên và [phạm vi của customer, staff, manager, admin](auth.md#vai-trò-và-quyền).
+- [Phim, suất chiếu và giá vé](movies.md)
+- [Rạp, phòng, sơ đồ ghế và combo](cinemas.md)
 
 ## Trạng thái dự kiến
 

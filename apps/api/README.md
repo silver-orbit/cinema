@@ -125,6 +125,12 @@ Thao tác ghi của nhân viên phải gọi `AuditLogsService.record(trx, { act
 
 Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/database.md).
 
+### Catalog
+
+Chạy `npm run db:migrate` trong `apps/api` trên PostgreSQL 17. Hai migration catalog tạo 15 bảng và ba loại ghế mặc định. Xem [preflight và quyền cài btree_gist](../../docs/feature/guide.md#migration-và-dữ-liệu-nền) trước khi chạy trên DB dùng chung.
+
+[app.module.ts](src/app.module.ts) cung cấp `createCatalogReaders(db)`. Truyền reader qua interface của module tiêu thụ. Khi ghi, dùng cùng transaction để khóa và kiểm tra lại dữ liệu theo [quy tắc dùng reader](../../docs/feature/guide.md#reader-cho-các-module).
+
 ## Test
 
 `npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.

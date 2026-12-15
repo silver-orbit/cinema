@@ -1,0 +1,27 @@
+export const SHOWTIME_STATUSES = ['draft', 'published', 'cancelled'] as const;
+export type ShowtimeStatus = (typeof SHOWTIME_STATUSES)[number];
+
+export type Showtime = {
+  id: string;
+  cinemaId: string;
+  roomId: string;
+  layoutId: string;
+  movieId: string;
+  movieVersionId: string;
+  startAt: Date;
+  /** Generated business date (YYYY-MM-DD), starting at 05:00 in Vietnam. */
+  readonly showDate: string;
+  durationMinutes: number;
+  prerollMinutes: number;
+  endAt: Date;
+  blockedUntil: Date;
+  salesOpenAt: Date | null;
+  salesCloseAt: Date;
+  status: ShowtimeStatus;
+  publishedAt: Date | null;
+  cancelReason: string | null;
+  cancelNote: string | null;
+  cancelledAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};

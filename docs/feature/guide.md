@@ -62,3 +62,39 @@ Cách repository chuyển Row sang entity xem [kiến trúc backend](../architec
 - Seed để chạy local và demo. `npm run db:seed` chạy riêng phần seed, còn `npm run db:setup` chạy migrate rồi seed. Seed chạy lại không tạo trùng. Dữ liệu để hiển thị viết tiếng Việt.
 - Dữ liệu cố định mà mọi môi trường cần đưa vào data migration vì container staging và production chỉ tự chạy migrate.
 - Tạo admin đầu tiên bằng [seed của API](../../apps/api/src/db/seeds/01_admin.ts) đọc env theo [`.env.example`](../../apps/api/.env.example). Điền tài khoản và secret ở env khi seed.
+
+## Triển khai catalog
+
+### Migration và dữ liệu nền
+
+Chạy `npm run db:migrate` trong `apps/api`. Knex nạp hai migration theo thứ tự tên, cùng cách với Sprint 1. Kiểm tra lịch sử migration và schema đích trước khi chạy trên DB có sẵn. Nếu một trong 15 tên bảng đã tồn tại trong schema đích, bước preflight sẽ dừng và liệt kê tên bị trùng. Đối chiếu `knex_migrations` và bản backup trước khi chạy lại. Hai migration giữ nguyên user, phiên và audit hiện có.
+
+Migration đầu tạo 7 bảng và ba loại ghế STANDARD, VIP, COUPLE. Migration thứ hai tạo 8 bảng còn lại, gồm các FK sang phòng, layout và loại ghế. #108 cung cấp dữ liệu giá nền theo loại ghế. #147 sở hữu giữ ghế và đơn.
+
+PostgreSQL 17 cần `btree_gist` cho exclusion trên UUID phòng và khoảng thời gian. Migration dùng extension đã cài hoặc cài trong schema `extensions` dùng chung. Nếu role API thiếu quyền, quản trị viên cần cài trước và cấp quyền dùng schema phù hợp. Khi rollback, Knex đảo **cả batch** theo thứ tự ngược và giữ extension. Kiểm tra batch trước khi rollback vì các bảng catalog cùng dữ liệu trong đó sẽ bị xóa.
+
+### Reader cho các module
+
+Khởi tạo hai reader bằng `createCatalogReaders(db)` tại [app.module.ts](../../apps/api/src/app.module.ts). Truyền reader vào service qua interface của module nhận. Khi ghi, gọi `.with(trx)` sau khi khóa tài nguyên. Service không import `app.module.ts`. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
+
+- `publishedLayouts.byRoomIds(ids)` trả Map theo phòng, gồm layoutId, version, số ghế dùng được và tổng sức chứa. Phòng thiếu bản published vắng mặt trong Map. #120 cần kiểm cả số ghế khi kích hoạt phòng.
+- `showtimeUsage.byCinemaIds/byRoomIds/byMovieIds/byVersionIds` trả Map theo ID tài nguyên. Có key nghĩa là đã có suất tham chiếu và cần bảo vệ khi xóa. `hasHistory` gồm suất đã kết thúc, đã hủy hoặc draft đã qua giờ bắt đầu, `hasRunning` là suất published đang chiếu, `hasUpcoming` gồm cả draft tương lai chưa hủy. Các cờ có thể cùng đúng với các suất khác nhau. Dùng hai cờ cuối khi kiểm tra ngừng hoạt động.
+
+| Module nhận | Port | Khi nào phải chặn |
+| --- | --- | --- |
+| Rạp #119 | `CinemaShowtimeUsage` | Khi xóa, kiểm tra cả lịch sử qua `usage.has(id)` và các FK khác như phòng, nhân viên. Khi ngừng, kiểm tra `hasRunning` và `hasUpcoming`. |
+| Phòng #120 | `RoomShowtimeUsage`, `PublishedLayouts` | Chặn đổi khả năng chiếu khi ảnh hưởng lịch. Khi kích hoạt, cả trường hợp thiếu layout và bản published có 0 ghế active đều không hợp lệ. |
+| Phim #109, #112, #113 | `MovieShowtimeUsage` | Dùng ID phim cho archive, ID phiên bản cho sửa định dạng và ngôn ngữ. Một suất đã hủy vẫn là tham chiếu khi sửa thông tin lịch sử. |
+
+Ví dụ trong transaction của service phòng, sau khi đã khóa phòng và kiểm tra quyền, dùng cùng transaction cho cả hai truy vấn.
+
+```ts
+const usage = await this.showtimeUsage.with(trx).byRoomIds([roomId]);
+const layout = (await this.publishedLayouts.with(trx).byRoomIds([roomId])).get(roomId);
+const referenced = usage.has(roomId);
+const usable = (layout?.seatCount ?? 0) > 0;
+```
+
+Khi lấy danh sách, gom ID trên cả trang vào một lần gọi cho mỗi reader. Các reader trả Map có khóa UUID chuẩn chữ thường như PostgreSQL trả về. Chuẩn hóa UUID đầu vào trước khi đối chiếu. Reader chỉ đọc, caller chịu trách nhiệm khóa. Luồng lập suất cũng phải khóa cùng các dòng cha rồi kiểm lại trạng thái để tránh xếp lịch đồng thời với thao tác ngừng hoạt động.
+
+Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- published-layouts.reader showtime-usage.reader` để kiểm tra riêng hai reader.

@@ -28,6 +28,49 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
+### Quan hệ giữa các bảng
+
+
+Sơ đồ thể hiện các khóa ngoại trong schema `api`. Đọc từ `showtimes` sang phòng và sơ đồ ghế để biết chỗ ngồi của suất, sang phiên bản phim để biết nội dung chiếu. Giá vé được tính khi đọc theo ngày kinh doanh, rạp, loại ghế và phiên bản phim.
+
+```mermaid
+erDiagram
+    users ||--o{ auth_identities : user_id
+    users ||--o{ auth_sessions : user_id
+    auth_sessions ||--o{ auth_refresh_tokens : session_id
+    users ||--o{ audit_logs : actor_id
+    cinemas ||--o{ rooms : cinema_id
+    rooms ||--o{ room_layouts : room_id
+    room_layouts ||--o{ seats : layout_id
+    seat_types ||--o{ seats : seat_type_code
+    movies ||--o{ movie_versions : movie_id
+    cinemas ||--o{ showtimes : cinema_id
+    rooms ||--o{ showtimes : "room_id + cinema_id"
+    room_layouts ||--o{ showtimes : "layout_id + room_id"
+    movies ||--o{ showtimes : movie_id
+    movie_versions ||--o{ showtimes : "movie_version_id + movie_id"
+    cinemas o|--o{ price_lists : cinema_id
+    price_lists ||--o{ seat_prices : price_list_id
+    seat_types ||--o{ seat_prices : seat_type_code
+    price_lists ||--o{ dimension_surcharges : price_list_id
+    price_lists ||--o{ experience_surcharges : price_list_id
+    price_lists ||--o{ weekday_surcharges : price_list_id
+    cinemas ||--o{ cinema_combos : cinema_id
+    combos ||--o{ cinema_combos : combo_id
+```
+
+## Schema payment
+
+`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ dự kiến với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
+
+```mermaid
+erDiagram
+    orders ||..o{ payments : order_id
+    provider_events
+```
+
+Xem [rạp, phòng và combo](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
+
 ### Transaction auth
 
 - Service mở transaction (`db.transaction(async (trx) => …)`). Repository chạy trong transaction bằng cách truyền `trx`. Repository và hàm dùng chung nhận `Knex | Knex.Transaction` làm tham số đầu (`auth.revokeSessions(trx, userId, reason)`).
