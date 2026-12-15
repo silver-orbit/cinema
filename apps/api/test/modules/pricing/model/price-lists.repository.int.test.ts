@@ -1,0 +1,80 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { PriceListsRepository } from '@/modules/pricing/model/price-lists.repository';
+import { useTestDb } from '../../../database';
+import { makeCinemaRow } from '../../../factories/cinemas';
+
+const { db } = useTestDb();
+const prices = new PriceListsRepository(db);
+const cinema = makeCinemaRow();
+const chain = { id: randomUUID(), name: 'Chain', valid_from: '2026-12-20' };
+const local = {
+  id: randomUUID(),
+  name: 'Local',
+  cinema_id: cinema.id,
+  valid_from: '2026-12-20',
+  valid_to: '2026-12-20',
+};
+
+it('reads the effective cinema and chain lists with all four component groups', async () => {
+  const other = makeCinemaRow();
+  await db('cinemas').insert([cinema, other]);
+  await db('price_lists').insert([
+    chain,
+    local,
+    { ...local, id: randomUUID(), cinema_id: other.id },
+    { ...local, id: randomUUID(), active: false },
+  ]);
+  await db('seat_types').insert({ code: 'COUPLE', width: 2, max_occupancy: 2, name: 'Double' });
+  await db('seat_prices').insert({
+    price_list_id: chain.id,
+    seat_type_code: 'COUPLE',
+    amount: 150000,
+  });
+  await db('dimension_surcharges').insert(
+    ['2D', '3D'].map((dimension) => ({ price_list_id: chain.id, dimension, amount: 20000 })),
+  );
+  await db('experience_surcharges').insert({
+    price_list_id: chain.id,
+    experience: 'IMAX',
+    amount: 40000,
+  });
+  await db('weekday_surcharges').insert([
+    { price_list_id: chain.id, weekday: 7, amount: 15000 },
+    { price_list_id: chain.id, weekday: 6, amount: 10000 },
+    { price_list_id: local.id, weekday: 7, amount: 0 },
+  ]);
+
+  const lists = await prices.findEffective(cinema.id, '2026-12-20');
+  expect(lists.map((row) => row.id)).toEqual([local.id, chain.id]);
+  expect(lists[0]).toMatchObject({
+    seatPrices: [],
+    weekdaySurcharges: [{ priceListId: local.id, weekday: 7, amount: 0 }],
+  });
+  expect(lists[1]?.dimensionSurcharges).toHaveLength(2);
+  expect(lists[1]?.weekdaySurcharges).toHaveLength(2);
+  expect(await prices.findDetailById(chain.id)).toEqual(lists[1]);
+  expect(lists[1]?.seatPrices).toEqual([
+    { priceListId: chain.id, seatTypeCode: 'COUPLE', amount: 150000 },
+  ]);
+  expect(lists[1]?.experienceSurcharges).toEqual([
+    { priceListId: chain.id, experience: 'IMAX', amount: 40000 },
+  ]);
+  expect(await prices.findEffective(cinema.id, '2026-12-19')).toEqual([]);
+  expect(await prices.findEffective(cinema.id, '2026-12-21')).toEqual([lists[1]]);
+});
+
+it('locks inactive lists for editing and reads changes in the same transaction', async () => {
+  await db('price_lists').insert({ ...chain, active: false });
+  expect(await prices.findDetailById(randomUUID())).toBeUndefined();
+  await db.transaction(async (trx) => {
+    expect(await prices.lockById(trx, chain.id)).toEqual(await prices.findById(chain.id));
+    await expect(
+      db('price_lists').where({ id: chain.id }).forUpdate().noWait(),
+    ).rejects.toMatchObject({ code: '55P03' });
+    await trx('price_lists').update({ active: true });
+    expect(await new PriceListsRepository(trx).findEffective(cinema.id, '2026-12-20')).toHaveLength(
+      1,
+    );
+  });
+});

@@ -15,8 +15,6 @@ import {
   type AuthModuleOptions,
   type AuthOtp,
 } from '@/modules/auth';
-import { PublishedLayoutsReader } from '@/modules/cinemas';
-import { ShowtimeUsageReader } from '@/modules/showtimes';
 import { NotificationClient } from '@/modules/notification';
 import {
   AuditActorsReader,
@@ -25,14 +23,6 @@ import {
   type EmailChangeOtp,
   UsersRepository,
 } from '@/modules/users';
-
-// Bind to the caller's transaction when checking references before a write.
-export function createCatalogReaders(db: Db) {
-  return {
-    publishedLayouts: new PublishedLayoutsReader(db),
-    showtimeUsage: new ShowtimeUsageReader(db),
-  };
-}
 
 export type RouteGroupsDeps = {
   db: Db;

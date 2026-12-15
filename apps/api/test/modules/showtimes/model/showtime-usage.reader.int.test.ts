@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { createCatalogReaders } from '@/app.module';
+import { ShowtimeUsageReader } from '@/modules/showtimes';
 import { createCatalogFixture } from '../../../factories/catalog';
 import { useTestDb } from '../../../database';
 
@@ -9,7 +9,7 @@ const { db } = useTestDb();
 describe('ShowtimeUsageReader', () => {
   it('reads historical, running and future usage for each resource in batches', async () => {
     const { screening, cinemaId, roomId, movieId, versionId } = await createCatalogFixture(db);
-    const { showtimeUsage } = createCatalogReaders(db);
+    const showtimeUsage = new ShowtimeUsageReader(db);
     expect(await showtimeUsage.byMovieIds([])).toEqual(new Map());
     expect(await showtimeUsage.byRoomIds([roomId])).toEqual(new Map());
     await db('showtimes').insert({
@@ -87,7 +87,7 @@ describe('ShowtimeUsageReader', () => {
         blocked_until: db.raw("now() + interval '2 days'"),
       },
     ]);
-    const usage = await createCatalogReaders(db).showtimeUsage.byMovieIds([movieId, other]);
+    const usage = await new ShowtimeUsageReader(db).byMovieIds([movieId, other]);
     expect(usage.get(movieId)).toEqual({ hasHistory: true, hasRunning: false, hasUpcoming: false });
     expect(usage.get(other)).toEqual({ hasHistory: false, hasRunning: false, hasUpcoming: true });
   });

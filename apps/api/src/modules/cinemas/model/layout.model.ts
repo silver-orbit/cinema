@@ -28,3 +28,10 @@ export type Seat = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export type PublishedLayout = {
+  layoutId: string;
+  version: number;
+  seatCount: number;
+  capacity: number;
+};

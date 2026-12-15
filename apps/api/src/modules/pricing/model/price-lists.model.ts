@@ -40,3 +40,10 @@ export type WeekdaySurcharge = {
   weekday: Weekday;
   amount: number;
 };
+
+export type PriceListDetail = PriceList & {
+  seatPrices: SeatPrice[];
+  dimensionSurcharges: DimensionSurcharge[];
+  experienceSurcharges: ExperienceSurcharge[];
+  weekdaySurcharges: WeekdaySurcharge[];
+};

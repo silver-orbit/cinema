@@ -129,7 +129,7 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 Chạy `npm run db:migrate` trong `apps/api` trên PostgreSQL 17. Hai migration catalog tạo 15 bảng và ba loại ghế mặc định. Xem [preflight và quyền cài btree_gist](../../docs/feature/guide.md#migration-và-dữ-liệu-nền) trước khi chạy trên DB dùng chung.
 
-[app.module.ts](src/app.module.ts) cung cấp `createCatalogReaders(db)`. Truyền reader qua interface của module tiêu thụ. Khi ghi, dùng cùng transaction để khóa và kiểm tra lại dữ liệu theo [quy tắc dùng reader](../../docs/feature/guide.md#reader-cho-các-module).
+Trong `cinemas` và `movies`, service dùng repository của module. Khi cần kiểm tra suất đã tham chiếu tài nguyên, truyền `ShowtimeUsageReader` qua port của module nhận. Xem [repository, thứ tự khóa và ví dụ theo transaction](../../docs/feature/guide.md#repository-catalog).
 
 ## Test
 

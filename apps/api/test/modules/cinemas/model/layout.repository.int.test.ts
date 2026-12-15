@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { createCatalogReaders } from '@/app.module';
+import { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
 import { createCatalogFixture } from '../../../factories/catalog';
 import { useTestDb } from '../../../database';
 
 const { db } = useTestDb();
 
-describe('PublishedLayoutsReader', () => {
+describe('LayoutRepository.findPublishedByRoomIds', () => {
   it('counts usable seats and people separately, scoped to the published layout inside a transaction', async () => {
     const { roomId, layoutId } = await createCatalogFixture(db);
     const draft = { room_id: roomId, version: 2, grid_rows: 5, grid_cols: 8 };
@@ -37,10 +37,9 @@ describe('PublishedLayoutsReader', () => {
         { ...seat, layout_id: draftId },
         { ...seat, x: 2, column_number: 2, status: 'inactive' },
       ]);
-      const { publishedLayouts } = createCatalogReaders(db);
-      expect(await publishedLayouts.with(trx).byRoomIds([roomId, randomUUID()])).toEqual(
-        new Map([[roomId, { layoutId, version: 1, seatCount: 1, capacity: 2 }]]),
-      );
+      expect(
+        await new LayoutRepository(trx).findPublishedByRoomIds([roomId, randomUUID()]),
+      ).toEqual(new Map([[roomId, { layoutId, version: 1, seatCount: 1, capacity: 2 }]]));
     });
     await expect(db('seats').insert({ ...seat, column_number: 3 })).rejects.toMatchObject({
       code: '23505',
@@ -69,7 +68,7 @@ describe('PublishedLayoutsReader', () => {
       status: 'published',
       published_at: db.fn.now(),
     });
-    const layouts = await createCatalogReaders(db).publishedLayouts.byRoomIds([
+    const layouts = await new LayoutRepository(db).findPublishedByRoomIds([
       roomId,
       empty,
       draftOnly,

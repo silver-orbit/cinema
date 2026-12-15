@@ -73,28 +73,45 @@ Migration đầu tạo 7 bảng và ba loại ghế STANDARD, VIP, COUPLE. Migra
 
 PostgreSQL 17 cần `btree_gist` cho exclusion trên UUID phòng và khoảng thời gian. Migration dùng extension đã cài hoặc cài trong schema `extensions` dùng chung. Nếu role API thiếu quyền, quản trị viên cần cài trước và cấp quyền dùng schema phù hợp. Khi rollback, Knex đảo **cả batch** theo thứ tự ngược và giữ extension. Kiểm tra batch trước khi rollback vì các bảng catalog cùng dữ liệu trong đó sẽ bị xóa.
 
+### Repository catalog
+
+Trong cùng module, service gọi trực tiếp repository. Với dữ liệu của module khác, service khai báo [port](../architecture/backend.md#port) và nhận phần triển khai qua constructor.
+
+| Repository | Phương thức dùng chung | Nơi dùng |
+| --- | --- | --- |
+| `CinemasRepository` | `findById`, `lockById` | #105 phân rạp, #106 kiểm tra rạp, #119 CRUD rạp |
+| `RoomsRepository` | `findById`, `lockById` | #106 sơ đồ, #120 CRUD phòng |
+| `LayoutRepository` | `findPublishedByRoomIds` | #106, #120, #122 |
+| `SeatTypesRepository` | `findByCodes`, `lockWidths` | #106 kiểm tra lưới, #121 loại ghế |
+| `MoviesRepository` | `findById`, `lockById` | #109, #112 |
+| `MovieVersionsRepository` | `findById`, `lockById` | #113 |
+| `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective` | #108 tính giá, #118 cấu hình bảng giá |
+| `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
+
+`findById(id, trx)` đọc trong transaction của caller. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
+
 ### Reader cho các module
 
-Khởi tạo hai reader bằng `createCatalogReaders(db)` tại [app.module.ts](../../apps/api/src/app.module.ts). Truyền reader vào service qua interface của module nhận. Khi ghi, gọi `.with(trx)` sau khi khóa tài nguyên. Service không import `app.module.ts`. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
+Khi triển khai CRUD, truyền `new ShowtimeUsageReader(db)` cho các service kiểm tra lịch qua port tương ứng. Khi ghi, gọi `.with(trx)` sau khi khóa tài nguyên. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
 
-- `publishedLayouts.byRoomIds(ids)` trả Map theo phòng, gồm layoutId, version, số ghế dùng được và tổng sức chứa. Phòng thiếu bản published vắng mặt trong Map. #120 cần kiểm cả số ghế khi kích hoạt phòng.
+- `LayoutRepository.findPublishedByRoomIds(ids)` trả Map theo phòng, gồm layoutId, version, số ghế dùng được và tổng sức chứa. Phòng thiếu bản published vắng mặt trong Map. #120 cần kiểm cả số ghế khi kích hoạt phòng.
 - `showtimeUsage.byCinemaIds/byRoomIds/byMovieIds/byVersionIds` trả Map theo ID tài nguyên. Có key nghĩa là đã có suất tham chiếu và cần bảo vệ khi xóa. `hasHistory` gồm suất đã kết thúc, đã hủy hoặc draft đã qua giờ bắt đầu, `hasRunning` là suất published đang chiếu, `hasUpcoming` gồm cả draft tương lai chưa hủy. Các cờ có thể cùng đúng với các suất khác nhau. Dùng hai cờ cuối khi kiểm tra ngừng hoạt động.
 
 | Module nhận | Port | Khi nào phải chặn |
 | --- | --- | --- |
 | Rạp #119 | `CinemaShowtimeUsage` | Khi xóa, kiểm tra cả lịch sử qua `usage.has(id)` và các FK khác như phòng, nhân viên. Khi ngừng, kiểm tra `hasRunning` và `hasUpcoming`. |
-| Phòng #120 | `RoomShowtimeUsage`, `PublishedLayouts` | Chặn đổi khả năng chiếu khi ảnh hưởng lịch. Khi kích hoạt, cả trường hợp thiếu layout và bản published có 0 ghế active đều không hợp lệ. |
+| Phòng #120 | `RoomShowtimeUsage` | Chặn đổi khả năng chiếu khi ảnh hưởng lịch. Khi kích hoạt, cả trường hợp thiếu layout và bản published có 0 ghế active đều không hợp lệ. |
 | Phim #109, #112, #113 | `MovieShowtimeUsage` | Dùng ID phim cho archive, ID phiên bản cho sửa định dạng và ngôn ngữ. Một suất đã hủy vẫn là tham chiếu khi sửa thông tin lịch sử. |
 
 Ví dụ trong transaction của service phòng, sau khi đã khóa phòng và kiểm tra quyền, dùng cùng transaction cho cả hai truy vấn.
 
 ```ts
 const usage = await this.showtimeUsage.with(trx).byRoomIds([roomId]);
-const layout = (await this.publishedLayouts.with(trx).byRoomIds([roomId])).get(roomId);
+const layout = (await new LayoutRepository(trx).findPublishedByRoomIds([roomId])).get(roomId);
 const referenced = usage.has(roomId);
 const usable = (layout?.seatCount ?? 0) > 0;
 ```
 
 Khi lấy danh sách, gom ID trên cả trang vào một lần gọi cho mỗi reader. Các reader trả Map có khóa UUID chuẩn chữ thường như PostgreSQL trả về. Chuẩn hóa UUID đầu vào trước khi đối chiếu. Reader chỉ đọc, caller chịu trách nhiệm khóa. Luồng lập suất cũng phải khóa cùng các dòng cha rồi kiểm lại trạng thái để tránh xếp lịch đồng thời với thao tác ngừng hoạt động.
 
-Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- published-layouts.reader showtime-usage.reader` để kiểm tra riêng hai reader.
+Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- test/modules/cinemas/model test/modules/movies/model test/modules/pricing/model test/modules/combos/model showtime-usage.reader` để kiểm tra các repository và reader.

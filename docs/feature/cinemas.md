@@ -115,7 +115,7 @@ Ví dụ này có **3 đơn vị bán, 6 chỗ ngồi và 7 ô lưới**. Chọn
 - Slug rạp duy nhất. Mã phòng viết hoa, duy nhất theo rạp khi phòng chưa đóng. Phòng `inactive` vẫn giữ mã. Mỗi phòng có ít nhất một trải nghiệm, không lặp, thuộc STANDARD, IMAX, 4DX hoặc SCREENX. Khả năng chiếu 3D là cờ riêng.
 - Khóa dòng phòng trước khi lấy version tiếp theo. DB chặn trùng `(room_id, version)`, tối đa một draft và một published mỗi phòng. Trong một transaction, chuyển bản cũ sang retired trước khi công bố bản mới. Chỉ draft có `published_at` trống.
 - DB kiểm tra tọa độ không âm, duy nhất theo `(layout_id, y, x)` và `(layout_id, row_label, column_number)`. `width` và `max_occupancy` độc lập, cùng nằm trong 1–4. Service phải kiểm tra `y < grid_rows`, `x + width <= grid_cols` và mọi ô trong khoảng `[x, x + width)` chưa bị chiếm. Giữ nguyên kích thước và sức chứa của loại ghế đã sử dụng để bảo toàn sơ đồ cũ.
-- Các FK dùng RESTRICT. Khi xóa draft, xóa ghế của bản đó trước trong cùng transaction. Khi kích hoạt phòng, đọc `publishedLayouts.byRoomIds` sau khi khóa phòng và yêu cầu `seatCount > 0`. Khi đóng phòng, kiểm tra suất đang chiếu và sắp tới bằng [reader suất](guide.md#reader-cho-các-module).
+- Các FK dùng RESTRICT. Khi xóa draft, xóa ghế của bản đó trước trong cùng transaction. Khi kích hoạt phòng, đọc `LayoutRepository.findPublishedByRoomIds` sau khi khóa phòng và yêu cầu `seatCount > 0`. Khi đóng phòng, kiểm tra suất đang chiếu và sắp tới bằng [reader suất](guide.md#reader-cho-các-module).
 
 ### Danh mục combo và giá theo rạp
 
@@ -150,3 +150,5 @@ erDiagram
 ```
 
 Khóa chính ghép ngăn gắn một combo hai lần vào cùng rạp. Lọc `combos.status = 'active'` và `cinema_combos.active` rồi tính `COALESCE(price_override, price)`. Hai cột giá đều tính theo VND và cho phép 0. Khi ngừng bán tại một rạp, chỉ tắt liên kết ở rạp đó.
+
+[CombosRepository](../../apps/api/src/modules/combos/model/combos.repository.ts) thuộc module `combos`. #125 dùng `findById` để đọc giá gốc. #126 dùng `findAvailableByCinema(cinemaId)` để lấy giá bán tại rạp, sắp theo mã combo. Khi tạo đơn, #149 cần kiểm tra lại giá trong transaction qua port của booking. Khóa một dòng `combos` chỉ bảo vệ giá gốc, nên thao tác sửa liên kết theo rạp cũng cần tuân thủ cùng quy ước khóa bảng cha.

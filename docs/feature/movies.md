@@ -81,6 +81,10 @@ erDiagram
 - Phim published cần thời lượng dương, ngày khởi chiếu, phân loại tuổi và poster. Service kiểm tra thêm phiên bản active. Trạng thái đang chiếu và sắp chiếu được suy ra khi đọc catalog.
 - Mã ngôn ngữ gồm hai chữ cái thường. Trong cùng phim, tổ hợp định dạng, trải nghiệm, tiếng thoại và phụ đề là duy nhất. `NULLS NOT DISTINCT` chặn tạo hai bản giống nhau cùng thiếu phụ đề. Dùng [reader suất](guide.md#reader-cho-các-module) trước khi sửa hoặc ngừng phiên bản đã xếp lịch.
 
+#### Bàn giao repository phim
+
+#112 và #109 dùng [MoviesRepository](../../apps/api/src/modules/movies/model/movies.repository.ts). #113 dùng [MovieVersionsRepository](../../apps/api/src/modules/movies/model/movie-versions.repository.ts). Khi sửa đồng thời phim và phiên bản, khóa phim trước phiên bản, sau đó kiểm tra lịch qua `MovieShowtimeUsage` trong [cùng transaction](guide.md#repository-catalog). #107 lấy dữ liệu qua port do `showtimes` khai báo.
+
 ### Suất chiếu và cửa sổ bán
 
 Phục vụ #107, #116, #117, #123 và #134. Draft tham chiếu layout published hiện tại để admin xem trước giá. Khi publish, API kiểm lại phòng và chốt layout published mới nhất trong transaction. Từ đó, mỗi lần đọc sơ đồ đều dùng `showtimes.layout_id`.
@@ -232,6 +236,7 @@ Ghế COUPLE giá cơ bản 150.000 đồng, sức chứa 2, cùng suất sẽ c
 
 #### Bàn giao
 
-- #108 cấp giá nền, tải bảng giá cùng các dòng thành phần theo lô và triển khai `calculateSeatPrice` cho từng loại ghế. Kết quả tách giá cơ bản, ba khoản phụ thu đã nhân theo quy tắc trên và tổng tiền.
+- [PriceListsRepository](../../apps/api/src/modules/pricing/model/price-lists.repository.ts) đọc chi tiết bằng `findDetailById(id)`, kể cả bảng đang tắt. `findEffective(cinemaId, showDate)` lấy tối đa hai bảng đang áp dụng. Một câu SQL đọc cả bốn nhóm giá trong cùng snapshot. Mỗi nhóm thiếu dòng trả mảng rỗng.
+- #108 sẽ triển khai hàm tính giá và cấp giá nền. Khi tính giá, gọi `findEffective` một lần cho suất rồi dùng `calculateSeatPrice` cho từng loại ghế. Kết quả tách giá cơ bản, ba khoản phụ thu đã nhân theo quy tắc trên và tổng tiền.
 - #107 kiểm tra đủ giá cho layout khi publish. #149 tính lại lúc tạo đơn, lưu giá cuối cùng trên từng dòng ghế.
-- #118 lưu bảng giá và các dòng con trong cùng transaction. Kiểm tra các suất đang bán trước khi gỡ giá nền. #135 dùng bốn nhóm nhập liệu tương ứng bốn bảng con, phân biệt ô trống (kế thừa) và số 0.
+- #118 khi sửa cần khóa bảng cha bằng `lockById`, lưu bảng giá và các dòng con trong cùng transaction. Kiểm tra các suất đang bán trước khi gỡ giá nền. #135 dùng bốn nhóm nhập liệu tương ứng bốn bảng con, phân biệt ô trống (kế thừa) và số 0.

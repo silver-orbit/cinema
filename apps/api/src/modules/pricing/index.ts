@@ -1,5 +1,6 @@
 export type {
   PriceList,
+  PriceListDetail,
   SeatPrice,
   DimensionSurcharge,
   ExperienceSurcharge,

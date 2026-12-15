@@ -1,0 +1,20 @@
+import { expect, it } from 'vitest';
+import { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
+import { makeCinemaRow } from '../../../factories/cinemas';
+import { useTestDb } from '../../../database';
+
+const { db } = useTestDb();
+
+it('reads cinema details and holds a shared lock until the caller commits', async () => {
+  const row = makeCinemaRow();
+  await db('cinemas').insert(row);
+  const cinemas = new CinemasRepository(db);
+  const cinema = await cinemas.findById(row.id);
+  expect(cinema).toMatchObject({ id: row.id, streetAddress: row.street_address });
+  await db.transaction(async (trx) => {
+    expect(await cinemas.lockById(trx, row.id, 'share')).toEqual(cinema);
+    await expect(db('cinemas').where({ id: row.id }).forUpdate().noWait()).rejects.toMatchObject({
+      code: '55P03',
+    });
+  });
+});

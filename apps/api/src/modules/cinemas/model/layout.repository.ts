@@ -1,17 +1,12 @@
-import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
-import type { PublishedLayout, PublishedLayouts } from '../services/published-layouts';
+import type { PublishedLayout } from './layout.model';
 
 type LayoutRow = PublishedLayout & { roomId: string };
 
-export class PublishedLayoutsReader implements PublishedLayouts {
+export class LayoutRepository {
   constructor(private readonly db: Db) {}
 
-  with(trx: Knex.Transaction): PublishedLayoutsReader {
-    return new PublishedLayoutsReader(trx);
-  }
-
-  async byRoomIds(roomIds: readonly string[]): Promise<Map<string, PublishedLayout>> {
+  async findPublishedByRoomIds(roomIds: readonly string[]): Promise<Map<string, PublishedLayout>> {
     if (!roomIds.length) return new Map();
 
     const rows = await this.db('room_layouts as layout')
