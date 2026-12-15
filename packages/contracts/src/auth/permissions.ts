@@ -1,7 +1,29 @@
 import type { Role } from './roles';
 
-/** `resource:action`. Sprint 1 permissions; a permission takes effect on routes that check it. */
+const OPERATIONAL_READ = [
+  'cinemas:read',
+  'rooms:read',
+  'layouts:read',
+  'seat-types:read',
+  'movies:read',
+  'movie-versions:read',
+  'showtimes:read',
+  'prices:read',
+  'combos:read',
+] as const;
 export const PERMISSIONS = [
+  ...OPERATIONAL_READ,
+  'cinemas:manage',
+  'rooms:manage',
+  'layouts:manage',
+  'seat-types:manage',
+  'seats:manage',
+  'movies:manage',
+  'movie-versions:manage',
+  'showtimes:manage',
+  'price-lists:manage',
+  'combos:manage',
+  'users:update-cinema',
   'users:read',
   'users:create',
   'users:update',
@@ -14,8 +36,8 @@ export type Permission = (typeof PERMISSIONS)[number];
 /** Which cinemas a permission reaches is not listed here: it follows the role (see `CINEMA_ROLES`). */
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   customer: [],
-  staff: [],
-  manager: [],
+  staff: OPERATIONAL_READ,
+  manager: [...OPERATIONAL_READ, 'showtimes:manage'],
   admin: PERMISSIONS,
 };
 

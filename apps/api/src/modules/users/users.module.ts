@@ -6,6 +6,7 @@ import { adminUsersRoutes } from './http/admin-users.routes';
 import { MeController } from './http/me.controller';
 import { meRoutes } from './http/me.routes';
 import { UsersRepository } from './model/users.repository';
+import type { AssignmentCinemas } from './services/assignment-cinemas';
 import {
   EmailChangeService,
   type EmailChangeMailer,
@@ -26,6 +27,7 @@ export type UsersModule = {
 };
 
 export type UsersModuleDeps = {
+  cinemas: AssignmentCinemas;
   /** Comes from the auth module, which owns `auth_identities`. */
   signInMethods: SignInMethods;
   /** Comes from the auth module, which owns `auth_sessions`. */
@@ -39,12 +41,12 @@ export type UsersModuleDeps = {
 
 export function createUsersModule(
   db: Db,
-  { signInMethods, sessions, passwords, auditLogs, otp, mailer }: UsersModuleDeps,
+  { cinemas, signInMethods, sessions, passwords, auditLogs, otp, mailer }: UsersModuleDeps,
 ): UsersModule {
   const repository = new UsersRepository(db);
   const admin = new AdminUsersController(
     new UsersService(repository, signInMethods),
-    new UserAdminService(db, repository, signInMethods, sessions, passwords, auditLogs),
+    new UserAdminService(db, repository, signInMethods, sessions, passwords, auditLogs, cinemas),
   );
   const profiles = new ProfileService(repository);
   const emailChanges = new EmailChangeService(db, repository, otp, mailer);

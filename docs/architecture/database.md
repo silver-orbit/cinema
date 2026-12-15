@@ -28,6 +28,8 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
+Xem [hướng dẫn phân rạp cho nhân viên đang có](../feature/auth.md#nâng-cấp-phạm-vi-rạp) trước khi chạy migration #105.
+
 ### Quan hệ giữa các bảng
 
 
@@ -35,6 +37,8 @@ Sơ đồ thể hiện các khóa ngoại trong schema `api`. Đọc từ `showt
 
 ```mermaid
 erDiagram
+    cinemas o|--o{ users : cinema_id
+    cinemas o|--o{ audit_logs : cinema_id
     users ||--o{ auth_identities : user_id
     users ||--o{ auth_sessions : user_id
     auth_sessions ||--o{ auth_refresh_tokens : session_id
@@ -89,7 +93,7 @@ Hồ sơ và trạng thái tài khoản. Không chứa mật khẩu, không xóa
 | `phone` | varchar(20) null | Điền sẵn khi đặt vé |
 | `date_of_birth` | date null | |
 | `role` | varchar(20) | `customer`, `staff`, `manager`, `admin` |
-| `cinema_id` | uuid null → `cinemas` | Bổ sung ở migration rạp sau #37. `CHECK`: có giá trị khi và chỉ khi `role` là `staff` hoặc `manager` |
+| `cinema_id` | uuid null → `cinemas` | FK `ON DELETE RESTRICT`, có giá trị khi và chỉ khi `role` là `staff` hoặc `manager` |
 | `status` | varchar(20) | `active`, `banned`. Bị ban thì không đăng nhập được bằng cách nào và mọi phiên bị thu hồi |
 | `created_at`, `updated_at` | timestamptz | |
 
@@ -120,7 +124,7 @@ Mỗi lần đăng nhập là một dòng. Phiên còn hiệu lực khi `revoked
 | `remember` | boolean. Có: idle 7 ngày, absolute 30 ngày. Không: cả hai 1 ngày |
 | `last_refreshed_at`, `idle_expires_at` | Mỗi lần refresh: `idle_expires_at = min(now + idle, absolute_expires_at)` |
 | `absolute_expires_at` | Không đổi sau khi tạo |
-| `revoked_at`, `revoked_reason` | `logout`, `logout_all`, `session_deleted`, `session_limit`, `replay`, `password_changed`, `password_reset`, `account_banned`, `google_linked`, `role_changed` |
+| `revoked_at`, `revoked_reason` | `logout`, `logout_all`, `session_deleted`, `session_limit`, `replay`, `password_changed`, `password_reset`, `account_banned`, `google_linked`, `role_changed`, `cinema_changed` |
 | `user_agent`, `ip_address` | Cho danh sách thiết bị |
 
 Index `(user_id, revoked_at)` và `(idle_expires_at)` (cho job dọn phiên hết hạn). Tối đa 5 phiên mỗi user: đăng nhập thêm thì thu hồi phiên refresh lâu nhất (`session_limit`).
@@ -144,20 +148,21 @@ Không có bảng. Mã OTP và thời gian chờ gửi lại nằm trong Redis, 
 
 ### `audit_logs`
 
-Nhật ký thao tác của nhân viên, chỉ thêm, không sửa hay xóa. Dùng chung cho mọi module; hiện ghi thao tác của admin trên user.
+Nhật ký thao tác của nhân viên, chỉ thêm, không sửa hay xóa. Dùng chung cho quản trị tài khoản và catalog. Xem [danh sách action](../../apps/api/src/modules/audit-logs/model/audit-logs.model.ts).
 
 | Cột | Ghi chú |
 | --- | --- |
 | `id` | |
 | `actor_id` | User thực hiện (→ `users`) |
 | `action` | `user.create`, `user.update`, `user.role_change`, `user.ban`, `user.unban`, `user.password_reset`… |
-| `target_type`, `target_id` | Đối tượng bị tác động (hiện là `user`) |
+| `cinema_id` | Rạp của tài nguyên nếu có. Với thao tác trên rạp draft còn được phép xóa, lưu ID ở `target_id` và để `cinema_id` trống để tránh tạo FK chặn xóa. |
+| `target_type`, `target_id`, `target_key` | Đúng một khóa có giá trị. Dùng `target_key` cho `seat_type` (mã loại ghế) và `cinema_combo` (`cinemaId:comboId`). Các loại khác dùng `target_id` UUID. |
 | `changes` | jsonb, giá trị trước và sau của các trường đã đổi. Không ghi mật khẩu hay hash. Null khi không có gì để so (đặt lại mật khẩu) |
 | `reason` | Lý do, hiện chỉ dùng cho `user.ban`. Null nếu không nhập |
 | `ip_address`, `request_id` | Đối chiếu với log |
 | `created_at` | |
 
-Index `(target_type, target_id, created_at)`, `(actor_id, created_at)` và `(created_at)`. Ghi trong cùng transaction với thao tác.
+Có partial index theo rạp và theo khóa text khi có giá trị. Các index còn lại gồm `(target_type, target_id, created_at)`, `(actor_id, created_at)` và `(created_at)`. Ghi trong cùng transaction với thao tác.
 
 ### Schema notification
 

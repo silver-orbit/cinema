@@ -82,6 +82,8 @@
           "SERVICE_UNAVAILABLE",
           "GATEWAY_TIMEOUT",
           "USER.NOT_FOUND",
+          "USER.INVALID_CINEMA",
+          "USER.CINEMA_NOT_FOUND",
           "USER.EMAIL_TAKEN",
           "USER.EMAIL_UNCHANGED",
           "USER.CANNOT_CHANGE_OWN_ROLE",
@@ -192,6 +194,13 @@
               "admin"
             ]
           },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -235,6 +244,7 @@
           "phone",
           "dateOfBirth",
           "role",
+          "cinemaId",
           "status",
           "emailVerified",
           "hasPassword",
@@ -322,6 +332,11 @@
               "admin"
             ]
           },
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Required for staff and managers. Omit for admins."
+          },
           "password": {
             "type": "string",
             "description": "Password, 8–72 UTF-8 bytes."
@@ -368,6 +383,18 @@
           }
         }
       },
+      "ChangeUserCinemaRequest": {
+        "type": "object",
+        "properties": {
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "cinemaId"
+        ]
+      },
       "ChangeUserRoleRequest": {
         "type": "object",
         "properties": {
@@ -379,6 +406,11 @@
               "manager",
               "admin"
             ]
+          },
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Required when entering a cinema role. Omit to keep the current cinema between staff and manager, or clear it for admin/customer."
           }
         },
         "required": [
@@ -470,6 +502,13 @@
               "admin"
             ]
           },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "emailVerified": {
             "type": "boolean"
           },
@@ -485,6 +524,7 @@
           "phone",
           "dateOfBirth",
           "role",
+          "cinemaId",
           "emailVerified",
           "createdAt"
         ]
@@ -806,6 +846,46 @@
           "action": {
             "type": "string",
             "enum": [
+              "cinema.create",
+              "cinema.update",
+              "cinema.delete",
+              "cinema.status_change",
+              "room.create",
+              "room.update",
+              "room.delete",
+              "room.status_change",
+              "room_layout.create",
+              "room_layout.update",
+              "room_layout.publish",
+              "room_layout.delete",
+              "seat.status_change",
+              "seat_type.create",
+              "seat_type.update",
+              "seat_type.delete",
+              "movie.create",
+              "movie.update",
+              "movie.delete",
+              "movie.publish",
+              "movie.archive",
+              "movie_version.create",
+              "movie_version.update",
+              "movie_version.delete",
+              "movie_version.status_change",
+              "showtime.create",
+              "showtime.update",
+              "showtime.publish",
+              "showtime.cancel",
+              "price_list.create",
+              "price_list.update",
+              "price_list.delete",
+              "combo.create",
+              "combo.update",
+              "combo.delete",
+              "combo.status_change",
+              "cinema_combo.create",
+              "cinema_combo.update",
+              "cinema_combo.delete",
+              "user.cinema_change",
               "user.create",
               "user.update",
               "user.role_change",
@@ -817,11 +897,38 @@
           "targetType": {
             "type": "string",
             "enum": [
-              "user"
+              "user",
+              "cinema",
+              "room",
+              "seat_type",
+              "room_layout",
+              "seat",
+              "movie",
+              "movie_version",
+              "showtime",
+              "price_list",
+              "combo",
+              "cinema_combo"
             ]
           },
           "targetId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "targetKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "changes": {
@@ -870,6 +977,8 @@
           "action",
           "targetType",
           "targetId",
+          "targetKey",
+          "cinemaId",
           "changes",
           "reason",
           "ipAddress",
@@ -1049,7 +1158,7 @@
       "post": {
         "operationId": "createUser",
         "summary": "Create an employee account (admin)",
-        "description": "For staff, managers and admins; customers register themselves. The email counts as verified and no mail is sent. Returns 409 USER.EMAIL_TAKEN.",
+        "description": "For staff, managers and admins; customers register themselves. The email counts as verified and no mail is sent. Requires cinemaId for staff and managers only. Returns 404 USER.CINEMA_NOT_FOUND, 422 USER.INVALID_CINEMA or 409 USER.EMAIL_TAKEN.",
         "tags": [
           "Users"
         ],
@@ -1109,6 +1218,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -1121,6 +1240,16 @@
           },
           "413": {
             "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -1376,11 +1505,139 @@
         }
       }
     },
+    "/users/{id}/cinema": {
+      "put": {
+        "operationId": "changeUserCinema",
+        "summary": "Assign a staff member or manager to a cinema (admin)",
+        "description": "Reassigning revokes all sessions. Repeating the current assignment is safe. Returns 404 USER.NOT_FOUND or USER.CINEMA_NOT_FOUND, or 422 USER.INVALID_CINEMA.",
+        "tags": [
+          "Users"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeUserCinemaRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAdminResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/{id}/role": {
       "patch": {
         "operationId": "changeUserRole",
         "summary": "Change a user's role (admin)",
-        "description": "Signs the user out of every device. Access tokens already issued keep the old role until they expire (15 minutes). Returns 404 USER.NOT_FOUND, or 422 USER.CANNOT_CHANGE_OWN_ROLE or USER.LAST_ADMIN.",
+        "description": "Updates role and cinema together and revokes sessions. Returns 404 USER.NOT_FOUND or USER.CINEMA_NOT_FOUND, 422 USER.INVALID_CINEMA, USER.CANNOT_CHANGE_OWN_ROLE or USER.LAST_ADMIN.",
         "tags": [
           "Users"
         ],
@@ -1508,7 +1765,7 @@
       "post": {
         "operationId": "banUser",
         "summary": "Ban a user (admin)",
-        "description": "Signs the user out of every device and blocks signing in. Access tokens already issued last until they expire (15 minutes). Returns 404 USER.NOT_FOUND, 409 USER.ALREADY_BANNED, or 422 USER.CANNOT_BAN_SELF or USER.LAST_ADMIN.",
+        "description": "Signs the user out of every device and blocks signing in. Permission routes reject revoked sessions. Returns 404 USER.NOT_FOUND, 409 USER.ALREADY_BANNED, or 422 USER.CANNOT_BAN_SELF or USER.LAST_ADMIN.",
         "tags": [
           "Users"
         ],
@@ -3620,6 +3877,46 @@
             "schema": {
               "type": "string",
               "enum": [
+                "cinema.create",
+                "cinema.update",
+                "cinema.delete",
+                "cinema.status_change",
+                "room.create",
+                "room.update",
+                "room.delete",
+                "room.status_change",
+                "room_layout.create",
+                "room_layout.update",
+                "room_layout.publish",
+                "room_layout.delete",
+                "seat.status_change",
+                "seat_type.create",
+                "seat_type.update",
+                "seat_type.delete",
+                "movie.create",
+                "movie.update",
+                "movie.delete",
+                "movie.publish",
+                "movie.archive",
+                "movie_version.create",
+                "movie_version.update",
+                "movie_version.delete",
+                "movie_version.status_change",
+                "showtime.create",
+                "showtime.update",
+                "showtime.publish",
+                "showtime.cancel",
+                "price_list.create",
+                "price_list.update",
+                "price_list.delete",
+                "combo.create",
+                "combo.update",
+                "combo.delete",
+                "combo.status_change",
+                "cinema_combo.create",
+                "cinema_combo.update",
+                "cinema_combo.delete",
+                "user.cinema_change",
                 "user.create",
                 "user.update",
                 "user.role_change",
@@ -3636,7 +3933,18 @@
             "schema": {
               "type": "string",
               "enum": [
-                "user"
+                "user",
+                "cinema",
+                "room",
+                "seat_type",
+                "room_layout",
+                "seat",
+                "movie",
+                "movie_version",
+                "showtime",
+                "price_list",
+                "combo",
+                "cinema_combo"
               ]
             },
             "required": false,

@@ -1,4 +1,9 @@
-export { createAuthModule, type AuthModule, type AuthModuleOptions } from './auth.module';
+export {
+  createAuthModule,
+  createCheckAccess,
+  type AuthModule,
+  type AuthModuleOptions,
+} from './auth.module';
 export type { AuthService, SignInResult } from './services/auth.service';
 export type { AuthEmailInput, AuthMailer, AuthOtp } from './services/registration.service';
 export {
@@ -17,3 +22,4 @@ export { OTP_PURPOSES, type OtpPurpose, type OtpStore } from './model/otp.model'
 export { RedisOtpStore } from './model/redis-otp.store';
 export { SignInMethodsReader } from './model/sign-in-methods.reader';
 export { REFRESH_COOKIE } from './http/refresh-cookie';
+export type { AccessScopes, UserScope } from './services/check-access';

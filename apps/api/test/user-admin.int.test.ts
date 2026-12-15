@@ -1,12 +1,14 @@
+import { makeCinemaRow } from './factories/cinemas';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type User, UsersRepository } from '@/modules/users';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
-import { bearer, createTestApp } from './helpers';
+import { adminBearer, bearer, createTestApp } from './helpers';
 
 const { db } = useTestDb();
+const cinema = makeCinemaRow();
 
 type UserRow = { id: string; role: User['role']; email_verified_at: Date | null };
 type SessionRow = { user_id: string; revoked_reason: string | null };
@@ -14,7 +16,11 @@ type LogRow = { actor_id: string; target_id: string; action: string; changes: un
 
 async function insertUser(role: User['role']) {
   const user = makeUserRow();
-  await db('users').insert({ ...user, role });
+  await db('users').insert({
+    ...user,
+    cinema_id: role === 'staff' || role === 'manager' ? cinema.id : null,
+    role,
+  });
   return user;
 }
 
@@ -22,13 +28,14 @@ describe('admin changes users', () => {
   const app = createTestApp({ db });
   let admin: { id: string };
   beforeEach(async () => {
+    await db('cinemas').insert(cinema);
     admin = await insertUser('admin');
   });
 
   const patch = async (path: string, body: object, actorId = admin.id) =>
     request(app)
       .patch(`/api/v1/users/${path}`)
-      .set('authorization', await bearer('admin', actorId))
+      .set('authorization', await adminBearer(db, actorId))
       .send(body);
   const logs = () => db<LogRow>('audit_logs').select();
 
@@ -110,7 +117,7 @@ describe('admin changes users', () => {
       absolute_expires_at: later,
     });
 
-    const res = await patch(`${user.id}/role`, { role: 'manager' });
+    const res = await patch(`${user.id}/role`, { role: 'manager', cinemaId: cinema.id });
 
     expect(res.status).toBe(200);
     expect(res.body.data.role).toBe('manager');
@@ -122,7 +129,7 @@ describe('admin changes users', () => {
   });
 
   it('PATCH /users/:id/role refuses your own role', async () => {
-    const res = await patch(`${admin.id}/role`, { role: 'staff' });
+    const res = await patch(`${admin.id}/role`, { role: 'staff', cinemaId: cinema.id });
 
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('USER.CANNOT_CHANGE_OWN_ROLE');
@@ -132,8 +139,8 @@ describe('admin changes users', () => {
     const other = await insertUser('admin');
 
     const results = await Promise.all([
-      patch(`${other.id}/role`, { role: 'staff' }, admin.id),
-      patch(`${admin.id}/role`, { role: 'staff' }, other.id),
+      patch(`${other.id}/role`, { role: 'staff', cinemaId: cinema.id }, admin.id),
+      patch(`${admin.id}/role`, { role: 'staff', cinemaId: cinema.id }, other.id),
     ]);
 
     expect(results.map(({ status }) => status).sort()).toEqual([200, 422]);

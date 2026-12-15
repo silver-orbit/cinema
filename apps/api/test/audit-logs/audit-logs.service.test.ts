@@ -26,6 +26,8 @@ function makeLog(): AuditLog {
     action: 'user.ban',
     targetType: 'user',
     targetId: randomUUID(),
+    targetKey: null,
+    cinemaId: null,
     changes: { status: ['active', 'banned'] },
     reason: null,
     ipAddress: null,

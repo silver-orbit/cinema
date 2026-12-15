@@ -7,3 +7,5 @@ export type { PasswordCredentials } from './services/password-credentials';
 export type { UserSessions } from './services/user-sessions';
 export type { SignInMethods } from './services/sign-in-methods';
 export { UserEmailTakenException } from './users.errors';
+export type { AssignmentCinemas } from './services/assignment-cinemas';
+export { AccessScopesReader } from './model/access-scopes.reader';

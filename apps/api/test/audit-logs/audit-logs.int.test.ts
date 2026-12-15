@@ -6,7 +6,7 @@ import type { AuditLogPageResponse } from '@/modules/audit-logs/http/audit-logs.
 import { AuditActorsReader } from '@/modules/users';
 import { useTestDb } from '../database';
 import { makeUserRow } from '../factories/users';
-import { bearer, createTestApp } from '../helpers';
+import { adminBearer, createTestApp } from '../helpers';
 
 describe('audit logs with a database', () => {
   const { db } = useTestDb();
@@ -43,7 +43,7 @@ describe('audit logs with a database', () => {
     const res = await request(createTestApp({ db }))
       .get('/api/v1/audit-logs')
       .query({ action: 'user.ban', targetType: 'user', targetId, actorId: admin.id })
-      .set('authorization', await bearer('admin'));
+      .set('authorization', await adminBearer(db, admin.id));
 
     expect(res.status).toBe(200);
     expect(res.body.meta.total).toBe(1);
@@ -106,7 +106,7 @@ describe('audit logs with a database', () => {
     ]);
 
     const app = createTestApp({ db });
-    const authorization = await bearer('admin');
+    const authorization = await adminBearer(db, admin.id);
     const initial = await request(app)
       .get('/api/v1/audit-logs')
       .set('authorization', authorization)
@@ -143,5 +143,32 @@ describe('audit logs with a database', () => {
     ).rejects.toThrow(/audit_logs_actor_id_fkey/);
 
     expect(await db('users').where({ id: admin.id }).first()).toHaveProperty('full_name', 'Admin');
+  });
+});
+
+describe('catalog audit targets', () => {
+  const { db } = useTestDb();
+  it('records a seat type by code and prevents a second target key', async () => {
+    const admin = makeUserRow();
+    await db('users').insert({ ...admin, role: 'admin' });
+    const { auditLogs } = createAuditLogsModule(db, new AuditActorsReader(db));
+    await db.transaction((trx) =>
+      auditLogs.record(trx, {
+        actorId: admin.id,
+        action: 'seat_type.update',
+        targetType: 'seat_type',
+        targetKey: 'VIP',
+      }),
+    );
+    const page = await auditLogs.list({ page: 1, limit: 10 });
+    expect(page.items).toMatchObject([
+      { targetId: null, targetKey: 'VIP', action: 'seat_type.update' },
+    ]);
+    await expect(db('audit_logs').update({ target_id: randomUUID() })).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(db('audit_logs').update({ target_key: null })).rejects.toMatchObject({
+      code: '23514',
+    });
   });
 });

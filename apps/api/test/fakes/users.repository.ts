@@ -66,6 +66,7 @@ export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRe
       const now = new Date();
       const user: User = {
         ...params,
+        cinemaId: params.cinemaId ?? null,
         id: randomUUID(),
         phone: null,
         dateOfBirth: null,
@@ -90,8 +91,8 @@ export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRe
     async updateStatus(id, status) {
       return update(id, { status });
     },
-    async updateRole(id, role) {
-      return update(id, { role });
+    async updateRole(id, role, cinemaId) {
+      return update(id, { role, cinemaId });
     },
     async markEmailVerified(id, at) {
       const user = users.find((u) => u.id === id);

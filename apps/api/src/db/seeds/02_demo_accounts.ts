@@ -1,4 +1,4 @@
-import { passwordSchema } from '@repo/contracts';
+import { isCinemaRole, passwordSchema } from '@repo/contracts';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
@@ -28,10 +28,27 @@ export async function seed(knex: Knex) {
   const secretHash = await hashPassword(password.data);
 
   const created = await knex.transaction(async (trx) => {
+    await trx('cinemas')
+      .insert({
+        name: 'Rạp Demo',
+        slug: 'cinema-demo',
+        street_address: '1 Đường Demo',
+        ward: 'Phường Demo',
+        province: 'TP Hồ Chí Minh',
+        status: 'active',
+      })
+      .onConflict('slug')
+      .ignore();
+    const cinema = await trx<{ id: string; slug: string; status: string }>('cinemas')
+      .where({ slug: 'cinema-demo' })
+      .whereNot('status', 'closed')
+      .first('id');
+    if (!cinema) throw new Error('Demo cinema is closed');
     let count = 0;
     for (const account of DEMO_ACCOUNTS) {
       const user = await new UsersRepository(trx).createIfEmailFree({
         ...account,
+        cinemaId: isCinemaRole(account.role) ? cinema.id : null,
         emailVerifiedAt: new Date(),
       });
       if (!user) continue;

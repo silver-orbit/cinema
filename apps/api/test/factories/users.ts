@@ -23,6 +23,7 @@ export function makeUser(overrides: Partial<User> = {}): User {
     phone: null,
     dateOfBirth: null,
     role: 'customer',
+    cinemaId: null,
     status: 'active',
     createdAt: now,
     updatedAt: now,

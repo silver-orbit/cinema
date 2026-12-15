@@ -1,5 +1,59 @@
 /** A new action also needs a migration: `audit_logs.action` has a CHECK. */
+const CATALOG_TARGETS = [
+  'cinema',
+  'room',
+  'seat_type',
+  'room_layout',
+  'seat',
+  'movie',
+  'movie_version',
+  'showtime',
+  'price_list',
+  'combo',
+  'cinema_combo',
+] as const;
+
 export const AUDIT_ACTIONS = [
+  'cinema.create',
+  'cinema.update',
+  'cinema.delete',
+  'cinema.status_change',
+  'room.create',
+  'room.update',
+  'room.delete',
+  'room.status_change',
+  'room_layout.create',
+  'room_layout.update',
+  'room_layout.publish',
+  'room_layout.delete',
+  'seat.status_change',
+  'seat_type.create',
+  'seat_type.update',
+  'seat_type.delete',
+  'movie.create',
+  'movie.update',
+  'movie.delete',
+  'movie.publish',
+  'movie.archive',
+  'movie_version.create',
+  'movie_version.update',
+  'movie_version.delete',
+  'movie_version.status_change',
+  'showtime.create',
+  'showtime.update',
+  'showtime.publish',
+  'showtime.cancel',
+  'price_list.create',
+  'price_list.update',
+  'price_list.delete',
+  'combo.create',
+  'combo.update',
+  'combo.delete',
+  'combo.status_change',
+  'cinema_combo.create',
+  'cinema_combo.update',
+  'cinema_combo.delete',
+  'user.cinema_change',
   'user.create',
   'user.update',
   'user.role_change',
@@ -9,7 +63,7 @@ export const AUDIT_ACTIONS = [
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_TARGET_TYPES = ['user'] as const;
+export const AUDIT_TARGET_TYPES = ['user', ...CATALOG_TARGETS] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
 /** `{ field: [old, new] }`, changed fields only. Build it with `diffChanges`. */
@@ -20,7 +74,9 @@ export type AuditLog = {
   actorId: string;
   action: AuditAction;
   targetType: AuditTargetType;
-  targetId: string;
+  targetId: string | null;
+  targetKey: string | null;
+  cinemaId: string | null;
   changes: AuditChanges | null;
   reason: string | null;
   ipAddress: string | null;
@@ -28,12 +84,14 @@ export type AuditLog = {
   createdAt: Date;
 };
 
-export type NewAuditLog = {
+export type NewAuditLog = (
+  { targetId: string; targetKey?: never } | { targetKey: string; targetId?: never }
+) & {
   /** The employee who did it. */
   actorId: string;
   action: AuditAction;
   targetType: AuditTargetType;
-  targetId: string;
+  cinemaId?: string | null;
   changes?: AuditChanges;
   reason?: string;
   ipAddress?: string;

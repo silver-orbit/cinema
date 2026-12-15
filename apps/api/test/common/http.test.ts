@@ -85,7 +85,11 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(
   '/items',
-  mountRoutes(items, createAuthenticate(new AccessTokenService(testConfig().auth.jwt))),
+  mountRoutes(
+    items,
+    createAuthenticate(new AccessTokenService(testConfig().auth.jwt)),
+    (_req, _res, next) => next(),
+  ),
 );
 app.use(createErrorHandler());
 
@@ -384,7 +388,11 @@ describe('registerRoutes', () => {
     const jobApp = express();
     jobApp.use(
       '/jobs',
-      mountRoutes(jobs, createAuthenticate(new AccessTokenService(testConfig().auth.jwt))),
+      mountRoutes(
+        jobs,
+        createAuthenticate(new AccessTokenService(testConfig().auth.jwt)),
+        (_req, _res, next) => next(),
+      ),
     );
     const res = await request(jobApp).post('/jobs');
     expect(res.status).toBe(202);

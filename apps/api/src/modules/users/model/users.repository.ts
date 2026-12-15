@@ -19,6 +19,7 @@ type UserRow = {
   phone: string | null;
   date_of_birth: string | null;
   role: User['role'];
+  cinema_id: string | null;
   status: User['status'];
   created_at: Date;
   updated_at: Date;
@@ -32,6 +33,7 @@ const USER_COLUMNS: (keyof UserRow)[] = [
   'phone',
   'date_of_birth',
   'role',
+  'cinema_id',
   'status',
   'created_at',
   'updated_at',
@@ -126,8 +128,12 @@ export class UsersRepository {
     return this.update(id, { ...profileColumns(profile), ...emailColumns });
   }
 
-  async updateRole(id: string, role: User['role']): Promise<User | undefined> {
-    return this.update(id, { role });
+  async updateRole(
+    id: string,
+    role: User['role'],
+    cinemaId: string | null,
+  ): Promise<User | undefined> {
+    return this.update(id, { role, cinema_id: cinemaId });
   }
 
   async updateStatus(id: string, status: User['status']): Promise<User | undefined> {
@@ -160,6 +166,7 @@ export class UsersRepository {
         email: user.email,
         full_name: user.fullName,
         role: user.role,
+        cinema_id: user.cinemaId ?? null,
         email_verified_at: user.emailVerifiedAt,
       })
       .onConflict('email')
@@ -201,6 +208,7 @@ function toUser(row: UserRow): User {
     phone: row.phone,
     dateOfBirth: row.date_of_birth,
     role: row.role,
+    cinemaId: row.cinema_id,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

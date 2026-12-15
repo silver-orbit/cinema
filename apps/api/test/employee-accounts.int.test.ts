@@ -1,12 +1,14 @@
+import { makeCinemaRow } from './factories/cinemas';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
-import { bearer, createTestApp } from './helpers';
+import { adminBearer, bearer, createTestApp } from './helpers';
 
 const { db } = useTestDb();
+const cinema = makeCinemaRow();
 
 type LogRow = { actor_id: string; target_id: string; action: string; changes: unknown };
 type IdentityRow = { user_id: string; provider: string };
@@ -17,12 +19,14 @@ const employee = {
   fullName: 'Le Tan',
   role: 'staff',
   password: 'first-password',
+  cinemaId: cinema.id,
 };
 
 describe('employee accounts', () => {
   const app = createTestApp({ db });
   let admin: { id: string };
   beforeEach(async () => {
+    await db('cinemas').insert(cinema);
     admin = makeUserRow();
     await db('users').insert({ ...admin, role: 'admin' });
   });
@@ -30,7 +34,7 @@ describe('employee accounts', () => {
   const post = async (path: string, body: object) =>
     request(app)
       .post(`/api/v1/users${path}`)
-      .set('authorization', await bearer('admin', admin.id))
+      .set('authorization', await adminBearer(db, admin.id))
       .send(body);
   const login = (password: string) =>
     request(app).post('/api/v1/auth/login').send({ email: 'letan@cinova.vn', password });
@@ -76,7 +80,7 @@ describe('employee accounts', () => {
 
   it('gives a password to an employee who only signs in with Google', async () => {
     const user = makeUserRow();
-    await db('users').insert({ ...user, role: 'staff' });
+    await db('users').insert({ ...user, role: 'staff', cinema_id: cinema.id });
     await db('auth_identities').insert({ user_id: user.id, provider: 'google', subject: 'sub-1' });
 
     const res = await post(`/${user.id}/password`, { newPassword: 'new-password' });
@@ -108,7 +112,7 @@ describe('employee accounts', () => {
 
   it('locks the actor and employee before writing the password identity', async () => {
     const staff = makeUserRow();
-    await db('users').insert({ ...staff, role: 'staff' });
+    await db('users').insert({ ...staff, role: 'staff', cinema_id: cinema.id });
 
     const lockPasswordIdentity = AuthRepository.prototype.lockPasswordIdentity;
     const lockedIds: string[] = [];

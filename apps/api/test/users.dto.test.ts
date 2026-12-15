@@ -24,6 +24,7 @@ describe('toUserAdminDto', () => {
       phone: null,
       dateOfBirth: '2000-02-29',
       role: 'customer',
+      cinemaId: null,
       status: 'active',
       emailVerified: true,
       hasPassword: true,

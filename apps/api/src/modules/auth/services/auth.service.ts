@@ -203,6 +203,7 @@ export class AuthService {
       userId: user.id,
       sessionId: session.id,
       role: user.role,
+      cinemaId: user.cinemaId ?? undefined,
     });
     return { session, refreshToken, accessToken, expiresIn: this.accessTokens.ttlSeconds };
   }

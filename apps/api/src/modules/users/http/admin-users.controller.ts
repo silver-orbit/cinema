@@ -6,6 +6,7 @@ import {
   toUserAdminDto,
   type BanUserBody,
   type ChangeUserRoleBody,
+  type ChangeUserCinemaBody,
   type CreateUserBody,
   type ResetUserPasswordBody,
   type UpdateUserBody,
@@ -63,13 +64,23 @@ export class AdminUsersController {
     return SuccessResponse.of(toUserAdminDto(user));
   }
 
-  async changeRole(
+  async changeCinema(
     id: string,
-    { role }: ChangeUserRoleBody,
+    { cinemaId }: ChangeUserCinemaBody,
     auth: AuthContext,
     req: Request,
   ): Promise<UserAdminResponse> {
-    const user = await this.admin.changeRole(id, role, auditContext(auth, req));
+    const user = await this.admin.changeCinema(id, cinemaId, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
+  }
+
+  async changeRole(
+    id: string,
+    { role, cinemaId }: ChangeUserRoleBody,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<UserAdminResponse> {
+    const user = await this.admin.changeRole(id, role, auditContext(auth, req), cinemaId);
     return SuccessResponse.of(toUserAdminDto(user));
   }
 

@@ -45,6 +45,7 @@ describe('/me with a database', () => {
       phone: '0901234567',
       dateOfBirth: '2000-02-29',
       role: 'customer',
+      cinemaId: null,
       emailVerified: true,
       createdAt: '2026-12-01T00:00:00.000Z',
     });

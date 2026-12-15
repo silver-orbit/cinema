@@ -9,7 +9,9 @@ type AuditLogRow = {
   actor_id: string;
   action: AuditLog['action'];
   target_type: AuditLog['targetType'];
-  target_id: string;
+  target_id: string | null;
+  target_key: string | null;
+  cinema_id: string | null;
   changes: AuditLog['changes'];
   reason: string | null;
   ip_address: string | null;
@@ -34,7 +36,9 @@ export class AuditLogsRepository {
       actor_id: log.actorId,
       action: log.action,
       target_type: log.targetType,
-      target_id: log.targetId,
+      target_id: log.targetId ?? null,
+      target_key: log.targetKey ?? null,
+      cinema_id: log.cinemaId ?? null,
       changes: log.changes ?? null,
       reason: log.reason ?? null,
       ip_address: log.ipAddress ?? null,
@@ -87,6 +91,8 @@ function toAuditLog(row: AuditLogRow): AuditLog {
     action: row.action,
     targetType: row.target_type,
     targetId: row.target_id,
+    targetKey: row.target_key,
+    cinemaId: row.cinema_id,
     changes: row.changes,
     reason: row.reason,
     ipAddress: row.ip_address,

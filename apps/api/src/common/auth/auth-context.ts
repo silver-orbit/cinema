@@ -5,4 +5,5 @@ export type AuthContext = {
   userId: string;
   sessionId: string;
   role: Role;
+  cinemaId?: string;
 };

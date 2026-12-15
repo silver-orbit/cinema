@@ -4,7 +4,7 @@ import type { SessionRevokedReason } from '@/modules/auth';
 
 /** Sessions of users, owned by the auth module. */
 export interface UserSessions {
-  /** Signs the user out everywhere; access tokens already issued last until they expire. */
+  /** Signs the user out everywhere; permission routes check the session again. */
   revokeSessions(
     trx: Knex.Transaction,
     userId: string,

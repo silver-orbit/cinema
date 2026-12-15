@@ -6,7 +6,7 @@ import type { Logger } from 'pino';
 import { afterAll } from 'vitest';
 import { createDb, type Db } from '@repo/backend/database';
 import { createRedis, type RedisClient } from '@repo/backend/redis';
-import type { Role } from '@repo/contracts';
+import { isCinemaRole, type Role } from '@repo/contracts';
 import { createApp } from '@/app';
 import { AccessTokenService } from '@/common/auth';
 import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME, type Env } from '@/config';
@@ -66,6 +66,7 @@ export async function bearer(role: Role, userId = TEST_USER_ID): Promise<string>
   const token = await new AccessTokenService(testConfig().auth.jwt).issue({
     userId,
     sessionId: randomUUID(),
+    cinemaId: isCinemaRole(role) ? randomUUID() : undefined,
     role,
   });
   return `Bearer ${token}`;
@@ -79,4 +80,23 @@ export async function serve(app: Express): Promise<string> {
     server.close();
   });
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+export async function adminBearer(db: Db, userId: string) {
+  const sessionId = randomUUID();
+  const later = new Date(Date.now() + 600000);
+  await db('auth_sessions').insert({
+    id: sessionId,
+    user_id: userId,
+    remember: false,
+    last_refreshed_at: new Date(),
+    idle_expires_at: later,
+    absolute_expires_at: later,
+  });
+  const token = await new AccessTokenService(testConfig().auth.jwt).issue({
+    userId,
+    sessionId,
+    role: 'admin',
+  });
+  return 'Bearer ' + token;
 }

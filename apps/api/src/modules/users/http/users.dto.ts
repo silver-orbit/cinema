@@ -39,6 +39,11 @@ export const createUserBodySchema = z
     email: emailSchema.openapi({ type: 'string', format: 'email', maxLength: 254 }),
     fullName: z.string().trim().min(1).max(100),
     role: z.enum(EMPLOYEE_ROLES),
+    cinemaId: z
+      .uuid()
+      .toLowerCase()
+      .optional()
+      .describe('Required for staff and managers. Omit for admins.'),
     password: newPasswordSchema,
   })
   .openapi('CreateUserRequest');
@@ -63,8 +68,22 @@ export const updateUserBodySchema = z
   .openapi('UpdateUserRequest');
 export type UpdateUserBody = z.infer<typeof updateUserBodySchema>;
 
+export const changeUserCinemaBodySchema = z
+  .object({ cinemaId: z.uuid().toLowerCase() })
+  .openapi('ChangeUserCinemaRequest');
+export type ChangeUserCinemaBody = z.infer<typeof changeUserCinemaBodySchema>;
+
 export const changeUserRoleBodySchema = z
-  .object({ role: z.enum(ROLES) })
+  .object({
+    role: z.enum(ROLES),
+    cinemaId: z
+      .uuid()
+      .toLowerCase()
+      .optional()
+      .describe(
+        'Required when entering a cinema role. Omit to keep the current cinema between staff and manager, or clear it for admin/customer.',
+      ),
+  })
   .openapi('ChangeUserRoleRequest');
 export type ChangeUserRoleBody = z.infer<typeof changeUserRoleBodySchema>;
 
@@ -96,6 +115,7 @@ const userAdminDtoSchema = z
     phone: z.string().nullable(),
     dateOfBirth: z.iso.date().nullable(),
     role: z.enum(ROLES),
+    cinemaId: z.uuid().nullable(),
     status: z.enum(USER_STATUSES),
     emailVerified: z.boolean(),
     hasPassword: z.boolean(),
@@ -126,6 +146,7 @@ export function toUserAdminDto(user: AdminUser): UserAdminDto {
     phone: user.phone,
     dateOfBirth: user.dateOfBirth,
     role: user.role,
+    cinemaId: user.cinemaId,
     status: user.status,
     emailVerified: user.emailVerifiedAt !== null,
     hasPassword: user.providers.includes('password'),

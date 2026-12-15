@@ -4,6 +4,7 @@ import type { AdminUsersController } from './admin-users.controller';
 import {
   banUserBodySchema,
   changeUserRoleBodySchema,
+  changeUserCinemaBodySchema,
   createUserBodySchema,
   resetUserPasswordBodySchema,
   listUsersQuerySchema,
@@ -34,12 +35,12 @@ export function adminUsersRoutes(users: AdminUsersController) {
       summary: 'Create an employee account (admin)',
       description:
         'For staff, managers and admins; customers register themselves. The email counts as ' +
-        'verified and no mail is sent. Returns 409 USER.EMAIL_TAKEN.',
+        'verified and no mail is sent. Requires cinemaId for staff and managers only. Returns 404 USER.CINEMA_NOT_FOUND, 422 USER.INVALID_CINEMA or 409 USER.EMAIL_TAKEN.',
       access: 'users:create',
       request: { body: createUserBodySchema },
       response: userAdminResponseSchema,
       status: 201,
-      errors: [409],
+      errors: [404, 409, 422],
       handler: ({ body, auth, req }) => users.create(body, auth, req),
     }),
 
@@ -72,13 +73,26 @@ export function adminUsersRoutes(users: AdminUsersController) {
     }),
 
     route({
+      method: 'put',
+      path: '/:id/cinema',
+      operationId: 'changeUserCinema',
+      summary: 'Assign a staff member or manager to a cinema (admin)',
+      description:
+        'Reassigning revokes all sessions. Repeating the current assignment is safe. Returns 404 USER.NOT_FOUND or USER.CINEMA_NOT_FOUND, or 422 USER.INVALID_CINEMA.',
+      access: 'users:update-cinema',
+      request: { params: idParamsSchema, body: changeUserCinemaBodySchema },
+      response: userAdminResponseSchema,
+      errors: [404, 422],
+      handler: ({ params, body, auth, req }) => users.changeCinema(params.id, body, auth, req),
+    }),
+
+    route({
       method: 'patch',
       path: '/:id/role',
       operationId: 'changeUserRole',
       summary: "Change a user's role (admin)",
       description:
-        'Signs the user out of every device. Access tokens already issued keep the old role until ' +
-        'they expire (15 minutes). Returns 404 USER.NOT_FOUND, or 422 USER.CANNOT_CHANGE_OWN_ROLE ' +
+        'Updates role and cinema together and revokes sessions. Returns 404 USER.NOT_FOUND or USER.CINEMA_NOT_FOUND, 422 USER.INVALID_CINEMA, USER.CANNOT_CHANGE_OWN_ROLE ' +
         'or USER.LAST_ADMIN.',
       access: 'users:update-role',
       request: { params: idParamsSchema, body: changeUserRoleBodySchema },
@@ -93,8 +107,7 @@ export function adminUsersRoutes(users: AdminUsersController) {
       operationId: 'banUser',
       summary: 'Ban a user (admin)',
       description:
-        'Signs the user out of every device and blocks signing in. Access tokens already issued ' +
-        'last until they expire (15 minutes). Returns 404 USER.NOT_FOUND, 409 USER.ALREADY_BANNED, ' +
+        'Signs the user out of every device and blocks signing in. Permission routes reject revoked sessions. Returns 404 USER.NOT_FOUND, 409 USER.ALREADY_BANNED, ' +
         'or 422 USER.CANNOT_BAN_SELF or USER.LAST_ADMIN.',
       access: 'users:ban',
       request: { params: idParamsSchema, body: banUserBodySchema },
