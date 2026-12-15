@@ -73,6 +73,10 @@ Migration đầu tạo 7 bảng và ba loại ghế STANDARD, VIP, COUPLE. Migra
 
 PostgreSQL 17 cần `btree_gist` cho exclusion trên UUID phòng và khoảng thời gian. Migration dùng extension đã cài hoặc cài trong schema `extensions` dùng chung. Nếu role API thiếu quyền, quản trị viên cần cài trước và cấp quyền dùng schema phù hợp. Khi rollback, Knex đảo **cả batch** theo thứ tự ngược và giữ extension. Kiểm tra batch trước khi rollback vì các bảng catalog cùng dữ liệu trong đó sẽ bị xóa.
 
+### Hằng và kiểu catalog
+
+Dùng [@repo/contracts](../../packages/contracts/README.md#catalog) cho `DIMENSIONS`, `EXPERIENCES`, `MOVIE_GENRES` và `WEEKDAYS`. Các kiểu tương ứng là `Dimension`, `Experience`, `MovieGenre` và `Weekday`. Import bằng `import type` khi chỉ khai báo kiểu cho model. DTO và form có thể dùng trực tiếp các mảng giá trị.
+
 ### Repository catalog
 
 Trong cùng module, service gọi trực tiếp repository. Với dữ liệu của module khác, service khai báo [port](../architecture/backend.md#port) và nhận phần triển khai qua constructor.

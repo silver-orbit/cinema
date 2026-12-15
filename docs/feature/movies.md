@@ -76,7 +76,7 @@ erDiagram
 ```
 
 - Tra cứu TMDB chỉ điền form. Khi admin lưu, DB chặn trùng slug và `tmdb_id` nếu có. Mảng tên diễn viên và đạo diễn giữ thứ tự hiển thị. Thể loại nằm trong `movies.genres`, ví dụ `["Action", "Sci-Fi"]`.
-- BE khai báo [MOVIE_GENRES](../../apps/api/src/modules/movies/model/movies.model.ts). Khi triển khai form phim, dùng `z.array(z.enum(MOVIE_GENRES))` để kiểm tra tên. Chuẩn hóa tên từ TMDB trước khi điền form, ví dụ `Science Fiction` thành `Sci-Fi`. Lưu thay đổi thể loại cùng phim và ghi audit `movie.update` khi sửa.
+- BE và FE dùng chung `MOVIE_GENRES` từ [@repo/contracts](../../packages/contracts/README.md#catalog). Khi triển khai form phim, dùng `z.array(z.enum(MOVIE_GENRES))` để kiểm tra tên. Chuẩn hóa tên từ TMDB trước khi điền form, ví dụ `Science Fiction` thành `Sci-Fi`. Lưu thay đổi thể loại cùng phim và ghi audit `movie.update` khi sửa.
 - DB giữ thứ tự, mặc định mảng rỗng và chặn mảng nhiều chiều, phần tử NULL, chuỗi rỗng hoặc tên trùng. Lọc phim theo một thể loại bằng `genres @> ARRAY[?]::text[]`.
 - Phim published cần thời lượng dương, ngày khởi chiếu, phân loại tuổi và poster. Service kiểm tra thêm phiên bản active. Trạng thái đang chiếu và sắp chiếu được suy ra khi đọc catalog.
 - Mã ngôn ngữ gồm hai chữ cái thường. Trong cùng phim, tổ hợp định dạng, trải nghiệm, tiếng thoại và phụ đề là duy nhất. `NULLS NOT DISTINCT` chặn tạo hai bản giống nhau cùng thiếu phụ đề. Dùng [reader suất](guide.md#reader-cho-các-module) trước khi sửa hoặc ngừng phiên bản đã xếp lịch.

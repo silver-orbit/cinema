@@ -28,6 +28,24 @@ Thêm vào `package.json` của app (backend hoặc web):
 | `COMMON_ERROR_CODE`, `CommonErrorCode` | Hằng, kiểu | Mã lỗi chung. Backend dùng cho exception, web dùng để chọn thông báo |
 | `REQUEST_ID_HEADER` | Hằng | Tên header `x-request-id` dùng để trả lại, chuyển tiếp và đọc request ID |
 | `passwordSchema` | Schema | Mật khẩu mới dài 8–72 byte UTF-8. Web và API dùng chung |
+| `DIMENSIONS`, `Dimension` | Hằng, kiểu | Định dạng phim 2D hoặc 3D |
+| `EXPERIENCES`, `Experience` | Hằng, kiểu | Trải nghiệm chiếu của phòng, phiên bản phim và bảng giá |
+| `MOVIE_GENRES`, `MovieGenre` | Hằng, kiểu | Tên thể loại dùng trong form phim và bộ lọc |
+| `WEEKDAYS`, `Weekday` | Hằng, kiểu | Thứ ISO từ 1 (thứ Hai) đến 7 (Chủ nhật) theo ngày kinh doanh |
+
+### Catalog
+
+API và web import các [danh sách catalog](src/catalog/) từ `@repo/contracts`. API dùng `z.enum(DIMENSIONS)` hoặc `z.array(z.enum(MOVIE_GENRES))` trong DTO. Web dùng các mảng để dựng lựa chọn trên form. Orval sinh kiểu request và response từ OpenAPI.
+
+```ts
+import { EXPERIENCES, WEEKDAYS, type Dimension } from '@repo/contracts';
+
+const dimension: Dimension = '3D';
+const experienceOptions = EXPERIENCES.map((value) => ({ value, label: value }));
+const weekend = WEEKDAYS.filter((day) => day >= 6);
+```
+
+Khi thay đổi danh sách, kiểm tra các ràng buộc PostgreSQL tương ứng. Migration giữ giá trị cố định tại thời điểm tạo để chạy lại được trên dữ liệu cũ.
 
 ### Backend: trả response
 

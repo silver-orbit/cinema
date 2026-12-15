@@ -1,7 +1,4 @@
-import type { Dimension, Experience } from '@/common/screening-format';
-
-export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
+import type { Dimension, Experience, Weekday } from '@repo/contracts';
 
 export type PriceList = {
   id: string;

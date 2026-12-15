@@ -1,4 +1,4 @@
-import type { Dimension, Experience } from '@/common/screening-format';
+import type { Dimension, Experience } from '@repo/contracts';
 
 export const MOVIE_VERSION_STATUSES = ['active', 'inactive'] as const;
 export type MovieVersionStatus = (typeof MOVIE_VERSION_STATUSES)[number];

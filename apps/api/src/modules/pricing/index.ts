@@ -5,5 +5,4 @@ export type {
   DimensionSurcharge,
   ExperienceSurcharge,
   WeekdaySurcharge,
-  Weekday,
 } from './model/price-lists.model';

@@ -1,4 +1,4 @@
-import type { Experience } from '@/common/screening-format';
+import type { Experience } from '@repo/contracts';
 
 export const ROOM_STATUSES = ['draft', 'active', 'inactive', 'closed'] as const;
 export type RoomStatus = (typeof ROOM_STATUSES)[number];
