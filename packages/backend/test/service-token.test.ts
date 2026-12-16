@@ -74,6 +74,32 @@ describe('service tokens', () => {
     expect(setHeader).not.toHaveBeenCalled();
   });
 
+  it('signs and verifies a payment:create token for the payment audience', async () => {
+    const paymentGuard = requireServiceToken({
+      audience: 'payment',
+      scope: 'payments:create',
+      trustedKeys: { api: publicKey },
+    });
+    const token = await signAsApi('payment', 'payments:create');
+    expect(decodeJwt(token)).toEqual({
+      iss: 'api',
+      aud: 'payment',
+      scope: 'payments:create',
+      iat: now,
+      exp: now + 60,
+    });
+
+    const setHeader = vi.fn();
+    const next = vi.fn();
+    await paymentGuard(
+      { headers: { authorization: `Bearer ${token}` } } as Request,
+      { setHeader } as unknown as Response,
+      next,
+    );
+    expect(next).toHaveBeenCalledExactlyOnceWith();
+    expect(setHeader).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['iat exactly 5 seconds in the future', now + 5, now + 65],
     ['exp exactly 5 seconds in the past', now - 65, now - 5],
@@ -90,6 +116,7 @@ describe('service tokens', () => {
     ['a negative lifetime', { exp: now - 1 }],
     ['a wrong audience', { aud: 'payment' }],
     ['a wrong scope', { scope: 'other' }],
+    ['a valid scope for a different endpoint', { scope: 'payments:create' }],
     ['an untrusted issuer even with the API key', { iss: 'payment' }],
     ['an inherited issuer name', { iss: 'constructor' }],
     ['no issuer', { iss: undefined }],
