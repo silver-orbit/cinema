@@ -137,7 +137,7 @@ export class MoviesService {
    */
   publish(id: string, actor: AuditContext): Promise<Movie> {
     return this.write(async (trx) => {
-      // FOR UPDATE also waits out version writes, which hold the movie FOR SHARE.
+      // FOR UPDATE also waits out version writes, which lock the parent movie.
       const movie = await this.movies.lockById(trx, id);
       if (!movie) throw notFound();
       if (movie.status === 'published') return movie;

@@ -57,7 +57,8 @@ export function movieVersionsRoutes(versions: MovieVersionsController) {
           'Missing fields are kept; subtitleLanguageCode: null removes the subtitles. ' +
           'Returns 404 MOVIE_VERSION.NOT_FOUND, 409 MOVIE_VERSION.DUPLICATE, ' +
           '409 MOVIE_VERSION.IN_USE when the format or a language changes after any screening referenced the version, cancelled ones included, ' +
-          'and 409 MOVIE_VERSION.SCHEDULED when deactivating it while screenings are running or upcoming.',
+          'and 409 MOVIE_VERSION.SCHEDULED when deactivating it while screenings are running or upcoming. ' +
+          'Returns 409 MOVIE_VERSION.LAST_ACTIVE if a published movie would lose its last active version.',
         access: 'movie-versions:manage',
         request: { params, body: updateMovieVersionBodySchema },
         response: movieVersionResponseSchema,
@@ -70,7 +71,8 @@ export function movieVersionsRoutes(versions: MovieVersionsController) {
         operationId: 'deleteMovieVersion',
         summary: 'Delete an unused movie version (admin)',
         description:
-          'Returns 404 MOVIE_VERSION.NOT_FOUND or 409 MOVIE_VERSION.IN_USE when any screening references it, cancelled ones included. Deactivate it instead.',
+          'Returns 404 MOVIE_VERSION.NOT_FOUND or 409 MOVIE_VERSION.IN_USE when any screening references it, cancelled ones included. Deactivate it instead. ' +
+          'Returns 409 MOVIE_VERSION.LAST_ACTIVE if a published movie would lose its last active version.',
         access: 'movie-versions:manage',
         request: { params },
         status: 204,

@@ -58,6 +58,56 @@ async function schedule(fixture: Awaited<ReturnType<typeof readyMovie>>, hours: 
   });
 }
 
+describe('published movie versions', () => {
+  const deactivate = (id: string) =>
+    request(app)
+      .patch(`/api/v1/movie-versions/${id}`)
+      .set('authorization', token)
+      .send({ status: 'inactive' });
+  const remove = (id: string) =>
+    request(app).delete(`/api/v1/movie-versions/${id}`).set('authorization', token);
+
+  it('protects the last active version until archive and ignores inactive alternatives', async () => {
+    const { movieId, versionId, version } = await readyMovie();
+    const inactiveId = randomUUID();
+    await db('movie_versions').insert({
+      ...version,
+      id: inactiveId,
+      audio_language_code: 'vi',
+      status: 'inactive',
+    });
+    await post(movieId, 'publish').expect(200);
+    for (const change of [deactivate, remove]) {
+      const response = await change(versionId).expect(409);
+      expect(response.body).toMatchObject({ code: 'MOVIE_VERSION.LAST_ACTIVE' });
+    }
+    expect(await auditActions(versionId)).toEqual([]);
+    await remove(inactiveId).expect(204);
+    await post(movieId, 'archive').expect(200);
+    await deactivate(versionId).expect(200);
+    await remove(versionId).expect(204);
+    await post(movieId, 'publish').expect(422);
+  });
+
+  it('keeps one active version when deletion and deactivation race', async () => {
+    const { movieId, versionId, version } = await readyMovie();
+    const otherId = randomUUID();
+    await db('movie_versions').insert({ ...version, id: otherId, audio_language_code: 'vi' });
+    await post(movieId, 'publish').expect(200);
+    const [patch, deletion] = await Promise.all([deactivate(versionId), remove(otherId)]);
+    expect([
+      [200, 409],
+      [409, 204],
+    ]).toContainEqual([patch.status, deletion.status]);
+    expect((patch.status === 409 ? patch : deletion).body).toMatchObject({
+      code: 'MOVIE_VERSION.LAST_ACTIVE',
+    });
+    expect(
+      await db('movie_versions').where({ movie_id: movieId, status: 'active' }).select('id'),
+    ).toHaveLength(1);
+  });
+});
+
 describe('publish', () => {
   it('lists every missing field and the missing version at once', async () => {
     const id = randomUUID();
