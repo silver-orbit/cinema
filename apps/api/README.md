@@ -76,6 +76,10 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
 | PUT | `/api/v1/rooms/{id}/layout-draft` | Lưu toàn bộ lưới và ghế. Trả layout đã đánh nhãn |
 | POST | `/api/v1/rooms/{id}/layout-draft/publish` | Gửi expectedDraftId và expectedUpdatedAt của draft đã lưu. Bản cũ trả 409 LAYOUT.CHANGED nếu draft đã thay đổi |
+| GET | `/api/v1/seat-types` | Danh sách loại ghế (`staff`/`manager`/`admin`, quyền `seat-types:read`), hỗ trợ `q`, `width`, `maxOccupancy`, `page`, `limit`, `sort` |
+| POST | `/api/v1/seat-types` | Admin tạo loại ghế mới (`code` chuẩn hóa chữ hoa, `width` và `maxOccupancy` nguyên 1–4 độc lập), trả `201`. Trùng mã trả `409 SEAT_TYPE.CODE_TAKEN` |
+| PATCH | `/api/v1/seat-types/{code}` | Admin sửa tên hoặc kích thước/sức chứa (`code` bất biến). Chặn đổi `width`/`maxOccupancy` khi đã có ghế dùng (`409 SEAT_TYPE.IN_USE`), vẫn cho đổi `name` |
+| DELETE | `/api/v1/seat-types/{code}` | Admin xóa loại ghế chưa được ghế hoặc bảng giá tham chiếu, trả `204`. Đang dùng trả `409 SEAT_TYPE.IN_USE` |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
@@ -116,6 +120,8 @@ Các module khác nhận `AuthService` qua composition để gọi `createSessio
 Module `auth` còn cung cấp `OtpService` và `RedisOtpStore` (dùng chung cho xác thực email, quên mật khẩu và đổi email; không có endpoint riêng). Mã OTP gồm 6 chữ số, băm bằng HMAC-SHA256 với `AUTH_OTP_SECRET` và chỉ lưu trong Redis (`ttl = 600s`, `cooldown = 60s`, tối đa 5 lần nhập sai); kiểm mã trước khi mở transaction Postgres và cấp mã sau khi commit. Lỗi dùng chung gồm `422 AUTH.OTP_INVALID`, `422 AUTH.OTP_ATTEMPTS_EXCEEDED`, `429 AUTH.OTP_RESEND_TOO_SOON` (kèm `Retry-After`) và `503 SERVICE_UNAVAILABLE` khi Redis không phản hồi. Xem [thiết kế OTP trong Redis](../../docs/architecture/redis.md#otp).
 
 Thao tác ghi của nhân viên phải gọi `AuditLogsService.record(trx, { actorId, action, targetType, targetId, changes, reason, ipAddress, requestId })` (module `audit-logs`) trong cùng transaction: ghi log lỗi thì thao tác cũng rollback. Tạo `changes` bằng `diffChanges(before, after, fields)`, hàm này chỉ giữ trường đã đổi và luôn bỏ mật khẩu, hash. Thêm `action` hoặc `targetType` mới thì sửa `audit-logs.model.ts` và viết migration đổi `CHECK`.
+
+Quản lý loại ghế (`/api/v1/seat-types`): `GET` dùng quyền `seat-types:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `seat-types:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa theo `seatTypeCodeSchema` và bất biến sau khi tạo; `width` (số ô trên lưới) và `maxOccupancy` (sức chứa người) là hai số nguyên `1–4` độc lập. Không cho đổi `width`/`maxOccupancy` khi đã có bản ghi trong `seats` và không cho xóa khi đang bị `seats` hoặc `seat_prices` tham chiếu (`409 SEAT_TYPE.IN_USE`). Mọi thao tác ghi đều ghi audit (`seat_type.create`, `seat_type.update`, `seat_type.delete`) bằng `targetKey: code` trong cùng transaction.
 
 ## Bảng dữ liệu (schema `api`)
 
