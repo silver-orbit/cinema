@@ -173,11 +173,36 @@ erDiagram
 | Ngày kinh doanh | 20/12/2026 | Ngày kinh doanh bắt đầu lúc 05:00. Suất 01:00 sáng 21/12 vẫn thuộc ngày 20/12. |
 | Mở bán | 17/12 lúc 05:00 | Nếu draft để trống, publish điền 05:00 trước `show_date` ba ngày lịch. Giữ giá trị nhập tay hợp lệ. |
 | Bắt đầu | 20/12 lúc 19:00 | Giờ in trên lịch. |
-| Đóng bán | 20/12 lúc 19:00 | Ví dụ dùng chính giờ bắt đầu. Giới hạn bán muộn do service quyết định. |
+| Đóng bán | 20/12 lúc 19:15 | Sau giờ bắt đầu 15 phút hoặc khi hết phim, lấy mốc sớm hơn. |
 | Hết phim | 20/12 lúc 21:10 | Bắt đầu + 10 phút quảng cáo + 120 phút phim. |
 | Phòng trống | 20/12 lúc 21:25 | Ví dụ dọn 15 phút. Suất tiếp theo cùng phòng bắt đầu đúng 21:25 là hợp lệ. |
 
-**Trạng thái lưu và trạng thái trả về.** DB lưu vòng đời quản trị. API ưu tiên draft/cancelled, sau đó suy `completed` khi đã hết phim, `started` khi đã bắt đầu. Trước giờ chiếu có thể hiển thị chờ mở bán, đang bán hoặc đã đóng bán. Trả thêm `canBook` dựa trên published và `sales_open_at <= now < sales_close_at` cùng các điều kiện vận hành. Nếu cho bán muộn, suất started vẫn có thể nhận đơn trong số phút được phép. Thay đổi thời lượng phim về sau giữ nguyên snapshot của suất đã chốt.
+#### API lập lịch và mở bán
+
+Các đường dẫn dưới đây có tiền tố `/api/v1`. Quyền `showtimes:manage` dành cho admin toàn chuỗi và manager tại rạp được gán. API trả 404 khi phòng hoặc suất thuộc rạp khác. Các thao tác ghi audit trong cùng transaction.
+
+| Endpoint | Dữ liệu gửi | Kết quả |
+| --- | --- | --- |
+| `POST /showtimes` | `roomId`, `movieVersionId`, `startAt`. Có thể nhập `prerollMinutes` và `salesOpenAt` | 201, draft giữ chỗ trong lịch phòng. API suy ra rạp, phim, layout và thời lượng. |
+| `POST /showtimes/:id/publish` | Không có body | 200, chốt layout mới nhất và điền giờ mở bán nếu còn trống. Chỉ áp dụng cho draft chưa bắt đầu. |
+| `PATCH /showtimes/:id/sales-window` | `salesOpenAt` là thời điểm trước giờ chiếu hoặc `null` | 200, `null` xóa giờ trên draft hoặc khôi phục mặc định trên suất đã publish. Mốc đã qua khiến suất published mở bán ngay. |
+
+Gửi thời gian ISO 8601 có `Z` hoặc độ lệch múi giờ, ví dụ `2026-12-21T01:00:00+07:00`. Giờ bắt đầu phải ở tương lai, đúng lưới 5 phút. Quảng cáo từ 0 đến 30 phút nguyên, mặc định 10. Giữ nguyên số phút phim khi tính giờ kết thúc và cộng 15 phút dọn phòng. Hai phòng khác nhau có thể chiếu cùng phim cùng giờ.
+
+Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules/showtimes/http/showtimes.dto.ts). DB lưu `status` là `draft`, `published` hoặc `cancelled`. Khi đọc, `phase` giữ nguyên draft và cancelled. Với published, giá trị lần lượt là `scheduled`, `started`, `completed` theo `startAt` và `endAt`. Trường `isOnSale` chỉ đúng khi published và `salesOpenAt <= now < salesCloseAt`. Suất đã bắt đầu vẫn có thể đang bán. Khi giữ ghế phải kiểm tra lại thời gian và tình trạng ghế tại server.
+
+| HTTP | Mã lỗi và cách xử lý |
+| --- | --- |
+| 400 / 401 / 403 | Kiểm tra payload, phiên đăng nhập và quyền quản lý suất. |
+| 404 | `SHOWTIME.NOT_FOUND`, `SHOWTIME.ROOM_NOT_FOUND`, `SHOWTIME.VERSION_NOT_FOUND`. Kiểm tra ID và rạp của tài khoản. |
+| 409 | `SHOWTIME.SCHEDULE_CONFLICT` khi đụng lịch kể cả lúc dọn phòng. `SHOWTIME.INVALID_STATUS` khi trạng thái hoặc liên kết draft đã đổi. `SHOWTIME.SALES_LOCKED` khi đã đến giờ mở bán, kể cả sau khi đóng bán. |
+| 422 | `SHOWTIME.INVALID_TIME`, `SHOWTIME.INVALID_ROOM`, `SHOWTIME.INVALID_VERSION`, `SHOWTIME.FORMAT_MISMATCH` hoặc `SHOWTIME.MISSING_PRICE`. Kiểm tra giờ, trạng thái catalog, định dạng và giá cho từng loại ghế active. Giá 0 hợp lệ. |
+
+#### Dùng lại trong các issue sau
+
+- #116 dùng `resolveSchedule`, `scheduleTimes`, `checkSalesOpenAt` và `scheduleConflict` khi sửa draft. Khóa rạp, phòng, layout, phim và phiên bản trước khi khóa suất. Đọc lại draft sau khi khóa. Giữ nguyên thời lượng đã chốt khi publish.
+- #111 dùng `ShowtimesService.lockScoped` trong transaction để khóa suất theo phạm vi rạp. #117 và #148 dùng [screeningPhase và isOnSale](../../apps/api/src/modules/showtimes/services/schedule.policy.ts) với cùng một mốc thời gian cho mỗi lần đọc.
+- #108 dùng [calculateSeatPrice](../../apps/api/src/modules/pricing/services/pricing.policy.ts). Khi publish, `SchedulePricingReader` kiểm tra các loại ghế active trên layout mới nhất theo ngày kinh doanh. Mỗi thành phần ưu tiên bảng giá rạp rồi đến bảng toàn chuỗi. Thiếu giá gốc thì giữ draft.
 
 #### Ràng buộc và cách ghi
 

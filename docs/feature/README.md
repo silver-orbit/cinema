@@ -24,12 +24,11 @@ Chỉ cụm rạp `active` hiển thị cho khách và nhận suất mới. Tr�
 
 ```mermaid
 stateDiagram-v2
-  draft --> on_sale
-  on_sale --> started
-  started --> completed
-  draft --> cancelled
-  on_sale --> cancelled
+  draft --> published
+  published --> cancelled
 ```
+
+Xem [API lập lịch và mở bán](movies.md#api-lập-lịch-và-mở-bán). Suất đã publish có thể chưa mở bán. Trạng thái chiếu và thời gian bán được tính tại thời điểm đọc. Thao tác hủy thuộc #111.
 
 **Đơn đặt vé**
 

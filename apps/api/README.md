@@ -141,6 +141,10 @@ Trong `cinemas` và `movies`, service dùng repository của module. Khi cần k
 
 Xem [contract editor và cách tái sử dụng layout](../../docs/feature/cinemas.md#api-sơ-đồ-phòng). Chạy `npm run test:int -- test/modules/cinemas/http/layout.routes.int.test.ts` để kiểm tra lưu đồng thời, publish và rollback khi ghi audit thất bại.
 
+### Suất chiếu
+
+Xem [API lập lịch và mở bán](../../docs/feature/movies.md#api-lập-lịch-và-mở-bán). Chạy `npm run test:int -- test/modules/showtimes` để kiểm tra quyền theo rạp, xung đột lịch, giá, layout và audit. Bộ test tự tạo dữ liệu bằng [fixture catalog](test/support/factories/catalog.ts) trên schema riêng.
+
 ## Test
 
 Test của API đặt theo cấu trúc `src/`, ví dụ `test/modules/movies/http/movies.routes.int.test.ts`. Dùng alias `@test/support/` cho helper và fixture. Chạy `npm run test:e2e` cho các file `*.e2e.test.ts` khi có. Xem [quy ước test](../../docs/convention/testing.md).
