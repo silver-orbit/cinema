@@ -194,6 +194,15 @@ describe('SeatTypesService', () => {
     });
   });
 
+  it('preserves unrelated foreign key errors raised by audit logging', async () => {
+    const row = makeSeatType({ code: 'VIP' });
+    const { service, audit } = setup({ initial: [row] });
+    const error = pgError('23503', 'audit_logs_actor_id_fkey');
+    audit.record.mockRejectedValueOnce(error);
+
+    await expect(service.delete(row.code, actor)).rejects.toBe(error);
+  });
+
   it.each(['seats_seat_type_code_fkey', 'seat_prices_seat_type_code_fkey'])(
     'blocks deleting a seat type referenced by %s with 409 SEAT_TYPE.IN_USE',
     async (constraint) => {

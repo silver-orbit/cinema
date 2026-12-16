@@ -1,6 +1,7 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
+import { fromConstraint, type ConstraintErrors } from '@/common/errors';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
 import { CinemaException, type CinemaErrorCode } from '../cinemas.errors';
 import {
@@ -28,7 +29,7 @@ const CONSTRAINT_ERRORS = {
     price_lists_cinema_id_fkey: ['CINEMA.IN_USE', 'Remove cinema price lists first'],
     audit_logs_cinema_id_fkey: ['CINEMA.IN_USE', 'Audit history references this cinema'],
   },
-} as const satisfies Record<string, Record<string, readonly [CinemaErrorCode, string, string?]>>;
+} as const satisfies ConstraintErrors<CinemaErrorCode>;
 
 export class CinemasService {
   constructor(
@@ -154,35 +155,11 @@ export class CinemasService {
     try {
       return await this.db.transaction(work);
     } catch (err) {
-      throw toConflict(err) ?? err;
+      throw fromConstraint(err, CONSTRAINT_ERRORS, CinemaException) ?? err;
     }
   }
 }
 
 function notFound() {
   return new CinemaException('CINEMA.NOT_FOUND', 'Cinema not found');
-}
-
-function toConflict(err: unknown): CinemaException | undefined {
-  if (typeof err !== 'object' || err === null) return undefined;
-  const { code, constraint } = err as { code?: unknown; constraint?: unknown };
-  if (typeof code !== 'string') return undefined;
-  if (typeof constraint === 'string') {
-    const byConstraint: Record<string, readonly [CinemaErrorCode, string, string?]> | undefined =
-      CONSTRAINT_ERRORS[code as keyof typeof CONSTRAINT_ERRORS];
-    const match = byConstraint?.[constraint];
-    if (match) {
-      const [errorCode, message, field] = match;
-      return new CinemaException(errorCode, message, field, err);
-    }
-  }
-  if (code === '23503') {
-    return new CinemaException(
-      'CINEMA.IN_USE',
-      'Cinema is referenced by other records',
-      undefined,
-      err,
-    );
-  }
-  return undefined;
 }

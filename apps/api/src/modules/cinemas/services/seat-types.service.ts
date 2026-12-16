@@ -1,5 +1,6 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
+import { fromConstraint, type ConstraintErrors } from '@/common/errors';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
 import { SeatTypeException, type SeatTypeErrorCode } from '../seat-types.errors';
 import {
@@ -20,7 +21,7 @@ const CONSTRAINT_ERRORS = {
     seats_seat_type_code_fkey: ['SEAT_TYPE.IN_USE', 'Seats in room layouts use this seat type'],
     seat_prices_seat_type_code_fkey: ['SEAT_TYPE.IN_USE', 'Price lists reference this seat type'],
   },
-} as const satisfies Record<string, Record<string, readonly [SeatTypeErrorCode, string, string?]>>;
+} as const satisfies ConstraintErrors<SeatTypeErrorCode>;
 
 export class SeatTypesService {
   constructor(
@@ -106,35 +107,11 @@ export class SeatTypesService {
     try {
       return await this.db.transaction(work);
     } catch (err) {
-      throw toConflict(err) ?? err;
+      throw fromConstraint(err, CONSTRAINT_ERRORS, SeatTypeException) ?? err;
     }
   }
 }
 
 function notFound() {
   return new SeatTypeException('SEAT_TYPE.NOT_FOUND', 'Seat type not found');
-}
-
-function toConflict(err: unknown): SeatTypeException | undefined {
-  if (typeof err !== 'object' || err === null) return undefined;
-  const { code, constraint } = err as { code?: unknown; constraint?: unknown };
-  if (typeof code !== 'string') return undefined;
-  if (typeof constraint === 'string') {
-    const byConstraint: Record<string, readonly [SeatTypeErrorCode, string, string?]> | undefined =
-      CONSTRAINT_ERRORS[code as keyof typeof CONSTRAINT_ERRORS];
-    const match = byConstraint?.[constraint];
-    if (match) {
-      const [errorCode, message, field] = match;
-      return new SeatTypeException(errorCode, message, field, err);
-    }
-  }
-  if (code === '23503') {
-    return new SeatTypeException(
-      'SEAT_TYPE.IN_USE',
-      'Seat type is referenced by other records',
-      undefined,
-      err,
-    );
-  }
-  return undefined;
 }
