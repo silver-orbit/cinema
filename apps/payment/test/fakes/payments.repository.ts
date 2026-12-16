@@ -21,12 +21,10 @@ export function createFakePaymentsRepository(
       const active = payments
         .filter(
           (item) =>
-            item.orderId === orderId &&
-            (item.status === 'pending' || item.status === 'succeeded'),
+            item.orderId === orderId && (item.status === 'pending' || item.status === 'succeeded'),
         )
         .sort(
-          (a, b) =>
-            b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
         )[0];
 
       return active ? clonePayment(active) : null;

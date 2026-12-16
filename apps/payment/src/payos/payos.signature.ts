@@ -48,6 +48,8 @@ export function derivePayosOrderCode(orderId: string, attempt = 0): number {
  * compatible with both direct-linked (<= 25 chars) and unlinked VietQR bank accounts (<= 9 chars).
  */
 export function formatPayosDescription(orderCode: number): string {
-  const tail = String(Math.trunc(Math.abs(orderCode))).slice(-7).padStart(7, '0');
+  const tail = String(Math.trunc(Math.abs(orderCode)))
+    .slice(-7)
+    .padStart(7, '0');
   return `DH${tail}`;
 }

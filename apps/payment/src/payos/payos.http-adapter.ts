@@ -212,11 +212,10 @@ export class PayosHttpAdapter implements PayosGateway {
 
   private toBusinessError(providerCode: string, httpStatus?: number): PayosGatewayError {
     if (providerCode === PAYOS_DUPLICATE_ORDER_CODE) {
-      return new PayosGatewayError(
-        'duplicate',
-        'PayOS payment link already exists for orderCode',
-        { providerCode, httpStatus },
-      );
+      return new PayosGatewayError('duplicate', 'PayOS payment link already exists for orderCode', {
+        providerCode,
+        httpStatus,
+      });
     }
 
     if (PAYOS_AUTH_CONFIG_CODES.has(providerCode)) {
