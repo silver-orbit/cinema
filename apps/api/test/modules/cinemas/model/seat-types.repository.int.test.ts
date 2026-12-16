@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { SeatTypesRepository } from '@/modules/cinemas/model/seat-types.repository';
-import { useTestDb } from '../../../database';
+import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 

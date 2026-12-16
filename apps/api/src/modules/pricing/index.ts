@@ -6,3 +6,5 @@ export type {
   ExperienceSurcharge,
   WeekdaySurcharge,
 } from './model/price-lists.model';
+export { calculateSeatPrice } from './services/pricing.policy';
+export { SchedulePricingReader } from './services/schedule-pricing';

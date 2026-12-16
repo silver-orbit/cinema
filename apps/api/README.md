@@ -131,7 +131,7 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 
 ### Phân rạp cho nhân viên
 
-`Me` và `UserAdmin` có `cinemaId` nullable. Khi cập nhật từ Sprint 1, xem [các bước backfill](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp) trước khi migrate. Sau hai migration catalog, migration thứ ba siết quyền và mở rộng audit. Xem [quy tắc role, JWT và scope](../../docs/feature/auth.md#vai-trò-và-quyền). Test bằng `npm run test:int -- test/cinema-scope.int.test.ts`.
+`Me` và `UserAdmin` có `cinemaId` nullable. Khi cập nhật từ Sprint 1, xem [các bước backfill](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp) trước khi migrate. Sau hai migration catalog, migration thứ ba siết quyền và mở rộng audit. Xem [quy tắc role, JWT và scope](../../docs/feature/auth.md#vai-trò-và-quyền). Test bằng `npm run test:int -- test/modules/users/http/admin-users.routes.cinema.int.test.ts`.
 
 ### Catalog
 
@@ -141,8 +141,14 @@ Trong `cinemas` và `movies`, service dùng repository của module. Khi cần k
 
 Xem [contract editor và cách tái sử dụng layout](../../docs/feature/cinemas.md#api-sơ-đồ-phòng). Chạy `npm run test:int -- test/modules/cinemas/http/layout.routes.int.test.ts` để kiểm tra lưu đồng thời, publish và rollback khi ghi audit thất bại.
 
+### Suất chiếu
+
+Xem [API lập lịch và mở bán](../../docs/feature/movies.md#api-lập-lịch-và-mở-bán). Chạy `npm run test:int -- test/modules/showtimes` để kiểm tra quyền theo rạp, xung đột lịch, giá, layout và audit. Bộ test tự tạo dữ liệu bằng [fixture catalog](test/support/factories/catalog.ts) trên schema riêng.
+
 ## Test
 
-`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
+Test của API đặt theo cấu trúc `src/`, ví dụ `test/modules/movies/http/movies.routes.int.test.ts`. Dùng alias `@test/support/` cho helper và fixture. Chạy `npm run test:e2e` cho các file `*.e2e.test.ts` khi có. Xem [quy ước test](../../docs/convention/testing.md).
 
-`npm test` chạy độc lập với Postgres và Redis; unit test luồng đặt lại mật khẩu nằm trong `test/auth/password.service.test.ts`. Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng, bao gồm `test/auth/password-reset.int.test.ts`. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/auth/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.
+`npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/support/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
+
+`npm test` chạy độc lập với Postgres và Redis; unit test luồng đặt lại mật khẩu nằm trong `test/modules/auth/services/password.service.test.ts`. Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng, bao gồm `test/modules/auth/http/auth.routes.password-reset.int.test.ts`. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/modules/auth/services/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.

@@ -4,9 +4,9 @@ import * as cinemas from '@/db/migrations/20261215000000_create_cinemas';
 import * as movies from '@/db/migrations/20261215000100_create_movies_and_showtimes';
 import * as users from '@/db/migrations/20261129000000_create_users';
 import * as auth from '@/db/migrations/20261206000000_add_auth';
-import { createCatalogFixture } from '../../factories/catalog';
-import { testDatabase, useTestDb } from '../../database';
-import { makeUserRow } from '../../factories/users';
+import { createCatalogFixture } from '@test/support/factories/catalog';
+import { testDatabase, useTestDb } from '@test/support/database';
+import { makeUserRow } from '@test/support/factories/users';
 
 const { db } = useTestDb();
 
