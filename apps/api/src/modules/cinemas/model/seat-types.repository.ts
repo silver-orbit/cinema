@@ -1,6 +1,15 @@
 import type { Db } from '@repo/backend/database';
+import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { SeatType } from './seat-types.model';
+import { toOffset, toOrderBy } from '@/common/requests';
+import type {
+  ListSeatTypesParams,
+  NewSeatType,
+  SeatType,
+  SeatTypeChanges,
+  SeatTypeEditableField,
+  SeatTypeSortField,
+} from './seat-types.model';
 
 const columns = [
   'code',
@@ -11,8 +20,36 @@ const columns = [
   'updated_at as updatedAt',
 ];
 
+/** The only columns a PATCH request can write; `code` is immutable. */
+const EDITABLE_COLUMNS: Record<SeatTypeEditableField, string> = {
+  name: 'name',
+  width: 'width',
+  maxOccupancy: 'max_occupancy',
+};
+
+const SORT_COLUMNS: Record<SeatTypeSortField, string> = {
+  code: 'code',
+  name: 'name',
+  width: 'width',
+  maxOccupancy: 'max_occupancy',
+  createdAt: 'created_at',
+};
+
 export class SeatTypesRepository {
   constructor(private readonly db: Db) {}
+
+  private byCode(code: string, db: Db) {
+    return db('seat_types').where({ code }).first<SeatType | undefined>(columns);
+  }
+
+  async findByCode(code: string, db: Db = this.db) {
+    return this.byCode(code, db);
+  }
+
+  /** Acquires FOR UPDATE so concurrent layout saves (`lockWidths` FOR SHARE) serialize cleanly. */
+  async lockByCode(trx: Knex.Transaction, code: string) {
+    return this.byCode(code, trx).forUpdate();
+  }
 
   async findByCodes(codes: readonly string[], db: Db = this.db) {
     const rows = await db('seat_types')
@@ -30,4 +67,69 @@ export class SeatTypesRepository {
       .select<Pick<SeatType, 'code' | 'width'>[]>('code', 'width');
     return new Map(types.map((t) => [t.code, t.width]));
   }
+
+  /** Checks whether any seat in any room layout (draft, published, or retired) uses this code. */
+  async hasSeats(trx: Knex.Transaction, code: string): Promise<boolean> {
+    const row = await trx('seats').where({ seat_type_code: code }).first<{ id: string }>('id');
+    return Boolean(row);
+  }
+
+  async list(query: ListSeatTypesParams, db: Db = this.db): Promise<Page<SeatType>> {
+    const filtered = db('seat_types');
+    if (query.q) {
+      const pattern = `%${escapeLike(query.q)}%`;
+      filtered.where((w) => w.whereILike('code', pattern).orWhereILike('name', pattern));
+    }
+    if (query.width !== undefined) filtered.where('width', query.width);
+    if (query.maxOccupancy !== undefined) filtered.where('max_occupancy', query.maxOccupancy);
+    const { limit, offset } = toOffset(query);
+
+    const [items, total] = await Promise.all([
+      filtered
+        .clone()
+        .select<SeatType[]>(columns)
+        .orderBy([...toOrderBy(query.sort, SORT_COLUMNS), { column: 'code', order: 'asc' }])
+        .limit(limit)
+        .offset(offset),
+      filtered.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+    return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
+  }
+
+  async create(trx: Knex.Transaction, input: NewSeatType): Promise<SeatType> {
+    const [row] = await trx('seat_types')
+      .insert({
+        code: input.code,
+        ...toColumns(input),
+      })
+      .returning<SeatType[]>(columns);
+    return row!;
+  }
+
+  async update(trx: Knex.Transaction, code: string, changes: SeatTypeChanges): Promise<SeatType> {
+    const [row] = await trx('seat_types')
+      .where({ code })
+      .update({ ...toColumns(changes), updated_at: trx.fn.now() })
+      .returning<SeatType[]>(columns);
+    return row!;
+  }
+
+  async delete(trx: Knex.Transaction, code: string): Promise<void> {
+    await trx('seat_types').where({ code }).delete();
+  }
+}
+
+function toColumns(values: Partial<Record<SeatTypeEditableField, unknown>>) {
+  const row: Record<string, unknown> = {};
+  for (const [field, column] of Object.entries(EDITABLE_COLUMNS) as [
+    SeatTypeEditableField,
+    string,
+  ][]) {
+    if (values[field] !== undefined) row[column] = values[field];
+  }
+  return row;
+}
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, '\\$&');
 }
