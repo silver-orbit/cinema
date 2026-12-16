@@ -155,7 +155,7 @@ Khóa chính ghép ngăn gắn một combo hai lần vào cùng rạp. Lọc `co
 
 ## API sơ đồ phòng
 
-Cả ba route dùng `layouts:manage` (admin). Đường dẫn đầy đủ có tiền tố `/api/v1`. Lưới tối đa 30 hàng × 50 cột, tối đa 1.500 ghế. Editor dùng [các hằng và schema chung](../../packages/contracts/README.md#catalog) để kiểm tra trước khi gửi. API cắt khoảng trắng và viết hoa mã loại ghế.
+Cả ba route dùng `layouts:manage` (admin). Đường dẫn đầy đủ có tiền tố `/api/v1`. Lưới tối đa 30 hàng × 50 cột, tối đa 1.500 ghế. Editor dùng [các hằng và schema chung](../../packages/contracts/README.md#catalog) để kiểm tra trước khi gửi. API cắt khoảng trắng và viết hoa mã loại ghế trước khi kiểm tra giới hạn 32 ký tự.
 
 1. Vào editor, gọi `GET /rooms/:id/layout-draft`. Phòng tồn tại nhưng chưa có nháp trả 200 với `data.draft = null`. Nếu có, dùng `data.draft` để dựng lưới.
 2. Lưu bằng `PUT /rooms/:id/layout-draft`. Gửi toàn bộ ghế, mỗi ghế một ô neo. Lưới trống được phép lưu. Khi tạo mới, gửi cả hai trường kiểm tra draft bằng null. Khi sửa, dùng `expectedDraftId` và `expectedUpdatedAt` lấy từ `id` và `updatedAt` của bản đã đọc. Ví dụ dưới đây để trống hàng đầu, có ghế A01 tại x = 0 và ghế đôi A02 phủ x = 3–4.
@@ -193,7 +193,7 @@ Ví dụ body publish, dùng giá trị thực từ response và giữ nguyên c
 | 404 `LAYOUT.ROOM_NOT_FOUND`, `LAYOUT.DRAFT_NOT_FOUND` | Kiểm tra phòng hoặc tải lại draft trước khi publish. |
 | 409 `LAYOUT.CHANGED` | Draft đã thay đổi. Giữ bản đang chỉnh và tải lại để đối chiếu. |
 | 409 `LAYOUT.CLOSED` | Rạp hoặc phòng đã đóng. Dừng ghi. |
-| 422 `LAYOUT.INVALID_SEAT` | Dùng `errors[].field`, ví dụ `seats.1`, để đánh dấu ghế thứ hai trong mảng đã gửi. Kiểm tra loại ghế, giới hạn lưới và các ô bị đè. |
+| 422 `LAYOUT.INVALID_SEAT` | Dùng `errors[].field` theo thứ tự gửi. Với `seats.1.seatTypeCode`, đánh dấu ô chọn loại ghế. Với `seats.1`, kiểm tra vị trí và các ô bị đè. |
 | 422 `LAYOUT.EMPTY` | Thêm ít nhất một ghế dùng được trước khi publish. |
 
 ### Bàn giao phần quản lý phòng trong `cinemas`

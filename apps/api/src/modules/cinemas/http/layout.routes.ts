@@ -23,7 +23,7 @@ export function layoutRoutes(controller: LayoutController) {
       operationId: 'saveLayoutDraft',
       summary: 'Replace all seats in a room draft (admin)',
       description:
-        'Send both expected fields as null for creation, otherwise echo the draft id and updatedAt. Stale edits return 409 LAYOUT.CHANGED. Use zero-based left anchors. Omit aisles. Empty drafts are allowed. Returns 404 LAYOUT.ROOM_NOT_FOUND, 409 LAYOUT.CLOSED or 422 LAYOUT.INVALID_SEAT with the original seat index.',
+        'Send both expected fields as null for creation, otherwise echo the draft id and updatedAt. Stale edits return 409 LAYOUT.CHANGED. Use zero-based left anchors. Omit aisles. Empty drafts are allowed. Returns 404 LAYOUT.ROOM_NOT_FOUND, 409 LAYOUT.CLOSED or 422 LAYOUT.INVALID_SEAT at seats.i for placement errors or seats.i.seatTypeCode for unknown types.',
       access: 'layouts:manage',
       request: { params, body: draftBody },
       response: layoutResponse,

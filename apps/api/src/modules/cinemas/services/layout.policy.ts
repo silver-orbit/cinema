@@ -30,7 +30,12 @@ export function labelSeats(
   const occupied = new Set<number>();
   for (const [index, { x, y, seatTypeCode }] of seats.entries()) {
     const width = widths.get(seatTypeCode);
-    if (!width) throw new LayoutException('LAYOUT.INVALID_SEAT', 'Unknown seat type', index);
+    if (!width)
+      throw new LayoutException(
+        'LAYOUT.INVALID_SEAT',
+        'Unknown seat type',
+        `seats.${index}.seatTypeCode`,
+      );
     if (
       !Number.isInteger(x) ||
       !Number.isInteger(y) ||
@@ -39,12 +44,20 @@ export function labelSeats(
       y >= gridRows ||
       x + width > gridCols
     ) {
-      throw new LayoutException('LAYOUT.INVALID_SEAT', 'Seat exceeds grid bounds', index);
+      throw new LayoutException(
+        'LAYOUT.INVALID_SEAT',
+        'Seat exceeds grid bounds',
+        `seats.${index}`,
+      );
     }
     for (let offset = 0; offset < width; offset++) {
       const cell = y * gridCols + x + offset;
       if (occupied.has(cell))
-        throw new LayoutException('LAYOUT.INVALID_SEAT', 'Seat overlaps another seat', index);
+        throw new LayoutException(
+          'LAYOUT.INVALID_SEAT',
+          'Seat overlaps another seat',
+          `seats.${index}`,
+        );
       occupied.add(cell);
     }
   }

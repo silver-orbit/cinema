@@ -94,7 +94,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 
 Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
 
-Tạo `new LayoutRepository(trx)` để lưu hoặc publish trong cùng transaction với audit.
+Khi đọc lịch sử (#122), truyền cùng `trx` ở cuối `find`, `findById`, `countSeats` và `detail` nếu cần đọc dữ liệu trong transaction. `findById` dùng cùng kết nối cho cả layout và ghế. Tạo `new LayoutRepository(trx)` để lưu hoặc publish trong cùng transaction với audit.
 
 ### Reader cho các module
 

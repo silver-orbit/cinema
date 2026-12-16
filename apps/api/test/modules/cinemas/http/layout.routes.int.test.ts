@@ -114,7 +114,16 @@ it('enforces access, bounds, seat types, original indices and closed parents', a
     .expect(404);
   await save({ ...body, gridRows: 0 }).expect(400);
   await save({ ...body, seats: [{ ...seat, x: 0.5 }] }).expect(400);
-  for (const invalid of [{ x: 2 }, { x: 3 }, { y: 3 }, { seatTypeCode: 'UNKNOWN' }]) {
+  await save({ ...body, seats: [{ ...seat, seatTypeCode: 'A'.repeat(33) }] }).expect(400);
+  const unknown = await save({
+    ...body,
+    seats: [seat, { ...seat, seatTypeCode: 'A'.repeat(32) }],
+  }).expect(422);
+  expect(unknown.body).toMatchObject({
+    code: 'LAYOUT.INVALID_SEAT',
+    errors: [{ field: 'seats.1.seatTypeCode' }],
+  });
+  for (const invalid of [{ x: 2 }, { x: 3 }, { y: 3 }]) {
     const res = await save({ ...body, seats: [seat, { ...seat, ...invalid }] }).expect(422);
     expect(res.body).toMatchObject({ code: 'LAYOUT.INVALID_SEAT', errors: [{ field: 'seats.1' }] });
   }

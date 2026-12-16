@@ -43,8 +43,8 @@ export class LayoutRepository<T extends Db = Db> {
     );
   }
 
-  async find(roomId: string, version: LayoutStatus | number) {
-    const query = this.db('room_layouts').where({ room_id: roomId });
+  async find(roomId: string, version: LayoutStatus | number, db: Db = this.db) {
+    const query = db('room_layouts').where({ room_id: roomId });
     if (typeof version === 'number') query.where({ version });
     else query.where({ status: version }).orderBy('version', 'desc');
     return query.first<RoomLayout | undefined>(columns);
@@ -72,23 +72,23 @@ export class LayoutRepository<T extends Db = Db> {
       );
   }
 
-  async findById(roomId: string, id: string) {
-    const header = await this.db('room_layouts')
+  async findById(roomId: string, id: string, db: Db = this.db) {
+    const header = await db('room_layouts')
       .where({ room_id: roomId, id })
       .first<RoomLayout | undefined>(columns);
-    return header && this.detail(header);
+    return header && this.detail(header, db);
   }
 
-  async countSeats(layoutId: string) {
-    const row = await this.db('seats')
+  async countSeats(layoutId: string, db: Db = this.db) {
+    const row = await db('seats')
       .where({ layout_id: layoutId })
       .count<{ count: string }[]>({ count: '*' })
       .first();
     return Number(row?.count ?? 0);
   }
 
-  async detail(header: RoomLayout): Promise<Layout> {
-    const seats = await this.db('seats as s')
+  async detail(header: RoomLayout, db: Db = this.db): Promise<Layout> {
+    const seats = await db('seats as s')
       .join('seat_types as t', 't.code', 's.seat_type_code')
       .where('s.layout_id', header.id)
       .orderBy(['s.y', 's.x'])

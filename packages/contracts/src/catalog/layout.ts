@@ -8,4 +8,5 @@ export const seatTypeCodeSchema = z
   .string()
   .trim()
   .toUpperCase()
+  .max(32)
   .regex(/^[A-Z][A-Z0-9_]*$/);

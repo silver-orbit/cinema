@@ -14,10 +14,10 @@ export class LayoutException extends AppException {
   constructor(
     readonly code: keyof typeof LAYOUT_ERROR_HTTP_STATUS,
     message: string,
-    index?: number,
+    field?: string,
   ) {
     super(message, {
-      details: index === undefined ? undefined : [{ field: 'seats.' + index, message, code }],
+      details: field ? [{ field, message, code }] : undefined,
     });
   }
 }

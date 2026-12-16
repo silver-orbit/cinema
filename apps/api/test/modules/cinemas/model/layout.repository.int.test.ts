@@ -37,9 +37,19 @@ describe('LayoutRepository.findPublishedByRoomIds', () => {
         { ...seat, layout_id: draftId },
         { ...seat, x: 2, column_number: 2, status: 'inactive' },
       ]);
-      expect(
-        await new LayoutRepository(db).findPublishedByRoomIds([roomId, randomUUID()], trx),
-      ).toEqual(new Map([[roomId, { layoutId, version: 1, seatCount: 1, capacity: 2 }]]));
+      const repo = new LayoutRepository(db);
+      await trx('room_layouts').where({ id: layoutId }).update({ grid_rows: 8 });
+      const header = await repo.find(roomId, 'published', trx);
+      expect(header?.gridRows).toBe(8);
+      expect(await repo.countSeats(layoutId, trx)).toBe(2);
+      expect(await repo.findById(roomId, layoutId, trx)).toMatchObject({
+        gridRows: 8,
+        seatCount: 1,
+      });
+      expect(await repo.countSeats(layoutId)).toBe(0);
+      expect(await repo.findPublishedByRoomIds([roomId, randomUUID()], trx)).toEqual(
+        new Map([[roomId, { layoutId, version: 1, seatCount: 1, capacity: 2 }]]),
+      );
     });
     await expect(db('seats').insert({ ...seat, column_number: 3 })).rejects.toMatchObject({
       code: '23505',
