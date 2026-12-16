@@ -100,6 +100,7 @@ describe('create', () => {
     [{ slug: 'Dune Part 2' }, 'slug'],
     [{ durationMinutes: 0 }, 'durationMinutes'],
     [{ releaseDate: '2026-02-30' }, 'releaseDate'],
+    [{ releaseDate: '0000-01-01' }, 'releaseDate'],
     [{ posterUrl: 'javascript:alert(1)' }, 'posterUrl'],
     [{ title: '   ' }, 'title'],
     [{ castNames: ['A', 'A'] }, 'castNames'],
@@ -197,6 +198,13 @@ describe('update', () => {
     expect(await auditActions(id)).toEqual(['movie.create']);
   });
 
+  it('rejects year 0000 with 400 and still accepts null', async () => {
+    const id = await createId({ title: 'Dune', slug: 'dune', releaseDate: '2026-12-20' });
+    const res = await patch(id, { releaseDate: '0000-01-01' }).expect(400);
+    expect(res.body).toMatchObject({ errors: [expect.objectContaining({ field: 'releaseDate' })] });
+    await patch(id, { releaseDate: null }).expect(200);
+  });
+
   it('rejects an empty body and status changes', async () => {
     const id = await createId({ title: 'Dune', slug: 'dune' });
     await patch(id, {}).expect(400);
@@ -249,6 +257,19 @@ describe('delete', () => {
     const id = await createId({ title: 'Dune', slug: 'dune', ...publishable });
     await db('movies').where({ id }).update({ status: 'published' });
     expect((await remove(id).expect(422)).body.code).toBe('MOVIE.NOT_DRAFT');
+  });
+
+  it('returns 409 for a draft that has a version but no screening', async () => {
+    const id = await createId({ title: 'Dune', slug: 'dune' });
+    await db('movie_versions').insert({
+      movie_id: id,
+      dimension: '2D',
+      experience: 'STANDARD',
+      audio_language_code: 'en',
+    });
+    expect((await remove(id).expect(409)).body.code).toBe('MOVIE.IN_USE');
+    expect(await db('movies').where({ id }).first()).toBeDefined();
+    expect(await auditActions(id)).toEqual(['movie.create']);
   });
 
   it('returns 409 while even a cancelled screening references the movie', async () => {

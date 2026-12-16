@@ -15,6 +15,11 @@ const httpUrl = z
   .max(2048)
   .openapi({ type: 'string', format: 'uri', maxLength: 2048 });
 
+/** PostgreSQL has no year 0000, which z.iso.date() would accept. */
+const releaseDate = z.iso
+  .date()
+  .refine((value) => !value.startsWith('0000'), 'Year must be 0001 or later');
+
 const uniqueItems = <T>(items: T[]) => new Set(items).size === items.length;
 
 const names = z
@@ -34,7 +39,7 @@ const movieFields = {
   originalTitle: text(200).nullable(),
   synopsis: text(5000).nullable(),
   durationMinutes: z.int().min(1).max(600).nullable(),
-  releaseDate: z.iso.date().nullable(),
+  releaseDate: releaseDate.nullable(),
   ageRating: text(20).nullable().describe('For example P, K, T13, T16, T18 or C.'),
   posterUrl: httpUrl.nullable(),
   backdropUrl: httpUrl.nullable(),

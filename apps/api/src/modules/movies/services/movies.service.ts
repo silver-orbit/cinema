@@ -1,7 +1,7 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import { MovieException } from '../movies.errors';
+import { MovieException, type MovieErrorCode } from '../movies.errors';
 import {
   MOVIE_EDITABLE_FIELDS,
   PUBLISH_REQUIRED_FIELDS,
@@ -13,11 +13,18 @@ import {
 import type { MoviesRepository } from '../model/movies.repository';
 import type { MovieShowtimeUsage } from './showtime-usage';
 
-/** Names of the unique constraints created by the catalog migration. */
-const UNIQUE_CONSTRAINTS = {
-  movies_slug_key: ['MOVIE.SLUG_TAKEN', 'slug', 'Slug is already in use'],
-  movies_tmdb_id_key: ['MOVIE.TMDB_TAKEN', 'tmdbId', 'This TMDB movie already exists'],
-} as const;
+/** Constraint names from the catalog migration, mapped to the error a client can act on. */
+const CONSTRAINT_ERRORS = {
+  '23505': {
+    movies_slug_key: ['MOVIE.SLUG_TAKEN', 'Slug is already in use', 'slug'],
+    movies_tmdb_id_key: ['MOVIE.TMDB_TAKEN', 'This TMDB movie already exists', 'tmdbId'],
+  },
+  // A version, or a screening created after the usage check, still points at the movie.
+  '23503': {
+    movie_versions_movie_id_fkey: ['MOVIE.IN_USE', 'Delete the movie versions first'],
+    showtimes_movie_id_fkey: ['MOVIE.IN_USE', 'Screenings reference this movie'],
+  },
+} as const satisfies Record<string, Record<string, readonly [MovieErrorCode, string, string?]>>;
 
 export class MoviesService {
   constructor(
@@ -45,7 +52,7 @@ export class MoviesService {
         action: 'movie.create',
         targetType: 'movie',
         targetId: movie.id,
-        changes: diffChanges(emptyMovie, movie, MOVIE_EDITABLE_FIELDS),
+        changes: diffChanges<Partial<Movie>>({}, movie, MOVIE_EDITABLE_FIELDS),
       });
       return movie;
     });
@@ -93,7 +100,10 @@ export class MoviesService {
     });
   }
 
-  /** Only a draft no screening has ever referenced, cancelled ones included. */
+  /**
+   * Only a draft without versions that no screening has ever referenced, cancelled ones included.
+   * The version check is left to the foreign key, which maps to MOVIE.IN_USE.
+   */
   delete(id: string, actor: AuditContext): Promise<void> {
     return this.write(async (trx) => {
       const movie = await this.movies.lockById(trx, id);
@@ -112,7 +122,7 @@ export class MoviesService {
         action: 'movie.delete',
         targetType: 'movie',
         targetId: id,
-        changes: diffChanges(movie, emptyMovie, ['title', 'slug', 'tmdbId']),
+        changes: diffChanges<Partial<Movie>>(movie, {}, ['title', 'slug', 'tmdbId']),
       });
     });
   }
@@ -126,10 +136,6 @@ export class MoviesService {
   }
 }
 
-const emptyMovie = Object.fromEntries(
-  MOVIE_EDITABLE_FIELDS.map((field) => [field, null]),
-) as unknown as Movie;
-
 function notFound() {
   return new MovieException('MOVIE.NOT_FOUND', 'Movie not found');
 }
@@ -137,9 +143,11 @@ function notFound() {
 function toConflict(err: unknown): MovieException | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
   const { code, constraint } = err as { code?: unknown; constraint?: unknown };
-  if (code !== '23505' || typeof constraint !== 'string' || !(constraint in UNIQUE_CONSTRAINTS))
-    return undefined;
-  const [errorCode, field, message] =
-    UNIQUE_CONSTRAINTS[constraint as keyof typeof UNIQUE_CONSTRAINTS];
+  if (typeof code !== 'string' || typeof constraint !== 'string') return undefined;
+  const byConstraint: Record<string, readonly [MovieErrorCode, string, string?]> | undefined =
+    CONSTRAINT_ERRORS[code as keyof typeof CONSTRAINT_ERRORS];
+  const match = byConstraint?.[constraint];
+  if (!match) return undefined;
+  const [errorCode, message, field] = match;
   return new MovieException(errorCode, message, field, err);
 }

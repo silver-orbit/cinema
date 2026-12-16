@@ -72,7 +72,7 @@ export function moviesRoutes(movies: MoviesController) {
       operationId: 'deleteMovie',
       summary: 'Delete a draft movie (admin)',
       description:
-        'Returns 404 MOVIE.NOT_FOUND, 409 MOVIE.IN_USE when any screening references it, cancelled ones included, and 422 MOVIE.NOT_DRAFT for a published or archived movie.',
+        'Returns 404 MOVIE.NOT_FOUND, 409 MOVIE.IN_USE when it has movie versions or any screening references it, cancelled ones included, and 422 MOVIE.NOT_DRAFT for a published or archived movie.',
       access: 'movies:manage',
       request: { params },
       status: 204,
