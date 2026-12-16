@@ -53,7 +53,10 @@ describe('rooms.policy', () => {
   });
 
   it('detects capability narrowing when removing an experience or disabling 3D', () => {
-    const before = { experiences: ['STANDARD', 'IMAX'] as ('STANDARD' | 'IMAX')[], supports3D: true };
+    const before = {
+      experiences: ['STANDARD', 'IMAX'] as ('STANDARD' | 'IMAX')[],
+      supports3D: true,
+    };
 
     expect(isCapabilityNarrowed(before, {})).toBe(false);
     expect(

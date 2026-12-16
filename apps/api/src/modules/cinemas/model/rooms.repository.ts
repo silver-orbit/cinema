@@ -107,10 +107,7 @@ export class RoomsRepository {
 
 function toColumns(values: Partial<Record<RoomEditableField, unknown>>) {
   const row: Record<string, unknown> = {};
-  for (const [field, column] of Object.entries(EDITABLE_COLUMNS) as [
-    RoomEditableField,
-    string,
-  ][]) {
+  for (const [field, column] of Object.entries(EDITABLE_COLUMNS) as [RoomEditableField, string][]) {
     if (values[field] !== undefined) row[column] = values[field];
   }
   return row;

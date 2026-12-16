@@ -277,12 +277,12 @@ describe('RoomsService', () => {
       details: [expect.objectContaining({ field: 'code' })],
     });
 
-    await expect(
-      service.update(otherRoom.id, { code: 'p01' }, admin, actor),
-    ).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.CODE_TAKEN,
-      details: [expect.objectContaining({ field: 'code' })],
-    });
+    await expect(service.update(otherRoom.id, { code: 'p01' }, admin, actor)).rejects.toMatchObject(
+      {
+        code: ROOM_ERROR_CODE.CODE_TAKEN,
+        details: [expect.objectContaining({ field: 'code' })],
+      },
+    );
 
     // Different cinema with same code is valid
     const inCinemaB = await service.create(
@@ -335,7 +335,12 @@ describe('RoomsService', () => {
       code: ROOM_ERROR_CODE.EMPTY_LAYOUT,
     });
 
-    const activatedSellable = await service.update(readyRoom.id, { status: 'active' }, admin, actor);
+    const activatedSellable = await service.update(
+      readyRoom.id,
+      { status: 'active' },
+      admin,
+      actor,
+    );
     expect(activatedSellable.status).toBe('active');
     expect(activatedSellable.sellable).toBe(true);
     expect(activatedSellable.publishedLayout?.seatCount).toBe(50);
@@ -463,9 +468,9 @@ describe('RoomsService', () => {
       service.update(draftInClosedCinema.id, { name: 'Edit' }, admin, actor),
     ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.CLOSED });
 
-    await expect(
-      service.delete(draftInClosedCinema.id, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.CLOSED });
+    await expect(service.delete(draftInClosedCinema.id, admin, actor)).rejects.toMatchObject({
+      code: ROOM_ERROR_CODE.CLOSED,
+    });
 
     await expect(
       service.update(closedRoom.id, { name: 'Reopen' }, admin, actor),

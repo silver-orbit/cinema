@@ -133,7 +133,9 @@ export class RoomsService {
       }
 
       const normalized: RoomChanges =
-        changes.code !== undefined ? { ...changes, code: normalizeRoomCode(changes.code) } : changes;
+        changes.code !== undefined
+          ? { ...changes, code: normalizeRoomCode(changes.code) }
+          : changes;
 
       const statusChanged = normalized.status !== undefined && normalized.status !== before.status;
       if (statusChanged) {
@@ -196,7 +198,8 @@ export class RoomsService {
         });
       }
 
-      const publishedLayout = (await this.layouts.findPublishedByRoomIds([id], trx)).get(id) ?? null;
+      const publishedLayout =
+        (await this.layouts.findPublishedByRoomIds([id], trx)).get(id) ?? null;
       return toRoomDetails(after, cinema.status, publishedLayout);
     });
   }
