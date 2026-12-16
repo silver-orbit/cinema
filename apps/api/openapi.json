@@ -93,6 +93,8 @@
           "USER.LAST_ADMIN",
           "LAYOUT.ROOM_NOT_FOUND",
           "LAYOUT.DRAFT_NOT_FOUND",
+          "LAYOUT.CHANGED",
+          "LAYOUT.INVALID_GRID",
           "LAYOUT.CLOSED",
           "LAYOUT.INVALID_SEAT",
           "LAYOUT.EMPTY",
@@ -165,10 +167,85 @@
         ]
       },
       "RoomLayout": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RoomLayoutSummary"
+          },
+          {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "seats": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 49
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 29
+                    },
+                    "seatTypeCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Z0-9_]*$"
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "maxOccupancy": {
+                      "type": "integer"
+                    },
+                    "rowLabel": {
+                      "type": "string"
+                    },
+                    "columnNumber": {
+                      "type": "integer"
+                    },
+                    "seatCode": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "inactive"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "seatTypeCode",
+                    "id",
+                    "width",
+                    "maxOccupancy",
+                    "rowLabel",
+                    "columnNumber",
+                    "seatCode",
+                    "status"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "seats"
+            ]
+          }
+        ]
+      },
+      "RoomLayoutSummary": {
+        "type": "object",
         "properties": {
           "id": {
             "type": "string",
@@ -196,67 +273,25 @@
             ],
             "format": "date-time"
           },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "gridRows": {
             "type": "integer"
           },
           "gridCols": {
             "type": "integer"
           },
-          "seats": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "x": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 32766
-                },
-                "y": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 32766
-                },
-                "seatTypeCode": {
-                  "type": "string",
-                  "pattern": "^[A-Z][A-Z0-9_]*$"
-                },
-                "id": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "width": {
-                  "type": "integer"
-                },
-                "maxOccupancy": {
-                  "type": "integer"
-                },
-                "rowLabel": {
-                  "type": "string"
-                },
-                "columnNumber": {
-                  "type": "integer"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "active",
-                    "inactive"
-                  ]
-                }
-              },
-              "required": [
-                "x",
-                "y",
-                "seatTypeCode",
-                "id",
-                "width",
-                "maxOccupancy",
-                "rowLabel",
-                "columnNumber",
-                "status"
-              ]
-            }
+          "seatCount": {
+            "type": "integer"
+          },
+          "capacity": {
+            "type": "integer"
           }
         },
         "required": [
@@ -265,9 +300,12 @@
           "version",
           "status",
           "publishedAt",
+          "createdAt",
+          "updatedAt",
           "gridRows",
           "gridCols",
-          "seats"
+          "seatCount",
+          "capacity"
         ]
       },
       "RoomLayoutResponse": {
@@ -300,15 +338,29 @@
       "SaveLayoutDraftRequest": {
         "type": "object",
         "properties": {
+          "expectedDraftId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "gridRows": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 32767
+            "maximum": 30
           },
           "gridCols": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 32767
+            "maximum": 50
           },
           "seats": {
             "type": "array",
@@ -318,12 +370,12 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 32766
+                  "maximum": 49
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 32766
+                  "maximum": 29
                 },
                 "seatTypeCode": {
                   "type": "string",
@@ -335,13 +387,33 @@
                 "y",
                 "seatTypeCode"
               ]
-            }
+            },
+            "maxItems": 1500
           }
         },
         "required": [
+          "expectedDraftId",
+          "expectedUpdatedAt",
           "gridRows",
           "gridCols",
           "seats"
+        ]
+      },
+      "PublishLayoutDraftRequest": {
+        "type": "object",
+        "properties": {
+          "expectedDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expectedDraftId",
+          "expectedUpdatedAt"
         ]
       },
       "UserAdminPage": {
@@ -1309,7 +1381,7 @@
       "put": {
         "operationId": "saveLayoutDraft",
         "summary": "Replace all seats in a room draft (admin)",
-        "description": "Use zero-based left anchors. Omit aisles. Empty drafts are allowed. Returns 404 LAYOUT.ROOM_NOT_FOUND, 409 LAYOUT.CLOSED or 422 LAYOUT.INVALID_SEAT with the original seat index.",
+        "description": "Send both expected fields as null for creation, otherwise echo the draft id and updatedAt. Stale edits return 409 LAYOUT.CHANGED. Use zero-based left anchors. Omit aisles. Empty drafts are allowed. Returns 404 LAYOUT.ROOM_NOT_FOUND, 409 LAYOUT.CLOSED or 422 LAYOUT.INVALID_SEAT with the original seat index.",
         "tags": [
           "Room layouts"
         ],
@@ -1447,7 +1519,7 @@
       "post": {
         "operationId": "publishLayoutDraft",
         "summary": "Publish the room draft and retire the previous layout (admin)",
-        "description": "Returns 404 LAYOUT.ROOM_NOT_FOUND or LAYOUT.DRAFT_NOT_FOUND, 409 LAYOUT.CLOSED, 422 LAYOUT.EMPTY or LAYOUT.INVALID_SEAT.",
+        "description": "Echo the saved draft id and updatedAt. Stale edits return 409 LAYOUT.CHANGED. Returns 404 LAYOUT.ROOM_NOT_FOUND or LAYOUT.DRAFT_NOT_FOUND, 409 LAYOUT.CLOSED, 422 LAYOUT.EMPTY or LAYOUT.INVALID_SEAT.",
         "tags": [
           "Room layouts"
         ],
@@ -1467,6 +1539,16 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishLayoutDraftRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -1520,6 +1602,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
             "content": {
               "application/json": {
                 "schema": {

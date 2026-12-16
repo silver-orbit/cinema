@@ -75,7 +75,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
 | PUT | `/api/v1/rooms/{id}/layout-draft` | Lưu toàn bộ lưới và ghế. Trả layout đã đánh nhãn |
-| POST | `/api/v1/rooms/{id}/layout-draft/publish` | Công bố draft và chuyển bản trước sang retired trong cùng transaction |
+| POST | `/api/v1/rooms/{id}/layout-draft/publish` | Gửi expectedDraftId và expectedUpdatedAt của draft đã lưu. Bản cũ trả 409 LAYOUT.CHANGED nếu draft đã thay đổi |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |

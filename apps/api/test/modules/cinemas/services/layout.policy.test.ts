@@ -4,11 +4,11 @@ import { labelSeats } from '@/modules/cinemas/services/layout.policy';
 it('numbers occupied rows and physical seats in grid order, including AA', () => {
   const seats = Array.from({ length: 27 }, (_, y) => ({
     x: 4,
-    y: y * 2,
+    y: y === 0 ? 0 : y + 1,
     seatTypeCode: 'TRIPLE',
   })).reverse();
   seats.push({ x: 0, y: 0, seatTypeCode: 'TRIPLE' });
-  const result = labelSeats({ gridRows: 53, gridCols: 7, seats }, new Map([['TRIPLE', 3]]));
+  const result = labelSeats({ gridRows: 28, gridCols: 7, seats }, new Map([['TRIPLE', 3]]));
   expect(result[0]).toMatchObject({ x: 0, rowLabel: 'A', columnNumber: 1 });
   expect(result[1]).toMatchObject({ x: 4, rowLabel: 'A', columnNumber: 2 });
   expect(result.at(-1)).toMatchObject({ rowLabel: 'AA', columnNumber: 1 });

@@ -82,3 +82,26 @@ describe('LayoutRepository.findPublishedByRoomIds', () => {
     );
   });
 });
+
+it('scopes version details to the room and lists summaries without seat payloads', async () => {
+  const { roomId, layoutId } = await createCatalogFixture(db);
+  await db('seats').insert({
+    layout_id: layoutId,
+    seat_type_code: 'COUPLE',
+    x: 0,
+    y: 0,
+    row_label: 'A',
+    column_number: 1,
+  });
+  await db('room_layouts').insert({ room_id: roomId, version: 2, grid_rows: 5, grid_cols: 8 });
+  const repo = new LayoutRepository(db);
+  expect(await repo.findById(randomUUID(), layoutId)).toBeUndefined();
+  const detail = await repo.findById(roomId, layoutId);
+  expect(detail).toMatchObject({ roomId, seatCount: 1, capacity: 2 });
+  const [latest] = await repo.listSummaries(roomId, 0, 1);
+  expect(latest).toMatchObject({ version: 2, seatCount: 0, capacity: 0 });
+  expect(latest).not.toHaveProperty('seats');
+  const [older] = await repo.listSummaries(roomId, 1, 1);
+  expect(older).toMatchObject({ id: layoutId, seatCount: 1, capacity: 2 });
+  expect(older?.updatedAt).toEqual(detail?.updatedAt);
+});

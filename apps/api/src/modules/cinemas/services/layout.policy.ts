@@ -1,3 +1,4 @@
+import { MAX_GRID_ROWS, MAX_GRID_COLS, MAX_LAYOUT_SEATS } from '@repo/contracts';
 import { LayoutException } from '../layout.errors';
 import type { DraftInput, LabelledSeat } from '../model/layout.model';
 
@@ -15,6 +16,17 @@ export function labelSeats(
   { gridRows, gridCols, seats }: DraftInput,
   widths: ReadonlyMap<string, number>,
 ): LabelledSeat[] {
+  if (
+    !Number.isInteger(gridRows) ||
+    gridRows < 1 ||
+    gridRows > MAX_GRID_ROWS ||
+    !Number.isInteger(gridCols) ||
+    gridCols < 1 ||
+    gridCols > MAX_GRID_COLS ||
+    seats.length > MAX_LAYOUT_SEATS
+  ) {
+    throw new LayoutException('LAYOUT.INVALID_GRID', 'Invalid layout dimensions or seat count');
+  }
   const occupied = new Set<number>();
   for (const [index, { x, y, seatTypeCode }] of seats.entries()) {
     const width = widths.get(seatTypeCode);

@@ -1,7 +1,7 @@
 import { defineRoutes, route } from '@/common/http';
 import { z } from '@/openapi/zod';
 import type { LayoutController } from './layout.controller';
-import { draftBody, draftResponse, layoutResponse } from './layout.dto';
+import { publishBody, draftBody, draftResponse, layoutResponse } from './layout.dto';
 
 const params = z.object({ id: z.uuid().toLowerCase() });
 export function layoutRoutes(controller: LayoutController) {
@@ -23,7 +23,7 @@ export function layoutRoutes(controller: LayoutController) {
       operationId: 'saveLayoutDraft',
       summary: 'Replace all seats in a room draft (admin)',
       description:
-        'Use zero-based left anchors. Omit aisles. Empty drafts are allowed. Returns 404 LAYOUT.ROOM_NOT_FOUND, 409 LAYOUT.CLOSED or 422 LAYOUT.INVALID_SEAT with the original seat index.',
+        'Send both expected fields as null for creation, otherwise echo the draft id and updatedAt. Stale edits return 409 LAYOUT.CHANGED. Use zero-based left anchors. Omit aisles. Empty drafts are allowed. Returns 404 LAYOUT.ROOM_NOT_FOUND, 409 LAYOUT.CLOSED or 422 LAYOUT.INVALID_SEAT with the original seat index.',
       access: 'layouts:manage',
       request: { params, body: draftBody },
       response: layoutResponse,
@@ -36,12 +36,12 @@ export function layoutRoutes(controller: LayoutController) {
       operationId: 'publishLayoutDraft',
       summary: 'Publish the room draft and retire the previous layout (admin)',
       description:
-        'Returns 404 LAYOUT.ROOM_NOT_FOUND or LAYOUT.DRAFT_NOT_FOUND, 409 LAYOUT.CLOSED, 422 LAYOUT.EMPTY or LAYOUT.INVALID_SEAT.',
+        'Echo the saved draft id and updatedAt. Stale edits return 409 LAYOUT.CHANGED. Returns 404 LAYOUT.ROOM_NOT_FOUND or LAYOUT.DRAFT_NOT_FOUND, 409 LAYOUT.CLOSED, 422 LAYOUT.EMPTY or LAYOUT.INVALID_SEAT.',
       access: 'layouts:manage',
-      request: { params },
+      request: { params, body: publishBody },
       response: layoutResponse,
       errors: [404, 409, 422],
-      handler: ({ params, auth, req }) => controller.publish(params.id, auth, req),
+      handler: ({ params, body, auth, req }) => controller.publish(params.id, body, auth, req),
     }),
   ]);
 }

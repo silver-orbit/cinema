@@ -35,6 +35,12 @@ Thêm vào `package.json` của app (backend hoặc web):
 
 ### Catalog
 
+| Export | Dùng cho sơ đồ phòng |
+| --- | --- |
+| `MAX_GRID_ROWS`, `MAX_GRID_COLS` | 30 hàng và 50 cột, tọa độ tính từ 0 |
+| `MAX_LAYOUT_SEATS` | Số ghế tối đa bằng tích hai giới hạn lưới (1.500) |
+| `seatTypeCodeSchema` | Zod trim và chuyển mã loại ghế sang chữ hoa trước khi kiểm tra, ví dụ `" couple "` thành `"COUPLE"` |
+
 API và web import các [danh sách catalog](src/catalog/) từ `@repo/contracts`. API dùng `z.enum(DIMENSIONS)` hoặc `z.array(z.enum(MOVIE_GENRES))` trong DTO. Web dùng các mảng để dựng lựa chọn trên form. Orval sinh kiểu request và response từ OpenAPI.
 
 ```ts

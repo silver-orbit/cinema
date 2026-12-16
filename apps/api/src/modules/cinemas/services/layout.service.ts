@@ -4,10 +4,19 @@ import type { AuditContext, AuditLogsService } from '@/modules/audit-logs';
 import type { CinemasRepository } from '../model/cinemas.repository';
 import { LayoutException } from '../layout.errors';
 import type { RoomsRepository } from '../model/rooms.repository';
-import type { DraftInput } from '../model/layout.model';
+import type { DraftInput, DraftExpectation, RoomLayout } from '../model/layout.model';
 import { LayoutRepository } from '../model/layout.repository';
 import { labelSeats } from './layout.policy';
 import type { SeatTypesRepository } from '../model/seat-types.repository';
+
+function assertCurrentDraft(draft: RoomLayout | undefined, expected: DraftExpectation) {
+  if (
+    (draft?.id ?? null) !== expected.expectedDraftId ||
+    (draft?.updatedAt.toISOString() ?? null) !== expected.expectedUpdatedAt
+  ) {
+    throw new LayoutException('LAYOUT.CHANGED', 'The draft changed. Reload it before continuing.');
+  }
+}
 
 export class LayoutService {
   constructor(
@@ -44,7 +53,7 @@ export class LayoutService {
     return room;
   }
 
-  save(roomId: string, input: DraftInput, actor: AuditContext) {
+  save(roomId: string, input: DraftInput & DraftExpectation, actor: AuditContext) {
     return this.db.transaction(async (trx) => {
       const room = await this.lockRoom(trx, roomId);
       return this.saveLocked(trx, roomId, room.cinemaId, input, actor);
@@ -55,11 +64,12 @@ export class LayoutService {
     trx: Knex.Transaction,
     roomId: string,
     cinemaId: string,
-    input: DraftInput,
+    input: DraftInput & DraftExpectation,
     actor: AuditContext,
   ) {
     const repo = new LayoutRepository(trx);
     const draft = await repo.find(roomId, 'draft');
+    assertCurrentDraft(draft, input);
     const widths = await this.seatTypes.lockWidths(
       trx,
       input.seats.map((s) => s.seatTypeCode),
@@ -82,12 +92,13 @@ export class LayoutService {
     return saved;
   }
 
-  publish(roomId: string, actor: AuditContext) {
+  publish(roomId: string, expected: DraftExpectation, actor: AuditContext) {
     return this.db.transaction(async (trx) => {
       const { cinemaId } = await this.lockRoom(trx, roomId);
       const repo = new LayoutRepository(trx);
       const draft = await repo.find(roomId, 'draft');
       if (!draft) throw new LayoutException('LAYOUT.DRAFT_NOT_FOUND', 'Layout draft not found');
+      assertCurrentDraft(draft, expected);
       const layout = await repo.detail(draft);
       if (!layout.seats.some((s) => s.status === 'active'))
         throw new LayoutException('LAYOUT.EMPTY', 'At least one usable seat is required');

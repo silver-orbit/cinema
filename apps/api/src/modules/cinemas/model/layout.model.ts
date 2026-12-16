@@ -44,4 +44,14 @@ export type LabelledSeat = DraftSeat & Pick<Seat, 'rowLabel' | 'columnNumber'>;
 export type LayoutSeat = LabelledSeat &
   Pick<Seat, 'id' | 'status'> &
   Pick<SeatType, 'width' | 'maxOccupancy'>;
-export type Layout = Omit<RoomLayout, 'createdAt' | 'updatedAt'> & { seats: LayoutSeat[] };
+export type LayoutSummary = RoomLayout & Pick<PublishedLayout, 'seatCount' | 'capacity'>;
+export type Layout = LayoutSummary & { seats: LayoutSeat[] };
+
+export type DraftExpectation = {
+  expectedDraftId: string | null;
+  expectedUpdatedAt: string | null;
+};
+
+export function buildSeatCode(rowLabel: string, columnNumber: number) {
+  return rowLabel + String(columnNumber).padStart(2, '0');
+}
