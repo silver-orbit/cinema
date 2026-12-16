@@ -92,7 +92,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective` | #108 tính giá, #118 cấu hình bảng giá |
 | `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
 
-`findById(id, trx)` đọc trong transaction của caller. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
+Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
 
 ### Reader cho các module
 
@@ -111,7 +111,7 @@ Ví dụ trong transaction của service phòng, sau khi đã khóa phòng và k
 
 ```ts
 const usage = await this.showtimeUsage.with(trx).byRoomIds([roomId]);
-const layout = (await new LayoutRepository(trx).findPublishedByRoomIds([roomId])).get(roomId);
+const layout = (await this.layouts.findPublishedByRoomIds([roomId], trx)).get(roomId);
 const referenced = usage.has(roomId);
 const usable = (layout?.seatCount ?? 0) > 0;
 ```

@@ -38,7 +38,7 @@ describe('LayoutRepository.findPublishedByRoomIds', () => {
         { ...seat, x: 2, column_number: 2, status: 'inactive' },
       ]);
       expect(
-        await new LayoutRepository(trx).findPublishedByRoomIds([roomId, randomUUID()]),
+        await new LayoutRepository(db).findPublishedByRoomIds([roomId, randomUUID()], trx),
       ).toEqual(new Map([[roomId, { layoutId, version: 1, seatCount: 1, capacity: 2 }]]));
     });
     await expect(db('seats').insert({ ...seat, column_number: 3 })).rejects.toMatchObject({

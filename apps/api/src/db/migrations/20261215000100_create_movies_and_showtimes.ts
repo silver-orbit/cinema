@@ -46,6 +46,7 @@ export async function up(knex: Knex) {
       CHECK (status <> 'published' OR (duration_minutes IS NOT NULL AND release_date IS NOT NULL
              AND age_rating IS NOT NULL AND poster_url IS NOT NULL))
     );
+    CREATE INDEX movies_genres_idx ON movies USING gin (genres);
     CREATE INDEX movies_catalog_idx ON movies (status, release_date, id);
 
     CREATE TABLE movie_versions (
@@ -88,6 +89,9 @@ export async function up(knex: Knex) {
       FOREIGN KEY (room_id, cinema_id) REFERENCES rooms (id, cinema_id) ON DELETE RESTRICT,
       FOREIGN KEY (layout_id, room_id) REFERENCES room_layouts (id, room_id) ON DELETE RESTRICT,
       FOREIGN KEY (movie_version_id, movie_id) REFERENCES movie_versions (id, movie_id) ON DELETE RESTRICT,
+      CONSTRAINT showtimes_end_time_check CHECK (
+        end_at = start_at + make_interval(mins => preroll_minutes + duration_minutes)
+      ),
       CHECK (start_at < end_at AND end_at <= blocked_until),
       CHECK (sales_close_at <= end_at),
       CHECK (sales_open_at < start_at AND sales_open_at < sales_close_at),

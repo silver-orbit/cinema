@@ -73,8 +73,8 @@ it('locks inactive lists for editing and reads changes in the same transaction',
       db('price_lists').where({ id: chain.id }).forUpdate().noWait(),
     ).rejects.toMatchObject({ code: '55P03' });
     await trx('price_lists').update({ active: true });
-    expect(await new PriceListsRepository(trx).findEffective(cinema.id, '2026-12-20')).toHaveLength(
-      1,
-    );
+    expect((await prices.findDetailById(chain.id, trx))?.active).toBe(true);
+    expect((await prices.findDetailById(chain.id))?.active).toBe(false);
+    expect(await prices.findEffective(cinema.id, '2026-12-20', trx)).toHaveLength(1);
   });
 });

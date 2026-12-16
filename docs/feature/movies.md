@@ -77,7 +77,7 @@ erDiagram
 
 - Tra cứu TMDB chỉ điền form. Khi admin lưu, DB chặn trùng slug và `tmdb_id` nếu có. Mảng tên diễn viên và đạo diễn giữ thứ tự hiển thị. Thể loại nằm trong `movies.genres`, ví dụ `["Action", "Sci-Fi"]`.
 - BE và FE dùng chung `MOVIE_GENRES` từ [@repo/contracts](../../packages/contracts/README.md#catalog). Khi triển khai form phim, dùng `z.array(z.enum(MOVIE_GENRES))` để kiểm tra tên. Chuẩn hóa tên từ TMDB trước khi điền form, ví dụ `Science Fiction` thành `Sci-Fi`. Lưu thay đổi thể loại cùng phim và ghi audit `movie.update` khi sửa.
-- DB giữ thứ tự, mặc định mảng rỗng và chặn mảng nhiều chiều, phần tử NULL, chuỗi rỗng hoặc tên trùng. Lọc phim theo một thể loại bằng `genres @> ARRAY[?]::text[]`.
+- DB giữ thứ tự, mặc định mảng rỗng và chặn mảng nhiều chiều, phần tử NULL, chuỗi rỗng hoặc tên trùng. GIN index `movies_genres_idx` hỗ trợ lọc phim theo một thể loại bằng `genres @> ARRAY[?]::text[]`.
 - Phim published cần thời lượng dương, ngày khởi chiếu, phân loại tuổi và poster. Service kiểm tra thêm phiên bản active. Trạng thái đang chiếu và sắp chiếu được suy ra khi đọc catalog.
 - Mã ngôn ngữ gồm hai chữ cái thường. Trong cùng phim, tổ hợp định dạng, trải nghiệm, tiếng thoại và phụ đề là duy nhất. `NULLS NOT DISTINCT` chặn tạo hai bản giống nhau cùng thiếu phụ đề. Dùng [reader suất](guide.md#reader-cho-các-module) trước khi sửa hoặc ngừng phiên bản đã xếp lịch.
 
@@ -160,7 +160,7 @@ erDiagram
 
 - Ba FK ghép kiểm tra đồng thời phòng thuộc rạp, layout thuộc phòng và phiên bản thuộc phim. FK dùng RESTRICT kể cả khi suất đã hủy. Service kiểm tra trạng thái tài nguyên, khả năng chiếu 3D và trải nghiệm của phòng sau khi khóa.
 - Khi ghi, bỏ qua `show_date`. PostgreSQL tự tính `((start_at AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '5 hours')::date`. Hai index theo rạp hoặc phim, tiếp đến ngày kinh doanh và giờ bắt đầu, phục vụ truy vấn lịch.
-- Service tính `end_at` và `blocked_until`. DB kiểm tra `start_at < end_at <= blocked_until`. Exclusion GiST giữ khoảng `[start_at, blocked_until)` của cả draft và published. Nếu hai người xếp lịch đồng thời, ánh xạ lỗi `23P01` của `showtimes_room_overlap` thành HTTP 409.
+- Service tính `end_at` và `blocked_until`. DB kiểm tra `end_at` bằng `start_at` cộng đúng `preroll_minutes + duration_minutes` phút và `start_at < end_at <= blocked_until`. Exclusion GiST giữ khoảng `[start_at, blocked_until)` của cả draft và published. Nếu hai người xếp lịch đồng thời, ánh xạ lỗi `23P01` của `showtimes_room_overlap` thành HTTP 409.
 - `sales_close_at` bắt buộc ngay từ draft và không được sau giờ kết thúc phim. Nếu có giờ mở bán thì phải trước giờ bắt đầu và giờ đóng bán. Khi publish phải có cả `published_at` và `sales_open_at`. Khi hủy, ghi `cancel_reason` và `cancelled_at` cùng lúc để giải phóng lịch. Chỉ suất đã hủy được có `cancel_note`.
 
 ### Bảng giá vé

@@ -14,8 +14,8 @@ const columns = [
 export class SeatTypesRepository {
   constructor(private readonly db: Db) {}
 
-  async findByCodes(codes: readonly string[]) {
-    const rows = await this.db('seat_types')
+  async findByCodes(codes: readonly string[], db: Db = this.db) {
+    const rows = await db('seat_types')
       .whereIn('code', codes)
       .orderBy('code')
       .select<SeatType[]>(columns);

@@ -16,8 +16,8 @@ describe('ShowtimeUsageReader', () => {
       ...screening,
       start_at: db.raw("now() + interval '1 day'"),
       sales_close_at: db.raw("now() + interval '1 day'"),
-      end_at: db.raw("now() + interval '2 days'"),
-      blocked_until: db.raw("now() + interval '2 days'"),
+      end_at: db.raw("now() + interval '1 day' + interval '90 minutes'"),
+      blocked_until: db.raw("now() + interval '1 day' + interval '90 minutes'"),
       status: 'cancelled',
       cancelled_at: db.fn.now(),
       cancel_reason: 'Closed',
@@ -46,8 +46,8 @@ describe('ShowtimeUsageReader', () => {
       ...screening,
       start_at: db.raw("now() + interval '1 day'"),
       sales_close_at: db.raw("now() + interval '1 day'"),
-      end_at: db.raw("now() + interval '2 days'"),
-      blocked_until: db.raw("now() + interval '2 days'"),
+      end_at: db.raw("now() + interval '1 day' + interval '90 minutes'"),
+      blocked_until: db.raw("now() + interval '1 day' + interval '90 minutes'"),
     });
     const usage = { hasHistory: true, hasRunning: true, hasUpcoming: true };
     expect(await showtimeUsage.byMovieIds([movieId, randomUUID()])).toEqual(
@@ -74,8 +74,8 @@ describe('ShowtimeUsageReader', () => {
         ...screening,
         start_at: db.raw("now() - interval '1 minute'"),
         sales_close_at: db.fn.now(),
-        end_at: db.raw("now() + interval '1 hour'"),
-        blocked_until: db.raw("now() + interval '1 hour'"),
+        end_at: db.raw("now() + interval '89 minutes'"),
+        blocked_until: db.raw("now() + interval '89 minutes'"),
       },
       {
         ...screening,
@@ -83,8 +83,8 @@ describe('ShowtimeUsageReader', () => {
         movie_version_id: version,
         start_at: db.raw("now() + interval '1 day'"),
         sales_close_at: db.raw("now() + interval '1 day'"),
-        end_at: db.raw("now() + interval '2 days'"),
-        blocked_until: db.raw("now() + interval '2 days'"),
+        end_at: db.raw("now() + interval '1 day' + interval '90 minutes'"),
+        blocked_until: db.raw("now() + interval '1 day' + interval '90 minutes'"),
       },
     ]);
     const usage = await new ShowtimeUsageReader(db).byMovieIds([movieId, other]);

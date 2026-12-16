@@ -27,8 +27,8 @@ export class CombosRepository {
   }
 
   /** Price is the selling price at this cinema, including a possible zero override. */
-  async findAvailableByCinema(cinemaId: string) {
-    return this.db('combos as c')
+  async findAvailableByCinema(cinemaId: string, db: Db = this.db) {
+    return db('combos as c')
       .join('cinema_combos as cc', 'cc.combo_id', 'c.id')
       .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' })
       .orderBy('c.code')
@@ -38,7 +38,7 @@ export class CombosRepository {
         'c.name',
         'c.description',
         'c.image_url as imageUrl',
-        this.db.raw('coalesce(cc.price_override, c.price) as price'),
+        db.raw('coalesce(cc.price_override, c.price) as price'),
         'c.status',
         'c.created_at as createdAt',
         'c.updated_at as updatedAt',

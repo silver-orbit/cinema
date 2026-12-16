@@ -40,7 +40,9 @@ describe('catalog constraints', () => {
     await db('movies').update({ genres });
     expect(await db('movies').first('genres')).toEqual({ genres });
     for (const invalid of [['Action', 'Action'], [''], [null], [['Drama']]]) {
-      await expect(db('movies').update({ genres: invalid })).rejects.toMatchObject({ code: '23514' });
+      await expect(db('movies').update({ genres: invalid })).rejects.toMatchObject({
+        code: '23514',
+      });
     }
   });
 
@@ -88,9 +90,23 @@ describe('catalog constraints', () => {
       ]);
       expect(
         await trx('showtimes')
-          .update({ start_at: '2026-12-21T05:00:00+07:00' })
+          .update({ start_at: '2026-12-21T05:00:00+07:00', end_at: '2026-12-21T06:30:00+07:00' })
           .returning('show_date'),
       ).toEqual([{ show_date: '2026-12-21' }]);
+    });
+  });
+
+  it('includes preroll and the duration snapshot in the exact end time', async () => {
+    const { screening } = await createCatalogFixture(db);
+    const draft = { ...screening, preroll_minutes: 10 };
+    await expect(db('showtimes').insert(draft)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'showtimes_end_time_check',
+    });
+    await db('showtimes').insert({ ...draft, end_at: '2026-12-21T06:39:59+07:00' });
+    await expect(db('showtimes').update({ duration_minutes: 91 })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'showtimes_end_time_check',
     });
   });
 
@@ -126,7 +142,11 @@ describe('catalog constraints', () => {
       blocked_until: '2026-12-21T08:30:00+07:00',
     };
     await expect(
-      db('showtimes').insert({ ...next, start_at: screening.end_at }),
+      db('showtimes').insert({
+        ...next,
+        start_at: screening.end_at,
+        end_at: '2026-12-21T07:59:59+07:00',
+      }),
     ).rejects.toMatchObject({ code: '23P01' });
     await db('showtimes').insert(next);
     await db('showtimes')

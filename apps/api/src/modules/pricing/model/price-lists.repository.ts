@@ -25,12 +25,12 @@ export class PriceListsRepository {
     return mode === 'share' ? query.forShare() : query.forUpdate();
   }
 
-  async findDetailById(id: string) {
-    return this.details().where({ id }).first<PriceListDetail | undefined>();
+  async findDetailById(id: string, db: Db = this.db) {
+    return this.details(db).where({ id }).first<PriceListDetail | undefined>();
   }
 
-  async findEffective(cinemaId: string, showDate: string) {
-    return this.details()
+  async findEffective(cinemaId: string, showDate: string, db: Db = this.db) {
+    return this.details(db)
       .where('active', true)
       .where((q) => q.whereNull('cinema_id').orWhere('cinema_id', cinemaId))
       .whereRaw("daterange(valid_from, valid_to, '[]') @> ?::date", [showDate])
@@ -38,9 +38,9 @@ export class PriceListsRepository {
   }
 
   // Aggregate each collection separately in one snapshot to avoid multiplying child rows.
-  private details() {
+  private details(db: Db) {
     const component = (table: string, key: string, field: string, alias: string) =>
-      this.db.raw(
+      db.raw(
         `(SELECT coalesce(jsonb_agg(jsonb_build_object(
             'priceListId', price_list_id, ?::text, ??, 'amount', amount
           ) ORDER BY ??), '[]'::jsonb)
@@ -48,7 +48,7 @@ export class PriceListsRepository {
         [field, key, key, table, alias],
       );
 
-    return this.db('price_lists').select<PriceListDetail[]>(
+    return db('price_lists').select<PriceListDetail[]>(
       ...columns,
       component('seat_prices', 'seat_type_code', 'seatTypeCode', 'seatPrices'),
       component('dimension_surcharges', 'dimension', 'dimension', 'dimensionSurcharges'),
