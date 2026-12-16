@@ -62,3 +62,60 @@ Cách repository chuyển Row sang entity xem [kiến trúc backend](../architec
 - Seed để chạy local và demo. `npm run db:seed` chạy riêng phần seed, còn `npm run db:setup` chạy migrate rồi seed. Seed chạy lại không tạo trùng. Dữ liệu để hiển thị viết tiếng Việt.
 - Dữ liệu cố định mà mọi môi trường cần đưa vào data migration vì container staging và production chỉ tự chạy migrate.
 - Tạo admin đầu tiên bằng [seed của API](../../apps/api/src/db/seeds/01_admin.ts) đọc env theo [`.env.example`](../../apps/api/.env.example). Điền tài khoản và secret ở env khi seed.
+
+## Triển khai catalog
+
+### Migration và dữ liệu nền
+
+Chạy `npm run db:migrate` trong `apps/api`. Knex nạp hai migration theo thứ tự tên, cùng cách với Sprint 1. Kiểm tra lịch sử migration và schema đích trước khi chạy trên DB có sẵn. Nếu một trong 15 tên bảng đã tồn tại trong schema đích, bước preflight sẽ dừng và liệt kê tên bị trùng. Đối chiếu `knex_migrations` và bản backup trước khi chạy lại. Hai migration giữ nguyên user, phiên và audit hiện có.
+
+Migration đầu tạo 7 bảng và ba loại ghế STANDARD, VIP, COUPLE. Migration thứ hai tạo 8 bảng còn lại, gồm các FK sang phòng, layout và loại ghế. #108 cung cấp dữ liệu giá nền theo loại ghế. #147 sở hữu giữ ghế và đơn.
+
+PostgreSQL 17 cần `btree_gist` cho exclusion trên UUID phòng và khoảng thời gian. Migration dùng extension đã cài hoặc cài trong schema `extensions` dùng chung. Nếu role API thiếu quyền, quản trị viên cần cài trước và cấp quyền dùng schema phù hợp. Khi rollback, Knex đảo **cả batch** theo thứ tự ngược và giữ extension. Kiểm tra batch trước khi rollback vì các bảng catalog cùng dữ liệu trong đó sẽ bị xóa.
+
+### Hằng và kiểu catalog
+
+Dùng [@repo/contracts](../../packages/contracts/README.md#catalog) cho `DIMENSIONS`, `EXPERIENCES`, `MOVIE_GENRES` và `WEEKDAYS`. Các kiểu tương ứng là `Dimension`, `Experience`, `MovieGenre` và `Weekday`. Import bằng `import type` khi chỉ khai báo kiểu cho model. DTO và form có thể dùng trực tiếp các mảng giá trị.
+
+### Repository catalog
+
+Trong cùng module, service gọi trực tiếp repository. Với dữ liệu của module khác, service khai báo [port](../architecture/backend.md#port) và nhận phần triển khai qua constructor.
+
+| Repository | Phương thức dùng chung | Nơi dùng |
+| --- | --- | --- |
+| `CinemasRepository` | `findById`, `lockById` | #105 phân rạp, #106 kiểm tra rạp, #119 CRUD rạp |
+| `RoomsRepository` | `findById`, `lockById` | #106 sơ đồ, #120 CRUD phòng |
+| `LayoutRepository` | `findPublishedByRoomIds` | #106, #120, #122 |
+| `SeatTypesRepository` | `findByCodes`, `lockWidths` | #106 kiểm tra lưới, #121 loại ghế |
+| `MoviesRepository` | `findById`, `lockById` | #109, #112 |
+| `MovieVersionsRepository` | `findById`, `lockById` | #113 |
+| `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective` | #108 tính giá, #118 cấu hình bảng giá |
+| `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
+
+Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
+
+### Reader cho các module
+
+Khi triển khai CRUD, truyền `new ShowtimeUsageReader(db)` cho các service kiểm tra lịch qua port tương ứng. Khi ghi, gọi `.with(trx)` sau khi khóa tài nguyên. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
+
+- `LayoutRepository.findPublishedByRoomIds(ids)` trả Map theo phòng, gồm layoutId, version, số ghế dùng được và tổng sức chứa. Phòng thiếu bản published vắng mặt trong Map. #120 cần kiểm cả số ghế khi kích hoạt phòng.
+- `showtimeUsage.byCinemaIds/byRoomIds/byMovieIds/byVersionIds` trả Map theo ID tài nguyên. Có key nghĩa là đã có suất tham chiếu và cần bảo vệ khi xóa. `hasHistory` gồm suất đã kết thúc, đã hủy hoặc draft đã qua giờ bắt đầu, `hasRunning` là suất published đang chiếu, `hasUpcoming` gồm cả draft tương lai chưa hủy. Các cờ có thể cùng đúng với các suất khác nhau. Dùng hai cờ cuối khi kiểm tra ngừng hoạt động.
+
+| Module nhận | Port | Khi nào phải chặn |
+| --- | --- | --- |
+| Rạp #119 | `CinemaShowtimeUsage` | Khi xóa, kiểm tra cả lịch sử qua `usage.has(id)` và các FK khác như phòng, nhân viên. Khi ngừng, kiểm tra `hasRunning` và `hasUpcoming`. |
+| Phòng #120 | `RoomShowtimeUsage` | Chặn đổi khả năng chiếu khi ảnh hưởng lịch. Khi kích hoạt, cả trường hợp thiếu layout và bản published có 0 ghế active đều không hợp lệ. |
+| Phim #109, #112, #113 | `MovieShowtimeUsage` | Dùng ID phim cho archive, ID phiên bản cho sửa định dạng và ngôn ngữ. Một suất đã hủy vẫn là tham chiếu khi sửa thông tin lịch sử. |
+
+Ví dụ trong transaction của service phòng, sau khi đã khóa phòng và kiểm tra quyền, dùng cùng transaction cho cả hai truy vấn.
+
+```ts
+const usage = await this.showtimeUsage.with(trx).byRoomIds([roomId]);
+const layout = (await this.layouts.findPublishedByRoomIds([roomId], trx)).get(roomId);
+const referenced = usage.has(roomId);
+const usable = (layout?.seatCount ?? 0) > 0;
+```
+
+Khi lấy danh sách, gom ID trên cả trang vào một lần gọi cho mỗi reader. Các reader trả Map có khóa UUID chuẩn chữ thường như PostgreSQL trả về. Chuẩn hóa UUID đầu vào trước khi đối chiếu. Reader chỉ đọc, caller chịu trách nhiệm khóa. Luồng lập suất cũng phải khóa cùng các dòng cha rồi kiểm lại trạng thái để tránh xếp lịch đồng thời với thao tác ngừng hoạt động.
+
+Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- test/modules/cinemas/model test/modules/movies/model test/modules/pricing/model test/modules/combos/model showtime-usage.reader` để kiểm tra các repository và reader.
