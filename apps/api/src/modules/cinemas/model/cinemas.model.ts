@@ -35,6 +35,7 @@ export type CinemaChanges = Partial<CinemaFields> & { status?: CinemaStatus };
 export type ListCinemasParams = {
   page: number;
   limit: number;
+  cinemaId?: string;
   q?: string;
   status?: CinemaStatus;
   province?: string;

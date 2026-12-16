@@ -70,6 +70,7 @@ export class CinemasRepository implements AssignmentCinemas {
 
   async list(query: ListCinemasParams, db: Db = this.db): Promise<Page<Cinema>> {
     const filtered = db('cinemas');
+    if (query.cinemaId) filtered.where('id', query.cinemaId);
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filtered.where((w) =>

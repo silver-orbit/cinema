@@ -1,5 +1,6 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
+import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
 import { CinemaException, type CinemaErrorCode } from '../cinemas.errors';
 import {
@@ -36,11 +37,12 @@ export class CinemasService {
     private readonly audit: Pick<AuditLogsService, 'record'>,
   ) {}
 
-  list(query: ListCinemasParams) {
-    return this.cinemas.list(query);
+  list(query: Omit<ListCinemasParams, 'cinemaId'>, auth: AuthContext) {
+    return this.cinemas.list({ ...query, cinemaId: scopeToCinema(auth) });
   }
 
-  async get(id: string): Promise<Cinema> {
+  async get(id: string, auth: AuthContext): Promise<Cinema> {
+    if (!inCinemaScope(auth, id)) throw notFound();
     const cinema = await this.cinemas.findById(id);
     if (!cinema) throw notFound();
     return cinema;
