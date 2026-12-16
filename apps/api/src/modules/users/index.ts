@@ -9,3 +9,4 @@ export type { SignInMethods } from './services/sign-in-methods';
 export { UserEmailTakenException } from './users.errors';
 export type { AssignmentCinemas } from './services/assignment-cinemas';
 export { AccessScopesReader } from './model/access-scopes.reader';
+export { CinemaEmployeesReader } from './model/cinema-employees.reader';

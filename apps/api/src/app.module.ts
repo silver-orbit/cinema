@@ -18,6 +18,7 @@ import {
 } from '@/modules/auth';
 import {
   CinemasRepository,
+  createCinemasModule,
   createLayoutModule,
   createSeatTypesModule,
   ScheduleRoomsReader,
@@ -29,6 +30,7 @@ import { createShowtimesModule, ShowtimeUsageReader } from '@/modules/showtimes'
 import {
   AccessScopesReader,
   AuditActorsReader,
+  CinemaEmployeesReader,
   createUsersModule,
   type EmailChangeMailer,
   type EmailChangeOtp,
@@ -53,9 +55,17 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     mailer,
   });
   const cinemas = new CinemasRepository(db);
+  const showtimeUsage = new ShowtimeUsageReader(db);
+  const cinemasModule = createCinemasModule(
+    db,
+    cinemas,
+    showtimeUsage,
+    new CinemaEmployeesReader(db),
+    auditLogs.auditLogs,
+  );
   const layouts = createLayoutModule(db, cinemas, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
-  const movies = createMoviesModule(db, new ShowtimeUsageReader(db), auditLogs.auditLogs);
+  const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
   const showtimes = createShowtimesModule(db, {
     rooms: new ScheduleRoomsReader(),
     versions: new ScheduleVersionsReader(),
@@ -72,9 +82,10 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     mailer,
   });
   const routeGroups = [
+    cinemasModule.routes,
     layouts.routes,
     seatTypes.routes,
-    movies.routes,
+    ...movies.routes,
     showtimes.routes,
     users.adminRoutes,
     users.meRoutes,
