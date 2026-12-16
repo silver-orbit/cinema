@@ -85,3 +85,27 @@ export function toShowtimeAdminDto(s: Showtime, now = new Date()): ShowtimeAdmin
     updatedAt: s.updatedAt.toISOString(),
   };
 }
+
+const amount = z.int().nonnegative();
+const seatPrice = z.object({ seatTypeCode: z.string(), amount, maxOccupancy: z.int().positive() });
+const prices = z.object({
+  showtimeId: z.uuid(),
+  currency: z.literal('VND'),
+  prices: z.array(seatPrice),
+});
+export const publicPricesResponse = successResponseSchema(prices, 'PublicShowtimePricesResponse');
+export const previewPricesResponse = successResponseSchema(
+  prices.extend({
+    prices: z.array(
+      seatPrice.extend({
+        breakdown: z.object({
+          base: amount,
+          dimensionAmount: amount,
+          experienceAmount: amount,
+          weekdayAmount: amount,
+        }),
+      }),
+    ),
+  }),
+  'PreviewShowtimePricesResponse',
+);

@@ -11,6 +11,7 @@ import {
   changeSalesOpenAt,
   checkSalesOpenAt,
   defaultSalesOpenAt,
+  isPublicShowtime,
   requireSchedule,
   scheduleTimes,
 } from './schedule.policy';
@@ -32,6 +33,30 @@ export class ShowtimesService {
     private readonly repo: ShowtimesRepository,
     private readonly deps: ScheduleDependencies,
   ) {}
+
+  prices(id: string, auth?: AuthContext) {
+    return this.db.transaction(
+      async (trx) => {
+        const show = await this.repo.findById(id, trx);
+        const hidden = () => new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
+        if (
+          !show ||
+          (auth ? !inCinemaScope(auth, show.cinemaId) : !isPublicShowtime(show, new Date()))
+        )
+          throw hidden();
+        const versions = await this.deps.versions.findVersions(trx, [show.movieVersionId]);
+        const version = versions.get(show.movieVersionId);
+        if (!version || (!auth && (!version.published || !version.active))) throw hidden();
+        const layouts = await this.deps.rooms.seatTypesByLayout(trx, [show.layoutId], !auth);
+        const seats = layouts.get(show.layoutId);
+        if (!seats?.length) throw hidden();
+        const { cinemaId, showDate } = show;
+        const { dimension, experience } = version;
+        return this.deps.pricing.quote(trx, { cinemaId, showDate, dimension, experience }, seats);
+      },
+      { isolationLevel: 'repeatable read', readOnly: true },
+    );
+  }
 
   async lockScoped(trx: Knex.Transaction, id: string, auth: AuthContext) {
     const show = await this.repo.lockById(trx, id, scopeToCinema(auth));

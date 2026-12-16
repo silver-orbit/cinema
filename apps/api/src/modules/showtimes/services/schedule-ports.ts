@@ -20,6 +20,11 @@ export type ScheduleVersion = {
 };
 
 export interface ScheduleRooms {
+  seatTypesByLayout(
+    trx: Knex.Transaction,
+    ids: readonly string[],
+    publicOnly: boolean,
+  ): Promise<Map<string, ScheduleSeatType[]>>;
   lockRooms(
     trx: Knex.Transaction,
     ids: readonly string[],
@@ -27,6 +32,10 @@ export interface ScheduleRooms {
   ): Promise<Map<string, ScheduleRoom>>;
 }
 export interface ScheduleVersions {
+  findVersions(
+    trx: Knex.Transaction,
+    ids: readonly string[],
+  ): Promise<Map<string, ScheduleVersion>>;
   lockVersions(
     trx: Knex.Transaction,
     ids: readonly string[],
@@ -36,7 +45,23 @@ export type ScreeningPriceInput = Pick<ScheduleVersion, 'dimension' | 'experienc
   cinemaId: string;
   showDate: string;
 };
+export type ScreeningPrice = {
+  seatTypeCode: string;
+  maxOccupancy: number;
+  amount: number;
+  breakdown: {
+    base: number;
+    dimensionAmount: number;
+    experienceAmount: number;
+    weekdayAmount: number;
+  };
+};
 export interface SchedulePricing {
+  quote(
+    trx: Knex.Transaction,
+    screening: ScreeningPriceInput,
+    seats: readonly ScheduleSeatType[],
+  ): Promise<ScreeningPrice[]>;
   covers(
     trx: Knex.Transaction,
     screening: ScreeningPriceInput,

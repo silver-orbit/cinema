@@ -99,13 +99,12 @@ export function defaultSalesOpenAt(showDate: string) {
 }
 
 type Window = Pick<Showtime, 'status' | 'salesOpenAt' | 'salesCloseAt'>;
+export function isPublicShowtime(show: Pick<Window, 'status' | 'salesCloseAt'>, now: Date) {
+  return show.status === 'published' && now < show.salesCloseAt;
+}
+
 export function isOnSale(show: Window, now: Date) {
-  return (
-    show.status === 'published' &&
-    show.salesOpenAt !== null &&
-    show.salesOpenAt <= now &&
-    now < show.salesCloseAt
-  );
+  return isPublicShowtime(show, now) && show.salesOpenAt !== null && show.salesOpenAt <= now;
 }
 export function changeSalesOpenAt(show: Showtime, open: Date | null, now: Date) {
   if (show.status === 'cancelled')

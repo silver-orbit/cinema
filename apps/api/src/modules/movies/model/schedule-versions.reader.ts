@@ -9,12 +9,16 @@ export class ScheduleVersionsReader implements ScheduleVersions {
       .orderBy('id')
       .forShare()
       .pluck<string[]>('id');
-    const rows = await trx('movie_versions as v')
+    return this.findVersions(trx, ids, locked);
+  }
+
+  async findVersions(trx: Knex.Transaction, ids: readonly string[], locked?: string[]) {
+    const query = trx('movie_versions as v')
       .join('movies as m', 'm.id', 'v.movie_id')
-      .whereIn('v.id', ids)
-      .whereIn('m.id', locked)
+      .whereIn('v.id', ids);
+    if (locked) query.whereIn('m.id', locked).forShare();
+    const rows = await query
       .orderBy('v.id')
-      .forShare()
       .select<(ScheduleVersion & { id: string })[]>(
         'v.id',
         'v.movie_id as movieId',
