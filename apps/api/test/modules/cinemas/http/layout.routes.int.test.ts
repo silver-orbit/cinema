@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { Role } from '@repo/contracts';
 import request from 'supertest';
 import { beforeEach, expect, it } from 'vitest';
+import { AccessTokenService } from '@/common/auth';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
-import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
+import { adminBearer, bearer, createTestApp, testConfig } from '@test/support/helpers';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
@@ -236,4 +238,292 @@ it('requires the revision pair and enforces the editor limits', async () => {
   }));
   const full = await save({ ...body, gridRows: 30, gridCols: 50, seats }).expect(200);
   expect(full.body.data.seats.at(-1)).toMatchObject({ seatCode: 'AD50' });
+});
+
+async function scopedBearer(role: Extract<Role, 'staff' | 'manager'>, cinemaId: string) {
+  const user = makeUserRow();
+  const sessionId = randomUUID();
+  const later = new Date(Date.now() + 600_000);
+  await db('users').insert({ ...user, role, cinema_id: cinemaId });
+  await db('auth_sessions').insert({
+    id: sessionId,
+    user_id: user.id,
+    remember: false,
+    last_refreshed_at: new Date(),
+    idle_expires_at: later,
+    absolute_expires_at: later,
+  });
+  const jwt = await new AccessTokenService(testConfig().auth.jwt).issue({
+    userId: user.id,
+    sessionId,
+    role,
+    cinemaId,
+  });
+  return `Bearer ${jwt}`;
+}
+
+it('copies a retired layout into a new draft without mutating the source, and blocks existing draft or cross-room source', async () => {
+  await db('seat_types').insert({ code: 'STANDARD', width: 1, max_occupancy: 1, name: 'Standard' });
+
+  const v1Draft = (await save().expect(200)).body.data as Revision & { id: string };
+  await publish(v1Draft).expect(200);
+
+  const v2Draft = (
+    await save({
+      expectedDraftId: null,
+      expectedUpdatedAt: null,
+      gridRows: 5,
+      gridCols: 6,
+      seats: [{ x: 0, y: 0, seatTypeCode: 'STANDARD' }],
+    }).expect(200)
+  ).body.data as Revision;
+  await publish(v2Draft).expect(200);
+
+  const v1HeaderBefore = await db('room_layouts').where({ id: v1Draft.id }).first();
+  const v1SeatsBefore = await db('seats').where({ layout_id: v1Draft.id }).orderBy('id');
+  expect(v1HeaderBefore.status).toBe('retired');
+
+  const copyRes = await request(app)
+    .post(`${path}/copy`)
+    .set('authorization', token)
+    .send({ sourceLayoutId: v1Draft.id })
+    .expect(201);
+
+  expect(copyRes.body.data).toMatchObject({
+    roomId,
+    version: 3,
+    status: 'draft',
+    publishedAt: null,
+    gridRows: 3,
+    gridCols: 4,
+    seatCount: 1,
+    capacity: 2,
+    seats: [{ x: 1, y: 1, seatTypeCode: 'COUPLE', seatCode: 'A01', width: 2, maxOccupancy: 2 }],
+  });
+  expect(copyRes.body.data.id).not.toBe(v1Draft.id);
+  expect(copyRes.body.data.seats[0].id).not.toBe(v1SeatsBefore[0]?.id);
+
+  // Source retired layout and its seats remain unchanged in PostgreSQL
+  expect(await db('room_layouts').where({ id: v1Draft.id }).first()).toEqual(v1HeaderBefore);
+  expect(await db('seats').where({ layout_id: v1Draft.id }).orderBy('id')).toEqual(v1SeatsBefore);
+
+  const copyAudit = await db('audit_logs')
+    .where({ action: 'room_layout.create', target_id: copyRes.body.data.id })
+    .first<{ changes: unknown }>('changes');
+  expect(copyAudit?.changes).toEqual({
+    seatCount: [null, 1],
+    gridRows: [null, 3],
+    gridCols: [null, 4],
+  });
+
+  // Existing draft blocks another copy with 409 LAYOUT.DRAFT_EXISTS
+  const conflict = await request(app)
+    .post(`${path}/copy`)
+    .set('authorization', token)
+    .send({ sourceLayoutId: v1Draft.id })
+    .expect(409);
+  expect(conflict.body.code).toBe('LAYOUT.DRAFT_EXISTS');
+
+  // Cross-room source layout is blocked with 404 LAYOUT.NOT_FOUND
+  const otherRoomId = randomUUID();
+  await db('rooms').insert({ id: otherRoomId, cinema_id: cinema.id, name: 'Room B', code: 'B' });
+  const crossRoom = await request(app)
+    .post(`/api/v1/rooms/${otherRoomId}/layout-draft/copy`)
+    .set('authorization', token)
+    .send({ sourceLayoutId: v1Draft.id })
+    .expect(404);
+  expect(crossRoom.body).toMatchObject({
+    code: 'LAYOUT.NOT_FOUND',
+    errors: [{ field: 'sourceLayoutId' }],
+  });
+});
+
+it('deletes draft atomically in a transaction without touching published layouts referenced by screenings', async () => {
+  const v1Draft = (await save().expect(200)).body.data as Revision & {
+    id: string;
+    seats: { id: string }[];
+  };
+  await publish(v1Draft).expect(200);
+
+  const movieId = randomUUID();
+  const versionId = randomUUID();
+  await db('movies').insert({ id: movieId, title: 'Screening Movie', slug: 'screening-movie' });
+  await db('movie_versions').insert({
+    id: versionId,
+    movie_id: movieId,
+    dimension: '2D',
+    experience: 'STANDARD',
+    audio_language_code: 'en',
+  });
+  await db('showtimes').insert({
+    cinema_id: cinema.id,
+    room_id: roomId,
+    layout_id: v1Draft.id,
+    movie_id: movieId,
+    movie_version_id: versionId,
+    duration_minutes: 90,
+    preroll_minutes: 0,
+    status: 'published',
+    published_at: db.fn.now(),
+    sales_open_at: '2026-12-17T05:00:00+07:00',
+    start_at: '2026-12-22T10:00:00+07:00',
+    sales_close_at: '2026-12-22T10:00:00+07:00',
+    end_at: '2026-12-22T11:30:00+07:00',
+    blocked_until: '2026-12-22T11:45:00+07:00',
+  });
+
+  const v2Draft = (await save({ ...body, gridRows: 4, gridCols: 6 }).expect(200)).body
+    .data as Revision & { id: string };
+
+  // Verify transaction rolls back seat & draft deletion if audit insert fails
+  await db.raw(
+    "ALTER TABLE audit_logs ADD CONSTRAINT reject_layout_delete CHECK(action <> 'room_layout.delete') NOT VALID",
+  );
+  try {
+    await request(app).delete(path).set('authorization', token).expect(422);
+    expect(await db('room_layouts').where({ id: v2Draft.id }).first()).toBeDefined();
+    expect(await db('seats').where({ layout_id: v2Draft.id })).toHaveLength(1);
+  } finally {
+    await db.raw('ALTER TABLE audit_logs DROP CONSTRAINT reject_layout_delete');
+  }
+
+  await request(app).delete(path).set('authorization', token).expect(204);
+
+  expect(await db('room_layouts').where({ id: v2Draft.id }).first()).toBeUndefined();
+  expect(await db('seats').where({ layout_id: v2Draft.id })).toHaveLength(0);
+
+  // Published layout, its seats, and referencing screening remain untouched
+  expect(await db('room_layouts').where({ id: v1Draft.id }).first()).toMatchObject({
+    id: v1Draft.id,
+    status: 'published',
+  });
+  expect(await db('seats').where({ layout_id: v1Draft.id }).pluck('id')).toEqual(
+    v1Draft.seats.map((s) => s.id),
+  );
+  expect(await db('showtimes').pluck('layout_id')).toEqual([v1Draft.id]);
+
+  const deleteAudit = await db('audit_logs')
+    .where({ action: 'room_layout.delete', target_id: v2Draft.id })
+    .first<{ changes: unknown }>('changes');
+  expect(deleteAudit?.changes).toEqual({
+    version: [2, null],
+    seatCount: [1, null],
+    gridRows: [4, null],
+    gridCols: [6, null],
+  });
+
+  // Deleting again when no draft exists returns 404 LAYOUT.DRAFT_NOT_FOUND without touching v1
+  const missing = await request(app).delete(path).set('authorization', token).expect(404);
+  expect(missing.body.code).toBe('LAYOUT.DRAFT_NOT_FOUND');
+  expect(await db('room_layouts').where({ id: v1Draft.id }).first()).toBeDefined();
+});
+
+it('lists layout versions and reads viewer detail according to role permissions and cinema scope', async () => {
+  const v1 = (await save().expect(200)).body.data as Revision & { id: string };
+  await publish(v1).expect(200);
+
+  const v2 = (
+    await save({
+      ...body,
+      gridRows: 4,
+      gridCols: 6,
+      seats: [
+        { x: 0, y: 0, seatTypeCode: 'COUPLE' },
+        { x: 2, y: 0, seatTypeCode: 'COUPLE' },
+      ],
+    }).expect(200)
+  ).body.data as Revision & { id: string; seats: { id: string }[] };
+  await publish(v2).expect(200);
+  // Mark one seat inactive to verify active-only seatCount/capacity vs full viewer seats list
+  await db('seats').where({ id: v2.seats[0]!.id }).update({ status: 'inactive' });
+
+  const v3 = (await save({ ...body, seats: [] }).expect(200)).body.data as Revision & {
+    id: string;
+  };
+
+  const otherCinema = makeCinemaRow();
+  const otherRoomId = randomUUID();
+  const otherLayoutId = randomUUID();
+  await db('cinemas').insert({ ...otherCinema, slug: 'other-cinema' });
+  await db('rooms').insert({
+    id: otherRoomId,
+    cinema_id: otherCinema.id,
+    name: 'Other',
+    code: 'A',
+  });
+  await db('room_layouts').insert({
+    id: otherLayoutId,
+    room_id: otherRoomId,
+    version: 1,
+    grid_rows: 3,
+    grid_cols: 4,
+    status: 'published',
+    published_at: db.fn.now(),
+  });
+
+  const staffToken = await scopedBearer('staff', cinema.id);
+  const customerToken = await bearer('customer');
+
+  const listRes = await request(app)
+    .get(`/api/v1/rooms/${roomId}/layouts?page=1&limit=2`)
+    .set('authorization', staffToken)
+    .expect(200);
+  expect(listRes.body.meta).toEqual({
+    page: 1,
+    limit: 2,
+    total: 3,
+    totalPages: 2,
+    hasNextPage: true,
+    hasPreviousPage: false,
+  });
+  expect(listRes.body.data).toMatchObject([
+    { id: v3.id, version: 3, status: 'draft', publishedAt: null, seatCount: 0, capacity: 0 },
+    { id: v2.id, version: 2, status: 'published', seatCount: 1, capacity: 2 },
+  ]);
+  expect(listRes.body.data[1].publishedAt).toEqual(expect.any(String));
+
+  const detailRes = await request(app)
+    .get(`/api/v1/room-layouts/${v2.id}`)
+    .set('authorization', staffToken)
+    .expect(200);
+  expect(detailRes.body.data).toMatchObject({
+    id: v2.id,
+    version: 2,
+    status: 'published',
+    seatCount: 1,
+    capacity: 2,
+  });
+  expect(detailRes.body.data.seats).toHaveLength(2);
+
+  // Out-of-scope resources return 404 to scoped staff
+  const outList = await request(app)
+    .get(`/api/v1/rooms/${otherRoomId}/layouts`)
+    .set('authorization', staffToken)
+    .expect(404);
+  expect(outList.body.code).toBe('LAYOUT.ROOM_NOT_FOUND');
+
+  const outDetail = await request(app)
+    .get(`/api/v1/room-layouts/${otherLayoutId}`)
+    .set('authorization', staffToken)
+    .expect(404);
+  expect(outDetail.body.code).toBe('LAYOUT.NOT_FOUND');
+
+  // Admin can read across all cinemas
+  await request(app)
+    .get(`/api/v1/room-layouts/${otherLayoutId}`)
+    .set('authorization', token)
+    .expect(200);
+
+  // Staff cannot mutate drafts (403); customer cannot read operational layouts (403); unauthenticated (401)
+  await request(app)
+    .post(`${path}/copy`)
+    .set('authorization', staffToken)
+    .send({ sourceLayoutId: v1.id })
+    .expect(403);
+  await request(app).delete(path).set('authorization', staffToken).expect(403);
+  await request(app)
+    .get(`/api/v1/rooms/${roomId}/layouts`)
+    .set('authorization', customerToken)
+    .expect(403);
+  await request(app).get(`/api/v1/room-layouts/${v2.id}`).expect(401);
 });
