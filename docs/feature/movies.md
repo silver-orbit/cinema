@@ -83,7 +83,30 @@ erDiagram
 
 #### Bàn giao repository phim
 
-#112 và #109 dùng [MoviesRepository](../../apps/api/src/modules/movies/model/movies.repository.ts). #113 dùng [MovieVersionsRepository](../../apps/api/src/modules/movies/model/movie-versions.repository.ts). Khi sửa đồng thời phim và phiên bản, khóa phim trước phiên bản, sau đó kiểm tra lịch qua `MovieShowtimeUsage` trong [cùng transaction](guide.md#repository-catalog). #107 lấy dữ liệu qua port do `showtimes` khai báo.
+#112 và #109 dùng [MoviesRepository](../../apps/api/src/modules/movies/model/movies.repository.ts). Ngoài `findById` và `lockById`, repository có `list`, `create`, `update` và `delete` cho CRUD. Các hàm ghi chỉ nhận trường trong `MOVIE_EDITABLE_FIELDS`, nên body không chạm được `status`. #113 dùng [MovieVersionsRepository](../../apps/api/src/modules/movies/model/movie-versions.repository.ts). Khi sửa đồng thời phim và phiên bản, khóa phim trước phiên bản, sau đó kiểm tra lịch qua `MovieShowtimeUsage` trong [cùng transaction](guide.md#repository-catalog). #107 lấy dữ liệu qua port do `showtimes` khai báo.
+
+#### API quản lý phim (#112)
+
+Staff, manager và admin đọc được danh sách phim ở mọi trạng thái (`movies:read`). Chỉ admin được tạo, sửa và xóa (`movies:manage`). Publish và archive thuộc #109.
+
+| Method | Path | Ghi chú |
+| --- | --- | --- |
+| GET | `/movies` | Lọc `q` (tên, tên gốc, slug), `status`, một `genre`. Sắp theo `createdAt`, `title`, `releaseDate`; phim chưa có ngày nằm cuối. |
+| POST | `/movies` | Chỉ cần `title` và `slug`. Phim luôn tạo ở trạng thái draft. |
+| GET | `/movies/:id` | Đọc một phim, kể cả draft. |
+| PATCH | `/movies/:id` | Trường thiếu thì giữ nguyên, `null` để xóa trường nullable, `genres: []` để xóa hết thể loại. |
+| DELETE | `/movies/:id` | Chỉ xóa được draft chưa có suất nào tham chiếu. |
+
+| Mã lỗi | HTTP | Khi nào |
+| --- | --- | --- |
+| `MOVIE.NOT_FOUND` | 404 | Không có phim |
+| `MOVIE.SLUG_TAKEN`, `MOVIE.TMDB_TAKEN` | 409 | Trùng slug hoặc TMDB ID |
+| `MOVIE.SCHEDULED` | 409 | Đổi thời lượng khi phim còn suất đang chiếu hoặc sắp chiếu. Suất đã xếp giữ thời lượng cũ, nên API không tự dời giờ. |
+| `MOVIE.IN_USE` | 409 | Xóa phim đã có suất tham chiếu, kể cả suất đã hủy |
+| `MOVIE.INCOMPLETE` | 422 | Phim published bị xóa trắng thời lượng, ngày khởi chiếu, phân loại tuổi hoặc poster |
+| `MOVIE.NOT_DRAFT` | 422 | Xóa phim published hoặc archived. Dùng archive của #109. |
+
+Tạo, sửa và xóa ghi audit `movie.create`, `movie.update`, `movie.delete` trong cùng transaction. Nếu ghi audit lỗi thì toàn bộ thay đổi, kể cả mảng `genres`, được rollback. Một PATCH không đổi gì thì không ghi audit.
 
 ### Suất chiếu và cửa sổ bán
 
