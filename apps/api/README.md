@@ -78,8 +78,12 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | GET | `/api/v1/cinemas/{id}` | Chi tiết rạp theo phạm vi (`404 CINEMA.NOT_FOUND` nếu không tồn tại hoặc ngoài scope) |
 | PATCH | `/api/v1/cinemas/{id}` | Admin cập nhật thông tin hoặc đổi `status` (`draft → active ↔ inactive → closed`). Rạp `closed` trả `422 CINEMA.CLOSED`; ngừng/đóng khi có suất đang chạy/sắp tới trả `409 CINEMA.SCHEDULED` |
 | DELETE | `/api/v1/cinemas/{id}` | Admin xóa rạp `draft` chưa có tham chiếu, trả `204`. Khác `draft` trả `422 CINEMA.NOT_DRAFT`; có phòng/nhân viên/suất/combo tham chiếu trả `409 CINEMA.IN_USE` |
+| GET | `/api/v1/rooms/{id}/layouts` | Danh sách version layout của phòng theo phạm vi rạp (`staff`/`manager`/`admin`, quyền `layouts:read`), mới nhất trước, kèm `status`, `publishedAt`, kích thước lưới, `seatCount` và `capacity` |
+| GET | `/api/v1/room-layouts/{id}` | Chi tiết một version layout kèm danh sách ghế đầy đủ cho viewer theo phạm vi rạp (`layouts:read`) |
 | GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
 | PUT | `/api/v1/rooms/{id}/layout-draft` | Lưu toàn bộ lưới và ghế. Trả layout đã đánh nhãn |
+| DELETE | `/api/v1/rooms/{id}/layout-draft` | Admin xóa layout `draft` hiện tại và các ghế thuộc draft (`204`); không đụng bản `published`/`retired` |
+| POST | `/api/v1/rooms/{id}/layout-draft/copy` | Admin copy từ `{ sourceLayoutId }` của cùng phòng sang draft mới (`201`), giữ nguyên nguồn; trả `409 LAYOUT.DRAFT_EXISTS` nếu đã có draft |
 | POST | `/api/v1/rooms/{id}/layout-draft/publish` | Gửi expectedDraftId và expectedUpdatedAt của draft đã lưu. Bản cũ trả 409 LAYOUT.CHANGED nếu draft đã thay đổi |
 | GET | `/api/v1/seat-types` | Danh sách loại ghế (`staff`/`manager`/`admin`, quyền `seat-types:read`), hỗ trợ `q`, `width`, `maxOccupancy`, `page`, `limit`, `sort` |
 | POST | `/api/v1/seat-types` | Admin tạo loại ghế mới (`code` chuẩn hóa chữ hoa, `width` và `maxOccupancy` nguyên 1–4 độc lập), trả `201`. Trùng mã trả `409 SEAT_TYPE.CODE_TAKEN` |
