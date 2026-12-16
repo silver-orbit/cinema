@@ -1,3 +1,5 @@
+import type { SeatType } from './seat-types.model';
+
 export const LAYOUT_STATUSES = ['draft', 'published', 'retired'] as const;
 export type LayoutStatus = (typeof LAYOUT_STATUSES)[number];
 
@@ -35,3 +37,11 @@ export type PublishedLayout = {
   seatCount: number;
   capacity: number;
 };
+
+export type DraftSeat = Pick<Seat, 'x' | 'y' | 'seatTypeCode'>;
+export type DraftInput = Pick<RoomLayout, 'gridRows' | 'gridCols'> & { seats: DraftSeat[] };
+export type LabelledSeat = DraftSeat & Pick<Seat, 'rowLabel' | 'columnNumber'>;
+export type LayoutSeat = LabelledSeat &
+  Pick<Seat, 'id' | 'status'> &
+  Pick<SeatType, 'width' | 'maxOccupancy'>;
+export type Layout = Omit<RoomLayout, 'createdAt' | 'updatedAt'> & { seats: LayoutSeat[] };

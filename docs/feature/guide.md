@@ -85,7 +85,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | --- | --- | --- |
 | `CinemasRepository` | `findById`, `lockById`, `lockAssignable` | #105 phân rạp, #106 kiểm tra rạp, #119 CRUD rạp |
 | `RoomsRepository` | `findById`, `lockById` | #106 sơ đồ, #120 CRUD phòng |
-| `LayoutRepository` | `findPublishedByRoomIds` | #106, #120, #122 |
+| `LayoutRepository` | `findPublishedByRoomIds`, `find`, `byId`, `detail`, `save`, `publish` | #106, #120, #122 |
 | `SeatTypesRepository` | `findByCodes`, `lockWidths` | #106 kiểm tra lưới, #121 loại ghế |
 | `MoviesRepository` | `findById`, `lockById` | #109, #112 |
 | `MovieVersionsRepository` | `findById`, `lockById` | #113 |
@@ -93,6 +93,8 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
 
 Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
+
+Tạo `new LayoutRepository(trx)` để lưu hoặc publish trong cùng transaction với audit.
 
 ### Reader cho các module
 

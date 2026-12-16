@@ -109,6 +109,8 @@ describe('app', () => {
       '/me/email/confirm',
       '/me/sessions',
       '/me/sessions/{id}',
+      '/rooms/{id}/layout-draft',
+      '/rooms/{id}/layout-draft/publish',
       '/users',
       '/users/{id}',
       '/users/{id}/ban',

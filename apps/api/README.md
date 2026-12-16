@@ -73,6 +73,9 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/me/email/confirm` | Xác nhận mã OTP để đổi email và trả hồ sơ mới |
 | GET | `/api/v1/me/sessions` | Danh sách phiên còn hiệu lực của người đang đăng nhập (mới dùng gần đây nhất trước) |
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
+| GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
+| PUT | `/api/v1/rooms/{id}/layout-draft` | Lưu toàn bộ lưới và ghế. Trả layout đã đánh nhãn |
+| POST | `/api/v1/rooms/{id}/layout-draft/publish` | Công bố draft và chuyển bản trước sang retired trong cùng transaction |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
@@ -135,6 +138,8 @@ Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/databas
 Chạy `npm run db:migrate` trong `apps/api` trên PostgreSQL 17. Hai migration catalog tạo 15 bảng và ba loại ghế mặc định. Xem [preflight và quyền cài btree_gist](../../docs/feature/guide.md#migration-và-dữ-liệu-nền) trước khi chạy trên DB dùng chung.
 
 Trong `cinemas` và `movies`, service dùng repository của module. Khi cần kiểm tra suất đã tham chiếu tài nguyên, truyền `ShowtimeUsageReader` qua port của module nhận. Xem [repository, thứ tự khóa và ví dụ theo transaction](../../docs/feature/guide.md#repository-catalog).
+
+Xem [contract editor và cách tái sử dụng layout](../../docs/feature/cinemas.md#api-sơ-đồ-phòng). Chạy `npm run test:int -- test/modules/cinemas/http/layout.routes.int.test.ts` để kiểm tra lưu đồng thời, publish và rollback khi ghi audit thất bại.
 
 ## Test
 
