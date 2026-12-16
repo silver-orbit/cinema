@@ -32,6 +32,18 @@ export class ShowtimeUsageReader
     return this.byResource(RESOURCE_COLUMNS.room, ids);
   }
 
+  async scheduledVersionIds(roomId: string): Promise<string[]> {
+    const rows = await this.db('showtimes')
+      .where('room_id', roomId)
+      .whereNot('status', 'cancelled')
+      .whereRaw(
+        `(start_at > statement_timestamp()
+        OR (status = 'published' AND end_at > statement_timestamp()))`,
+      )
+      .distinct<{ movie_version_id: string }[]>('movie_version_id');
+    return rows.map((row) => row.movie_version_id);
+  }
+
   byMovieIds(ids: readonly string[]) {
     return this.byResource(RESOURCE_COLUMNS.movie, ids);
   }

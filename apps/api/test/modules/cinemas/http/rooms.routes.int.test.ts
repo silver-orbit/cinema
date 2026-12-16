@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
 import { ROOM_ERROR_CODE } from '@/modules/cinemas/rooms.errors';
 import { useTestDb } from '@test/support/database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
 import { adminBearer, createTestApp, testConfig } from '@test/support/helpers';
@@ -54,6 +55,35 @@ async function auditActions(targetId: string) {
 }
 
 describe('/api/v1/cinemas/:id/rooms and /api/v1/rooms/:id with Postgres', () => {
+  it('allows removing unused IMAX and 3D while preserving a scheduled STANDARD 2D screening', async () => {
+    const { roomId, screening } = await createCatalogFixture(db);
+    await db('rooms')
+      .where({ id: roomId })
+      .update({
+        status: 'active',
+        experiences: ['STANDARD', 'IMAX'],
+        supports_3d: true,
+      });
+    await db('showtimes').insert({
+      ...screening,
+      start_at: db.raw("now() + interval '1 day'"),
+      sales_close_at: db.raw("now() + interval '1 day'"),
+      end_at: db.raw("now() + interval '1 day 90 minutes'"),
+      blocked_until: db.raw("now() + interval '1 day 90 minutes'"),
+    });
+    await request(app)
+      .patch(`/api/v1/rooms/${roomId}`)
+      .set('authorization', adminToken)
+      .send({ experiences: ['STANDARD'], supports3D: false })
+      .expect(200);
+    await request(app)
+      .patch(`/api/v1/rooms/${roomId}`)
+      .set('authorization', adminToken)
+      .send({ experiences: ['IMAX'] })
+      .expect(409);
+    expect(await auditActions(roomId)).toEqual(['room.update']);
+  });
+
   it('manages room lifecycle, layout activation checks, upcoming showtime guards, cinema scope, and atomic audits', async () => {
     const cinemaA = makeCinemaRow();
     const cinemaB = makeCinemaRow();

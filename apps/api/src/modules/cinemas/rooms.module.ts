@@ -5,13 +5,14 @@ import { roomsRoutes } from './http/rooms.routes';
 import type { CinemasRepository } from './model/cinemas.repository';
 import { LayoutRepository } from './model/layout.repository';
 import { RoomsRepository } from './model/rooms.repository';
-import { RoomsService } from './services/rooms.service';
+import { RoomsService, type RoomVersionReader } from './services/rooms.service';
 import type { RoomShowtimeUsage } from './services/showtime-usage';
 
 export function createRoomsModule(
   db: Db,
   cinemas: CinemasRepository,
   showtimeUsage: RoomShowtimeUsage,
+  versions: RoomVersionReader,
   audit: Pick<AuditLogsService, 'record'>,
 ) {
   const service = new RoomsService(
@@ -20,6 +21,7 @@ export function createRoomsModule(
     cinemas,
     new LayoutRepository(db),
     showtimeUsage,
+    versions,
     audit,
   );
   return { rooms: service, routes: roomsRoutes(new RoomsController(service)) };

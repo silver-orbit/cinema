@@ -1,5 +1,5 @@
 import type { Db } from '@repo/backend/database';
-import type { Page } from '@repo/contracts';
+import type { Dimension, Experience, Page } from '@repo/contracts';
 import type { Knex } from 'knex';
 import { inCinemaScope, type AuthContext } from '@/common/auth';
 import { fromConstraint, type ConstraintErrors } from '@/common/errors';
@@ -28,6 +28,13 @@ export type RoomDetails = Room & {
   publishedLayout: PublishedLayout | null;
 };
 
+export interface RoomVersionReader {
+  findVersions(
+    trx: Knex.Transaction,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, { experience: Experience; dimension: Dimension }>>;
+}
+
 export interface PublishedLayoutReader {
   findPublishedByRoomIds(
     roomIds: readonly string[],
@@ -53,6 +60,7 @@ export class RoomsService {
     private readonly cinemas: CinemasRepository,
     private readonly layouts: PublishedLayoutReader,
     private readonly showtimeUsage: RoomShowtimeUsage,
+    private readonly versions: RoomVersionReader,
     private readonly audit: Pick<AuditLogsService, 'record'>,
   ) {}
 
@@ -159,17 +167,34 @@ export class RoomsService {
         }
       }
 
-      if (
-        (statusChanged && requiresRoomShowtimeCheck(before.status, normalized.status!)) ||
-        isCapabilityNarrowed(before, normalized)
-      ) {
-        const usage = (await this.showtimeUsage.with(trx).byRoomIds([id])).get(id);
-        if (usage?.hasRunning || usage?.hasUpcoming) {
+      const stopping =
+        statusChanged && requiresRoomShowtimeCheck(before.status, normalized.status!);
+      if (stopping || isCapabilityNarrowed(before, normalized)) {
+        const ids = await this.showtimeUsage.with(trx).scheduledVersionIds(id);
+        if (stopping && ids.length) {
           throw new RoomException(
             'ROOM.SCHEDULED',
-            'Cancel or finish running and upcoming screenings before deactivating, closing, or narrowing capabilities of this room',
-            statusChanged ? 'status' : undefined,
+            'Cancel or finish scheduled screenings before deactivating or closing this room',
+            'status',
           );
+        }
+        if (ids.length) {
+          const versions = await this.versions.findVersions(trx, ids);
+          const experiences = normalized.experiences ?? before.experiences;
+          const supports3D = normalized.supports3D ?? before.supports3D;
+          for (const versionId of ids) {
+            const version = versions.get(versionId);
+            if (
+              !version ||
+              !experiences.includes(version.experience) ||
+              (version.dimension === '3D' && !supports3D)
+            ) {
+              throw new RoomException(
+                'ROOM.SCHEDULED',
+                'A running or upcoming screening requires this room format',
+              );
+            }
+          }
         }
       }
 

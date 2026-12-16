@@ -185,6 +185,10 @@ function setup({
     with() {
       return showtimeUsage;
     },
+    async scheduledVersionIds(id) {
+      const usage = usages.get(id);
+      return usage?.hasRunning || usage?.hasUpcoming ? ['imax-3d'] : [];
+    },
     async byRoomIds(ids) {
       const result = new Map<string, ShowtimeUsage>();
       for (const id of ids) {
@@ -208,6 +212,11 @@ function setup({
     cinemasRepo as unknown as CinemasRepository,
     layouts,
     showtimeUsage,
+    {
+      async findVersions() {
+        return new Map([['imax-3d', { experience: 'IMAX', dimension: '3D' } as const]]);
+      },
+    },
     audit,
   );
 

@@ -71,7 +71,7 @@ export function roomsRoutes(rooms: RoomsController) {
         description:
           'Status transitions follow draft → active ↔ inactive → closed; closed is terminal. ' +
           'Activating requires a published layout with at least one active seat. ' +
-          'Returns 404 ROOM.NOT_FOUND, 409 ROOM.CODE_TAKEN or ROOM.SCHEDULED when deactivating, closing or narrowing capabilities with running/upcoming screenings, ' +
+          'Returns 404 ROOM.NOT_FOUND, 409 ROOM.CODE_TAKEN or ROOM.SCHEDULED when deactivating, closing or removing a format required by running/upcoming screenings, ' +
           'and 422 ROOM.CLOSED, ROOM.INVALID_STATUS_TRANSITION, ROOM.NO_PUBLISHED_LAYOUT or ROOM.EMPTY_LAYOUT.',
         access: 'rooms:manage',
         request: { params, body: updateRoomBodySchema },

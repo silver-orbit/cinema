@@ -8,5 +8,6 @@ export interface CinemaShowtimeUsage {
 
 export interface RoomShowtimeUsage {
   with(trx: Knex.Transaction): RoomShowtimeUsage;
+  scheduledVersionIds(roomId: string): Promise<string[]>;
   byRoomIds(ids: readonly string[]): Promise<Map<string, ShowtimeUsage>>;
 }
