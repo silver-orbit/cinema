@@ -67,6 +67,36 @@ export function moviesRoutes(movies: MoviesController) {
       handler: ({ params, body, auth, req }) => movies.update(params.id, body, auth, req),
     }),
     route({
+      method: 'post',
+      path: '/:id/publish',
+      operationId: 'publishMovie',
+      summary: 'Publish a draft or archived movie (admin)',
+      description:
+        'No body. Needs durationMinutes, releaseDate, ageRating, posterUrl and at least one active version. ' +
+        'Returns 422 MOVIE.INCOMPLETE listing every missing field in errors, with "versions" when no active version exists, or 404 MOVIE.NOT_FOUND. ' +
+        'Publishing a published movie returns it unchanged.',
+      access: 'movies:manage',
+      request: { params },
+      response: movieAdminResponseSchema,
+      errors: [404, 422],
+      handler: ({ params, auth, req }) => movies.publish(params.id, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/:id/archive',
+      operationId: 'archiveMovie',
+      summary: 'Archive a published movie (admin)',
+      description:
+        'No body. Takes the movie off the public catalog without cancelling screenings or deleting versions; publish it again later. ' +
+        'Returns 404 MOVIE.NOT_FOUND, 409 MOVIE.SCHEDULED while screenings are running or upcoming, or 422 MOVIE.NOT_PUBLISHED for a draft. ' +
+        'Archiving an archived movie returns it unchanged.',
+      access: 'movies:manage',
+      request: { params },
+      response: movieAdminResponseSchema,
+      errors: [404, 409, 422],
+      handler: ({ params, auth, req }) => movies.archive(params.id, auth, req),
+    }),
+    route({
       method: 'delete',
       path: '/:id',
       operationId: 'deleteMovie',

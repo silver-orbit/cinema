@@ -8,6 +8,7 @@ import type {
   MovieChanges,
   MovieEditableField,
   MovieSortField,
+  MovieStatus,
   NewMovie,
 } from './movies.model';
 
@@ -116,6 +117,15 @@ export class MoviesRepository {
     const [row] = await trx('movies')
       .where({ id })
       .update({ ...toColumns(changes), updated_at: trx.fn.now() })
+      .returning<Movie[]>(columns);
+    return row!;
+  }
+
+  /** Status moves only through publish and archive, never through `update`. */
+  async updateStatus(trx: Knex.Transaction, id: string, status: MovieStatus): Promise<Movie> {
+    const [row] = await trx('movies')
+      .where({ id })
+      .update({ status, updated_at: trx.fn.now() })
       .returning<Movie[]>(columns);
     return row!;
   }

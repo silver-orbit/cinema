@@ -74,6 +74,14 @@ export class MovieVersionsRepository {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
 
+  async countActive(movieId: string, db: Db = this.db): Promise<number> {
+    const row = await db('movie_versions')
+      .where({ movie_id: movieId, status: 'active' })
+      .count<{ count: string }>({ count: '*' })
+      .first();
+    return Number(row?.count ?? 0);
+  }
+
   async create(
     trx: Knex.Transaction,
     movieId: string,
