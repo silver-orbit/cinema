@@ -73,6 +73,11 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/me/email/confirm` | Xác nhận mã OTP để đổi email và trả hồ sơ mới |
 | GET | `/api/v1/me/sessions` | Danh sách phiên còn hiệu lực của người đang đăng nhập (mới dùng gần đây nhất trước) |
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
+| GET | `/api/v1/cinemas` | Danh sách rạp theo phạm vi của người gọi (`staff`/`manager` chỉ thấy rạp được gán, `admin` thấy tất cả), hỗ trợ `q`, `status`, `province`, `page`, `limit`, `sort` |
+| POST | `/api/v1/cinemas` | Admin tạo rạp mới ở trạng thái `draft`, trả `201`. Trùng slug trả `409 CINEMA.SLUG_TAKEN` |
+| GET | `/api/v1/cinemas/{id}` | Chi tiết rạp theo phạm vi (`404 CINEMA.NOT_FOUND` nếu không tồn tại hoặc ngoài scope) |
+| PATCH | `/api/v1/cinemas/{id}` | Admin cập nhật thông tin hoặc đổi `status` (`draft → active ↔ inactive → closed`). Rạp `closed` trả `422 CINEMA.CLOSED`; ngừng/đóng khi có suất đang chạy/sắp tới trả `409 CINEMA.SCHEDULED` |
+| DELETE | `/api/v1/cinemas/{id}` | Admin xóa rạp `draft` chưa có tham chiếu, trả `204`. Khác `draft` trả `422 CINEMA.NOT_DRAFT`; có phòng/nhân viên/suất/combo tham chiếu trả `409 CINEMA.IN_USE` |
 | GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
 | PUT | `/api/v1/rooms/{id}/layout-draft` | Lưu toàn bộ lưới và ghế. Trả layout đã đánh nhãn |
 | POST | `/api/v1/rooms/{id}/layout-draft/publish` | Gửi expectedDraftId và expectedUpdatedAt của draft đã lưu. Bản cũ trả 409 LAYOUT.CHANGED nếu draft đã thay đổi |
@@ -116,6 +121,8 @@ Các module khác nhận `AuthService` qua composition để gọi `createSessio
 Module `auth` còn cung cấp `OtpService` và `RedisOtpStore` (dùng chung cho xác thực email, quên mật khẩu và đổi email; không có endpoint riêng). Mã OTP gồm 6 chữ số, băm bằng HMAC-SHA256 với `AUTH_OTP_SECRET` và chỉ lưu trong Redis (`ttl = 600s`, `cooldown = 60s`, tối đa 5 lần nhập sai); kiểm mã trước khi mở transaction Postgres và cấp mã sau khi commit. Lỗi dùng chung gồm `422 AUTH.OTP_INVALID`, `422 AUTH.OTP_ATTEMPTS_EXCEEDED`, `429 AUTH.OTP_RESEND_TOO_SOON` (kèm `Retry-After`) và `503 SERVICE_UNAVAILABLE` khi Redis không phản hồi. Xem [thiết kế OTP trong Redis](../../docs/architecture/redis.md#otp).
 
 Thao tác ghi của nhân viên phải gọi `AuditLogsService.record(trx, { actorId, action, targetType, targetId, changes, reason, ipAddress, requestId })` (module `audit-logs`) trong cùng transaction: ghi log lỗi thì thao tác cũng rollback. Tạo `changes` bằng `diffChanges(before, after, fields)`, hàm này chỉ giữ trường đã đổi và luôn bỏ mật khẩu, hash. Thêm `action` hoặc `targetType` mới thì sửa `audit-logs.model.ts` và viết migration đổi `CHECK`.
+
+Quản lý rạp (`/api/v1/cinemas`): `GET` dùng quyền `cinemas:read` và tự lọc theo `scopeToCinema` / `inCinemaScope` (nhân viên ngoài scope nhận `404 CINEMA.NOT_FOUND`). `POST`, `PATCH`, `DELETE` yêu cầu quyền `cinemas:manage` (chỉ `admin`), kiểm tra chuyển trạng thái hợp lệ (`draft → active ↔ inactive → closed`, `closed` là terminal), chặn ngừng/đóng khi còn suất chiếu đang chạy hoặc sắp tới qua `CinemaShowtimeUsage`, chặn xóa rạp khác `draft` hoặc đang bị tham chiếu (`409 CINEMA.IN_USE`) và ghi audit (`cinema.create`, `cinema.update`, `cinema.status_change`, `cinema.delete`) trong cùng transaction.
 
 ## Bảng dữ liệu (schema `api`)
 
