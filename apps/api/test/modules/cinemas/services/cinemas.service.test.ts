@@ -338,6 +338,15 @@ describe('CinemasService', () => {
     },
   );
 
+  it('preserves unrelated foreign key errors raised by audit logging', async () => {
+    const row = makeCinema({ status: 'draft' });
+    const { service, audit } = setup({ initial: [row] });
+    const error = pgError('23503', 'audit_logs_actor_id_fkey');
+    audit.record.mockRejectedValueOnce(error);
+
+    await expect(service.delete(row.id, actor)).rejects.toBe(error);
+  });
+
   it.each(['rooms_cinema_id_fkey', 'users_cinema_id_fkey', 'cinema_combos_cinema_id_fkey'])(
     'blocks deleting a draft cinema referenced by %s with 409 CINEMA.IN_USE',
     async (constraint) => {

@@ -1,7 +1,8 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
+import { fromConstraint, type ConstraintErrors } from '@/common/errors';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import { MovieException } from '../movies.errors';
+import { MovieException, type MovieErrorCode } from '../movies.errors';
 import {
   MOVIE_EDITABLE_FIELDS,
   PUBLISH_REQUIRED_FIELDS,
@@ -11,7 +12,6 @@ import {
   type NewMovie,
 } from '../model/movies.model';
 import type { MoviesRepository } from '../model/movies.repository';
-import { fromConstraint, type ConstraintErrors } from './constraint-errors';
 import type { MovieShowtimeUsage } from './showtime-usage';
 
 /** Constraint names from the catalog migration, mapped to the error a client can act on. */
@@ -25,7 +25,7 @@ const CONSTRAINT_ERRORS = {
     movie_versions_movie_id_fkey: ['MOVIE.IN_USE', 'Delete the movie versions first'],
     showtimes_movie_id_fkey: ['MOVIE.IN_USE', 'Screenings reference this movie'],
   },
-} as const satisfies ConstraintErrors;
+} as const satisfies ConstraintErrors<MovieErrorCode>;
 
 export class MoviesService {
   constructor(
@@ -132,7 +132,7 @@ export class MoviesService {
     try {
       return await this.db.transaction(work);
     } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS) ?? err;
+      throw fromConstraint(err, CONSTRAINT_ERRORS, MovieException) ?? err;
     }
   }
 }

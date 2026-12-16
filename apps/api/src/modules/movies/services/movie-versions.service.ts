@@ -1,7 +1,8 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
+import { fromConstraint, type ConstraintErrors } from '@/common/errors';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import { MovieException } from '../movies.errors';
+import { MovieException, type MovieErrorCode } from '../movies.errors';
 import {
   MOVIE_VERSION_EDITABLE_FIELDS,
   MOVIE_VERSION_FORMAT_FIELDS,
@@ -12,7 +13,6 @@ import {
 } from '../model/movie-versions.model';
 import type { MovieVersionsRepository } from '../model/movie-versions.repository';
 import type { MoviesRepository } from '../model/movies.repository';
-import { fromConstraint, type ConstraintErrors } from './constraint-errors';
 import type { MovieShowtimeUsage } from './showtime-usage';
 
 const CONSTRAINT_ERRORS = {
@@ -29,7 +29,7 @@ const CONSTRAINT_ERRORS = {
       'Screenings reference this version',
     ],
   },
-} as const satisfies ConstraintErrors;
+} as const satisfies ConstraintErrors<MovieErrorCode>;
 
 /**
  * Locks the movie before the version, the order scheduling uses, so neither side deadlocks.
@@ -149,7 +149,7 @@ export class MovieVersionsService {
     try {
       return await this.db.transaction(work);
     } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS) ?? err;
+      throw fromConstraint(err, CONSTRAINT_ERRORS, MovieException) ?? err;
     }
   }
 }

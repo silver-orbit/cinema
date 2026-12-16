@@ -7,4 +7,5 @@ export type { RoomLayout, Seat } from './model/layout.model';
 export type { SeatType } from './model/seat-types.model';
 export { createCinemasModule } from './cinemas.module';
 export { createLayoutModule } from './layout.module';
+export { createSeatTypesModule } from './seat-types.module';
 export { ScheduleRoomsReader } from './model/schedule-rooms.reader';
