@@ -1,10 +1,30 @@
+import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
-import type { PublishedLayout } from './layout.model';
+import type {
+  DraftInput,
+  LabelledSeat,
+  Layout,
+  LayoutSeat,
+  LayoutStatus,
+  PublishedLayout,
+  LayoutSummary,
+  RoomLayout,
+} from './layout.model';
 
-type LayoutRow = PublishedLayout & { roomId: string };
+const columns = [
+  'id',
+  'room_id as roomId',
+  'version',
+  'grid_rows as gridRows',
+  'grid_cols as gridCols',
+  'status',
+  'published_at as publishedAt',
+  'created_at as createdAt',
+  'updated_at as updatedAt',
+];
 
-export class LayoutRepository {
-  constructor(private readonly db: Db) {}
+export class LayoutRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
   async findPublishedByRoomIds(
     roomIds: readonly string[],
@@ -12,21 +32,142 @@ export class LayoutRepository {
   ): Promise<Map<string, PublishedLayout>> {
     if (!roomIds.length) return new Map();
 
-    const rows = await db('room_layouts as layout')
+    const rows = await this.summaries(db)
+      .where('layout.status', 'published')
+      .whereIn('layout.room_id', roomIds);
+    return new Map(
+      rows.map(({ roomId, id, version, seatCount, capacity }) => [
+        roomId,
+        { layoutId: id, version, seatCount, capacity },
+      ]),
+    );
+  }
+
+  async find(roomId: string, version: LayoutStatus | number, db: Db = this.db) {
+    const query = db('room_layouts').where({ room_id: roomId });
+    if (typeof version === 'number') query.where({ version });
+    else query.where({ status: version }).orderBy('version', 'desc');
+    return query.first<RoomLayout | undefined>(columns);
+  }
+
+  async listSummaries(roomId: string, offset: number, limit: number, db: Db = this.db) {
+    return this.summaries(db)
+      .where('layout.room_id', roomId)
+      .orderBy('layout.version', 'desc')
+      .offset(offset)
+      .limit(limit);
+  }
+
+  private summaries(db: Db) {
+    return db('room_layouts as layout')
       .leftJoin('seats as seat', 'seat.layout_id', 'layout.id')
       .leftJoin('seat_types as type', 'type.code', 'seat.seat_type_code')
-      .where('layout.status', 'published')
-      .whereIn('layout.room_id', roomIds)
       .groupBy('layout.id')
-      .select<LayoutRow[]>(
-        'layout.room_id as roomId',
-        'layout.id as layoutId',
-        'layout.version',
+      .select<LayoutSummary[]>(
+        ...columns.map((column) => 'layout.' + column),
         db.raw(`(count(*) FILTER (WHERE seat.status = 'active'))::int AS "seatCount"`),
         db.raw(
           `coalesce(sum(type.max_occupancy) FILTER (WHERE seat.status = 'active'), 0)::int AS capacity`,
         ),
       );
-    return new Map(rows.map(({ roomId, ...layout }) => [roomId, layout]));
+  }
+
+  async findById(roomId: string, id: string, db: Db = this.db) {
+    const header = await db('room_layouts')
+      .where({ room_id: roomId, id })
+      .first<RoomLayout | undefined>(columns);
+    return header && this.detail(header, db);
+  }
+
+  async countSeats(layoutId: string, db: Db = this.db) {
+    const row = await db('seats')
+      .where({ layout_id: layoutId })
+      .count<{ count: string }[]>({ count: '*' })
+      .first();
+    return Number(row?.count ?? 0);
+  }
+
+  async detail(header: RoomLayout, db: Db = this.db): Promise<Layout> {
+    const seats = await db('seats as s')
+      .join('seat_types as t', 't.code', 's.seat_type_code')
+      .where('s.layout_id', header.id)
+      .orderBy(['s.y', 's.x'])
+      .select<LayoutSeat[]>(
+        's.id',
+        's.x',
+        's.y',
+        's.seat_type_code as seatTypeCode',
+        's.row_label as rowLabel',
+        's.column_number as columnNumber',
+        's.status',
+        't.width',
+        't.max_occupancy as maxOccupancy',
+      );
+    const active = seats.filter((seat) => seat.status === 'active');
+    return {
+      ...header,
+      seats,
+      seatCount: active.length,
+      capacity: active.reduce((total, seat) => total + seat.maxOccupancy, 0),
+    };
+  }
+
+  // PostgreSQL now() is fixed at transaction start. Keep the revision increasing
+  // even after a lock wait or two saves in the same JavaScript millisecond.
+  private nextTimestamp() {
+    return this.db.raw("greatest(clock_timestamp(), updated_at + interval '1 millisecond')");
+  }
+
+  // The caller holds the room lock until audit and commit.
+  async save(
+    this: LayoutRepository<Knex.Transaction>,
+    roomId: string,
+    input: DraftInput,
+    seats: LabelledSeat[],
+    draft?: RoomLayout,
+  ) {
+    const dimensions = { grid_rows: input.gridRows, grid_cols: input.gridCols };
+    const query = this.db('room_layouts');
+    const [header] = await (
+      draft
+        ? query
+            .where({ id: draft.id, room_id: roomId, status: 'draft' })
+            .update({ ...dimensions, updated_at: this.nextTimestamp() })
+        : query.insert({
+            ...dimensions,
+            room_id: roomId,
+            version: this.db('room_layouts')
+              .where({ room_id: roomId })
+              .select(this.db.raw('coalesce(max(version),0)+1')),
+          })
+    ).returning<RoomLayout[]>(columns);
+    if (!header) throw new Error('Draft changed while holding room lock');
+    if (draft) await this.db('seats').where({ layout_id: header.id }).delete();
+    if (seats.length)
+      await this.db('seats').insert(
+        seats.map((s) => ({
+          layout_id: header.id,
+          x: s.x,
+          y: s.y,
+          seat_type_code: s.seatTypeCode,
+          row_label: s.rowLabel,
+          column_number: s.columnNumber,
+        })),
+      );
+    return this.detail(header);
+  }
+
+  async publish(this: LayoutRepository<Knex.Transaction>, draft: RoomLayout) {
+    const now = this.nextTimestamp();
+    const [previous] = await this.db('room_layouts')
+      .where({ room_id: draft.roomId, status: 'published' })
+      .update({ status: 'retired', updated_at: now })
+      .returning<{ id: string }[]>('id');
+    const [published] = await this.db('room_layouts')
+      .where({ id: draft.id, status: 'draft' })
+      .update({ status: 'published', published_at: now, updated_at: now })
+      .returning<RoomLayout[]>(columns);
+    if (!published) throw new Error('Draft changed while holding room lock');
+    return { layout: await this.detail(published), previousId: previous?.id ?? null };
   }
 }

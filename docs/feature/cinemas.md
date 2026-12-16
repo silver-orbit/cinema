@@ -152,3 +152,54 @@ erDiagram
 Khóa chính ghép ngăn gắn một combo hai lần vào cùng rạp. Lọc `combos.status = 'active'` và `cinema_combos.active` rồi tính `COALESCE(price_override, price)`. Hai cột giá đều tính theo VND và cho phép 0. Khi ngừng bán tại một rạp, chỉ tắt liên kết ở rạp đó.
 
 [CombosRepository](../../apps/api/src/modules/combos/model/combos.repository.ts) thuộc module `combos`. #125 dùng `findById` để đọc giá gốc. #126 dùng `findAvailableByCinema(cinemaId)` để lấy giá bán tại rạp, sắp theo mã combo. Khi tạo đơn, #149 cần kiểm tra lại giá trong transaction qua port của booking. Khóa một dòng `combos` chỉ bảo vệ giá gốc, nên thao tác sửa liên kết theo rạp cũng cần tuân thủ cùng quy ước khóa bảng cha.
+
+## API sơ đồ phòng
+
+Cả ba route dùng `layouts:manage` (admin). Đường dẫn đầy đủ có tiền tố `/api/v1`. Lưới tối đa 30 hàng × 50 cột, tối đa 1.500 ghế. Editor dùng [các hằng và schema chung](../../packages/contracts/README.md#catalog) để kiểm tra trước khi gửi. API cắt khoảng trắng và viết hoa mã loại ghế trước khi kiểm tra giới hạn 32 ký tự.
+
+1. Vào editor, gọi `GET /rooms/:id/layout-draft`. Phòng tồn tại nhưng chưa có nháp trả 200 với `data.draft = null`. Nếu có, dùng `data.draft` để dựng lưới.
+2. Lưu bằng `PUT /rooms/:id/layout-draft`. Gửi toàn bộ ghế, mỗi ghế một ô neo. Lưới trống được phép lưu. Khi tạo mới, gửi cả hai trường kiểm tra draft bằng null. Khi sửa, dùng `expectedDraftId` và `expectedUpdatedAt` lấy từ `id` và `updatedAt` của bản đã đọc. Ví dụ dưới đây để trống hàng đầu, có ghế A01 tại x = 0 và ghế đôi A02 phủ x = 3–4.
+3. Sau khi lưu, dùng `data` làm bản mới nhất. ID ghế draft có thể đổi sau mỗi lần lưu. Nếu còn thay đổi trên form, lưu trước khi gọi `POST /rooms/:id/layout-draft/publish` với body chỉ gồm hai trường kiểm tra draft của lần lưu thành công gần nhất. API trả `data` là bản published. Tải lại draft sau publish.
+
+```json
+{
+  "expectedDraftId": null,
+  "expectedUpdatedAt": null,
+  "gridRows": 4,
+  "gridCols": 8,
+  "seats": [
+    { "x": 0, "y": 1, "seatTypeCode": "STANDARD" },
+    { "x": 3, "y": 1, "seatTypeCode": "COUPLE" }
+  ]
+}
+```
+
+Ví dụ body publish, dùng giá trị thực từ response và giữ nguyên chuỗi UTC có ba chữ số mili giây.
+
+```json
+{
+  "expectedDraftId": "26c00c97-cc82-44ae-a423-d56ab7a704c6",
+  "expectedUpdatedAt": "2026-12-16T04:30:00.123Z"
+}
+```
+
+`version` chỉ tăng khi tạo draft mới. `updatedAt` tăng ít nhất một mili giây mỗi lần lưu trên cùng draft. Sau khi khóa phòng, service đối chiếu cả ID và thời điểm trước khi sửa hoặc publish. Nếu gặp xung đột, giữ nội dung đang chỉnh và cho phép người dùng tải bản mới để đối chiếu. Tự động thử lại bằng thời điểm mới có thể ghi đè thay đổi của người khác.
+
+[DTO](../../apps/api/src/modules/cinemas/http/layout.dto.ts) trả `id`, `roomId`, `version`, `status`, `publishedAt`, `createdAt`, `updatedAt`, `seatCount` (số ghế active), `capacity` (tổng số người trên ghế active), kích thước và ghế theo thứ tự hiển thị. Mỗi ghế có thêm `id`, `status`, `width`, `maxOccupancy`, `rowLabel`, `columnNumber`, `seatCode` (ví dụ A01, AA12). Body JSON dùng giới hạn chung 100 KB của API.
+
+| Lỗi | Cách xử lý ở editor |
+| --- | --- |
+| 400 `VALIDATION` | Sửa kiểu dữ liệu hoặc giới hạn trường. |
+| 404 `LAYOUT.ROOM_NOT_FOUND`, `LAYOUT.DRAFT_NOT_FOUND` | Kiểm tra phòng hoặc tải lại draft trước khi publish. |
+| 409 `LAYOUT.CHANGED` | Draft đã thay đổi. Giữ bản đang chỉnh và tải lại để đối chiếu. |
+| 409 `LAYOUT.CLOSED` | Rạp hoặc phòng đã đóng. Dừng ghi. |
+| 422 `LAYOUT.INVALID_SEAT` | Dùng `errors[].field` theo thứ tự gửi. Với `seats.1.seatTypeCode`, đánh dấu ô chọn loại ghế. Với `seats.1`, kiểm tra vị trí và các ô bị đè. |
+| 422 `LAYOUT.EMPTY` | Thêm ít nhất một ghế dùng được trước khi publish. |
+
+### Bàn giao phần quản lý phòng trong `cinemas`
+
+- #105 dùng [CinemasRepository](../../apps/api/src/modules/cinemas/model/cinemas.repository.ts) qua port `AssignmentCinemas`. Khi phân rạp, `lockAssignable` khóa chia sẻ các rạp chưa đóng theo thứ tự ID.
+- #106 đọc draft dưới khóa chia sẻ trên phòng. Khi ghi, service tra rạp của phòng, khóa chia sẻ rạp rồi khóa cập nhật phòng và kiểm tra lại rạp, trạng thái. [SeatTypesRepository](../../apps/api/src/modules/cinemas/model/seat-types.repository.ts) khóa các loại ghế theo thứ tự mã khi kiểm tra bề rộng. Khi publish, lệnh retire trả lại ID cũ để ghi audit trong cùng transaction.
+- #120 mở rộng [RoomsRepository](../../apps/api/src/modules/cinemas/model/rooms.repository.ts). Khi hiển thị danh sách, lấy số ghế và sức chứa bằng một truy vấn `findPublishedByRoomIds` cho toàn trang.
+- #122 dùng [LayoutRepository](../../apps/api/src/modules/cinemas/model/layout.repository.ts) để đọc lịch sử bằng `listSummaries(roomId, offset, limit)` theo version giảm dần. Dùng `toLayoutSummaryDto` cho danh sách và `findById(roomId, layoutId)` cùng `toLayoutDto` cho chi tiết có ghế. ID thuộc phòng khác trả về undefined. Khi copy, mở transaction, gọi [LayoutService.lockRoom](../../apps/api/src/modules/cinemas/services/layout.service.ts), kiểm tra nguồn cùng phòng và chưa có draft rồi gọi `saveLocked` với hai trường kiểm tra bằng null trong cùng transaction. Chỉ sao chép tọa độ và mã loại ghế. Khi xóa cũng khóa phòng trước.
+- Ghi theo thứ tự khóa rạp rồi phòng. Hai lần save nối tiếp sẽ dùng cùng draft, lần lưu sau thay toàn bộ nội dung lần trước. Publish áp dụng cho draft hiện hành lúc lấy khóa. Editor chưa kiểm tra xung đột giữa hai tab bằng mã phiên bản chỉnh sửa.
