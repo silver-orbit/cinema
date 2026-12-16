@@ -99,9 +99,15 @@ describe('/api/v1/cinemas with Postgres', () => {
     const activated = await patch(id, { status: 'active', phone: null }).expect(200);
     expect(activated.body.data).toMatchObject({ status: 'active', phone: null });
 
-    // active -> inactive -> active -> closed
+    // Direct jump active -> closed -> 422 CINEMA.INVALID_STATUS_TRANSITION and status remains active
+    const directClose = await patch(id, { status: 'closed' }).expect(422);
+    expect(directClose.body.code).toBe(CINEMA_ERROR_CODE.INVALID_STATUS_TRANSITION);
+    expect((await get(id).expect(200)).body.data.status).toBe('active');
+
+    // active -> inactive -> active -> inactive -> closed
     await patch(id, { status: 'inactive' }).expect(200);
     await patch(id, { status: 'active' }).expect(200);
+    await patch(id, { status: 'inactive' }).expect(200);
     const closed = await patch(id, { status: 'closed' }).expect(200);
     expect(closed.body.data.status).toBe('closed');
 
@@ -114,6 +120,7 @@ describe('/api/v1/cinemas with Postgres', () => {
     expect(await auditActions(id)).toEqual([
       'cinema.create',
       'cinema.update',
+      'cinema.status_change',
       'cinema.status_change',
       'cinema.status_change',
       'cinema.status_change',
@@ -175,18 +182,134 @@ describe('/api/v1/cinemas with Postgres', () => {
     const blockedInactive = await patch(fixture.cinemaId, { status: 'inactive' }).expect(409);
     expect(blockedInactive.body.code).toBe(CINEMA_ERROR_CODE.SCHEDULED);
 
-    const blockedClose = await patch(fixture.cinemaId, { status: 'closed' }).expect(409);
-    expect(blockedClose.body.code).toBe(CINEMA_ERROR_CODE.SCHEDULED);
-
-    // Cancel the upcoming showtime -> deactivating and closing now succeed
+    // Cancel the upcoming showtime -> deactivating succeeds
     await db('showtimes').where({ id: showtime!.id }).update({
       status: 'cancelled',
       cancelled_at: db.fn.now(),
       cancel_reason: 'operational',
     });
-
     await patch(fixture.cinemaId, { status: 'inactive' }).expect(200);
+
+    // An upcoming showtime while inactive still blocks closing
+    const [upcomingWhileInactive] = await db('showtimes')
+      .insert({
+        ...fixture.screening,
+        status: 'draft',
+        start_at: upcomingStart,
+        end_at: upcomingEnd,
+        blocked_until: new Date(upcomingEnd.getTime() + 15 * 60_000),
+        sales_close_at: upcomingStart,
+      })
+      .returning<{ id: string }[]>('id');
+
+    const blockedClose = await patch(fixture.cinemaId, { status: 'closed' }).expect(409);
+    expect(blockedClose.body.code).toBe(CINEMA_ERROR_CODE.SCHEDULED);
+
+    await db('showtimes').where({ id: upcomingWhileInactive!.id }).update({
+      status: 'cancelled',
+      cancelled_at: db.fn.now(),
+      cancel_reason: 'operational',
+    });
     await patch(fixture.cinemaId, { status: 'closed' }).expect(200);
+  });
+
+  it('blocks closing a cinema with assigned employees (including banned) and preserves invariant under concurrent close/assign in both orders', async () => {
+    const fallbackCinema = (await create({ ...sampleCinema, slug: 'fallback-cinema' }).expect(201))
+      .body.data as { id: string };
+    await patch(fallbackCinema.id, { status: 'active' }).expect(200);
+
+    const target = (await create({ ...sampleCinema, slug: 'target-close-cinema' }).expect(201)).body
+      .data as { id: string };
+    await patch(target.id, { status: 'active' }).expect(200);
+    await patch(target.id, { status: 'inactive' }).expect(200);
+
+    // Banned staff assigned to target still blocks closing with 409 CINEMA.IN_USE
+    const bannedStaff = makeUserRow();
+    await db('users').insert({
+      ...bannedStaff,
+      role: 'staff',
+      status: 'banned',
+      cinema_id: target.id,
+    });
+    const blockedByBanned = await patch(target.id, { status: 'closed' }).expect(409);
+    expect(blockedByBanned.body.code).toBe(CINEMA_ERROR_CODE.IN_USE);
+    expect((await get(target.id).expect(200)).body.data.status).toBe('inactive');
+
+    // Move banned staff to fallbackCinema
+    await request(app)
+      .put(`/api/v1/users/${bannedStaff.id}/cinema`)
+      .set('authorization', adminToken)
+      .send({ cinemaId: fallbackCinema.id })
+      .expect(200);
+
+    // Helper staff initially at fallbackCinema for concurrent close vs assign tests
+    const movableStaff = makeUserRow();
+    await db('users').insert({
+      ...movableStaff,
+      role: 'staff',
+      cinema_id: fallbackCinema.id,
+    });
+
+    // Order 1: assign acquires FOR SHARE on target first, while close waits on FOR UPDATE -> close fails 409
+    let releaseAssignLock!: () => void;
+    const assignLocked = new Promise<void>((resolve) => {
+      releaseAssignLock = resolve;
+    });
+    let assignHoldingLock!: () => void;
+    const assignReady = new Promise<void>((resolve) => {
+      assignHoldingLock = resolve;
+    });
+
+    const assignTx = db.transaction(async (trx) => {
+      await trx('cinemas').where({ id: target.id }).forShare().first();
+      await trx('users').where({ id: movableStaff.id }).update({ cinema_id: target.id });
+      assignHoldingLock();
+      await assignLocked;
+    });
+    await assignReady;
+
+    const closePromise = patch(target.id, { status: 'closed' });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    releaseAssignLock();
+    await assignTx;
+    const closeAfterAssign = await closePromise;
+    expect(closeAfterAssign.status).toBe(409);
+    expect(closeAfterAssign.body.code).toBe(CINEMA_ERROR_CODE.IN_USE);
+
+    // Move movableStaff back to fallbackCinema, then test Order 2: close locks FOR UPDATE first -> assign gets 404
+    await request(app)
+      .put(`/api/v1/users/${movableStaff.id}/cinema`)
+      .set('authorization', adminToken)
+      .send({ cinemaId: fallbackCinema.id })
+      .expect(200);
+
+    let releaseCloseLock!: () => void;
+    const closeLocked = new Promise<void>((resolve) => {
+      releaseCloseLock = resolve;
+    });
+    let closeHoldingLock!: () => void;
+    const closeReady = new Promise<void>((resolve) => {
+      closeHoldingLock = resolve;
+    });
+
+    const closeTx = db.transaction(async (trx) => {
+      await trx('cinemas').where({ id: target.id }).forUpdate().first();
+      closeHoldingLock();
+      await closeLocked;
+      await trx('cinemas').where({ id: target.id }).update({ status: 'closed' });
+    });
+    await closeReady;
+
+    const assignPromise = request(app)
+      .put(`/api/v1/users/${movableStaff.id}/cinema`)
+      .set('authorization', adminToken)
+      .send({ cinemaId: target.id });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    releaseCloseLock();
+    await closeTx;
+    const assignAfterClose = await assignPromise;
+    expect(assignAfterClose.status).toBe(404);
+    expect((await get(target.id).expect(200)).body.data.status).toBe('closed');
   });
 
   it('supports pagination, sorting, filtering (province, status, literal q), and enforces admin vs staff/customer permissions & scope', async () => {

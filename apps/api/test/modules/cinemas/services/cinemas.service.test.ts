@@ -13,6 +13,7 @@ import type {
   NewCinema,
 } from '@/modules/cinemas/model/cinemas.model';
 import type { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
+import type { CinemaEmployees } from '@/modules/cinemas/services/cinema-employees';
 import { CinemasService } from '@/modules/cinemas/services/cinemas.service';
 import type { CinemaShowtimeUsage } from '@/modules/cinemas/services/showtime-usage';
 import type { ShowtimeUsage } from '@/modules/showtimes';
@@ -60,10 +61,12 @@ function pgError(code: string, constraint: string): Error & { code: string; cons
 function setup({
   initial = [],
   usages = new Map<string, ShowtimeUsage>(),
+  assignedEmployees = new Set<string>(),
   deleteConstraint,
 }: {
   initial?: readonly Cinema[];
   usages?: Map<string, ShowtimeUsage>;
+  assignedEmployees?: ReadonlySet<string>;
   deleteConstraint?: string;
 } = {}) {
   const rows = new Map<string, Cinema>(initial.map((item) => [item.id, { ...item }]));
@@ -145,6 +148,15 @@ function setup({
     },
   };
 
+  const employees: CinemaEmployees = {
+    with() {
+      return employees;
+    },
+    async assignedCinemaIds(ids) {
+      return new Set(ids.filter((id) => assignedEmployees.has(id)));
+    },
+  };
+
   const recordedAudits: NewAuditLog[] = [];
   const audit = {
     record: vi.fn(async (_trx: Knex.Transaction, log: NewAuditLog) => {
@@ -156,6 +168,7 @@ function setup({
     fakeDb,
     repo as unknown as CinemasRepository,
     showtimeUsage,
+    employees,
     audit,
   );
 
@@ -235,29 +248,51 @@ describe('CinemasService', () => {
     expect(audit.record).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid status jumps such as draft → closed with 422 CINEMA.INVALID_STATUS_TRANSITION', async () => {
+  it('rejects invalid status jumps such as draft → closed and active → closed with 422 CINEMA.INVALID_STATUS_TRANSITION', async () => {
     const draft = makeCinema({ status: 'draft' });
-    const { service, audit } = setup({ initial: [draft] });
+    const active = makeCinema({ status: 'active' });
+    const { service, rows, audit } = setup({ initial: [draft, active] });
 
     await expect(service.update(draft.id, { status: 'closed' }, actor)).rejects.toMatchObject({
       code: CINEMA_ERROR_CODE.INVALID_STATUS_TRANSITION,
     });
+    await expect(service.update(active.id, { status: 'closed' }, actor)).rejects.toMatchObject({
+      code: CINEMA_ERROR_CODE.INVALID_STATUS_TRANSITION,
+    });
+    expect(rows.get(active.id)?.status).toBe('active');
     expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('blocks deactivating or closing a cinema with running or upcoming screenings (409 CINEMA.SCHEDULED)', async () => {
     const active = makeCinema({ status: 'active' });
+    const inactive = makeCinema({ status: 'inactive' });
     const usages = new Map<string, ShowtimeUsage>([
       [active.id, { hasHistory: false, hasRunning: false, hasUpcoming: true }],
+      [inactive.id, { hasHistory: false, hasRunning: false, hasUpcoming: true }],
     ]);
-    const { service, audit } = setup({ initial: [active], usages });
+    const { service, audit } = setup({ initial: [active, inactive], usages });
 
     await expect(service.update(active.id, { status: 'inactive' }, actor)).rejects.toMatchObject({
       code: CINEMA_ERROR_CODE.SCHEDULED,
     });
-    await expect(service.update(active.id, { status: 'closed' }, actor)).rejects.toMatchObject({
+    await expect(service.update(inactive.id, { status: 'closed' }, actor)).rejects.toMatchObject({
       code: CINEMA_ERROR_CODE.SCHEDULED,
     });
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('blocks closing an inactive cinema when employees are still assigned (409 CINEMA.IN_USE)', async () => {
+    const inactive = makeCinema({ status: 'inactive' });
+    const { service, rows, audit } = setup({
+      initial: [inactive],
+      assignedEmployees: new Set([inactive.id]),
+    });
+
+    await expect(service.update(inactive.id, { status: 'closed' }, actor)).rejects.toMatchObject({
+      code: CINEMA_ERROR_CODE.IN_USE,
+      details: [expect.objectContaining({ field: 'status' })],
+    });
+    expect(rows.get(inactive.id)?.status).toBe('inactive');
     expect(audit.record).not.toHaveBeenCalled();
   });
 

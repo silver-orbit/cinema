@@ -12,7 +12,6 @@ describe('cinemas.policy', () => {
     ['draft', 'active'],
     ['active', 'inactive'],
     ['inactive', 'active'],
-    ['active', 'closed'],
     ['inactive', 'closed'],
   ])('allows transition %s → %s', (from, to) => {
     expect(canTransitionCinemaStatus(from, to)).toBe(true);
@@ -23,6 +22,7 @@ describe('cinemas.policy', () => {
     ['draft', 'inactive'],
     ['draft', 'closed'],
     ['active', 'draft'],
+    ['active', 'closed'],
     ['inactive', 'draft'],
   ])('rejects invalid transition %s → %s with CINEMA.INVALID_STATUS_TRANSITION', (from, to) => {
     expect(canTransitionCinemaStatus(from, to)).toBe(false);

@@ -11,6 +11,7 @@ import {
   type NewCinema,
 } from '../model/cinemas.model';
 import type { CinemasRepository } from '../model/cinemas.repository';
+import type { CinemaEmployees } from './cinema-employees';
 import { assertCinemaTransition, requiresShowtimeCheck } from './cinemas.policy';
 import type { CinemaShowtimeUsage } from './showtime-usage';
 
@@ -34,6 +35,7 @@ export class CinemasService {
     private readonly db: Db,
     private readonly cinemas: CinemasRepository,
     private readonly showtimeUsage: CinemaShowtimeUsage,
+    private readonly employees: CinemaEmployees,
     private readonly audit: Pick<AuditLogsService, 'record'>,
   ) {}
 
@@ -82,6 +84,16 @@ export class CinemasService {
               'status',
             );
           }
+        }
+        if (
+          changes.status === 'closed' &&
+          (await this.employees.with(trx).assignedCinemaIds([id])).has(id)
+        ) {
+          throw new CinemaException(
+            'CINEMA.IN_USE',
+            'Reassign employees from this cinema before closing it',
+            'status',
+          );
         }
       }
 

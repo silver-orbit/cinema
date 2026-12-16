@@ -2790,7 +2790,7 @@
       "patch": {
         "operationId": "updateCinema",
         "summary": "Update cinema details or status (admin)",
-        "description": "Missing fields are kept and null clears phone. Status transitions follow draft → active ↔ inactive → closed; closed is terminal. Returns 404 CINEMA.NOT_FOUND, 409 CINEMA.SLUG_TAKEN or CINEMA.SCHEDULED when deactivating/closing a cinema with running or upcoming screenings, and 422 CINEMA.CLOSED or CINEMA.INVALID_STATUS_TRANSITION.",
+        "description": "Missing fields are kept and null clears phone. Status transitions follow draft → active ↔ inactive → closed; closed is terminal. Returns 404 CINEMA.NOT_FOUND, 409 CINEMA.SLUG_TAKEN, CINEMA.SCHEDULED when deactivating/closing a cinema with running or upcoming screenings, or CINEMA.IN_USE when closing a cinema with assigned employees, and 422 CINEMA.CLOSED or CINEMA.INVALID_STATUS_TRANSITION.",
         "tags": [
           "Cinemas"
         ],

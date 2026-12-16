@@ -4,7 +4,7 @@ import type { CinemaStatus } from '../model/cinemas.model';
 /** Draft → active ↔ inactive → closed; closed is terminal. */
 export const ALLOWED_CINEMA_TRANSITIONS: Readonly<Record<CinemaStatus, readonly CinemaStatus[]>> = {
   draft: ['active'],
-  active: ['inactive', 'closed'],
+  active: ['inactive'],
   inactive: ['active', 'closed'],
   closed: [],
 };
