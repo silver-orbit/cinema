@@ -102,11 +102,33 @@ Staff, manager và admin đọc được danh sách phim ở mọi trạng thái
 | `MOVIE.NOT_FOUND` | 404 | Không có phim |
 | `MOVIE.SLUG_TAKEN`, `MOVIE.TMDB_TAKEN` | 409 | Trùng slug hoặc TMDB ID |
 | `MOVIE.SCHEDULED` | 409 | Đổi thời lượng khi phim còn suất đang chiếu hoặc sắp chiếu. Suất đã xếp giữ thời lượng cũ, nên API không tự dời giờ. |
-| `MOVIE.IN_USE` | 409 | Xóa phim đã có suất tham chiếu, kể cả suất đã hủy |
+| `MOVIE.IN_USE` | 409 | Xóa phim còn phiên bản hoặc đã có suất tham chiếu, kể cả suất đã hủy |
 | `MOVIE.INCOMPLETE` | 422 | Phim published bị xóa trắng thời lượng, ngày khởi chiếu, phân loại tuổi hoặc poster |
 | `MOVIE.NOT_DRAFT` | 422 | Xóa phim published hoặc archived. Dùng archive của #109. |
 
 Tạo, sửa và xóa ghi audit `movie.create`, `movie.update`, `movie.delete` trong cùng transaction. Nếu ghi audit lỗi thì toàn bộ thay đổi, kể cả mảng `genres`, được rollback. Một PATCH không đổi gì thì không ghi audit.
+
+#### API phiên bản phim (#113)
+
+Staff, manager và admin xem được phiên bản (`movie-versions:read`). Chỉ admin được tạo, sửa và xóa (`movie-versions:manage`). Thêm được phiên bản cho phim draft, không cần chờ #109 publish.
+
+| Method | Path | Ghi chú |
+| --- | --- | --- |
+| GET | `/movies/:id/versions` | Cũ trước mới sau. Lọc `status`, `dimension`, `experience`; form xếp suất dùng `status=active`. |
+| POST | `/movies/:id/versions` | `dimension`, `experience`, `audioLanguageCode` bắt buộc. `subtitleLanguageCode` mặc định `null`, `status` mặc định `active`. |
+| PATCH | `/movie-versions/:id` | Trường thiếu thì giữ nguyên, `subtitleLanguageCode: null` để gỡ phụ đề. Không đổi được phim của phiên bản. |
+| DELETE | `/movie-versions/:id` | Chỉ xóa được phiên bản chưa có suất nào tham chiếu. |
+
+Mã ngôn ngữ là ISO 639-1 hai chữ cái. API cắt khoảng trắng và đổi sang chữ thường, nên ` VI ` được lưu thành `vi`.
+
+| Mã lỗi | HTTP | Khi nào |
+| --- | --- | --- |
+| `MOVIE_VERSION.NOT_FOUND` | 404 | Không có phiên bản. Tạo hoặc liệt kê cho phim không tồn tại trả `MOVIE.NOT_FOUND`. |
+| `MOVIE_VERSION.DUPLICATE` | 409 | Phim đã có phiên bản cùng định dạng, trải nghiệm, tiếng và phụ đề, kể cả cùng không có phụ đề |
+| `MOVIE_VERSION.IN_USE` | 409 | Đổi định dạng, trải nghiệm hoặc ngôn ngữ, hoặc xóa phiên bản đã có suất tham chiếu, kể cả suất đã hủy. Vé đã bán phải giữ đúng thông tin, nên hãy tạo phiên bản mới. |
+| `MOVIE_VERSION.SCHEDULED` | 409 | Ngừng (`inactive`) phiên bản khi còn suất đang chiếu hoặc sắp chiếu |
+
+Service khóa phim (FOR SHARE) rồi mới khóa phiên bản (FOR UPDATE), cùng thứ tự với `ScheduleVersionsReader` khi lập lịch, nên hai luồng không deadlock. Audit dùng `movie_version.create`, `movie_version.update`, `movie_version.delete`. Một PATCH chỉ đổi `status` ghi `movie_version.status_change`.
 
 ### Suất chiếu và cửa sổ bán
 
