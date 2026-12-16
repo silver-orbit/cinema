@@ -24,6 +24,7 @@ import {
   createSeatTypesModule,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
+import { createCombosModule } from '@/modules/combos';
 import { createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
 import { SchedulePricingReader } from '@/modules/pricing';
@@ -68,6 +69,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const versions = new ScheduleVersionsReader();
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
+  const combos = createCombosModule(db, auditLogs.auditLogs);
   const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
   const showtimes = createShowtimesModule(db, {
     rooms: new ScheduleRoomsReader(),
@@ -89,6 +91,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     ...rooms.routes,
     layouts.routes,
     seatTypes.routes,
+    combos.routes,
     ...movies.routes,
     showtimes.routes,
     showtimes.catalogPriceRoutes,
