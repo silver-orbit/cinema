@@ -5,6 +5,7 @@ import { CINEMA_ERROR_HTTP_STATUS } from '@/modules/cinemas/cinemas.errors';
 import { LAYOUT_ERROR_HTTP_STATUS } from '@/modules/cinemas/layout.errors';
 import { SEAT_TYPE_ERROR_HTTP_STATUS } from '@/modules/cinemas/seat-types.errors';
 import { MOVIE_ERROR_HTTP_STATUS } from '@/modules/movies/movies.errors';
+import { PRICING_ERROR_HTTP_STATUS } from '@/modules/pricing/pricing.errors';
 import { SHOWTIME_ERROR_HTTP_STATUS } from '@/modules/showtimes/showtimes.errors';
 import { USER_ERROR_HTTP_STATUS } from '@/modules/users/users.errors';
 
@@ -14,6 +15,7 @@ export const MODULE_ERROR_HTTP_STATUS = {
   ...LAYOUT_ERROR_HTTP_STATUS,
   ...SEAT_TYPE_ERROR_HTTP_STATUS,
   ...MOVIE_ERROR_HTTP_STATUS,
+  ...PRICING_ERROR_HTTP_STATUS,
   ...SHOWTIME_ERROR_HTTP_STATUS,
   ...AUTH_ERROR_HTTP_STATUS,
 };

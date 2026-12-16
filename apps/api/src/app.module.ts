@@ -87,6 +87,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     seatTypes.routes,
     ...movies.routes,
     showtimes.routes,
+    showtimes.catalogPriceRoutes,
     users.adminRoutes,
     users.meRoutes,
     auth.meRoutes,

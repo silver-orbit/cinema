@@ -11,4 +11,4 @@ export type {
   SchedulePricing,
   ScreeningPriceInput,
 } from './services/schedule-ports';
-export { isOnSale, screeningPhase } from './services/schedule.policy';
+export { isOnSale, isPublicShowtime, screeningPhase } from './services/schedule.policy';

@@ -3,6 +3,7 @@ import {
   defaultSalesOpenAt,
   screeningPhase,
   isOnSale,
+  isPublicShowtime,
   scheduleTimes,
   checkSalesOpenAt,
 } from '@/modules/showtimes/services/schedule.policy';
@@ -30,6 +31,15 @@ describe('schedule policy', () => {
   });
   it('uses local business dates across year boundaries', () => {
     expect(defaultSalesOpenAt('2027-01-01').toISOString()).toBe('2026-12-28T22:00:00.000Z');
+  });
+  it('lists published screenings before opening and hides them at closing', () => {
+    const show = { status: 'published', salesOpenAt: now, salesCloseAt: start } as const;
+    expect(isPublicShowtime(show, new Date(+now - 1))).toBe(true);
+    expect(isPublicShowtime(show, now)).toBe(true);
+    expect(isPublicShowtime(show, new Date(+start - 1))).toBe(true);
+    expect(isPublicShowtime(show, start)).toBe(false);
+    expect(isPublicShowtime({ ...show, status: 'draft' }, now)).toBe(false);
+    expect(isPublicShowtime({ ...show, status: 'cancelled' }, now)).toBe(false);
   });
   it('requires publication and a half-open sales window', () => {
     const show = { status: 'published', salesOpenAt: now, salesCloseAt: start } as const;

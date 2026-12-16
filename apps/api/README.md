@@ -165,3 +165,9 @@ Test của API đặt theo cấu trúc `src/`, ví dụ `test/modules/movies/htt
 `npm test` chạy unit test bằng Vitest, gồm các test Supertest không cần Postgres hay Redis. Dùng `bearer(role)` từ `test/support/helpers.ts` để test route bảo vệ và `serve(app)` để dựng server HTTP giả khi test client gọi dịch vụ khác.
 
 `npm test` chạy độc lập với Postgres và Redis; unit test luồng đặt lại mật khẩu nằm trong `test/modules/auth/services/password.service.test.ts`. Chạy `npm run docker:infra` ở gốc repo rồi chạy `npm run test:int` trong thư mục API để kiểm tra các luồng cần hạ tầng, bao gồm `test/modules/auth/http/auth.routes.password-reset.int.test.ts`. Test login, refresh, logout, session service, migration và seed dùng Postgres qua `TEST_DATABASE_URL` từ môi trường hoặc `apps/api/.env`. Mỗi file test tạo schema riêng và xóa sau khi chạy. Test route có truy vấn cũng dùng Postgres. Test rate limit và OTP dùng Redis qua `TEST_REDIS_URL`; unit test `OtpService` (`test/modules/auth/services/otp.service.test.ts`) dùng `FakeOtpStore` trong bộ nhớ và đồng hồ giả.
+
+### Giá vé theo suất
+
+[Hai API giá công khai và xem thử](../../docs/feature/movies.md#api-giá-vé-theo-suất) dùng cùng công thức với bước công bố suất. Chạy `npm run test:int -- test/modules/pricing test/modules/showtimes test/db/seeds` trong thư mục API để kiểm tra.
+
+`npm run db:seed` tạo bảng giá nền toàn chuỗi từ 01/01/2026 cho các mã đang tồn tại gồm STANDARD 75.000, VIP 90.000 và COUPLE 150.000 đồng. Chạy lại chỉ bổ sung dòng thiếu, giữ nguyên giá đã sửa, kể cả 0. Seed bỏ qua nếu đã có bảng toàn chuỗi khác. Loại ghế tự tạo cần được cấu hình giá trước khi công bố suất.

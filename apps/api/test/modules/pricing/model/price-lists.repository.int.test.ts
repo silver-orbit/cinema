@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { calculateSeatPrice } from '@/modules/pricing';
 import { PriceListsRepository } from '@/modules/pricing/model/price-lists.repository';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
@@ -16,7 +17,7 @@ const local = {
   valid_to: '2026-12-20',
 };
 
-it('reads the effective cinema and chain lists with all four component groups', async () => {
+it('reads both scopes in one query and passes all components to the pricing policy', async () => {
   const other = makeCinemaRow();
   await db('cinemas').insert([cinema, other]);
   await db('price_lists').insert([
@@ -60,6 +61,13 @@ it('reads the effective cinema and chain lists with all four component groups', 
   expect(lists[1]?.experienceSurcharges).toEqual([
     { priceListId: chain.id, experience: 'IMAX', amount: 40000 },
   ]);
+  expect(
+    calculateSeatPrice(
+      { cinemaId: cinema.id, showDate: '2026-12-20', dimension: '3D', experience: 'IMAX' },
+      { code: 'COUPLE', maxOccupancy: 2 },
+      lists,
+    )?.total,
+  ).toBe(270000);
   expect(await prices.findEffective(cinema.id, '2026-12-19')).toEqual([]);
   expect(await prices.findEffective(cinema.id, '2026-12-21')).toEqual([lists[1]]);
 });

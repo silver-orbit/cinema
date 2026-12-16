@@ -202,6 +202,10 @@ it('hides other cinemas from managers and denies staff writes', async () => {
     return 'Bearer ' + String(res.body.data.accessToken);
   };
   const outside = await manager(other.id);
+  await request(app)
+    .get(path + '/' + show.id + '/prices')
+    .set('authorization', outside)
+    .expect(404);
   await create({}, outside).expect(404);
   await publish(show.id, outside).expect(404);
   await patch(show.id, null, outside).expect(404);
@@ -264,4 +268,98 @@ it('rejects publishing and changing sales after cancellation and frees the slot'
   expect((await patch(show.id, null).expect(409)).body.code).toBe('SHOWTIME.INVALID_STATUS');
   expect((await publish(show.id).expect(409)).body.code).toBe('SHOWTIME.INVALID_STATUS');
   await create().expect(201);
+});
+
+it('previews draft prices, then exposes only whole-seat totals on the pinned layout', async () => {
+  const show = await draft();
+  const url = path + '/' + show.id + '/prices';
+  const publicUrl = '/api/v1/catalog/showtimes/' + show.id + '/prices';
+  await request(app).get(publicUrl).expect(404);
+  await request(app).get(url).expect(401);
+  await request(app)
+    .get(url)
+    .set('authorization', await bearer('customer'))
+    .expect(403);
+  const [price_list_id] = await db('price_lists').pluck<string[]>('id');
+  await db('dimension_surcharges').insert({ price_list_id, dimension: '2D', amount: 20000 });
+  await db('seats').insert({ ...seat(catalog.layoutId), x: 2, column_number: 2 });
+  const row = { seatTypeCode: 'COUPLE', amount: 40000, maxOccupancy: 2 };
+  const preview = await request(app).get(url).set('authorization', token).expect(200);
+  expect(preview.body.data.prices).toEqual([
+    {
+      ...row,
+      breakdown: { base: 0, dimensionAmount: 40000, experienceAmount: 0, weekdayAmount: 0 },
+    },
+  ]);
+  await publish(show.id).expect(200);
+  await db('room_layouts').update({ status: 'retired' });
+  await db('room_layouts').insert({
+    room_id: catalog.roomId,
+    version: 2,
+    status: 'published',
+    published_at: db.fn.now(),
+    grid_rows: 4,
+    grid_cols: 5,
+  });
+  const queries: string[] = [];
+  const track = ({ sql }: { sql: string }) => {
+    queries.push(sql);
+  };
+  db.on('query', track);
+  const response = await Promise.resolve(request(app).get(publicUrl).expect(200)).finally(() =>
+    db.off('query', track),
+  );
+  expect(queries.filter((sql) => sql.includes('from "price_lists"'))).toHaveLength(1);
+  expect(queries.filter((sql) => sql.includes('from "seats"'))).toHaveLength(1);
+  expect(response.body.data).toEqual({ showtimeId: show.id, currency: 'VND', prices: [row] });
+  await db('rooms').update({ status: 'inactive' });
+  await request(app).get(publicUrl).expect(404);
+  await db('rooms').update({ status: 'active' });
+  await db('seat_prices').del();
+  const missing = await request(app).get(publicUrl).expect(422);
+  expect(missing.body.code).toBe('PRICING.NO_MATCH');
+  expect(missing.body.message).toContain('COUPLE');
+});
+
+it('uses the business weekday before and after 05:00', async () => {
+  const [price_list_id] = await db('price_lists').pluck<string[]>('id');
+  await db('weekday_surcharges').insert({ price_list_id, weekday: 7, amount: 15000 });
+  for (const [startAt, amount] of [
+    ['2099-01-05T04:59:00+07:00', 15000],
+    ['2099-01-05T05:00:00+07:00', 0],
+  ] as const) {
+    // The scheduling API requires five-minute slots. Insert directly to test 04:59.
+    const show = { id: randomUUID() };
+    const start = new Date(startAt);
+    const end = new Date(start.getTime() + 90 * 60000);
+    await db('showtimes').insert({
+      ...catalog.screening,
+      ...show,
+      start_at: start,
+      end_at: end,
+      blocked_until: end,
+      sales_close_at: start,
+    });
+    const res = await request(app)
+      .get(path + '/' + show.id + '/prices')
+      .set('authorization', token)
+      .expect(200);
+    expect(res.body.data.prices[0].amount).toBe(amount);
+    await db('showtimes').del();
+  }
+});
+
+it('hides cancelled screenings and closed sales from the public', async () => {
+  const show = await draft();
+  await publish(show.id).expect(200);
+  const url = '/api/v1/catalog/showtimes/' + show.id + '/prices';
+  await db('showtimes').update({ sales_open_at: '2020-01-01', sales_close_at: '2020-01-02' });
+  await request(app).get(url).expect(404);
+  await db('showtimes').update({
+    sales_close_at: startAt,
+    status: 'cancelled',
+    cancelled_at: db.fn.now(),
+    cancel_reason: 'maintenance',
+  });
+  await request(app).get(url).expect(404);
 });
