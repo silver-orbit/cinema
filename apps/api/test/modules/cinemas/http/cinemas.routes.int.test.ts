@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Role } from '@repo/contracts';
+import type { Knex } from 'knex';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
 import { CINEMA_ERROR_CODE } from '@/modules/cinemas/cinemas.errors';
 import { useTestDb } from '@test/support/database';
@@ -13,6 +14,20 @@ const { db } = useTestDb();
 const app = createTestApp({ db });
 const path = '/api/v1/cinemas';
 let adminToken: string;
+
+// Keep the transaction open until PostgreSQL confirms another session is waiting on it.
+async function waitForBlockedRequest(trx: Knex.Transaction) {
+  await vi.waitFor(
+    async () => {
+      const waiter = await trx('pg_catalog.pg_locks')
+        .where('granted', false)
+        .whereRaw('pg_backend_pid() = ANY(pg_blocking_pids(pid))')
+        .first('pid');
+      expect(waiter).toBeDefined();
+    },
+    { timeout: 2000, interval: 20 },
+  );
+}
 
 beforeEach(async () => {
   const admin = makeUserRow();
@@ -250,29 +265,15 @@ describe('/api/v1/cinemas with Postgres', () => {
       cinema_id: fallbackCinema.id,
     });
 
-    // Order 1: assign acquires FOR SHARE on target first, while close waits on FOR UPDATE -> close fails 409
-    let releaseAssignLock!: () => void;
-    const assignLocked = new Promise<void>((resolve) => {
-      releaseAssignLock = resolve;
-    });
-    let assignHoldingLock!: () => void;
-    const assignReady = new Promise<void>((resolve) => {
-      assignHoldingLock = resolve;
-    });
-
-    const assignTx = db.transaction(async (trx) => {
+    // Start Supertest while holding the share lock. Await the response only after commit.
+    const { closing } = await db.transaction(async (trx) => {
       await trx('cinemas').where({ id: target.id }).forShare().first();
       await trx('users').where({ id: movableStaff.id }).update({ cinema_id: target.id });
-      assignHoldingLock();
-      await assignLocked;
+      const closing = Promise.resolve(patch(target.id, { status: 'closed' }));
+      await waitForBlockedRequest(trx);
+      return { closing };
     });
-    await assignReady;
-
-    const closePromise = patch(target.id, { status: 'closed' });
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    releaseAssignLock();
-    await assignTx;
-    const closeAfterAssign = await closePromise;
+    const closeAfterAssign = await closing;
     expect(closeAfterAssign.status).toBe(409);
     expect(closeAfterAssign.body.code).toBe(CINEMA_ERROR_CODE.IN_USE);
 
@@ -283,31 +284,19 @@ describe('/api/v1/cinemas with Postgres', () => {
       .send({ cinemaId: fallbackCinema.id })
       .expect(200);
 
-    let releaseCloseLock!: () => void;
-    const closeLocked = new Promise<void>((resolve) => {
-      releaseCloseLock = resolve;
-    });
-    let closeHoldingLock!: () => void;
-    const closeReady = new Promise<void>((resolve) => {
-      closeHoldingLock = resolve;
-    });
-
-    const closeTx = db.transaction(async (trx) => {
+    const { assigning } = await db.transaction(async (trx) => {
       await trx('cinemas').where({ id: target.id }).forUpdate().first();
-      closeHoldingLock();
-      await closeLocked;
+      const assigning = Promise.resolve(
+        request(app)
+          .put(`/api/v1/users/${movableStaff.id}/cinema`)
+          .set('authorization', adminToken)
+          .send({ cinemaId: target.id }),
+      );
+      await waitForBlockedRequest(trx);
       await trx('cinemas').where({ id: target.id }).update({ status: 'closed' });
+      return { assigning };
     });
-    await closeReady;
-
-    const assignPromise = request(app)
-      .put(`/api/v1/users/${movableStaff.id}/cinema`)
-      .set('authorization', adminToken)
-      .send({ cinemaId: target.id });
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    releaseCloseLock();
-    await closeTx;
-    const assignAfterClose = await assignPromise;
+    const assignAfterClose = await assigning;
     expect(assignAfterClose.status).toBe(404);
     expect((await get(target.id).expect(200)).body.data.status).toBe('closed');
   });
