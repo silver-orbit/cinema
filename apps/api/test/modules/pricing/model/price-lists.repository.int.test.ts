@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { PriceListsRepository } from '@/modules/pricing/model/price-lists.repository';
-import { useTestDb } from '../../../database';
-import { makeCinemaRow } from '../../../factories/cinemas';
+import { useTestDb } from '@test/support/database';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
 
 const { db } = useTestDb();
 const prices = new PriceListsRepository(db);

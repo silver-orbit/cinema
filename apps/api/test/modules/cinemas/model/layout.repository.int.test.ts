@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
-import { createCatalogFixture } from '../../../factories/catalog';
-import { useTestDb } from '../../../database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
+import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 

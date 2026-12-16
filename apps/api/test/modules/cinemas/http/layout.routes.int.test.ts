@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, expect, it } from 'vitest';
-import { useTestDb } from '../../../database';
-import { makeCinemaRow } from '../../../factories/cinemas';
-import { makeUserRow } from '../../../factories/users';
-import { adminBearer, bearer, createTestApp } from '../../../helpers';
+import { useTestDb } from '@test/support/database';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { makeUserRow } from '@test/support/factories/users';
+import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });

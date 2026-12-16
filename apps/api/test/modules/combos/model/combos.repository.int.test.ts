@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { CombosRepository } from '@/modules/combos/model/combos.repository';
-import { useTestDb } from '../../../database';
-import { makeCinemaRow } from '../../../factories/cinemas';
+import { useTestDb } from '@test/support/database';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
 
 const { db } = useTestDb();
 const combos = new CombosRepository(db);

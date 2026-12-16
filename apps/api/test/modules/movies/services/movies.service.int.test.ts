@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { MoviesRepository } from '@/modules/movies/model/movies.repository';
 import { MoviesService } from '@/modules/movies/services/movies.service';
 import { ShowtimeUsageReader } from '@/modules/showtimes';
-import { useTestDb } from '../../../database';
+import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 const actor = { actorId: randomUUID() };

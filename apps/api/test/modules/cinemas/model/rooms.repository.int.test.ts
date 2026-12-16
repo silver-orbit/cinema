@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { RoomsRepository } from '@/modules/cinemas/model/rooms.repository';
-import { createCatalogFixture } from '../../../factories/catalog';
-import { useTestDb } from '../../../database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
+import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 

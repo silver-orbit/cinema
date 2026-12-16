@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
-import { makeCinemaRow } from '../../../factories/cinemas';
-import { useTestDb } from '../../../database';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 
