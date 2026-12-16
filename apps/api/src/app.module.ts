@@ -17,7 +17,9 @@ import {
   type AuthOtp,
 } from '@/modules/auth';
 import { CinemasRepository, createLayoutModule } from '@/modules/cinemas';
+import { createMoviesModule } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
+import { ShowtimeUsageReader } from '@/modules/showtimes';
 import {
   AccessScopesReader,
   AuditActorsReader,
@@ -46,6 +48,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   });
   const cinemas = new CinemasRepository(db);
   const layouts = createLayoutModule(db, cinemas, auditLogs.auditLogs);
+  const movies = createMoviesModule(db, new ShowtimeUsageReader(db), auditLogs.auditLogs);
   const users = createUsersModule(db, {
     cinemas,
     signInMethods,
@@ -57,6 +60,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   });
   const routeGroups = [
     layouts.routes,
+    movies.routes,
     users.adminRoutes,
     users.meRoutes,
     auth.meRoutes,
