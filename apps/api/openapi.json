@@ -128,6 +128,7 @@
           "MOVIE_VERSION.DUPLICATE",
           "MOVIE_VERSION.IN_USE",
           "MOVIE_VERSION.SCHEDULED",
+          "PRICING.NO_MATCH",
           "SHOWTIME.NOT_FOUND",
           "SHOWTIME.ROOM_NOT_FOUND",
           "SHOWTIME.VERSION_NOT_FOUND",
@@ -1771,6 +1772,102 @@
           }
         }
       },
+      "PreviewShowtimePricesResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "showtimeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "VND"
+                ]
+              },
+              "prices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "seatTypeCode": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "maxOccupancy": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "breakdown": {
+                      "type": "object",
+                      "properties": {
+                        "base": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "dimensionAmount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "experienceAmount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "weekdayAmount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "base",
+                        "dimensionAmount",
+                        "experienceAmount",
+                        "weekdayAmount"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "seatTypeCode",
+                    "amount",
+                    "maxOccupancy",
+                    "breakdown"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "showtimeId",
+              "currency",
+              "prices"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
       "ShowtimeAdminResponse": {
         "type": "object",
         "properties": {
@@ -1987,6 +2084,74 @@
         },
         "required": [
           "salesOpenAt"
+        ]
+      },
+      "PublicShowtimePricesResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "showtimeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "VND"
+                ]
+              },
+              "prices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "seatTypeCode": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "maxOccupancy": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "seatTypeCode",
+                    "amount",
+                    "maxOccupancy"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "showtimeId",
+              "currency",
+              "prices"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
         ]
       },
       "UserAdminPage": {
@@ -6098,6 +6263,114 @@
         }
       }
     },
+    "/showtimes/{id}/prices": {
+      "get": {
+        "operationId": "previewShowtimePrices",
+        "summary": "Preview stored ticket prices and components",
+        "description": "Includes drafts. Format surcharges already include occupancy. Returns 404 outside cinema scope and 422 PRICING.NO_MATCH for a missing base price.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewShowtimePricesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/showtimes": {
       "post": {
         "operationId": "createShowtime",
@@ -6440,6 +6713,90 @@
           },
           "413": {
             "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/showtimes/{id}/prices": {
+      "get": {
+        "operationId": "getPublicShowtimePrices",
+        "summary": "Get ticket prices by seat type",
+        "description": "Published screenings are visible before sales open and until sales close. Amounts are per whole seat in VND. Returns 404 for hidden screenings and 422 PRICING.NO_MATCH for a missing base price.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicShowtimePricesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

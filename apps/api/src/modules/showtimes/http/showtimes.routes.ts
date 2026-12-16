@@ -1,11 +1,48 @@
 import { defineRoutes, route } from '@/common/http';
 import { z } from '@/openapi/zod';
 import type { ShowtimesController } from './showtimes.controller';
-import { createShowtimeBody, salesWindowBody, showtimeResponse } from './showtimes.dto';
+import {
+  publicPricesResponse,
+  previewPricesResponse,
+  createShowtimeBody,
+  salesWindowBody,
+  showtimeResponse,
+} from './showtimes.dto';
 
 const params = z.object({ id: z.uuid().toLowerCase() });
+export function catalogPriceRoutes(controller: ShowtimesController) {
+  return defineRoutes('/catalog/showtimes', 'Showtimes', [
+    route({
+      method: 'get',
+      path: '/:id/prices',
+      operationId: 'getPublicShowtimePrices',
+      summary: 'Get ticket prices by seat type',
+      description:
+        'Published screenings are visible before sales open and until sales close. Amounts are per whole seat in VND. Returns 404 for hidden screenings and 422 PRICING.NO_MATCH for a missing base price.',
+      access: 'public',
+      request: { params },
+      response: publicPricesResponse,
+      errors: [404, 422],
+      handler: ({ params }) => controller.publicPrices(params.id),
+    }),
+  ]);
+}
+
 export function showtimesRoutes(controller: ShowtimesController) {
   return defineRoutes('/showtimes', 'Showtimes', [
+    route({
+      method: 'get',
+      path: '/:id/prices',
+      operationId: 'previewShowtimePrices',
+      summary: 'Preview stored ticket prices and components',
+      description:
+        'Includes drafts. Format surcharges already include occupancy. Returns 404 outside cinema scope and 422 PRICING.NO_MATCH for a missing base price.',
+      access: 'prices:read',
+      request: { params },
+      response: previewPricesResponse,
+      errors: [404, 422],
+      handler: ({ params, auth }) => controller.previewPrices(params.id, auth),
+    }),
     route({
       method: 'post',
       path: '/',

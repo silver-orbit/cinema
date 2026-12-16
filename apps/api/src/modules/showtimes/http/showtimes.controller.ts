@@ -16,6 +16,21 @@ function operator(auth: AuthContext, req: Request) {
 }
 export class ShowtimesController {
   constructor(private readonly service: ShowtimesService) {}
+  async publicPrices(showtimeId: string) {
+    const rows = await this.service.prices(showtimeId);
+    const prices = rows.map(({ seatTypeCode, amount, maxOccupancy }) => ({
+      seatTypeCode,
+      amount,
+      maxOccupancy,
+    }));
+    return SuccessResponse.of({ showtimeId, currency: 'VND' as const, prices });
+  }
+
+  async previewPrices(showtimeId: string, auth: AuthContext) {
+    const prices = await this.service.prices(showtimeId, auth);
+    return SuccessResponse.of({ showtimeId, currency: 'VND' as const, prices });
+  }
+
   async create(body: CreateShowtimeBody, auth: AuthContext, req: Request) {
     const show = await this.service.create(
       {

@@ -43,16 +43,36 @@ export class ScheduleRoomsReader implements ScheduleRooms {
       byLayout.set(id, room);
     }
     if (!byLayout.size) return result;
-    const rows = await trx('seats as s')
+    const types = await this.seatTypesByLayout(trx, [...byLayout.keys()], false);
+    for (const [id, seats] of types) byLayout.get(id)!.seatTypes = seats;
+    return result;
+  }
+
+  async seatTypesByLayout(trx: Knex.Transaction, ids: readonly string[], publicOnly: boolean) {
+    const result = new Map<string, ScheduleSeatType[]>();
+    if (!ids.length) return result;
+    const query = trx('seats as s')
       .join('seat_types as t', 't.code', 's.seat_type_code')
-      .whereIn('s.layout_id', [...byLayout.keys()])
-      .where('s.status', 'active')
+      .whereIn('s.layout_id', ids)
+      .where('s.status', 'active');
+    if (publicOnly)
+      query
+        .join('room_layouts as l', 'l.id', 's.layout_id')
+        .join('rooms as r', 'r.id', 'l.room_id')
+        .join('cinemas as c', 'c.id', 'r.cinema_id')
+        .where({ 'r.status': 'active', 'c.status': 'active' });
+    const rows = await query
+      .orderBy('t.code')
       .distinct<(ScheduleSeatType & { layoutId: string })[]>(
         's.layout_id as layoutId',
         't.code',
         't.max_occupancy as maxOccupancy',
       );
-    for (const { layoutId, ...seat } of rows) byLayout.get(layoutId)!.seatTypes.push(seat);
+    for (const { layoutId, ...seat } of rows) {
+      const types = result.get(layoutId) ?? [];
+      types.push(seat);
+      result.set(layoutId, types);
+    }
     return result;
   }
 }

@@ -307,6 +307,39 @@ Ghế COUPLE giá cơ bản 150.000 đồng, sức chứa 2, cùng suất sẽ c
 #### Bàn giao
 
 - [PriceListsRepository](../../apps/api/src/modules/pricing/model/price-lists.repository.ts) đọc chi tiết bằng `findDetailById(id)`, kể cả bảng đang tắt. `findEffective(cinemaId, showDate)` lấy tối đa hai bảng đang áp dụng. Một câu SQL đọc cả bốn nhóm giá trong cùng snapshot. Mỗi nhóm thiếu dòng trả mảng rỗng.
-- #108 sẽ triển khai hàm tính giá và cấp giá nền. Khi tính giá, gọi `findEffective` một lần cho suất rồi dùng `calculateSeatPrice` cho từng loại ghế. Kết quả tách giá cơ bản, ba khoản phụ thu đã nhân theo quy tắc trên và tổng tiền.
+- Khi tính giá, gọi `findEffective` một lần cho suất rồi dùng `calculateSeatPrice` cho từng loại ghế. Kết quả tách giá cơ bản, ba khoản phụ thu đã nhân theo quy tắc trên và tổng tiền.
 - #107 kiểm tra đủ giá cho layout khi publish. #149 tính lại lúc tạo đơn, lưu giá cuối cùng trên từng dòng ghế.
 - #118 khi sửa cần khóa bảng cha bằng `lockById`, lưu bảng giá và các dòng con trong cùng transaction. Kiểm tra các suất đang bán trước khi gỡ giá nền. #135 dùng bốn nhóm nhập liệu tương ứng bốn bảng con, phân biệt ô trống (kế thừa) và số 0.
+
+### API giá vé theo suất
+
+Hai API đọc cùng một snapshot gồm suất, phiên bản phim, loại ghế đang hoạt động trong layout đã lưu trên suất và bảng giá theo ngày kinh doanh. Khi phòng đổi sơ đồ, suất cũ vẫn lấy giá theo layout cũ. Mỗi loại ghế chỉ xuất hiện một lần.
+
+| GET | Phạm vi | Dữ liệu |
+| --- | --- | --- |
+| `/api/v1/catalog/showtimes/:id/prices` | Suất đã công bố, chưa đóng bán, kể cả trước giờ mở bán. Rạp, phòng và phiên bản phải hoạt động, phim đã công bố. | Giá trọn ghế, không trả chi tiết phụ thu |
+| `/api/v1/showtimes/:id/prices` | `prices:read` trong phạm vi rạp, bao gồm draft | Thêm `breakdown` trên mỗi dòng |
+
+Ví dụ trường `data` khi xem thử giá ghế đôi:
+
+```json
+{
+  "showtimeId": "104cf974-6ad7-47ad-bc14-290644eae41a",
+  "currency": "VND",
+  "prices": [
+    {
+      "seatTypeCode": "COUPLE",
+      "amount": 285000,
+      "maxOccupancy": 2,
+      "breakdown": {
+        "base": 150000,
+        "dimensionAmount": 40000,
+        "experienceAmount": 80000,
+        "weekdayAmount": 15000
+      }
+    }
+  ]
+}
+```
+
+FE dùng trực tiếp `amount` cho một ghế. Giá hiển thị không đảm bảo suất đang mở bán. API tạo đơn cần kiểm tra lại và chốt giá. Suất bị ẩn hoặc ngoài phạm vi trả `404 SHOWTIME.NOT_FOUND`. Nếu thiếu giá nền, cả yêu cầu trả `422 PRICING.NO_MATCH`, mã loại ghế nằm trong `details` ở trường `seatTypeCode`.
