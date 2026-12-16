@@ -22,7 +22,7 @@ async function waitForBlockedRequest(trx: Knex.Transaction) {
       const waiter = await trx('pg_catalog.pg_locks')
         .where('granted', false)
         .whereRaw('pg_backend_pid() = ANY(pg_blocking_pids(pid))')
-        .first('pid');
+        .first<{ pid: number } | undefined>('pid');
       expect(waiter).toBeDefined();
     },
     { timeout: 2000, interval: 20 },

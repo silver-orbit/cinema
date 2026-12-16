@@ -20,6 +20,7 @@ import {
   CinemasRepository,
   createCinemasModule,
   createLayoutModule,
+  createRoomsModule,
   createSeatTypesModule,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
@@ -64,11 +65,13 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     auditLogs.auditLogs,
   );
   const layouts = createLayoutModule(db, cinemas, auditLogs.auditLogs);
+  const versions = new ScheduleVersionsReader();
+  const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
   const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
   const showtimes = createShowtimesModule(db, {
     rooms: new ScheduleRoomsReader(),
-    versions: new ScheduleVersionsReader(),
+    versions,
     pricing: new SchedulePricingReader(),
     audit: auditLogs.auditLogs,
   });
@@ -83,6 +86,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   });
   const routeGroups = [
     cinemasModule.routes,
+    ...rooms.routes,
     layouts.routes,
     seatTypes.routes,
     ...movies.routes,
