@@ -114,6 +114,8 @@ describe('app', () => {
       '/movies/{id}',
       '/rooms/{id}/layout-draft',
       '/rooms/{id}/layout-draft/publish',
+      '/seat-types',
+      '/seat-types/{code}',
       '/showtimes',
       '/showtimes/{id}/publish',
       '/showtimes/{id}/sales-window',

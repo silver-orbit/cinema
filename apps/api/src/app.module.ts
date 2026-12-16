@@ -16,7 +16,12 @@ import {
   type AuthModuleOptions,
   type AuthOtp,
 } from '@/modules/auth';
-import { CinemasRepository, createLayoutModule, ScheduleRoomsReader } from '@/modules/cinemas';
+import {
+  CinemasRepository,
+  createLayoutModule,
+  createSeatTypesModule,
+  ScheduleRoomsReader,
+} from '@/modules/cinemas';
 import { createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
 import { SchedulePricingReader } from '@/modules/pricing';
@@ -49,6 +54,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   });
   const cinemas = new CinemasRepository(db);
   const layouts = createLayoutModule(db, cinemas, auditLogs.auditLogs);
+  const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
   const movies = createMoviesModule(db, new ShowtimeUsageReader(db), auditLogs.auditLogs);
   const showtimes = createShowtimesModule(db, {
     rooms: new ScheduleRoomsReader(),
@@ -67,6 +73,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   });
   const routeGroups = [
     layouts.routes,
+    seatTypes.routes,
     movies.routes,
     showtimes.routes,
     users.adminRoutes,
