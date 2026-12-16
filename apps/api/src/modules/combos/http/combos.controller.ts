@@ -29,9 +29,7 @@ export class CombosController {
   }
 
   async create(body: CreateComboBody, auth: AuthContext, req: Request): Promise<ComboResponse> {
-    return SuccessResponse.of(
-      toComboDto(await this.combos.create(body, auditContext(auth, req))),
-    );
+    return SuccessResponse.of(toComboDto(await this.combos.create(body, auditContext(auth, req))));
   }
 
   async update(

@@ -27,7 +27,8 @@ function makeCombo(overrides: Partial<Combo> = {}): Combo {
     id: overrides.id ?? COMBO_ID_1,
     code: overrides.code ?? 'CB-SOLO',
     name: overrides.name ?? 'Combo Solo',
-    description: overrides.description === undefined ? '1 popcorn + 1 drink' : overrides.description,
+    description:
+      overrides.description === undefined ? '1 popcorn + 1 drink' : overrides.description,
     imageUrl:
       overrides.imageUrl === undefined
         ? 'https://cdn.example.com/combos/solo.png'
@@ -203,9 +204,7 @@ describe('CombosService', () => {
       details: [expect.objectContaining({ field: 'code' })],
     });
 
-    await expect(
-      service.update(COMBO_ID_2, { code: 'cb-solo' }, actor),
-    ).rejects.toMatchObject({
+    await expect(service.update(COMBO_ID_2, { code: 'cb-solo' }, actor)).rejects.toMatchObject({
       code: COMBO_ERROR_CODE.CODE_TAKEN,
       details: [expect.objectContaining({ field: 'code' })],
     });
@@ -216,7 +215,10 @@ describe('CombosService', () => {
     const existing = makeCombo({ id: COMBO_ID_1 });
     const { service } = setup({ initial: [existing] });
 
-    await expect(service.get(COMBO_ID_1)).resolves.toMatchObject({ id: COMBO_ID_1, code: 'CB-SOLO' });
+    await expect(service.get(COMBO_ID_1)).resolves.toMatchObject({
+      id: COMBO_ID_1,
+      code: 'CB-SOLO',
+    });
 
     const missingId = '00000000-0000-4000-8000-000000000404';
     await expect(service.get(missingId)).rejects.toMatchObject({

@@ -159,7 +159,9 @@ describe('/api/v1/combos with Postgres', () => {
     const deactivated = await patch(id, { status: 'inactive' }).expect(200);
     expect(deactivated.body.data.status).toBe('inactive');
     expect(await combosRepo.findAvailableByCinema(cinema.id)).toEqual([]);
-    expect(await db('cinema_combos').where({ cinema_id: cinema.id, combo_id: id }).first()).toMatchObject({
+    expect(
+      await db('cinema_combos').where({ cinema_id: cinema.id, combo_id: id }).first(),
+    ).toMatchObject({
       active: true,
       price_override: 119_000,
     });
@@ -173,11 +175,7 @@ describe('/api/v1/combos with Postgres', () => {
     await db('cinema_combos').where({ combo_id: id }).delete();
     await remove(id).expect(204);
     await get(id).expect(404);
-    expect(await auditActions(id)).toEqual([
-      'combo.create',
-      'combo.status_change',
-      'combo.delete',
-    ]);
+    expect(await auditActions(id)).toEqual(['combo.create', 'combo.status_change', 'combo.delete']);
   });
 
   it('supports filtering (q, status), sorting, paging, and enforces admin vs staff/manager/customer permissions', async () => {
