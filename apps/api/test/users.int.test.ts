@@ -1,8 +1,8 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { useTestDb } from './database';
-import { makeUser } from './factories/users';
-import { bearer, createTestApp } from './helpers';
+import { makeUser, makeUserRow } from './factories/users';
+import { adminBearer, bearer, createTestApp } from './helpers';
 
 const user = makeUser({
   email: 'an@example.com',
@@ -30,21 +30,24 @@ describe('users routes', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body.code).toBe('FORBIDDEN');
   });
-
-  it('validate the query before reaching the database', async () => {
-    const res = await request(app)
-      .get('/api/v1/users?sort=passwordHash:asc')
-      .set('authorization', await bearer('admin'));
-
-    expect(res.status).toBe(400);
-    expect(res.body.code).toBe('VALIDATION');
-  });
 });
 
 describe('users with a database', () => {
   const ctx = useTestDb();
+  const admin = makeUserRow();
+  beforeEach(async () => {
+    await ctx.db('users').insert({ ...admin, role: 'admin', created_at: '2000-01-01T00:00:00Z' });
+  });
   const emails = (res: request.Response) =>
     (res.body as { data: { email: string }[] }).data.map((u) => u.email);
+
+  it('validates sort fields for a signed-in admin', async () => {
+    const res = await request(createTestApp({ db: ctx.db }))
+      .get('/api/v1/users?sort=passwordHash:asc')
+      .set('authorization', await adminBearer(ctx.db, admin.id));
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION');
+  });
 
   it('lists users for an admin, newest first, without secrets', async () => {
     await ctx.db('users').insert([
@@ -54,11 +57,11 @@ describe('users with a database', () => {
 
     const res = await request(createTestApp({ db: ctx.db }))
       .get('/api/v1/users')
-      .set('authorization', await bearer('admin'));
+      .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(res.status).toBe(200);
-    expect(res.body.meta).toMatchObject({ total: 2, page: 1, limit: 20 });
-    expect(emails(res)).toEqual(['new@example.com', 'old@example.com']);
+    expect(res.body.meta).toMatchObject({ total: 3, page: 1, limit: 20 });
+    expect(emails(res)).toEqual(['new@example.com', 'old@example.com', admin.email]);
     expect(res.body.data[0]).toMatchObject({
       dateOfBirth: '1999-12-31',
       emailVerified: false,
@@ -76,12 +79,12 @@ describe('users with a database', () => {
 
     const res = await request(createTestApp({ db: ctx.db }))
       .get(`/api/v1/users/${user.id}`)
-      .set('authorization', await bearer('admin'));
+      .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body.data).toMatchObject({ id: user.id, dateOfBirth: user.dateOfBirth });
-    expect(res.body.data).not.toHaveProperty('cinemaId');
+    expect(res.body.data).toHaveProperty('cinemaId', null);
   });
 
   it('breaks ties by id, so pages neither skip nor repeat rows', async () => {
@@ -98,7 +101,7 @@ describe('users with a database', () => {
     const page = async (n: number) => {
       const res = await request(app)
         .get(`/api/v1/users?limit=2&page=${n}`)
-        .set('authorization', await bearer('admin'));
+        .set('authorization', await adminBearer(ctx.db, admin.id));
       return (res.body as { data: { id: string }[] }).data.map((u) => u.id);
     };
 
@@ -114,7 +117,7 @@ describe('users with a database', () => {
 
     const res = await request(createTestApp({ db: ctx.db }))
       .get('/api/v1/users?q=a_b')
-      .set('authorization', await bearer('admin'));
+      .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(emails(res)).toEqual(['a_b@example.com']);
   });
@@ -131,19 +134,19 @@ describe('users with a database', () => {
     const list = async (emailVerified: boolean) =>
       request(app)
         .get(`/api/v1/users?emailVerified=${emailVerified}`)
-        .set('authorization', await bearer('admin'));
+        .set('authorization', await adminBearer(ctx.db, admin.id));
 
     const verified = await list(true);
     expect(emails(verified)).toEqual(['yes@example.com']);
     expect(verified.body.data[0]).toMatchObject({ providers: ['google'], hasPassword: false });
     expect(verified.body.meta.total).toBe(1);
-    expect(emails(await list(false))).toEqual(['no@example.com']);
+    expect(emails(await list(false))).toEqual(['no@example.com', admin.email]);
   });
 
   it('returns 404 USER.NOT_FOUND for an unknown id', async () => {
     const res = await request(createTestApp({ db: ctx.db }))
       .get('/api/v1/users/00000000-0000-4000-8000-000000000099')
-      .set('authorization', await bearer('admin'));
+      .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('USER.NOT_FOUND');

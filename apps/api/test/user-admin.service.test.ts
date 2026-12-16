@@ -32,10 +32,13 @@ function setup(extra: User[] = []) {
         void passwords.push({ trx, userId, secretHash }),
     },
     { record: async (trx, log) => void logs.push({ trx, log }) },
+    { lockAssignable: async (_trx, ids) => new Set(ids) },
   );
   const audit = { actorId: admin.id, ipAddress: '127.0.0.1', requestId: 'req-1' };
   return { admin, customer, users, service, passwords, revoked, logs, audit };
 }
+
+const cinemaId = '00000000-0000-4000-8000-000000000009';
 
 describe('UserAdminService.update', () => {
   it('changes only the fields sent and logs the difference', async () => {
@@ -109,7 +112,7 @@ describe('UserAdminService.changeRole', () => {
   it('changes the role, signs the user out and logs it in one transaction', async () => {
     const { customer, service, audit, logs, revoked } = setup();
 
-    const result = await service.changeRole(customer.id, 'staff', audit);
+    const result = await service.changeRole(customer.id, 'staff', audit, cinemaId);
 
     expect(result.role).toBe('staff');
     expect(revoked).toEqual([{ trx, userId: customer.id, reason: 'role_changed' }]);
@@ -121,7 +124,8 @@ describe('UserAdminService.changeRole', () => {
           action: 'user.role_change',
           targetType: 'user',
           targetId: customer.id,
-          changes: { role: ['customer', 'staff'] },
+          cinemaId,
+          changes: { role: ['customer', 'staff'], cinemaId: [null, cinemaId] },
         },
       },
     ]);
@@ -268,7 +272,12 @@ describe('UserAdminService.unban', () => {
 });
 
 describe('UserAdminService.createEmployee', () => {
-  const employee = { email: 'letan@cinova.vn', fullName: 'Le Tan', role: 'staff' } as const;
+  const employee = {
+    email: 'letan@cinova.vn',
+    fullName: 'Le Tan',
+    role: 'staff',
+    cinemaId,
+  } as const;
 
   it('creates a verified account with a hashed password and logs no secret', async () => {
     const { service, audit, passwords, logs } = setup();
@@ -284,12 +293,14 @@ describe('UserAdminService.createEmployee', () => {
         log: {
           ...audit,
           action: 'user.create',
+          cinemaId,
           targetType: 'user',
           targetId: user.id,
           changes: {
             email: [null, employee.email],
             fullName: [null, employee.fullName],
             role: [null, 'staff'],
+            cinemaId: [null, cinemaId],
           },
         },
       },

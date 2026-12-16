@@ -75,10 +75,11 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | DELETE | `/api/v1/me/sessions/{id}` | Thu hồi một phiên khác của người đang đăng nhập (`session_deleted`), trả 204 |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
-| POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
+| POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
 | POST | `/api/v1/users/{id}/password` | Admin đặt lại mật khẩu (`newPassword`) và thu hồi mọi phiên của `staff`, `manager` hoặc `admin`, trả 204. Với `customer`, trả `403 FORBIDDEN` |
 | PATCH | `/api/v1/users/{id}` | Admin sửa `fullName`, `email`, `phone`, `dateOfBirth`. Email mới coi như đã xác thực, trùng trả `409 USER.EMAIL_TAKEN` |
-| PATCH | `/api/v1/users/{id}/role` | Admin đổi vai trò và thu hồi mọi phiên của user. `422 USER.CANNOT_CHANGE_OWN_ROLE` khi tự đổi, `422 USER.LAST_ADMIN` khi hạ admin cuối cùng |
+| PATCH | `/api/v1/users/{id}/role` | Admin đổi vai trò với `{ role, cinemaId? }` và thu hồi mọi phiên nếu có thay đổi. `422 USER.CANNOT_CHANGE_OWN_ROLE` khi tự đổi, `422 USER.LAST_ADMIN` khi hạ admin cuối cùng |
+| PUT | `/api/v1/users/{id}/cinema` | Admin đổi rạp cho staff/manager bằng `{ cinemaId }`. Rạp thiếu hoặc đã đóng trả `404 USER.CINEMA_NOT_FOUND`. Sai vai trò trả `422 USER.INVALID_CINEMA`. Gán lại cùng rạp trả 200 và giữ phiên. |
 | POST | `/api/v1/users/{id}/ban` | Admin ban user, body `{ reason? }` (tối đa 500 ký tự, lưu vào audit log), thu hồi mọi phiên. `409 USER.ALREADY_BANNED`, `422 USER.CANNOT_BAN_SELF`, `422 USER.LAST_ADMIN` |
 | POST | `/api/v1/users/{id}/unban` | Admin gỡ ban, user tự đăng nhập lại. `409 USER.ALREADY_ACTIVE` |
 | GET | `/api/v1/audit-logs` | Nhật ký thao tác của nhân viên (admin), mới nhất trước, có `actorId`, `action`, `targetType`, `targetId`, `from`, `to`, `page`, `limit` |
@@ -124,6 +125,10 @@ Thao tác ghi của nhân viên phải gọi `AuditLogsService.record(trx, { act
 | `audit_logs` | Nhật ký thao tác của nhân viên, chỉ thêm |
 
 Chi tiết cột và ràng buộc xem [Database](../../docs/architecture/database.md).
+
+### Phân rạp cho nhân viên
+
+`Me` và `UserAdmin` có `cinemaId` nullable. Khi cập nhật từ Sprint 1, xem [các bước backfill](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp) trước khi migrate. Sau hai migration catalog, migration thứ ba siết quyền và mở rộng audit. Xem [quy tắc role, JWT và scope](../../docs/feature/auth.md#vai-trò-và-quyền). Test bằng `npm run test:int -- test/cinema-scope.int.test.ts`.
 
 ### Catalog
 

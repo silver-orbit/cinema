@@ -20,6 +20,7 @@ function makeUser(role: SessionUser['role']): SessionUser {
     phone: null,
     dateOfBirth: null,
     role,
+    cinemaId: role === 'staff' || role === 'manager' ? 'cinema-a' : null,
     emailVerified: true,
     createdAt: '2026-01-01T00:00:00Z',
   };

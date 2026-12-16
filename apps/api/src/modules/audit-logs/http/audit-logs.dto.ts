@@ -35,7 +35,9 @@ const auditLogDtoSchema = z
     actor: z.object({ id: z.uuid(), email: z.email(), fullName: z.string() }),
     action: z.enum(AUDIT_ACTIONS),
     targetType: z.enum(AUDIT_TARGET_TYPES),
-    targetId: z.uuid(),
+    targetId: z.uuid().nullable(),
+    targetKey: z.string().nullable(),
+    cinemaId: z.uuid().nullable(),
     changes: z
       .record(z.string(), z.array(z.unknown()).length(2))
       .nullable()
@@ -64,6 +66,8 @@ export function toAuditLogDto(log: AuditLogWithActor): AuditLogDto {
     action: log.action,
     targetType: log.targetType,
     targetId: log.targetId,
+    targetKey: log.targetKey,
+    cinemaId: log.cinemaId,
     changes: log.changes,
     reason: log.reason,
     ipAddress: log.ipAddress,

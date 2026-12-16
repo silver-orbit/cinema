@@ -8,6 +8,7 @@ import type { ConfigService } from '@/config';
 import { createAuditLogsModule } from '@/modules/audit-logs';
 import {
   createAuthModule,
+  createCheckAccess,
   OtpService,
   RedisOtpStore,
   SignInMethodsReader,
@@ -15,8 +16,10 @@ import {
   type AuthModuleOptions,
   type AuthOtp,
 } from '@/modules/auth';
+import { CinemasRepository } from '@/modules/cinemas';
 import { NotificationClient } from '@/modules/notification';
 import {
+  AccessScopesReader,
   AuditActorsReader,
   createUsersModule,
   type EmailChangeMailer,
@@ -41,7 +44,9 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     otp,
     mailer,
   });
+  const cinemas = new CinemasRepository(db);
   const users = createUsersModule(db, {
+    cinemas,
     signInMethods,
     sessions: auth.auth,
     passwords: auth.passwords,
@@ -83,5 +88,6 @@ export function createAppModule(
       },
     }),
     authenticate: createAuthenticate(accessTokens),
+    checkAccess: createCheckAccess(db, new AccessScopesReader(db)),
   };
 }

@@ -74,6 +74,7 @@ function createInMemoryRepos(initialUsers: readonly User[] = []) {
         phone: null,
         dateOfBirth: null,
         role: input.role,
+        cinemaId: input.cinemaId ?? null,
         status: 'active',
         createdAt: now,
         updatedAt: now,

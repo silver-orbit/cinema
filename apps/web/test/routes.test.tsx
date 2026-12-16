@@ -21,6 +21,7 @@ const adminUser: SessionUser = {
   phone: null,
   dateOfBirth: null,
   role: 'admin',
+  cinemaId: null,
   emailVerified: true,
   createdAt: '2026-01-01T00:00:00Z',
 };

@@ -140,6 +140,10 @@ export class AuthRepository {
     return toSession(row);
   }
 
+  async hasActiveSession(userId: string, sessionId: string): Promise<boolean> {
+    return !!(await this.activeSessionsOf(userId, new Date()).where({ id: sessionId }).first('id'));
+  }
+
   async lockSession(id: string): Promise<AuthSession | undefined> {
     const row = await this.sessions().where({ id }).forUpdate().first();
     return row && toSession(row);

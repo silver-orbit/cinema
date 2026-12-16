@@ -30,3 +30,16 @@ describe('isCinemaRole', () => {
     expect(ROLES.filter(isCinemaRole)).toEqual(['staff', 'manager']);
   });
 });
+
+describe('cinema permissions', () => {
+  it('separates operational reads, showtime management and catalog administration', () => {
+    for (const role of ['staff', 'manager'] as const) {
+      expect(can(role, 'showtimes:read')).toBe(true);
+      expect(can(role, 'rooms:manage')).toBe(false);
+      expect(can(role, 'users:update-cinema')).toBe(false);
+    }
+    expect(can('staff', 'showtimes:manage')).toBe(false);
+    expect(can('manager', 'showtimes:manage')).toBe(true);
+    expect(can('customer', 'showtimes:read')).toBe(false);
+  });
+});

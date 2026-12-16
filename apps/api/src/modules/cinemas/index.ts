@@ -1,3 +1,4 @@
+export { CinemasRepository } from './model/cinemas.repository';
 export type { CinemaShowtimeUsage, RoomShowtimeUsage } from './services/showtime-usage';
 export type { Cinema } from './model/cinemas.model';
 export type { Room } from './model/rooms.model';

@@ -83,7 +83,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 
 | Repository | Phương thức dùng chung | Nơi dùng |
 | --- | --- | --- |
-| `CinemasRepository` | `findById`, `lockById` | #105 phân rạp, #106 kiểm tra rạp, #119 CRUD rạp |
+| `CinemasRepository` | `findById`, `lockById`, `lockAssignable` | #105 phân rạp, #106 kiểm tra rạp, #119 CRUD rạp |
 | `RoomsRepository` | `findById`, `lockById` | #106 sơ đồ, #120 CRUD phòng |
 | `LayoutRepository` | `findPublishedByRoomIds` | #106, #120, #122 |
 | `SeatTypesRepository` | `findByCodes`, `lockWidths` | #106 kiểm tra lưới, #121 loại ghế |
@@ -95,6 +95,10 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
 
 ### Reader cho các module
+
+Khi chuyển rạp sang `closed` (#119), khóa dòng rạp bằng `FOR UPDATE`, sau đó kiểm tra qua port đọc của `users` trong cùng transaction. Nếu còn staff hoặc manager được gán, kể cả tài khoản bị khóa, trả 409 và yêu cầu chuyển nhân viên trước. Kiểm thử cả hai thứ tự khi đóng rạp đồng thời với gán nhân viên. Khóa chia sẻ lúc gán chỉ bảo vệ thời điểm ghi, nên thao tác đóng phải kiểm tra lại sau khi lấy khóa.
+
+`CinemasRepository` thực thi port `AssignmentCinemas` của `users`. Khi phân rạp, `lockAssignable(trx, ids)` khóa chia sẻ các rạp chưa đóng theo thứ tự ID. Các route có permission kiểm tra lại phiên, vai trò và phạm vi qua [middleware vận hành](auth.md#áp-dụng-cho-route-vận-hành).
 
 Khi triển khai CRUD, truyền `new ShowtimeUsageReader(db)` cho các service kiểm tra lịch qua port tương ứng. Khi ghi, gọi `.with(trx)` sau khi khóa tài nguyên. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
 

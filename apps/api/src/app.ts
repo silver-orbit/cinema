@@ -30,7 +30,13 @@ export type AppDeps = {
 };
 
 export function createApp({ config, db, redis, logger, rateLimitStore }: AppDeps) {
-  const { routeGroups, authenticate } = createAppModule(config, db, redis, logger, rateLimitStore);
+  const { routeGroups, authenticate, checkAccess } = createAppModule(
+    config,
+    db,
+    redis,
+    logger,
+    rateLimitStore,
+  );
   const openApiDocument = buildOpenApiDocument(routeGroups);
 
   const app = express();
@@ -60,7 +66,7 @@ export function createApp({ config, db, redis, logger, rateLimitStore }: AppDeps
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
   for (const group of routeGroups) {
-    app.use(`${API_PREFIX}${group.prefix}`, mountRoutes(group, authenticate));
+    app.use(`${API_PREFIX}${group.prefix}`, mountRoutes(group, authenticate, checkAccess));
   }
 
   app.use(notFoundHandler);

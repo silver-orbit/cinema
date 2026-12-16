@@ -16,6 +16,7 @@ export type User = {
   /** `YYYY-MM-DD`. */
   dateOfBirth: string | null;
   role: Role;
+  cinemaId: string | null;
   status: UserStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -40,6 +41,7 @@ export type NewUser = {
   email: string;
   fullName: string;
   role: Role;
+  cinemaId?: string | null;
   emailVerifiedAt: Date | null;
 };
 

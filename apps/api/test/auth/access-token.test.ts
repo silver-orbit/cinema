@@ -30,7 +30,12 @@ describe('AccessTokenService', () => {
     ).sign(key);
 
   it.each(['admin', 'staff'] as const)('round-trips the claims for %s', async (role) => {
-    const auth = { userId: sub, sessionId: claims.sid, role };
+    const auth = {
+      userId: sub,
+      sessionId: claims.sid,
+      role,
+      cinemaId: role === 'staff' ? sub : undefined,
+    };
     const token = await tokens.issue(auth);
 
     expect(decodeJwt(token)).toMatchObject({
@@ -46,6 +51,14 @@ describe('AccessTokenService', () => {
   });
 
   const invalidTokens = [
+    [
+      'without a cinema for a manager',
+      () => signed((jwt) => jwt.setExpirationTime('5m'), 'HS256', { ...claims, role: 'manager' }),
+    ],
+    [
+      'with a cinema for an admin',
+      () => signed((jwt) => jwt.setExpirationTime('5m'), 'HS256', { ...claims, cid: sub }),
+    ],
     [
       'missing session id',
       () => signed((jwt) => jwt.setExpirationTime('5m'), 'HS256', { role: claims.role }),

@@ -43,6 +43,7 @@ const meDtoSchema = z
     phone: z.string().nullable(),
     dateOfBirth: z.iso.date().nullable(),
     role: z.enum(ROLES),
+    cinemaId: z.uuid().nullable(),
     emailVerified: z.boolean(),
     createdAt: z.iso.datetime(),
   })
@@ -60,6 +61,7 @@ export function toMeDto(user: User): MeDto {
     phone: user.phone,
     dateOfBirth: user.dateOfBirth,
     role: user.role,
+    cinemaId: user.cinemaId,
     emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
   };

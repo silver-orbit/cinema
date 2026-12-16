@@ -1,4 +1,4 @@
-import { ROLES } from '@repo/contracts';
+import { isCinemaRole, ROLES } from '@repo/contracts';
 import { jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
 import type { AccessTokenVerifier } from './authenticate';
@@ -14,6 +14,7 @@ const claimsSchema = z.object({
   sub: z.uuid(),
   sid: z.uuid(),
   role: z.enum(ROLES),
+  cid: z.uuid().optional(),
   iat: z.number().int(),
   exp: z.number().int(),
 });
@@ -27,9 +28,11 @@ export class AccessTokenService implements AccessTokenVerifier {
     return new TextEncoder().encode(this.jwt.secret);
   }
 
-  issue({ userId, sessionId, role }: AuthContext): Promise<string> {
+  async issue({ userId, sessionId, role, cinemaId }: AuthContext): Promise<string> {
+    if (isCinemaRole(role) !== (cinemaId !== undefined))
+      throw new Error('Invalid role and cinema assignment');
     const issuedAt = Math.floor(Date.now() / 1000);
-    return new SignJWT({ sid: sessionId, role })
+    return new SignJWT({ sid: sessionId, role, cid: cinemaId })
       .setProtectedHeader({ alg: JWT_ALGORITHM, typ: 'JWT' })
       .setSubject(userId)
       .setIssuer(this.jwt.issuer)
@@ -51,10 +54,11 @@ export class AccessTokenService implements AccessTokenVerifier {
       });
       const claims = claimsSchema.safeParse(payload);
       if (!claims.success) return null;
-      const { sub, sid, role, exp, iat } = claims.data;
+      const { sub, sid, role, cid, exp, iat } = claims.data;
+      if (isCinemaRole(role) !== (cid !== undefined)) return null;
       const lifetime = exp - iat;
       if (lifetime <= 0 || lifetime > this.ttlSeconds) return null;
-      return { userId: sub, sessionId: sid, role };
+      return { userId: sub, sessionId: sid, role, cinemaId: cid };
     } catch {
       return null;
     }

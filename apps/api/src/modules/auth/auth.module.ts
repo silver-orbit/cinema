@@ -3,11 +3,13 @@ import type { Db } from '@repo/backend/database';
 import type { AccessTokenService } from '@/common/auth';
 import type { RouteGroup } from '@/common/http';
 import type { UsersRepository } from '@/modules/users';
+import { checkAccess } from './http/check-access';
 import { AuthController } from './http/auth.controller';
 import { authRoutes } from './http/auth.routes';
 import { MeSessionsController } from './http/me-sessions.controller';
 import { meSessionsRoutes } from './http/me-sessions.routes';
 import { AuthRepository } from './model/auth.repository';
+import { hasCurrentAccess, type AccessScopes } from './services/check-access';
 import { AuthService } from './services/auth.service';
 import { GoogleIdTokenVerifier } from './services/google-id-token.verifier';
 import { GoogleSignInService } from './services/google-sign-in.service';
@@ -34,6 +36,11 @@ export type AuthModuleOptions = {
   otp: AuthOtp;
   mailer: AuthMailer;
 };
+
+export function createCheckAccess(db: Db, users: AccessScopes) {
+  const sessions = new AuthRepository(db);
+  return checkAccess((auth) => hasCurrentAccess(auth, users, sessions));
+}
 
 export function createAuthModule(
   db: Db,

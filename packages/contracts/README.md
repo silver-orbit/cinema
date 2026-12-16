@@ -47,6 +47,10 @@ const weekend = WEEKDAYS.filter((day) => day >= 6);
 
 Khi thay đổi danh sách, kiểm tra các ràng buộc PostgreSQL tương ứng. Migration giữ giá trị cố định tại thời điểm tạo để chạy lại được trên dữ liệu cũ.
 
+### Quyền quản trị và vận hành
+
+BE và FE dùng chung `ROLES`, `isCinemaRole(role)`, `PERMISSIONS`, `ROLE_PERMISSIONS` và `can(role, permission)`. Ví dụ `can(role, 'showtimes:manage')` cho phép manager và admin. Manager chỉ thao tác tại rạp của mình. API kiểm tra lại [phiên và phạm vi rạp](../../docs/feature/auth.md#vai-trò-và-quyền) cho từng request có permission.
+
 ### Backend: trả response
 
 ```ts

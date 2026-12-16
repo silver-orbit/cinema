@@ -35,6 +35,7 @@ const me = {
   phone: null,
   dateOfBirth: null,
   role: 'customer' as const,
+  cinemaId: null,
   emailVerified: true,
   hasPassword: true,
   createdAt: '2026-01-01T00:00:00Z',

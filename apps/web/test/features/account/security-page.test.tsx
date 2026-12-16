@@ -26,6 +26,7 @@ const sampleMe: Me = {
   phone: '0901234567',
   dateOfBirth: '1999-05-20',
   role: 'customer',
+  cinemaId: null,
   emailVerified: true,
   createdAt: '2026-01-01T00:00:00Z',
 };

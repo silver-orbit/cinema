@@ -24,7 +24,7 @@ describe('listAuditLogsQuerySchema', () => {
   it('rejects unknown actions, target types, ids and times without an offset', () => {
     for (const query of [
       { action: 'user.delete' },
-      { targetType: 'movie' },
+      { targetType: 'unknown' },
       { actorId: 'abc' },
       { targetId: 'abc' },
       { from: '2026-12-01T00:00:00' },

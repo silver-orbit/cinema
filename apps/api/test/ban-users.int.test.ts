@@ -1,20 +1,27 @@
+import { makeCinemaRow } from './factories/cinemas';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type User, UsersRepository } from '@/modules/users';
 import { useTestDb } from './database';
 import { makeUserRow } from './factories/users';
-import { bearer, createTestApp } from './helpers';
+import { adminBearer, bearer, createTestApp } from './helpers';
 
 const PASSWORD = 'correct horse battery';
 const WEB_ORIGIN = 'http://localhost:5173';
 const { db } = useTestDb();
+const cinema = makeCinemaRow();
 
 type LogRow = { actor_id: string; target_id: string; action: string; reason: string | null };
 
 async function insertUser(role: User['role']) {
   const user = makeUserRow();
-  await db('users').insert({ ...user, role, email_verified_at: new Date() });
+  await db('users').insert({
+    ...user,
+    cinema_id: role === 'staff' || role === 'manager' ? cinema.id : null,
+    role,
+    email_verified_at: new Date(),
+  });
   await db('auth_identities').insert({
     user_id: user.id,
     provider: 'password',
@@ -28,13 +35,14 @@ describe('ban and unban', () => {
   const app = createTestApp({ db });
   let admin: { id: string };
   beforeEach(async () => {
+    await db('cinemas').insert(cinema);
     admin = await insertUser('admin');
   });
 
   const post = async (path: string, body?: object, actorId = admin.id) =>
     request(app)
       .post(`/api/v1/users/${path}`)
-      .set('authorization', await bearer('admin', actorId))
+      .set('authorization', await adminBearer(db, actorId))
       .send(body);
   const login = (email: string) =>
     request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });

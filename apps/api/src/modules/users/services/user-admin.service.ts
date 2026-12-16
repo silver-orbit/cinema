@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
-import type { Role } from '@repo/contracts';
+import { isCinemaRole, type Role } from '@repo/contracts';
 import type { Knex } from 'knex';
 import {
   diffChanges,
@@ -17,6 +17,8 @@ import {
 } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
 import {
+  AssignmentCinemaNotFoundException,
+  InvalidCinemaException,
   CannotBanSelfException,
   CannotChangeOwnRoleException,
   LastAdminException,
@@ -25,6 +27,7 @@ import {
   UserEmailTakenException,
   UserNotFoundException,
 } from '../users.errors';
+import type { AssignmentCinemas } from './assignment-cinemas';
 import type { PasswordCredentials } from './password-credentials';
 import type { SignInMethods } from './sign-in-methods';
 import { isUniqueViolation } from './unique-violation';
@@ -36,6 +39,7 @@ export type CreateEmployeeInput = {
   email: string;
   fullName: string;
   role: EmployeeRole;
+  cinemaId?: string;
   password: string;
 };
 
@@ -53,27 +57,30 @@ export class UserAdminService {
     private readonly sessions: UserSessions,
     private readonly passwords: PasswordCredentials,
     private readonly auditLogs: Pick<AuditLogsService, 'record'>,
+    private readonly cinemas: AssignmentCinemas,
   ) {}
 
   /** Counts the email as verified: a shared mailbox such as `letan@cinova.vn` may not exist. */
   async createEmployee(
-    { email, fullName, role, password }: CreateEmployeeInput,
+    { email, fullName, role, cinemaId, password }: CreateEmployeeInput,
     audit: AuditContext,
   ): Promise<AdminUser> {
     const secretHash = await this.passwords.hashPassword(password);
 
     const created = await this.db.transaction(async (trx) => {
+      await this.validateAssignment(trx, role, cinemaId ?? null);
       const user = await this.users
         .with(trx)
-        .createIfEmailFree({ email, fullName, role, emailVerifiedAt: new Date() });
+        .createIfEmailFree({ email, fullName, role, cinemaId, emailVerifiedAt: new Date() });
       if (!user) throw new UserEmailTakenException();
       await this.passwords.setPasswordHash(trx, user.id, secretHash);
-      const changes = {
+      const changes: NonNullable<NewAuditLog['changes']> = {
         email: [null, user.email],
         fullName: [null, user.fullName],
         role: [null, user.role],
-      } satisfies NewAuditLog['changes'];
-      await this.record(trx, 'user.create', user.id, audit, { changes });
+      };
+      if (user.cinemaId) changes.cinemaId = [null, user.cinemaId];
+      await this.record(trx, 'user.create', user.id, audit, { changes, cinemaId: user.cinemaId });
       return user;
     });
     return this.withProviders(created);
@@ -129,26 +136,65 @@ export class UserAdminService {
     return this.withProviders(updated);
   }
 
-  async changeRole(userId: string, role: Role, audit: AuditContext): Promise<AdminUser> {
+  async changeRole(userId: string, role: Role, audit: AuditContext, cinemaId?: string) {
     if (userId === audit.actorId) throw new CannotChangeOwnRoleException();
+    return this.changeAssignment(userId, audit, role, cinemaId);
+  }
 
+  changeCinema(userId: string, cinemaId: string, audit: AuditContext) {
+    return this.changeAssignment(userId, audit, undefined, cinemaId);
+  }
+
+  private async changeAssignment(
+    userId: string,
+    audit: AuditContext,
+    requestedRole: Role | undefined,
+    cinemaId: string | undefined,
+  ): Promise<AdminUser> {
     const updated = await this.db.transaction(async (trx) => {
       const users = this.users.with(trx);
-      const lockedUsers = await users.lockForAdminWrite(audit.actorId, userId, true);
+      const lockedUsers = await users.lockForAdminWrite(
+        audit.actorId,
+        userId,
+        requestedRole !== undefined,
+      );
       const user = lockedUsers.find(({ id }) => id === userId);
       if (!user) throw new UserNotFoundException();
-      if (user.role === role) return user;
-      if (isLastActiveAdmin(user, lockedUsers)) throw new LastAdminException();
+      const role = requestedRole ?? user.role;
+      const changedRole = user.role !== role;
+      if (changedRole && isLastActiveAdmin(user, lockedUsers)) throw new LastAdminException();
 
-      const saved = await users.updateRole(userId, role);
+      const nextCinema = cinemaId ?? (isCinemaRole(role) ? user.cinemaId : null);
+      if (!changedRole && nextCinema === user.cinemaId) return user;
+      await this.validateAssignment(trx, role, nextCinema);
+      const saved = await users.updateRole(userId, role, nextCinema);
       if (!saved) throw new UserNotFoundException();
-      // Access tokens carry the role, so the user must sign in again.
-      await this.sessions.revokeSessions(trx, userId, 'role_changed');
-      const changes = diffChanges(user, saved, ['role']);
-      await this.record(trx, 'user.role_change', userId, audit, { changes });
+      await this.sessions.revokeSessions(
+        trx,
+        userId,
+        changedRole ? 'role_changed' : 'cinema_changed',
+      );
+      const changes = diffChanges(user, saved, ['role', 'cinemaId']);
+      await this.record(
+        trx,
+        changedRole ? 'user.role_change' : 'user.cinema_change',
+        userId,
+        audit,
+        {
+          changes,
+          cinemaId: saved.cinemaId ?? user.cinemaId,
+        },
+      );
       return saved;
     });
     return this.withProviders(updated);
+  }
+
+  private async validateAssignment(trx: Knex.Transaction, role: Role, cinemaId: string | null) {
+    if (isCinemaRole(role) !== (cinemaId !== null)) throw new InvalidCinemaException();
+    if (cinemaId && !(await this.cinemas.lockAssignable(trx, [cinemaId])).has(cinemaId)) {
+      throw new AssignmentCinemaNotFoundException();
+    }
   }
 
   /** Login and Google sign-in answer 403 AUTH.ACCOUNT_BANNED from now on. */
@@ -196,7 +242,7 @@ export class UserAdminService {
     action: AuditAction,
     userId: string,
     audit: AuditContext,
-    details: Pick<NewAuditLog, 'changes' | 'reason'> = {},
+    details: Pick<NewAuditLog, 'changes' | 'reason' | 'cinemaId'> = {},
   ): Promise<void> {
     return this.auditLogs.record(trx, {
       ...audit,
