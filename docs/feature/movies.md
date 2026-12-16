@@ -105,6 +105,7 @@ Staff, manager và admin đọc được danh sách phim ở mọi trạng thái
 | `MOVIE.IN_USE` | 409 | Xóa phim còn phiên bản hoặc đã có suất tham chiếu, kể cả suất đã hủy |
 | `MOVIE.INCOMPLETE` | 422 | Phim published bị xóa trắng thời lượng, ngày khởi chiếu, phân loại tuổi hoặc poster |
 | `MOVIE.NOT_DRAFT` | 422 | Xóa phim published hoặc archived. Dùng archive của #109. |
+| `MOVIE.NOT_PUBLISHED` | 422 | Archive phim draft (#109) |
 
 Tạo, sửa và xóa ghi audit `movie.create`, `movie.update`, `movie.delete` trong cùng transaction. Nếu ghi audit lỗi thì toàn bộ thay đổi, kể cả mảng `genres`, được rollback. Một PATCH không đổi gì thì không ghi audit.
 
@@ -129,6 +130,24 @@ Mã ngôn ngữ là ISO 639-1 hai chữ cái. API cắt khoảng trắng và đ�
 | `MOVIE_VERSION.SCHEDULED` | 409 | Ngừng (`inactive`) phiên bản khi còn suất đang chiếu hoặc sắp chiếu |
 
 Service khóa phim (FOR SHARE) rồi mới khóa phiên bản (FOR UPDATE), cùng thứ tự với `ScheduleVersionsReader` khi lập lịch, nên hai luồng không deadlock. Audit dùng `movie_version.create`, `movie_version.update`, `movie_version.delete`. Một PATCH chỉ đổi `status` ghi `movie_version.status_change`.
+
+#### Công bố và lưu trữ phim (#109)
+
+Chỉ admin (`movies:manage`). Hai endpoint không nhận body và trả `MovieAdmin`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> published: POST /movies/:id/publish
+    published --> archived: POST /movies/:id/archive
+    archived --> published: POST /movies/:id/publish
+```
+
+- **Publish** cần `durationMinutes`, `releaseDate`, `ageRating`, `posterUrl` và ít nhất một phiên bản `active`. Nếu thiếu, API trả 422 `MOVIE.INCOMPLETE` và liệt kê **mọi** trường thiếu trong `errors`. Thiếu phiên bản active thì có field `versions`. FE đánh dấu cả form trong một lần.
+- **Archive** chỉ áp dụng cho phim published. Phim draft trả 422 `MOVIE.NOT_PUBLISHED`, hãy xóa draft thay vì lưu trữ. Còn suất đang chiếu hoặc sắp chiếu chưa hủy thì trả 409 `MOVIE.SCHEDULED`. API không tự hủy suất, không xóa phiên bản và không đổi thời lượng đã chốt trong suất. Suất đã qua hoặc đã hủy không chặn.
+- Gọi lặp (publish phim đã published, archive phim đã archived) trả 200 với phim hiện tại và không ghi audit lần nữa.
+- Đổi trạng thái và audit `movie.publish` hoặc `movie.archive` (`changes.status`) nằm trong cùng transaction. Service khóa phim FOR UPDATE, nên phải đợi luồng lập lịch và luồng ghi phiên bản (giữ phim FOR SHARE) commit xong rồi mới kiểm tra.
+- Cho #115: catalog công khai chỉ lấy `status = 'published'`. Lập lịch (#107) đọc cờ `published` qua `ScheduleVersionsReader`, nên phim archived không xếp thêm suất được.
 
 ### Suất chiếu và cửa sổ bán
 
