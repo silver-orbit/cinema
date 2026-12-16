@@ -88,7 +88,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | `LayoutRepository` | `findPublishedByRoomIds`, `find`, `findById`, `listSummaries`, `detail`, `save`, `publish` | #106, #120, #122 |
 | `SeatTypesRepository` | `findByCodes`, `lockWidths` | #106 kiểm tra lưới, #121 loại ghế |
 | `MoviesRepository` | `findById`, `lockById`, `list`, `create`, `update`, `delete` | #109, #112 |
-| `MovieVersionsRepository` | `findById`, `lockById` | #113 |
+| `MovieVersionsRepository` | `findById`, `lockById`, `listByMovie`, `create`, `update`, `delete` | #113 |
 | `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective` | #108 tính giá, #118 cấu hình bảng giá |
 | `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
 

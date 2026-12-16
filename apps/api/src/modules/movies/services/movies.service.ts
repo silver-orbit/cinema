@@ -1,7 +1,7 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import { MovieException, type MovieErrorCode } from '../movies.errors';
+import { MovieException } from '../movies.errors';
 import {
   MOVIE_EDITABLE_FIELDS,
   PUBLISH_REQUIRED_FIELDS,
@@ -11,6 +11,7 @@ import {
   type NewMovie,
 } from '../model/movies.model';
 import type { MoviesRepository } from '../model/movies.repository';
+import { fromConstraint, type ConstraintErrors } from './constraint-errors';
 import type { MovieShowtimeUsage } from './showtime-usage';
 
 /** Constraint names from the catalog migration, mapped to the error a client can act on. */
@@ -24,7 +25,7 @@ const CONSTRAINT_ERRORS = {
     movie_versions_movie_id_fkey: ['MOVIE.IN_USE', 'Delete the movie versions first'],
     showtimes_movie_id_fkey: ['MOVIE.IN_USE', 'Screenings reference this movie'],
   },
-} as const satisfies Record<string, Record<string, readonly [MovieErrorCode, string, string?]>>;
+} as const satisfies ConstraintErrors;
 
 export class MoviesService {
   constructor(
@@ -131,23 +132,11 @@ export class MoviesService {
     try {
       return await this.db.transaction(work);
     } catch (err) {
-      throw toConflict(err) ?? err;
+      throw fromConstraint(err, CONSTRAINT_ERRORS) ?? err;
     }
   }
 }
 
 function notFound() {
   return new MovieException('MOVIE.NOT_FOUND', 'Movie not found');
-}
-
-function toConflict(err: unknown): MovieException | undefined {
-  if (typeof err !== 'object' || err === null) return undefined;
-  const { code, constraint } = err as { code?: unknown; constraint?: unknown };
-  if (typeof code !== 'string' || typeof constraint !== 'string') return undefined;
-  const byConstraint: Record<string, readonly [MovieErrorCode, string, string?]> | undefined =
-    CONSTRAINT_ERRORS[code as keyof typeof CONSTRAINT_ERRORS];
-  const match = byConstraint?.[constraint];
-  if (!match) return undefined;
-  const [errorCode, message, field] = match;
-  return new MovieException(errorCode, message, field, err);
 }
