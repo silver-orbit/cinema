@@ -1,6 +1,9 @@
 import { z } from '@/openapi/zod';
-import { successResponseSchema } from '@/common/responses';
+import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
+import { pageQuerySchema } from '@/common/requests';
+import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { SHOWTIME_STATUSES, type Showtime } from '../model/showtimes.model';
+import type { CatalogFilm, CatalogVenue } from '../services/catalog-ports';
 import {
   isOnSale,
   MAX_PREROLL_MINUTES,
@@ -27,6 +30,39 @@ export const salesWindowBody = z
   .object({ salesOpenAt: instant.nullable() })
   .openapi('UpdateSalesWindowRequest');
 export type CreateShowtimeBody = z.infer<typeof createShowtimeBody>;
+
+/** Linked IDs and times are derived again; status changes go through publish and cancel. */
+export const updateShowtimeBody = createShowtimeBody
+  .partial()
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'Send at least one field',
+  })
+  .openapi('UpdateShowtimeRequest');
+export type UpdateShowtimeBody = z.infer<typeof updateShowtimeBody>;
+
+export const MAX_SCHEDULE_DAYS = 31;
+const DAY = 86_400_000;
+const businessDate = z.iso
+  .date()
+  .refine((value) => !value.startsWith('0000'), 'Year must be 0001 or later');
+
+export const listShowtimesQuery = pageQuerySchema
+  .extend({
+    from: businessDate.describe('First business date, inclusive.'),
+    to: businessDate.describe('Last business date, inclusive. At most 31 days after from.'),
+    cinemaId: z.uuid().toLowerCase().optional(),
+    roomId: z.uuid().toLowerCase().optional(),
+    movieId: z.uuid().toLowerCase().optional(),
+    status: z.enum(SHOWTIME_STATUSES).optional(),
+  })
+  .refine(
+    ({ from, to }) => {
+      const days = (Date.parse(to) - Date.parse(from)) / DAY;
+      return days >= 0 && days < MAX_SCHEDULE_DAYS;
+    },
+    { message: 'to must be on or after from and within 31 days', path: ['to'] },
+  );
+export type ListShowtimesQuery = z.infer<typeof listShowtimesQuery>;
 
 const timestamp = z.iso.datetime();
 export const showtimeAdminSchema = z
@@ -58,6 +94,69 @@ export const showtimeAdminSchema = z
   .openapi('ShowtimeAdmin');
 export const showtimeResponse = successResponseSchema(showtimeAdminSchema, 'ShowtimeAdminResponse');
 export type ShowtimeAdminDto = z.infer<typeof showtimeAdminSchema>;
+
+const showtimeScheduleSchema = showtimeAdminSchema
+  .extend({
+    cinema: z.object({ id: z.uuid(), name: z.string() }),
+    room: z.object({ id: z.uuid(), name: z.string() }),
+    movie: z.object({
+      id: z.uuid(),
+      title: z.string(),
+      slug: z.string(),
+      posterUrl: z.string().nullable(),
+    }),
+    version: z.object({
+      id: z.uuid(),
+      dimension: z.enum(DIMENSIONS),
+      experience: z.enum(EXPERIENCES),
+      audioLanguageCode: z.string(),
+      subtitleLanguageCode: z.string().nullable(),
+    }),
+    layoutVersion: z.int().describe('Version of the room layout the screening uses.'),
+  })
+  .openapi('ShowtimeSchedule');
+type ShowtimeScheduleDto = z.infer<typeof showtimeScheduleSchema>;
+export const showtimeSchedulePageResponse = paginatedResponseSchema(
+  showtimeScheduleSchema,
+  'ShowtimeSchedulePage',
+);
+export const showtimeScheduleResponse = successResponseSchema(
+  showtimeScheduleSchema,
+  'ShowtimeScheduleResponse',
+);
+
+export type ScheduledShowtime = {
+  show: Showtime;
+  venue: CatalogVenue;
+  film: CatalogFilm;
+  layoutVersion: number;
+};
+
+/** Whitelists the names shown next to a screening. */
+export function toShowtimeScheduleDto(
+  { show, venue, film, layoutVersion }: ScheduledShowtime,
+  now = new Date(),
+): ShowtimeScheduleDto {
+  return {
+    ...toShowtimeAdminDto(show, now),
+    cinema: { id: venue.cinema.id, name: venue.cinema.name },
+    room: { id: venue.room.id, name: venue.room.name },
+    movie: {
+      id: film.movie.id,
+      title: film.movie.title,
+      slug: film.movie.slug,
+      posterUrl: film.movie.posterUrl,
+    },
+    version: {
+      id: film.version.id,
+      dimension: film.version.dimension,
+      experience: film.version.experience,
+      audioLanguageCode: film.version.audioLanguageCode,
+      subtitleLanguageCode: film.version.subtitleLanguageCode,
+    },
+    layoutVersion,
+  };
+}
 export function toShowtimeAdminDto(s: Showtime, now = new Date()): ShowtimeAdminDto {
   return {
     id: s.id,
