@@ -19,7 +19,7 @@ export function concessionsRoutes(concessions: ConcessionsController) {
       operationId: 'listConcessions',
       summary: 'List concession catalog items (staff)',
       description:
-        'Filters by q (code or name) and status. Sort by createdAt, code, name or price.',
+        'Filters by q (code or name), type and status. Sort by createdAt, code, name or price.',
       access: 'concessions:read',
       request: { query: listConcessionsQuerySchema },
       response: concessionPageResponseSchema,
@@ -31,7 +31,7 @@ export function concessionsRoutes(concessions: ConcessionsController) {
       operationId: 'createConcession',
       summary: 'Create a concession catalog item (admin)',
       description:
-        'Normalizes `code` to upper case. `price` is a non-negative VND integer and `status` defaults to `active`. ' +
+        'Normalizes `code` to upper case. `type` defaults to `combo`. `price` is a non-negative VND integer and `status` defaults to `active`. ' +
         'Returns 409 CONCESSION.CODE_TAKEN when the code already exists.',
       access: 'concessions:manage',
       request: { body: createConcessionBodySchema },

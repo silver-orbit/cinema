@@ -61,11 +61,18 @@ erDiagram
     price_lists ||--o{ weekday_surcharges : price_list_id
     cinemas ||--o{ cinema_concessions : cinema_id
     concessions ||--o{ cinema_concessions : concession_id
+    users o|--o{ orders : user_id
+    showtimes ||--o{ orders : showtime_id
+    orders ||--|{ order_seats : "order_id + showtime_id"
+    seats ||--o{ order_seats : "seat_id + layout_id"
+    showtimes ||--o{ order_seats : "showtime_id + layout_id"
+    orders ||--o{ order_concessions : order_id
+    concessions ||--o{ order_concessions : concession_id
 ```
 
 ## Schema payment
 
-`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ dự kiến với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
+`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
 
 ```mermaid
 erDiagram
@@ -73,7 +80,7 @@ erDiagram
     provider_events
 ```
 
-Xem [rạp, phòng và sản phẩm](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
+Xem [đơn hàng](../feature/orders.md), [rạp, phòng và sản phẩm](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
 
 ### Transaction auth
 

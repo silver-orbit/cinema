@@ -1,3 +1,4 @@
+import { OrderClaimsReader } from '@/modules/orders';
 import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, it } from 'vitest';
 import type { ShowtimeBookings } from '@/modules/showtimes';
@@ -38,7 +39,7 @@ const service = (
     db,
     new ShowtimesRepository(db),
     { record: options.record ?? audit.record },
-    options.bookings,
+    options.bookings ?? new OrderClaimsReader(),
     () => options.now ?? new Date('2099-01-10T11:59:59Z'),
   );
 const status = async () => (await db('showtimes').where({ id }).first<{ status: string }>()).status;

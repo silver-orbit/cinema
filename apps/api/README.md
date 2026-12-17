@@ -91,7 +91,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/seat-types` | Admin tạo loại ghế mới (`code` chuẩn hóa chữ hoa, `width` và `maxOccupancy` nguyên 1–4 độc lập), trả `201`. Trùng mã trả `409 SEAT_TYPE.CODE_TAKEN` |
 | PATCH | `/api/v1/seat-types/{code}` | Admin sửa tên hoặc kích thước/sức chứa (`code` bất biến). Chặn đổi `width`/`maxOccupancy` khi đã có ghế dùng (`409 SEAT_TYPE.IN_USE`), vẫn cho đổi `name` |
 | DELETE | `/api/v1/seat-types/{code}` | Admin xóa loại ghế chưa được ghế hoặc bảng giá tham chiếu, trả `204`. Đang dùng trả `409 SEAT_TYPE.IN_USE` |
-| GET | `/api/v1/concessions` | Danh sách danh mục sản phẩm (`staff`/`manager`/`admin`, quyền `concessions:read`), hỗ trợ `q`, `status`, `page`, `limit`, `sort` |
+| GET | `/api/v1/concessions` | Danh sách danh mục sản phẩm (`staff`/`manager`/`admin`, quyền `concessions:read`), hỗ trợ `q`, `type`, `status`, `page`, `limit`, `sort` |
 | POST | `/api/v1/concessions` | Admin tạo sản phẩm mới (`code` chuẩn hóa chữ hoa, `price` nguyên VND ≥ 0, `status` mặc định `active`), trả `201`. Trùng mã trả `409 CONCESSION.CODE_TAKEN` |
 | GET | `/api/v1/concessions/{id}` | Chi tiết sản phẩm (`concessions:read`), không tồn tại trả `404 CONCESSION.NOT_FOUND` |
 | PATCH | `/api/v1/concessions/{id}` | Admin sửa thông tin danh mục hoặc `status` (`active`/`inactive`), trả `200`. Trùng mã trả `409 CONCESSION.CODE_TAKEN` |
@@ -195,3 +195,9 @@ Test của API đặt theo cấu trúc `src/`, ví dụ `test/modules/movies/htt
 ### Chuyển danh mục combo sang concessions
 
 API quản trị và catalog đổi đoạn đường dẫn `combos` thành `concessions`, tham số `comboId` thành `concessionId`. Cập nhật quyền và mã lỗi theo bảng endpoint ở trên. GET danh mục quản trị lọc theo `type` và mỗi DTO sản phẩm trả `food`, `drink` hoặc `combo`. POST mặc định `combo` khi bỏ trống. PATCH có thể sửa loại. Các sự kiện audit cũ giữ nguyên tên để tra cứu. Chạy migration trước khi khởi động API mới và đồng bộ client trong cùng đợt triển khai.
+
+### Nền dữ liệu đơn hàng
+
+[Thiết kế và hợp đồng API](../../docs/feature/orders.md) mô tả trạng thái đơn, khóa và cách kiểm hạn. #147 cung cấp repository, schema, fixture và kiểm tra đơn khi hủy suất. Các route checkout sẽ được nối sau. Chạy `npm run db:migrate` trong ứng dụng API. Không cần tạo sẵn dữ liệu cho từng ghế của suất cũ.
+
+Chạy `npm run test:int -- test/db/migrations/create_orders test/modules/orders test/modules/concessions` trên DB test. Dùng [createOrderFixture và seedCheckout](test/support/factories/orders.ts) cho checkout pending hoặc expired trong schema test riêng. Không seed giao dịch giả lên production.

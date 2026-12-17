@@ -59,6 +59,8 @@ export async function up(db: Knex) {
 }
 
 export async function down(db: Knex) {
+  // Keep the preflight valid until the migration transaction commits.
+  await db.raw('LOCK TABLE concessions, cinema_concessions, audit_logs IN ACCESS EXCLUSIVE MODE');
   if (
     (await db('concessions').whereNot('type', 'combo').first()) ||
     (await db('audit_logs').whereIn('target_type', ['concession', 'cinema_concession']).first())

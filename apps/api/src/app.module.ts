@@ -1,3 +1,4 @@
+import { OrderClaimsReader } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
@@ -92,6 +93,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
       venues: catalogVenues,
       films: catalogFilms,
     },
+    new OrderClaimsReader(),
   );
   const users = createUsersModule(db, {
     cinemas,

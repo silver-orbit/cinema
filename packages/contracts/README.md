@@ -138,3 +138,7 @@ Kiểu của dữ liệu nghiệp vụ (phim, suất chiếu…) không nằm �
 Trong thư mục package: `npm run typecheck`, `npm test` (Vitest).
 
 Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho đồ ăn (`food`), đồ uống (`drink`) và combo (`combo`).
+
+### Đơn hàng
+
+[Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.

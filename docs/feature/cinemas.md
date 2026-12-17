@@ -154,7 +154,7 @@ erDiagram
 
 Khóa chính ghép ngăn gắn một sản phẩm hai lần vào cùng rạp. Lọc `concessions.status = 'active'` và `cinema_concessions.active` rồi tính `COALESCE(price_override, price)`. Hai cột giá đều tính theo VND và cho phép 0. Khi ngừng bán tại một rạp, chỉ tắt liên kết ở rạp đó.
 
-[ConcessionsRepository](../../apps/api/src/modules/concessions/model/concessions.repository.ts) thuộc module `concessions`. #125 dùng `findById` để đọc giá gốc. #126 dùng `findAvailableByCinema(cinemaId)` để lấy giá bán tại rạp, sắp theo mã concession. Khi tạo đơn, #149 cần kiểm tra lại giá trong transaction qua port của booking. Khóa một dòng `concessions` chỉ bảo vệ giá gốc, nên thao tác sửa liên kết theo rạp cũng cần tuân thủ cùng quy ước khóa bảng cha.
+[ConcessionsRepository](../../apps/api/src/modules/concessions/model/concessions.repository.ts) thuộc module `concessions`. #125 dùng `findById` để đọc giá gốc. #126 dùng `findAvailableByCinema(cinemaId)` để lấy giá bán tại rạp, sắp theo mã sản phẩm. Khi tạo hoặc sửa đơn, kiểm tra lại giá trong transaction qua port của orders. Khóa một dòng `concessions` chỉ bảo vệ giá gốc, nên thao tác sửa liên kết theo rạp cũng cần tuân thủ cùng quy ước khóa bảng cha.
 
 ## API sơ đồ phòng
 
