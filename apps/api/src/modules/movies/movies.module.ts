@@ -16,11 +16,12 @@ export function createMoviesModule(
   audit: Pick<AuditLogsService, 'record'>,
 ) {
   const repository = new MoviesRepository(db);
-  const movies = new MoviesService(db, repository, showtimeUsage, audit);
+  const versionsRepository = new MovieVersionsRepository(db);
+  const movies = new MoviesService(db, repository, versionsRepository, showtimeUsage, audit);
   const versions = new MovieVersionsService(
     db,
     repository,
-    new MovieVersionsRepository(db),
+    versionsRepository,
     showtimeUsage,
     audit,
   );

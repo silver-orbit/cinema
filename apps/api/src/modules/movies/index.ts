@@ -3,3 +3,4 @@ export type { Movie } from './model/movies.model';
 export type { MovieVersion } from './model/movie-versions.model';
 export { createMoviesModule } from './movies.module';
 export { ScheduleVersionsReader } from './model/schedule-versions.reader';
+export { CatalogFilmsReader } from './model/catalog-films.reader';

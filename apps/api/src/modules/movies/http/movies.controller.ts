@@ -48,6 +48,18 @@ export class MoviesController {
     return SuccessResponse.of(toMovieAdminDto(movie));
   }
 
+  async publish(id: string, auth: AuthContext, req: Request): Promise<MovieAdminResponse> {
+    return SuccessResponse.of(
+      toMovieAdminDto(await this.movies.publish(id, auditContext(auth, req))),
+    );
+  }
+
+  async archive(id: string, auth: AuthContext, req: Request): Promise<MovieAdminResponse> {
+    return SuccessResponse.of(
+      toMovieAdminDto(await this.movies.archive(id, auditContext(auth, req))),
+    );
+  }
+
   async delete(id: string, auth: AuthContext, req: Request): Promise<void> {
     await this.movies.delete(id, auditContext(auth, req));
   }

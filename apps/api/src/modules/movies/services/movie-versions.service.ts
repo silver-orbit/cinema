@@ -33,7 +33,7 @@ const CONSTRAINT_ERRORS = {
 
 /**
  * Locks the movie before the version, the order scheduling uses, so neither side deadlocks.
- * The movie is only shared: versions do not change it.
+ * Serialize removals on the parent so two writers cannot both remove the last active versions.
  */
 export class MovieVersionsService {
   constructor(
@@ -74,7 +74,11 @@ export class MovieVersionsService {
    */
   update(id: string, changes: MovieVersionChanges, actor: AuditContext): Promise<MovieVersion> {
     return this.write(async (trx) => {
-      const before = await this.lock(trx, id);
+      const { movie, version: before } = await this.lock(
+        trx,
+        id,
+        changes.status === 'inactive' ? 'update' : 'share',
+      );
       const changedFormat = MOVIE_VERSION_FORMAT_FIELDS.find(
         (field) => changes[field] !== undefined && changes[field] !== before[field],
       );
@@ -95,6 +99,9 @@ export class MovieVersionsService {
             'status',
           );
       }
+
+      if (deactivating && movie.status === 'published')
+        await this.requireAnotherActive(trx, movie.id);
 
       const after = await this.versions.update(trx, id, changes);
       const diff = diffChanges(before, after, MOVIE_VERSION_EDITABLE_FIELDS);
@@ -117,9 +124,12 @@ export class MovieVersionsService {
   /** Only a version no screening has ever referenced, cancelled ones included. */
   delete(id: string, actor: AuditContext): Promise<void> {
     return this.write(async (trx) => {
-      const version = await this.lock(trx, id);
+      const { movie, version } = await this.lock(trx, id, 'update');
       if ((await this.showtimeUsage.with(trx).byVersionIds([id])).has(id))
         throw new MovieException('MOVIE_VERSION.IN_USE', 'Screenings reference this version');
+
+      if (version.status === 'active' && movie.status === 'published')
+        await this.requireAnotherActive(trx, movie.id);
 
       await this.versions.delete(trx, id);
       await this.audit.record(trx, {
@@ -135,14 +145,22 @@ export class MovieVersionsService {
     });
   }
 
-  /** Movie (shared), then version (for update). A version never moves to another movie. */
-  private async lock(trx: Knex.Transaction, id: string): Promise<MovieVersion> {
+  private async requireAnotherActive(trx: Knex.Transaction, movieId: string) {
+    if ((await this.versions.countActive(movieId, trx)) <= 1)
+      throw new MovieException(
+        'MOVIE_VERSION.LAST_ACTIVE',
+        'Activate another version or archive the movie first',
+      );
+  }
+
+  private async lock(trx: Knex.Transaction, id: string, mode: 'share' | 'update') {
     const found = await this.versions.findById(id, trx);
     if (!found) throw versionNotFound();
-    await this.movies.lockById(trx, found.movieId, 'share');
+    const movie = await this.movies.lockById(trx, found.movieId, mode);
+    if (!movie) throw versionNotFound();
     const version = await this.versions.lockById(trx, id);
     if (!version) throw versionNotFound();
-    return version;
+    return { movie, version };
   }
 
   private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {

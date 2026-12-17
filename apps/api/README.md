@@ -89,6 +89,11 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/seat-types` | Admin tạo loại ghế mới (`code` chuẩn hóa chữ hoa, `width` và `maxOccupancy` nguyên 1–4 độc lập), trả `201`. Trùng mã trả `409 SEAT_TYPE.CODE_TAKEN` |
 | PATCH | `/api/v1/seat-types/{code}` | Admin sửa tên hoặc kích thước/sức chứa (`code` bất biến). Chặn đổi `width`/`maxOccupancy` khi đã có ghế dùng (`409 SEAT_TYPE.IN_USE`), vẫn cho đổi `name` |
 | DELETE | `/api/v1/seat-types/{code}` | Admin xóa loại ghế chưa được ghế hoặc bảng giá tham chiếu, trả `204`. Đang dùng trả `409 SEAT_TYPE.IN_USE` |
+| GET | `/api/v1/combos` | Danh sách danh mục combo (`staff`/`manager`/`admin`, quyền `combos:read`), hỗ trợ `q`, `status`, `page`, `limit`, `sort` |
+| POST | `/api/v1/combos` | Admin tạo combo mới (`code` chuẩn hóa chữ hoa, `price` nguyên VND ≥ 0, `status` mặc định `active`), trả `201`. Trùng mã trả `409 COMBO.CODE_TAKEN` |
+| GET | `/api/v1/combos/{id}` | Chi tiết combo (`combos:read`), không tồn tại trả `404 COMBO.NOT_FOUND` |
+| PATCH | `/api/v1/combos/{id}` | Admin sửa thông tin danh mục hoặc `status` (`active`/`inactive`), trả `200`. Trùng mã trả `409 COMBO.CODE_TAKEN` |
+| DELETE | `/api/v1/combos/{id}` | Admin xóa combo chưa có tham chiếu, trả `204`. Đang được cấu hình rạp/lịch sử tham chiếu trả `409 COMBO.IN_USE` |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
@@ -133,6 +138,8 @@ Thao tác ghi của nhân viên phải gọi `AuditLogsService.record(trx, { act
 Quản lý rạp (`/api/v1/cinemas`): `GET` dùng quyền `cinemas:read` và tự lọc theo `scopeToCinema` / `inCinemaScope` (nhân viên ngoài scope nhận `404 CINEMA.NOT_FOUND`). `POST`, `PATCH`, `DELETE` yêu cầu quyền `cinemas:manage` (chỉ `admin`), kiểm tra chuyển trạng thái hợp lệ (`draft → active ↔ inactive → closed`, `closed` là terminal), chặn ngừng/đóng khi còn suất chiếu đang chạy hoặc sắp tới qua `CinemaShowtimeUsage`, chặn đóng khi còn nhân viên được gán (`409 CINEMA.IN_USE`), chặn xóa rạp khác `draft` hoặc đang bị tham chiếu (`409 CINEMA.IN_USE`) và ghi audit (`cinema.create`, `cinema.update`, `cinema.status_change`, `cinema.delete`) trong cùng transaction.
 
 Quản lý loại ghế (`/api/v1/seat-types`): `GET` dùng quyền `seat-types:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `seat-types:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa theo `seatTypeCodeSchema` và bất biến sau khi tạo; `width` (số ô trên lưới) và `maxOccupancy` (sức chứa người) là hai số nguyên `1–4` độc lập. Không cho đổi `width`/`maxOccupancy` khi đã có bản ghi trong `seats` và không cho xóa khi đang bị `seats` hoặc `seat_prices` tham chiếu (`409 SEAT_TYPE.IN_USE`). Mọi thao tác ghi đều ghi audit (`seat_type.create`, `seat_type.update`, `seat_type.delete`) bằng `targetKey: code` trong cùng transaction.
+
+Quản lý danh mục combo (`/api/v1/combos`): `GET` dùng quyền `combos:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `combos:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa và duy nhất (`409 COMBO.CODE_TAKEN`), `price` là số nguyên VND không âm (0–2.147.483.647), `imageUrl` kiểm tra URL `http`/`https`. Chuyển `status` sang `inactive` sẽ ngừng bán mới mà không làm mất cấu hình riêng theo rạp ở `cinema_combos`; xóa combo đang có tham chiếu bị chặn với `409 COMBO.IN_USE`. Mọi thao tác ghi đều whitelist trường cho phép và ghi audit (`combo.create`, `combo.update`, `combo.status_change`, `combo.delete`) trong cùng transaction.
 
 ## Bảng dữ liệu (schema `api`)
 

@@ -105,6 +105,7 @@ Staff, manager và admin đọc được danh sách phim ở mọi trạng thái
 | `MOVIE.IN_USE` | 409 | Xóa phim còn phiên bản hoặc đã có suất tham chiếu, kể cả suất đã hủy |
 | `MOVIE.INCOMPLETE` | 422 | Phim published bị xóa trắng thời lượng, ngày khởi chiếu, phân loại tuổi hoặc poster |
 | `MOVIE.NOT_DRAFT` | 422 | Xóa phim published hoặc archived. Dùng archive của #109. |
+| `MOVIE.NOT_PUBLISHED` | 422 | Archive phim draft (#109) |
 
 Tạo, sửa và xóa ghi audit `movie.create`, `movie.update`, `movie.delete` trong cùng transaction. Nếu ghi audit lỗi thì toàn bộ thay đổi, kể cả mảng `genres`, được rollback. Một PATCH không đổi gì thì không ghi audit.
 
@@ -127,8 +128,27 @@ Mã ngôn ngữ là ISO 639-1 hai chữ cái. API cắt khoảng trắng và đ�
 | `MOVIE_VERSION.DUPLICATE` | 409 | Phim đã có phiên bản cùng định dạng, trải nghiệm, tiếng và phụ đề, kể cả cùng không có phụ đề |
 | `MOVIE_VERSION.IN_USE` | 409 | Đổi định dạng, trải nghiệm hoặc ngôn ngữ, hoặc xóa phiên bản đã có suất tham chiếu, kể cả suất đã hủy. Vé đã bán phải giữ đúng thông tin, nên hãy tạo phiên bản mới. |
 | `MOVIE_VERSION.SCHEDULED` | 409 | Ngừng (`inactive`) phiên bản khi còn suất đang chiếu hoặc sắp chiếu |
+| `MOVIE_VERSION.LAST_ACTIVE` | 409 | Ngừng hoặc xóa phiên bản active cuối cùng của phim published. Cần kích hoạt phiên bản khác hoặc archive phim trước. |
 
-Service khóa phim (FOR SHARE) rồi mới khóa phiên bản (FOR UPDATE), cùng thứ tự với `ScheduleVersionsReader` khi lập lịch, nên hai luồng không deadlock. Audit dùng `movie_version.create`, `movie_version.update`, `movie_version.delete`. Một PATCH chỉ đổi `status` ghi `movie_version.status_change`.
+Service khóa phim trước phiên bản theo thứ tự lập lịch. Khi ngừng hoặc xóa phiên bản, service khóa phim bằng `FOR UPDATE` trước khi đếm phiên bản active để hai yêu cầu đồng thời không thể làm mất cả hai phiên bản cuối. Các thao tác khác trên phiên bản dùng `FOR SHARE` cho phim. Audit dùng `movie_version.create`, `movie_version.update`, `movie_version.delete`. Một PATCH chỉ đổi `status` ghi `movie_version.status_change`.
+
+#### Công bố và lưu trữ phim (#109)
+
+Chỉ admin (`movies:manage`). Hai endpoint không nhận body và trả `MovieAdmin`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> published: POST /movies/:id/publish
+    published --> archived: POST /movies/:id/archive
+    archived --> published: POST /movies/:id/publish
+```
+
+- **Publish** cần `durationMinutes`, `releaseDate`, `ageRating`, `posterUrl` và ít nhất một phiên bản `active`. Nếu thiếu, API trả 422 `MOVIE.INCOMPLETE` và liệt kê **mọi** trường thiếu trong `errors`. Thiếu phiên bản active thì có field `versions`. FE đánh dấu cả form trong một lần.
+- **Archive** chỉ áp dụng cho phim published. Phim draft trả 422 `MOVIE.NOT_PUBLISHED`, hãy xóa draft thay vì lưu trữ. Còn suất đang chiếu hoặc sắp chiếu chưa hủy thì trả 409 `MOVIE.SCHEDULED`. API không tự hủy suất, không xóa phiên bản và không đổi thời lượng đã chốt trong suất. Suất đã qua hoặc đã hủy không chặn.
+- Gọi lặp (publish phim đã published, archive phim đã archived) trả 200 với phim hiện tại và không ghi audit lần nữa.
+- Đổi trạng thái và audit `movie.publish` hoặc `movie.archive` (`changes.status`) nằm trong cùng transaction. Service khóa phim FOR UPDATE, nên phải đợi luồng lập lịch và luồng ghi phiên bản commit xong rồi mới kiểm tra.
+- Cho #115: catalog công khai chỉ lấy `status = 'published'`. Lập lịch (#107) đọc cờ `published` qua `ScheduleVersionsReader`, nên phim archived không xếp thêm suất được.
 
 ### Suất chiếu và cửa sổ bán
 
@@ -343,3 +363,26 @@ Ví dụ trường `data` khi xem thử giá ghế đôi:
 ```
 
 FE dùng trực tiếp `amount` cho một ghế. Giá hiển thị không đảm bảo suất đang mở bán. API tạo đơn cần kiểm tra lại và chốt giá. Suất bị ẩn hoặc ngoài phạm vi trả `404 SHOWTIME.NOT_FOUND`. Nếu thiếu giá nền, cả yêu cầu trả `422 PRICING.NO_MATCH`, mã loại ghế nằm trong `details` ở trường `seatTypeCode`.
+
+### Lịch chiếu công khai (#117)
+
+Khách không cần đăng nhập. Hai API dùng cùng quy tắc với API giá công khai, nên một suất hoặc xuất hiện ở cả ba endpoint, hoặc bị ẩn ở cả ba.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/catalog/showtimes` | Trang `ShowtimePublic`, sắp theo giờ bắt đầu. Lọc `movieId`, `cinemaId`, `showDate`, `dimension`, `experience`, `timeFrom`, `timeTo`, kèm `page`, `limit`. |
+| `/api/v1/catalog/showtimes/:id` | Một `ShowtimePublic`. Suất bị ẩn trả `404 SHOWTIME.NOT_FOUND`. |
+
+Một suất được hiển thị khi thỏa tất cả điều kiện sau:
+
+- `status = 'published'` và `now < salesCloseAt`. Suất đã bắt đầu vẫn hiển thị tới giờ đóng bán. Draft và suất đã hủy luôn bị ẩn.
+- Rạp và phòng `active`, layout đã chốt trên suất còn ít nhất một ghế `active`.
+- Phim `published`, phiên bản `active`.
+
+Điều kiện được lọc trong cùng một câu SQL trước khi đếm và phân trang, nên `meta.total` chỉ đếm suất khách thấy. Mỗi request dùng một mốc `now` của server cho cả bộ lọc lẫn `isOnSale` và `phase`. Trước giờ mở bán, khách vẫn xem được lịch và giá nhưng `isOnSale = false`. API giữ ghế (#148) phải kiểm tra lại lúc ghi.
+
+`showDate` là ngày kinh doanh, tính từ 05:00 hôm đó tới 05:00 hôm sau theo giờ Việt Nam. Suất 00:30 ngày 03 thuộc `showDate` ngày 02. `timeFrom` (tính cả mốc) và `timeTo` (không tính mốc) có dạng `HH:MM` và cũng đếm trong ngày kinh doanh, nên `timeFrom=22:00&timeTo=02:00` lấy được suất qua nửa đêm, còn `timeTo=05:00` nghĩa là hết ngày. `timeFrom` phải trước `timeTo`, nếu không API trả 400.
+
+Mỗi suất trả kèm `cinema` (id, name, slug, province), `room` (id, name), `movie` (id, title, slug, posterUrl, ageRating, durationMinutes) và `version` (dimension, experience, audioLanguageCode, subtitleLanguageCode). FE hiển thị tiếng thoại và phụ đề để phân biệt các suất cùng phim.
+
+Về module, `showtimes` khai báo hai port trong [catalog-ports.ts](../../apps/api/src/modules/showtimes/services/catalog-ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.

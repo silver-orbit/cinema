@@ -22,9 +22,11 @@ import {
   createLayoutModule,
   createRoomsModule,
   createSeatTypesModule,
+  CatalogVenuesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
-import { createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
+import { createCombosModule } from '@/modules/combos';
+import { CatalogFilmsReader, createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
 import { SchedulePricingReader } from '@/modules/pricing';
 import { createShowtimesModule, ShowtimeUsageReader } from '@/modules/showtimes';
@@ -68,13 +70,21 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const versions = new ScheduleVersionsReader();
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
+  const combos = createCombosModule(db, auditLogs.auditLogs);
   const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
-  const showtimes = createShowtimesModule(db, {
-    rooms: new ScheduleRoomsReader(),
-    versions,
-    pricing: new SchedulePricingReader(),
-    audit: auditLogs.auditLogs,
-  });
+  const showtimes = createShowtimesModule(
+    db,
+    {
+      rooms: new ScheduleRoomsReader(),
+      versions,
+      pricing: new SchedulePricingReader(),
+      audit: auditLogs.auditLogs,
+    },
+    {
+      venues: new CatalogVenuesReader(),
+      films: new CatalogFilmsReader(),
+    },
+  );
   const users = createUsersModule(db, {
     cinemas,
     signInMethods,
@@ -90,9 +100,11 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     layouts.routes,
     layouts.versionRoutes,
     seatTypes.routes,
+    combos.routes,
     ...movies.routes,
     showtimes.routes,
     showtimes.catalogPriceRoutes,
+    showtimes.catalogRoutes,
     users.adminRoutes,
     users.meRoutes,
     auth.meRoutes,
