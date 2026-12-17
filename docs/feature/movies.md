@@ -257,9 +257,24 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 | 409 | `SHOWTIME.SCHEDULE_CONFLICT` khi đụng lịch kể cả lúc dọn phòng. `SHOWTIME.INVALID_STATUS` khi trạng thái hoặc liên kết draft đã đổi. `SHOWTIME.SALES_LOCKED` khi đã đến giờ mở bán, kể cả sau khi đóng bán. |
 | 422 | `SHOWTIME.INVALID_TIME`, `SHOWTIME.INVALID_ROOM`, `SHOWTIME.INVALID_VERSION`, `SHOWTIME.FORMAT_MISMATCH` hoặc `SHOWTIME.MISSING_PRICE`. Kiểm tra giờ, trạng thái catalog, định dạng và giá cho từng loại ghế active. Giá 0 hợp lệ. |
 
+#### Xem và sửa suất nháp (#116)
+
+| Endpoint | Quyền | Kết quả |
+| --- | --- | --- |
+| `GET /showtimes` | `showtimes:read` | Trang `ShowtimeSchedule` gồm mọi trạng thái, xếp theo giờ bắt đầu. Bắt buộc `from` và `to` (ngày kinh doanh, tính cả hai đầu, cách nhau tối đa 31 ngày). Lọc thêm `cinemaId`, `roomId`, `movieId`, `status`. |
+| `GET /showtimes/:id` | `showtimes:read` | Một `ShowtimeSchedule`. |
+| `PATCH /showtimes/:id` | `showtimes:manage` | Sửa draft bằng `roomId`, `movieVersionId`, `startAt`, `prerollMinutes`, `salesOpenAt`. Trả `ShowtimeAdminDto`. |
+| `DELETE /showtimes/:id` | `showtimes:manage` | 204, chỉ xóa draft. |
+
+- `ShowtimeSchedule` là `ShowtimeAdminDto` kèm `cinema`, `room`, `movie`, `version` và `layoutVersion`. Service đọc các nhãn theo lô qua port `ShowtimeLabels` (app.module nối `CatalogVenuesReader.venues`, `CatalogFilmsReader.films` và `ScheduleRoomsReader.layoutVersions`). Số query của một trang không phụ thuộc số suất. Trang và nhãn đọc trong cùng snapshot.
+- Admin xem toàn chuỗi. Staff và manager chỉ thấy rạp của mình, kể cả khi gửi `cinemaId` khác. Suất của rạp khác trả `404 SHOWTIME.NOT_FOUND` ở cả xem, sửa và xóa.
+- PATCH giữ trường bỏ qua, `salesOpenAt: null` xóa giờ mở bán. Body không nhận `status` hay các ID suy ra. Service đọc draft, khóa phòng và phiên bản bằng `resolveSchedule`, rồi khóa suất và kiểm tra lại. Sau đó service tính lại `endAt`, `blockedUntil`, `salesCloseAt` và `showDate` bằng `scheduleTimes` theo thời lượng phim hiện tại. Đụng lịch trả `409 SHOWTIME.SCHEDULE_CONFLICT` và rollback. Các lỗi phòng, phiên bản và giờ giống khi tạo draft.
+- Suất published hoặc cancelled trả `409 SHOWTIME.INVALID_STATUS` khi sửa hoặc xóa. Suất published dùng API hủy (#111).
+- Sửa ghi audit `showtime.update`, xóa ghi `showtime.delete` trong cùng transaction. Migration `20261217000100_add_showtime_delete_audit` thêm `showtime.delete` vào CHECK của `audit_logs.action`.
+
 #### Dùng lại trong các issue sau
 
-- #116 dùng `resolveSchedule`, `scheduleTimes`, `checkSalesOpenAt` và `scheduleConflict` khi sửa draft. Khóa rạp, phòng, layout, phim và phiên bản trước khi khóa suất. Đọc lại draft sau khi khóa. Giữ nguyên thời lượng đã chốt khi publish.
+- #116 sửa draft bằng `resolveSchedule`, `scheduleTimes`, `checkSalesOpenAt` và `scheduleConflict`, xem [Xem và sửa suất nháp](#xem-và-sửa-suất-nháp-116). Thời lượng đã chốt khi publish không đổi.
 - #111 dùng `ShowtimesService.lockScoped` trong transaction để khóa suất theo phạm vi rạp. #117 và #148 dùng [screeningPhase và isOnSale](../../apps/api/src/modules/showtimes/services/schedule.policy.ts) với cùng một mốc thời gian cho mỗi lần đọc.
 - #108 dùng [calculateSeatPrice](../../apps/api/src/modules/pricing/services/pricing.policy.ts). Khi publish, `SchedulePricingReader` kiểm tra các loại ghế active trên layout mới nhất theo ngày kinh doanh. Mỗi thành phần ưu tiên bảng giá rạp rồi đến bảng toàn chuỗi. Thiếu giá gốc thì giữ draft.
 

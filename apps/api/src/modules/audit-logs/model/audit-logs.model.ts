@@ -43,6 +43,7 @@ export const AUDIT_ACTIONS = [
   'showtime.update',
   'showtime.publish',
   'showtime.cancel',
+  'showtime.delete',
   'price_list.create',
   'price_list.update',
   'price_list.delete',

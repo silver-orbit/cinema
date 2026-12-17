@@ -136,6 +136,7 @@ describe('app', () => {
       '/seat-types',
       '/seat-types/{code}',
       '/showtimes',
+      '/showtimes/{id}',
       '/showtimes/{id}/prices',
       '/showtimes/{id}/publish',
       '/showtimes/{id}/sales-window',
