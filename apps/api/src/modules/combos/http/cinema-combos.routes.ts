@@ -65,11 +65,11 @@ export function cinemaCombosRoutes(controller: CinemaCombosController) {
       summary: 'Remove a combo offering from a cinema (admin)',
       description:
         'Removes only the cinema offering link without deleting the catalog combo. ' +
-        'Returns 404 COMBO.NOT_FOUND when missing or outside scope, 409 COMBO.IN_USE if referenced by existing records, or 422 COMBO.CINEMA_CLOSED when the cinema is closed.',
+        'Returns 404 COMBO.NOT_FOUND when missing or outside scope, or 422 COMBO.CINEMA_CLOSED when the cinema is closed.',
       access: 'combos:manage',
       request: { params: offeringParams },
       status: 204,
-      errors: [404, 409, 422],
+      errors: [404, 422],
       handler: ({ params, auth, req }) => controller.delete(params.id, params.comboId, auth, req),
     }),
   ]);

@@ -86,20 +86,14 @@ function offeringKey(cinemaId: string, comboId: string): string {
   return `${cinemaId}:${comboId}`;
 }
 
-function pgError(code: string, constraint: string): Error & { code: string; constraint: string } {
-  return Object.assign(new Error(`${code}: ${constraint}`), { code, constraint });
-}
-
 function setup({
   initialCinemas = [makeCinema()],
   initialCombos = [makeCombo()],
   initialOfferings = [],
-  referencedOfferings = new Set<string>(),
 }: {
   initialCinemas?: readonly ComboCinema[];
   initialCombos?: readonly Combo[];
   initialOfferings?: readonly CinemaCombo[];
-  referencedOfferings?: ReadonlySet<string>;
 } = {}) {
   const cinemaRows = new Map<string, ComboCinema>(
     initialCinemas.map((item) => [item.id, { ...item }]),
@@ -231,9 +225,6 @@ function setup({
     upsertOffering: upsertSpy,
     async deleteOffering(_trx, cinemaId, comboId) {
       const key = offeringKey(cinemaId, comboId);
-      if (referencedOfferings.has(key)) {
-        throw pgError('23503', 'booking_combos_cinema_combo_fkey');
-      }
       offeringRows.delete(key);
     },
   };
@@ -371,7 +362,7 @@ describe('CinemaCombosService', () => {
         priceOverride: null,
       });
       expect(lockOrder).toEqual([
-        `cinema:${CINEMA_ID_1}:share`,
+        `cinema:${CINEMA_ID_1}:update`,
         `combo:${COMBO_ID_1}:share`,
         `offering:${CINEMA_ID_1}:${COMBO_ID_1}`,
       ]);
@@ -528,7 +519,7 @@ describe('CinemaCombosService', () => {
       ).rejects.toMatchObject({ code: COMBO_ERROR_CODE.NOT_FOUND });
     });
 
-    it('deletes only the cinema offering without deleting the catalog combo, and maps FK 23503 to 409 COMBO.IN_USE', async () => {
+    it('deletes only the cinema offering without deleting the catalog combo', async () => {
       const { service, comboRows, offeringRows, recordedAudits } = setup({
         initialCinemas: [makeCinema({ id: CINEMA_ID_1 }), makeCinema({ id: CINEMA_ID_2 })],
         initialCombos: [makeCombo({ id: COMBO_ID_1 })],
@@ -546,7 +537,6 @@ describe('CinemaCombosService', () => {
             priceOverride: null,
           }),
         ],
-        referencedOfferings: new Set([offeringKey(CINEMA_ID_2, COMBO_ID_1)]),
       });
 
       await service.delete(CINEMA_ID_1, COMBO_ID_1, adminAuth, actor);
@@ -574,12 +564,7 @@ describe('CinemaCombosService', () => {
         },
       );
 
-      // Deleting a referenced offering maps 23503 to 409 COMBO.IN_USE
-      await expect(service.delete(CINEMA_ID_2, COMBO_ID_1, adminAuth, actor)).rejects.toMatchObject(
-        {
-          code: COMBO_ERROR_CODE.IN_USE,
-        },
-      );
+      expect(offeringRows.has(offeringKey(CINEMA_ID_2, COMBO_ID_1))).toBe(true);
       expect(recordedAudits).toHaveLength(1);
     });
   });

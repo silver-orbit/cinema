@@ -8046,7 +8046,7 @@
       "delete": {
         "operationId": "deleteCinemaCombo",
         "summary": "Remove a combo offering from a cinema (admin)",
-        "description": "Removes only the cinema offering link without deleting the catalog combo. Returns 404 COMBO.NOT_FOUND when missing or outside scope, 409 COMBO.IN_USE if referenced by existing records, or 422 COMBO.CINEMA_CLOSED when the cinema is closed.",
+        "description": "Removes only the cinema offering link without deleting the catalog combo. Returns 404 COMBO.NOT_FOUND when missing or outside scope, or 422 COMBO.CINEMA_CLOSED when the cinema is closed.",
         "tags": [
           "Combos"
         ],
@@ -8111,16 +8111,6 @@
           },
           "404": {
             "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {

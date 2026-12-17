@@ -83,7 +83,9 @@ export class CinemaCombosService {
     };
 
     return this.write(async (trx) => {
-      const cinema = await this.cinemas.lockById(trx, cinemaId, 'share');
+      // An absent offering cannot be row-locked. Serialize PUTs on the cinema
+      // before reading the previous state used to choose the audit action.
+      const cinema = await this.cinemas.lockById(trx, cinemaId, 'update');
       if (!cinema) throw notFound('Cinema not found');
       if (cinema.status === 'closed') {
         throw new ComboException(
@@ -137,7 +139,6 @@ export class CinemaCombosService {
 
   /**
    * Removes only the cinema offering link; the catalog combo itself is preserved.
-   * Any table-level ON DELETE RESTRICT reference maps to 409 COMBO.IN_USE.
    */
   async delete(
     cinemaId: string,
@@ -163,19 +164,7 @@ export class CinemaCombosService {
       const before = await this.combos.lockOffering(trx, cinemaId, comboId);
       if (!before) throw notFound('Cinema combo offering not found');
 
-      try {
-        await this.combos.deleteOffering(trx, cinemaId, comboId);
-      } catch (err) {
-        if (isForeignKeyViolation(err)) {
-          throw new ComboException(
-            'COMBO.IN_USE',
-            'Cinema combo offering is referenced by existing records',
-            undefined,
-            err,
-          );
-        }
-        throw err;
-      }
+      await this.combos.deleteOffering(trx, cinemaId, comboId);
 
       await this.audit.record(trx, {
         ...actor,
@@ -199,8 +188,4 @@ export class CinemaCombosService {
 
 function notFound(message: string) {
   return new ComboException('COMBO.NOT_FOUND', message);
-}
-
-function isForeignKeyViolation(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23503';
 }
