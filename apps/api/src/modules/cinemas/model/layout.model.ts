@@ -52,6 +52,12 @@ export type DraftExpectation = {
   expectedUpdatedAt: string | null;
 };
 
+export type ListLayoutsParams = {
+  roomId: string;
+  page: number;
+  limit: number;
+};
+
 export function buildSeatCode(rowLabel: string, columnNumber: number) {
   return rowLabel + String(columnNumber).padStart(2, '0');
 }

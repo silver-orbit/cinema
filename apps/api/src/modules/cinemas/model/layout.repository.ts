@@ -1,13 +1,16 @@
-import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
+import type { Page } from '@repo/contracts';
+import type { Knex } from 'knex';
+import { toOffset } from '@/common/requests';
 import type {
   DraftInput,
   LabelledSeat,
   Layout,
   LayoutSeat,
   LayoutStatus,
-  PublishedLayout,
   LayoutSummary,
+  ListLayoutsParams,
+  PublishedLayout,
   RoomLayout,
 } from './layout.model';
 
@@ -25,6 +28,10 @@ const columns = [
 
 export class LayoutRepository<T extends Db = Db> {
   constructor(private readonly db: T) {}
+
+  with(trx: Knex.Transaction): LayoutRepository<Knex.Transaction> {
+    return new LayoutRepository(trx);
+  }
 
   async findPublishedByRoomIds(
     roomIds: readonly string[],
@@ -53,9 +60,26 @@ export class LayoutRepository<T extends Db = Db> {
   async listSummaries(roomId: string, offset: number, limit: number, db: Db = this.db) {
     return this.summaries(db)
       .where('layout.room_id', roomId)
-      .orderBy('layout.version', 'desc')
+      .orderBy([
+        { column: 'layout.version', order: 'desc' },
+        { column: 'layout.id', order: 'asc' },
+      ])
       .offset(offset)
       .limit(limit);
+  }
+
+  async listPage(params: ListLayoutsParams, db: Db = this.db): Promise<Page<LayoutSummary>> {
+    const { limit, offset } = toOffset(params);
+    const items = await this.listSummaries(params.roomId, offset, limit, db);
+    const total = await db('room_layouts')
+      .where({ room_id: params.roomId })
+      .count<{ count: string }>({ count: '*' })
+      .first();
+    return { items, page: params.page, limit: params.limit, total: Number(total?.count ?? 0) };
+  }
+
+  async findHeaderById(id: string, db: Db = this.db) {
+    return db('room_layouts').where({ id }).first<RoomLayout | undefined>(columns);
   }
 
   private summaries(db: Db) {
@@ -169,5 +193,18 @@ export class LayoutRepository<T extends Db = Db> {
       .returning<RoomLayout[]>(columns);
     if (!published) throw new Error('Draft changed while holding room lock');
     return { layout: await this.detail(published), previousId: previous?.id ?? null };
+  }
+
+  /** Deletes only the draft and its seats; published/retired layouts are untouched. */
+  async deleteDraft(this: LayoutRepository<Knex.Transaction>, draft: RoomLayout): Promise<number> {
+    if (draft.status !== 'draft') {
+      throw new Error('Only draft layouts can be deleted');
+    }
+    const deletedSeats = await this.db('seats').where({ layout_id: draft.id }).delete();
+    const deletedLayouts = await this.db('room_layouts')
+      .where({ id: draft.id, room_id: draft.roomId, status: 'draft' })
+      .delete();
+    if (deletedLayouts !== 1) throw new Error('Draft changed while holding room lock');
+    return deletedSeats;
   }
 }
