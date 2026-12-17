@@ -2,7 +2,7 @@ import { can } from '@repo/contracts';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -57,12 +57,22 @@ export function SeatTypesPage() {
     setSearchParams(next, { replace });
   };
 
+  // setSearchParams' function form still closes over the render-time params, so the
+  // debounced write merges into this ref instead — it always holds the latest URL.
+  const searchParamsRef = useRef(searchParams);
+  useEffect(() => {
+    searchParamsRef.current = searchParams;
+  }, [searchParams]);
+
   // Debounce the search box into the URL; typing resets to page 1.
   useEffect(() => {
     const timer = setTimeout(() => {
       const trimmed = searchInput.trim();
-      if (trimmed === (query.q ?? '')) return;
-      update({ q: trimmed || undefined, page: 1 }, true);
+      const latest = parseSeatTypesParams(searchParamsRef.current);
+      if (trimmed === (latest.q ?? '')) return;
+      setSearchParams(serializeSeatTypesParams({ ...latest, q: trimmed || undefined, page: 1 }), {
+        replace: true,
+      });
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,7 +90,15 @@ export function SeatTypesPage() {
     query: { placeholderData: keepPreviousData },
   });
   const page = listQuery.data;
-  const deleteMutation = useDeleteSeatType();
+  // Hook-level onSuccess survives the confirm dialog unmounting mid-request.
+  const deleteMutation = useDeleteSeatType({
+    mutation: {
+      onSuccess: (_data, variables) => {
+        toast.success(`Seat type ${variables.code} deleted`);
+        void queryClient.invalidateQueries({ queryKey: getListSeatTypesQueryKey() });
+      },
+    },
+  });
 
   // An out-of-range page (e.g. deleting the last row) is replaced with the last valid one.
   useEffect(() => {
@@ -160,8 +178,6 @@ export function SeatTypesPage() {
     if (!deleting) return;
     try {
       await deleteMutation.mutateAsync({ code: deleting.code });
-      toast.success(`Seat type ${deleting.code} deleted`);
-      void queryClient.invalidateQueries({ queryKey: getListSeatTypesQueryKey() });
     } catch (error) {
       if (error instanceof ApiError && error.code === ErrorCode.SEAT_TYPENOT_FOUND) {
         toast.error(getErrorMessage(error));

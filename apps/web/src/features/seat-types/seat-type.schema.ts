@@ -24,7 +24,9 @@ export function diffSeatType(
   values: SeatTypeFormValues,
 ): UpdateSeatTypeRequest {
   const patch: UpdateSeatTypeRequest = {};
-  if (values.name !== original.name) patch.name = values.name;
+  // Watched values are raw input; trim like the resolver does so diffs agree.
+  const name = values.name.trim();
+  if (name !== original.name) patch.name = name;
   if (values.width !== original.width) patch.width = values.width;
   if (values.maxOccupancy !== original.maxOccupancy) patch.maxOccupancy = values.maxOccupancy;
   return patch;

@@ -89,8 +89,18 @@ function SeatTypeFormContent({
     // parameterized list key, so one call clears all filtered/paged variants.
     queryClient.invalidateQueries({ queryKey: getListSeatTypesQueryKey() });
 
-  const createMutation = useCreateSeatType();
-  const updateMutation = useUpdateSeatType();
+  // Hook-level onSuccess still runs after the form unmounts (mutate() callbacks are
+  // dropped then), so invalidation + toast must live here, not in mutate().
+  const savedToast = (message: string) => () => {
+    toast.success(message);
+    void invalidate();
+  };
+  const createMutation = useCreateSeatType({
+    mutation: { onSuccess: savedToast('Seat type created') },
+  });
+  const updateMutation = useUpdateSeatType({
+    mutation: { onSuccess: savedToast('Seat type updated') },
+  });
 
   const pending = createMutation.isPending || updateMutation.isPending;
 
@@ -135,14 +145,15 @@ function SeatTypeFormContent({
 
     if (isEdit) {
       const body = diffSeatType(seatType, values);
+      // Trailing-whitespace-only edits produce an empty diff → skip the PATCH.
+      if (Object.keys(body).length === 0) {
+        onOpenChange(false);
+        return;
+      }
       updateMutation.mutate(
         { code: seatType.code, data: body },
         {
-          onSuccess: () => {
-            toast.success('Seat type updated');
-            onOpenChange(false);
-            void invalidate();
-          },
+          onSuccess: () => onOpenChange(false),
           onError: handleError,
         },
       );
@@ -150,11 +161,7 @@ function SeatTypeFormContent({
       createMutation.mutate(
         { data: values },
         {
-          onSuccess: () => {
-            toast.success('Seat type created');
-            onOpenChange(false);
-            void invalidate();
-          },
+          onSuccess: () => onOpenChange(false),
           onError: handleError,
         },
       );
@@ -162,7 +169,15 @@ function SeatTypeFormContent({
   });
 
   return (
-    <DialogContent>
+    <DialogContent
+      showCloseButton={!pending}
+      onEscapeKeyDown={(e) => {
+        if (pending) e.preventDefault();
+      }}
+      onInteractOutside={(e) => {
+        if (pending) e.preventDefault();
+      }}
+    >
       <DialogHeader>
         <DialogTitle>{isEdit ? `Edit seat type ${seatType.code}` : 'New seat type'}</DialogTitle>
         <DialogDescription>

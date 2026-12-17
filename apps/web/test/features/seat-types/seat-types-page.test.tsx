@@ -104,12 +104,12 @@ function renderAt(path: string, role: 'admin' | 'staff' = 'admin') {
   const router = createMemoryRouter([{ path: '*', element: <SeatTypesPage /> }], {
     initialEntries: [path],
   });
-  render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { router, queryClient };
+  return { router, queryClient, unmount: view.unmount };
 }
 
 beforeEach(() => {
@@ -306,5 +306,120 @@ describe('SeatTypesPage', () => {
       ),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('stays open on Escape while a save is pending', async () => {
+    mockApi({
+      onRequest: (url, init) =>
+        url.includes('/seat-types') && init?.method === 'POST'
+          ? new Promise<Response>(() => {})
+          : undefined,
+    });
+    renderAt('/admin/seat-types');
+    await screen.findByText('STANDARD');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New seat type' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Code/), { target: { value: 'VIP' } });
+    fireEvent.change(within(dialog).getByLabelText(/Name/), { target: { value: 'VIP seat' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create seat type' }));
+
+    await within(dialog).findByRole('button', { name: 'Creating…' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
+
+  it('still invalidates the list when the dialog unmounts before the response', async () => {
+    let resolvePost: (r: Response) => void = () => {};
+    mockApi({
+      onRequest: (url, init) =>
+        url.includes('/seat-types') && init?.method === 'POST'
+          ? new Promise<Response>((resolve) => {
+              resolvePost = resolve;
+            })
+          : undefined,
+    });
+    const { queryClient, unmount } = renderAt('/admin/seat-types');
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    await screen.findByText('STANDARD');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New seat type' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Code/), { target: { value: 'VIP' } });
+    fireEvent.change(within(dialog).getByLabelText(/Name/), { target: { value: 'VIP seat' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create seat type' }));
+    await within(dialog).findByRole('button', { name: 'Creating…' });
+
+    unmount();
+    resolvePost(jsonResponse({ success: true, data: sampleTypes[1] }, 201));
+
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/seat-types'] }));
+    expect(toastMock.success).toHaveBeenCalledWith('Seat type created');
+  });
+
+  it('merges the debounced search with a width filter chosen mid-debounce', async () => {
+    const fetchMock = mockApi();
+    const { router } = renderAt('/admin/seat-types');
+    await screen.findByText('STANDARD');
+
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'VIP' } });
+    act(() => {
+      router.navigate('/admin/seat-types?width=2', { replace: true });
+    });
+
+    await waitFor(() => {
+      const search = router.state.location.search;
+      expect(search).toContain('q=VIP');
+      expect(search).toContain('width=2');
+      const gets = fetchMock.mock.calls.filter(
+        ([url, init]) => url.includes('/seat-types') && (init?.method ?? 'GET') === 'GET',
+      );
+      expect(gets.at(-1)?.[0]).toContain('q=VIP');
+      expect(gets.at(-1)?.[0]).toContain('width=2');
+    });
+  });
+
+  it('merges the debounced search with a sort chosen mid-debounce', async () => {
+    mockApi();
+    const { router } = renderAt('/admin/seat-types');
+    await screen.findByText('STANDARD');
+
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'VIP' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+
+    await waitFor(() => {
+      const search = router.state.location.search;
+      expect(search).toContain('q=VIP');
+      expect(search).toContain('sort=name');
+    });
+  });
+
+  it('keeps Save disabled when the edit only adds trailing whitespace', async () => {
+    mockApi();
+    renderAt('/admin/seat-types');
+    await screen.findByText('STANDARD');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit VIP seat' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Name/), { target: { value: 'VIP seat ' } });
+
+    expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('sends no PATCH when a forced submit produces an empty diff', async () => {
+    const fetchMock = mockApi();
+    renderAt('/admin/seat-types');
+    await screen.findByText('STANDARD');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit VIP seat' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = dialog.querySelector('form');
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    expect(patches).toHaveLength(0);
   });
 });
