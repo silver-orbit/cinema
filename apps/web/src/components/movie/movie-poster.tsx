@@ -3,9 +3,12 @@ import { useState } from 'react';
 import { cn } from '@/lib/cn';
 
 type MoviePosterProps = {
-  src: string;
+  src: string | null | undefined;
   alt: string;
+  width?: number;
+  height?: number;
   loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
   className?: string;
   imgClassName?: string;
   /** Decorative images (for example hero backdrops) hide the fallback label. */
@@ -15,12 +18,18 @@ type MoviePosterProps = {
 function PosterImage({
   src,
   alt,
+  width,
+  height,
   loading = 'lazy',
+  fetchPriority,
   className,
   imgClassName,
   decorative = false,
 }: MoviePosterProps) {
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(src ? 'loading' : 'error');
+  const normalizedSrc = src?.trim() ?? '';
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
+    normalizedSrc ? 'loading' : 'error',
+  );
 
   if (status === 'error') {
     return (
@@ -49,11 +58,14 @@ function PosterImage({
         />
       )}
       <img
-        src={src}
+        src={normalizedSrc}
         alt={decorative ? '' : alt}
         aria-hidden={decorative || undefined}
+        width={width}
+        height={height}
         loading={loading}
         decoding="async"
+        fetchPriority={fetchPriority}
         onLoad={() => setStatus('loaded')}
         onError={() => setStatus('error')}
         className={cn(
@@ -71,5 +83,5 @@ function PosterImage({
  * when the image cannot be loaded. Keyed on `src` so switching slides resets cleanly.
  */
 export function MoviePoster(props: MoviePosterProps) {
-  return <PosterImage key={props.src} {...props} />;
+  return <PosterImage key={props.src ?? ''} {...props} />;
 }

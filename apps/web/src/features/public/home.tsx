@@ -1,8 +1,113 @@
+import { Loader2Icon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import { Container } from '@/components/layout/container';
+import { getErrorMessage } from '@/api/errors';
+import { useListCatalogMovies } from '@/api/generated/endpoints/movies/movies';
+import { ListCatalogMoviesStatus } from '@/api/generated/model';
+import { Container, headerOffset } from '@/components/layout/container';
 import { HorizontalScroller, MovieCard, type MovieSummary } from '@/components/movie';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { HeroCarousel } from '@/features/public/hero-carousel';
-import { comingSoonMovies, featuredMovies, nowShowingMovies } from '@/features/public/home.mock';
+import { cn } from '@/lib/cn';
+
+const HERO_LIMIT = 6;
+const SHELF_LIMIT = 12;
+const SKELETON_CARD_COUNT = 6;
+
+function HeroSkeleton() {
+  return (
+    <section
+      aria-label="Loading featured movies"
+      aria-busy="true"
+      className="relative w-full bg-panel"
+    >
+      <Container
+        className={cn(
+          headerOffset,
+          'flex min-h-[500px] flex-col justify-end pb-10 md:min-h-[560px] md:pb-12 lg:min-h-[600px] lg:pb-16',
+        )}
+      >
+        <div className="flex max-w-[672px] flex-col gap-4">
+          <Skeleton className="h-6 w-24 rounded-full" />
+          <Skeleton className="h-10 w-80 max-w-full sm:h-12" />
+          <div className="flex gap-2">
+            <Skeleton className="h-6 w-16 rounded-md" />
+            <Skeleton className="h-6 w-20 rounded-md" />
+          </div>
+          <Skeleton className="h-14 w-full" />
+          <div className="flex gap-3 pt-2">
+            <Skeleton className="h-11 w-36 rounded-lg sm:h-13" />
+            <Skeleton className="h-11 w-36 rounded-lg sm:h-13" />
+          </div>
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+type HeroErrorProps = {
+  error: unknown;
+  isRetrying: boolean;
+  onRetry: () => void;
+};
+
+function HeroError({ error, isRetrying, onRetry }: HeroErrorProps) {
+  return (
+    <section aria-label="Featured movies" className="relative w-full bg-panel">
+      <Container
+        className={cn(headerOffset, 'flex min-h-[360px] flex-col items-start justify-end pb-12')}
+      >
+        <h1 className="text-3xl font-extrabold text-foreground">CTS Cinema</h1>
+        <div className="mt-4 w-full max-w-xl space-y-3">
+          <Alert variant="error">
+            <OctagonXIcon aria-hidden="true" />
+            <AlertDescription className="text-error">{getErrorMessage(error)}</AlertDescription>
+          </Alert>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isRetrying}
+            aria-busy={isRetrying || undefined}
+            onClick={onRetry}
+          >
+            {isRetrying ? (
+              <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RotateCwIcon className="size-4" aria-hidden="true" />
+            )}
+            Try again
+          </Button>
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+function ShelfSkeleton({ title }: { title: string }) {
+  return (
+    <div
+      aria-label={`Loading ${title}`}
+      aria-busy="true"
+      className="scrollbar-none flex gap-4 overflow-hidden pt-2 pb-3 lg:gap-5"
+    >
+      {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
+        <div
+          key={index}
+          className="w-[172px] shrink-0 overflow-hidden rounded-xl border border-border bg-card sm:w-[208px] lg:w-[240px]"
+        >
+          <Skeleton className="aspect-2/3 w-full rounded-none" />
+          <div className="space-y-2 p-3.5">
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-3 w-3/5" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type MovieShelfProps = {
   id: string;
@@ -10,10 +115,27 @@ type MovieShelfProps = {
   subtitle: string;
   viewAllTo: string;
   movies: MovieSummary[];
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  isRetrying: boolean;
+  onRetry: () => void;
   emptyMessage: string;
 };
 
-function MovieShelf({ id, title, subtitle, viewAllTo, movies, emptyMessage }: MovieShelfProps) {
+function MovieShelf({
+  id,
+  title,
+  subtitle,
+  viewAllTo,
+  movies,
+  isLoading,
+  isError,
+  error,
+  isRetrying,
+  onRetry,
+  emptyMessage,
+}: MovieShelfProps) {
   return (
     <section aria-labelledby={id} className="space-y-4 lg:space-y-6">
       <div className="flex items-end justify-between gap-4">
@@ -34,7 +156,31 @@ function MovieShelf({ id, title, subtitle, viewAllTo, movies, emptyMessage }: Mo
         </Link>
       </div>
 
-      {movies.length === 0 ? (
+      {isLoading ? (
+        <ShelfSkeleton title={title} />
+      ) : isError ? (
+        <div className="space-y-3 rounded-xl border border-border bg-panel p-6">
+          <Alert variant="error">
+            <OctagonXIcon aria-hidden="true" />
+            <AlertDescription className="text-error">{getErrorMessage(error)}</AlertDescription>
+          </Alert>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isRetrying}
+            aria-busy={isRetrying || undefined}
+            onClick={onRetry}
+          >
+            {isRetrying ? (
+              <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RotateCwIcon className="size-4" aria-hidden="true" />
+            )}
+            Try again
+          </Button>
+        </div>
+      ) : movies.length === 0 ? (
         <p className="rounded-xl border border-border bg-panel px-6 py-10 text-center text-sm text-muted-foreground">
           {emptyMessage}
         </p>
@@ -51,20 +197,38 @@ function MovieShelf({ id, title, subtitle, viewAllTo, movies, emptyMessage }: Mo
   );
 }
 
-type HomeProps = {
-  featured?: MovieSummary[];
-  nowShowing?: MovieSummary[];
-  comingSoon?: MovieSummary[];
-};
+export function Home() {
+  const featuredQuery = useListCatalogMovies({
+    isFeatured: true,
+    page: 1,
+    limit: HERO_LIMIT,
+  });
 
-export function Home({
-  featured = featuredMovies,
-  nowShowing = nowShowingMovies,
-  comingSoon = comingSoonMovies,
-}: HomeProps = {}) {
+  const nowShowingQuery = useListCatalogMovies({
+    status: ListCatalogMoviesStatus.now_showing,
+    page: 1,
+    limit: SHELF_LIMIT,
+  });
+
+  const comingSoonQuery = useListCatalogMovies({
+    status: ListCatalogMoviesStatus.coming_soon,
+    page: 1,
+    limit: SHELF_LIMIT,
+  });
+
   return (
     <div className="flex flex-col pb-12 lg:pb-16">
-      <HeroCarousel movies={featured} />
+      {featuredQuery.isPending ? (
+        <HeroSkeleton />
+      ) : featuredQuery.isError ? (
+        <HeroError
+          error={featuredQuery.error}
+          isRetrying={featuredQuery.isFetching}
+          onRetry={() => void featuredQuery.refetch()}
+        />
+      ) : (
+        <HeroCarousel movies={featuredQuery.data?.data ?? []} />
+      )}
 
       <Container className="mt-10 space-y-12 lg:mt-12 lg:space-y-14">
         <MovieShelf
@@ -72,7 +236,12 @@ export function Home({
           title="Now Showing"
           subtitle="Latest screenings in theaters"
           viewAllTo="/movies?status=now-showing"
-          movies={nowShowing}
+          movies={nowShowingQuery.data?.data ?? []}
+          isLoading={nowShowingQuery.isPending}
+          isError={nowShowingQuery.isError}
+          error={nowShowingQuery.error}
+          isRetrying={nowShowingQuery.isFetching}
+          onRetry={() => void nowShowingQuery.refetch()}
           emptyMessage="No movies are currently showing."
         />
 
@@ -81,7 +250,12 @@ export function Home({
           title="Coming Soon"
           subtitle="Arriving soon at CTS Cinema"
           viewAllTo="/movies?status=coming-soon"
-          movies={comingSoon}
+          movies={comingSoonQuery.data?.data ?? []}
+          isLoading={comingSoonQuery.isPending}
+          isError={comingSoonQuery.isError}
+          error={comingSoonQuery.error}
+          isRetrying={comingSoonQuery.isFetching}
+          onRetry={() => void comingSoonQuery.refetch()}
           emptyMessage="No upcoming movies are scheduled yet."
         />
       </Container>

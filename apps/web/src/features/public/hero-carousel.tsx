@@ -5,6 +5,7 @@ import { Container } from '@/components/layout/container';
 import { GenreTag, MOVIE_STATUS_LABELS, MoviePoster, type MovieSummary } from '@/components/movie';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { parseReleaseYear } from '@/lib/format';
 
 type HeroCarouselProps = {
   movies: MovieSummary[];
@@ -29,6 +30,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
   const safeIndex = activeIndex < movies.length ? activeIndex : 0;
   const active = movies[safeIndex];
   const canNavigate = movies.length > 1;
+  const releaseYear = parseReleaseYear(active.releaseDate);
 
   const goPrev = () => setActiveIndex((i) => (i - 1 + movies.length) % movies.length);
   const goNext = () => setActiveIndex((i) => (i + 1) % movies.length);
@@ -38,10 +40,13 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
       {/* Full-bleed backdrop; first slide loads eagerly for LCP, later slides load lazily. */}
       <div className="pointer-events-none absolute inset-0 opacity-75">
         <MoviePoster
-          src={active.backdropUrl}
+          src={active.backdropUrl ?? active.posterUrl}
           alt=""
+          width={1440}
+          height={810}
           decorative
           loading={safeIndex === 0 ? 'eager' : 'lazy'}
+          fetchPriority={safeIndex === 0 ? 'high' : undefined}
         />
       </div>
 
@@ -78,23 +83,27 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               </div>
             )}
 
-            <p className="line-clamp-3 text-sm leading-6 text-body-foreground sm:text-base">
-              {active.synopsis}
-            </p>
+            {active.synopsis && (
+              <p className="line-clamp-3 text-sm leading-6 text-body-foreground sm:text-base">
+                {active.synopsis}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" />
                 {MOVIE_STATUS_LABELS[active.status]}
               </span>
-              <span>{active.durationMinutes} min</span>
-              <span>Rated {active.ageRating}</span>
-              <span>{active.releaseYear}</span>
+              {active.durationMinutes != null && active.durationMinutes > 0 && (
+                <span>{active.durationMinutes} min</span>
+              )}
+              {active.ageRating && <span>Rated {active.ageRating}</span>}
+              {releaseYear != null && <span>{releaseYear}</span>}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2 sm:gap-4">
               <Button asChild size="lg" className="h-11 px-6 sm:h-13 sm:px-8">
-                <Link to={`/movies/${active.id}`}>
+                <Link to={`/movies/${active.slug}`}>
                   <TicketIcon className="size-5" aria-hidden="true" />
                   Buy Tickets
                 </Link>
@@ -138,7 +147,14 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
                           : 'border-white/25 opacity-60 hover:opacity-90',
                       )}
                     >
-                      <MoviePoster src={movie.backdropUrl} alt="" decorative loading="lazy" />
+                      <MoviePoster
+                        src={movie.backdropUrl ?? movie.posterUrl}
+                        alt=""
+                        width={96}
+                        height={52}
+                        decorative
+                        loading="lazy"
+                      />
                     </button>
                   );
                 })}
