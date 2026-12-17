@@ -8,7 +8,10 @@ import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
   getGetLayoutDraftQueryKey,
+  getGetLayoutDraftQueryOptions,
+  getGetRoomLayoutQueryOptions,
   getGetRoomQueryKey,
+  getGetRoomQueryOptions,
   getListRoomLayoutsQueryKey,
   useGetLayoutDraft,
   useGetRoom,
@@ -80,6 +83,16 @@ function baselineFromLayout(kind: 'draft' | 'published', layout: RoomLayout): Ba
 
 const NEW_GRID: Grid = { rows: 8, cols: 12 };
 
+const newBaseline = (): Baseline => ({
+  kind: 'new',
+  expectedDraftId: null,
+  expectedUpdatedAt: null,
+  version: 0,
+  grid: NEW_GRID,
+  seats: [],
+  seatMeta: new Map(),
+});
+
 export function LayoutEditorPage() {
   const { roomId = '' } = useParams();
   const { user } = useSession();
@@ -116,10 +129,10 @@ export function LayoutEditorPage() {
   const [resizeConfirm, setResizeConfirm] = useState<{ next: Grid; removed: number } | null>(null);
   const [publishConfirm, setPublishConfirm] = useState(false);
   const [leaveConfirm, setLeaveConfirm] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const lastSent = useRef<{ x: number; y: number; seatTypeCode: string }[]>([]);
 
-  // Resolve the baseline once the needed data is in (draft → published → new grid),
-  // and re-adopt when the server source changes while the editor is clean.
+  // Resolve the initial baseline once the needed data is in (draft → published → new grid).
   const publishedLayout = publishedQuery.data?.data;
   const source: { key: string; make: () => Baseline } | null = draft
     ? {
@@ -131,32 +144,14 @@ export function LayoutEditorPage() {
           key: `pub:${publishedLayout.id}:${publishedLayout.updatedAt}`,
           make: () => baselineFromLayout('published', publishedLayout),
         }
-      : draftResolved && !publishedLayoutId
-        ? {
-            key: 'new',
-            make: () => ({
-              kind: 'new',
-              expectedDraftId: null,
-              expectedUpdatedAt: null,
-              version: 0,
-              grid: NEW_GRID,
-              seats: [],
-              seatMeta: new Map(),
-            }),
-          }
+      : // 'new' needs the room too: before it loads, publishedLayoutId is unknown
+        // and an empty grid would be adopted prematurely.
+        draftResolved && roomQuery.data !== undefined && !publishedLayoutId
+        ? { key: 'new', make: newBaseline }
         : null;
 
   const dirty =
     baseline !== null && snapshot(grid, seats) !== snapshot(baseline.grid, baseline.seats);
-
-  if (source && source.key !== adoptedKey && !dirty) {
-    const next = source.make();
-    setBaseline(next);
-    setAdoptedKey(source.key);
-    setGrid(next.grid);
-    setSeats(next.seats);
-    setResizeInput({ rows: String(next.grid.rows), cols: String(next.grid.cols) });
-  }
 
   const blocker = useBlocker(canManage && dirty);
   if (blocker.state === 'blocked' && !leaveConfirm) setLeaveConfirm(true);
@@ -206,17 +201,31 @@ export function LayoutEditorPage() {
   const roomClosed = roomQuery.data?.data.status === 'closed';
   const editable = canManage && !closed && !roomClosed && !pending;
 
-  const adoptBaseline = (kind: 'draft' | 'published', layout: RoomLayout) => {
-    const next = baselineFromLayout(kind, layout);
-    setAdoptedKey(`${kind === 'draft' ? 'draft' : 'pub'}:${layout.id}:${layout.updatedAt}`);
+  const adopt = (next: Baseline, key: string) => {
+    setAdoptedKey(key);
     setBaseline(next);
     setGrid(next.grid);
     setSeats(next.seats);
+    setResizeInput({ rows: String(next.grid.rows), cols: String(next.grid.cols) });
     setInvalidSeat(null);
     setInvalidMessage(null);
     setAlertMessage(null);
     setChangedConflict(false);
+    setClosed(false);
   };
+
+  const adoptBaseline = (kind: 'draft' | 'published', layout: RoomLayout) =>
+    adopt(
+      baselineFromLayout(kind, layout),
+      `${kind === 'draft' ? 'draft' : 'pub'}:${layout.id}:${layout.updatedAt}`,
+    );
+
+  // Query data auto-adopts only as the first baseline; afterwards the baseline
+  // changes solely through save/publish/reload so stale refetches can't
+  // overwrite local state mid-edit (e.g. room still pointing at an old layout).
+  if (source && adoptedKey === null) {
+    adopt(source.make(), source.key);
+  }
 
   const handleError = (error: unknown) => {
     if (!(error instanceof ApiError)) {
@@ -251,7 +260,7 @@ export function LayoutEditorPage() {
   };
 
   const save = () => {
-    if (!baseline) return;
+    if (!baseline || !editable) return;
     setInvalidSeat(null);
     setInvalidMessage(null);
     setAlertMessage(null);
@@ -286,8 +295,44 @@ export function LayoutEditorPage() {
           expectedUpdatedAt: baseline.expectedUpdatedAt,
         },
       },
-      { onError: handleError },
+      // Adopt the published layout returned by the server — refetches can lag
+      // behind (room.publishedLayout still points at the previous version).
+      {
+        onSuccess: (response) => adoptBaseline('published', response.data),
+        onError: handleError,
+      },
     );
+  };
+
+  // Fetch room + draft together, then the published layout they point at — the
+  // draft query alone can't tell us whether the conflict left a new published v.
+  const reloadFromServer = async () => {
+    setReloading(true);
+    try {
+      const [roomRes, draftRes] = await Promise.all([
+        queryClient.fetchQuery({ ...getGetRoomQueryOptions(roomId), staleTime: 0 }),
+        canManage
+          ? queryClient.fetchQuery({ ...getGetLayoutDraftQueryOptions(roomId), staleTime: 0 })
+          : Promise.resolve(null),
+      ]);
+      const freshDraft = draftRes?.data.draft ?? null;
+      if (freshDraft) {
+        adoptBaseline('draft', freshDraft);
+      } else if (roomRes.data.publishedLayout?.layoutId) {
+        const layoutRes = await queryClient.fetchQuery({
+          ...getGetRoomLayoutQueryOptions(roomRes.data.publishedLayout.layoutId),
+          staleTime: 0,
+        });
+        adoptBaseline('published', layoutRes.data);
+      } else {
+        adopt(newBaseline(), 'new');
+      }
+    } catch (error) {
+      // Keep local edits; the alert leaves the Reload button available.
+      setAlertMessage(getErrorMessage(error));
+    } finally {
+      setReloading(false);
+    }
   };
 
   const applyResize = (next: Grid) => {
@@ -301,6 +346,7 @@ export function LayoutEditorPage() {
   };
 
   const submitResize = () => {
+    if (!editable) return;
     const rows = Math.floor(Number(resizeInput.rows));
     const cols = Math.floor(Number(resizeInput.cols));
     if (!Number.isInteger(rows) || rows < 1 || rows > 30) {
@@ -322,21 +368,6 @@ export function LayoutEditorPage() {
     setAnnouncement(`${what} applied at row ${cell.y + 1}, column ${cell.x + 1}`);
   };
 
-  const reloadDraft = () => {
-    // Reset to the current baseline (clears dirty) so render-phase adoption can
-    // pick up whatever the refetch returns — same draft, published, or empty.
-    if (baseline) {
-      setGrid(baseline.grid);
-      setSeats(baseline.seats);
-    }
-    setAdoptedKey(null);
-    setChangedConflict(false);
-    setAlertMessage(null);
-    setInvalidSeat(null);
-    setInvalidMessage(null);
-    void draftQuery.refetch();
-  };
-
   if (roomQuery.isError && roomQuery.error instanceof ApiError && roomQuery.error.status === 404) {
     return (
       <Alert variant="error">
@@ -352,8 +383,10 @@ export function LayoutEditorPage() {
     roomQuery.error ??
     (canManage ? draftQuery.error : null) ??
     seatTypesQuery.error ??
-    publishedQuery.error;
-  if (loadError) {
+    (needPublished ? publishedQuery.error : null);
+  // With a baseline already adopted the editor stays mounted — fetch failures
+  // (e.g. a failed reload, which also flips query error state) show inline.
+  if (loadError && baseline === null) {
     return (
       <Alert variant="error">
         <OctagonXIcon aria-hidden="true" />
@@ -363,10 +396,11 @@ export function LayoutEditorPage() {
             variant="outline"
             size="sm"
             onClick={() => {
+              // Only refetch queries that are actually enabled.
               void roomQuery.refetch();
-              void draftQuery.refetch();
+              if (canManage) void draftQuery.refetch();
               void seatTypesQuery.refetch();
-              void publishedQuery.refetch();
+              if (needPublished) void publishedQuery.refetch();
             }}
           >
             Retry
@@ -416,7 +450,7 @@ export function LayoutEditorPage() {
         </div>
         {canManage && (
           <div className="flex items-center gap-2">
-            <Button onClick={save} disabled={!dirty || pending} aria-busy={pending || undefined}>
+            <Button onClick={save} disabled={!dirty || !editable} aria-busy={pending || undefined}>
               {saveMutation.isPending && (
                 <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
               )}
@@ -451,8 +485,15 @@ export function LayoutEditorPage() {
           <OctagonXIcon aria-hidden="true" />
           <AlertDescription className="flex items-center gap-3">
             This draft was changed elsewhere. Reload to keep editing.
-            <Button variant="outline" size="sm" onClick={reloadDraft}>
-              Reload draft
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void reloadFromServer()}
+              disabled={reloading}
+              aria-busy={reloading || undefined}
+            >
+              {reloading && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
+              {reloading ? 'Reloading…' : 'Reload draft'}
             </Button>
           </AlertDescription>
         </Alert>
@@ -478,6 +519,7 @@ export function LayoutEditorPage() {
                 }
                 size="sm"
                 aria-pressed={brush.kind === 'seat' && brush.seatTypeCode === t.code}
+                disabled={!editable}
                 onClick={() => setBrush({ kind: 'seat', seatTypeCode: t.code, width: t.width })}
               >
                 <span
@@ -496,6 +538,7 @@ export function LayoutEditorPage() {
               variant={brush.kind === 'aisle' ? 'default' : 'outline'}
               size="sm"
               aria-pressed={brush.kind === 'aisle'}
+              disabled={!editable}
               onClick={() => setBrush({ kind: 'aisle' })}
             >
               Aisle
@@ -534,7 +577,7 @@ export function LayoutEditorPage() {
                 onChange={(e) => setResizeInput((v) => ({ ...v, cols: e.target.value }))}
               />
             </div>
-            <Button variant="outline" size="sm" disabled={pending} onClick={submitResize}>
+            <Button variant="outline" size="sm" disabled={!editable} onClick={submitResize}>
               Apply size
             </Button>
           </div>
@@ -589,7 +632,7 @@ export function LayoutEditorPage() {
         description={`${resizeConfirm?.removed ?? 0} seat(s) will be removed.`}
         confirmLabel="Resize"
         onConfirm={async () => {
-          if (!resizeConfirm) return;
+          if (!resizeConfirm || !editable) return;
           const { remaining } = previewResize(seats, resizeConfirm.next);
           setGrid(resizeConfirm.next);
           setSeats(remaining);

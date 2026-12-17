@@ -597,4 +597,240 @@ describe('LayoutEditorPage', () => {
       expect(router.state.location.pathname).toBe('/admin/rooms/r1/layout-other'),
     );
   });
+
+  it('reloads to the layout published elsewhere after CHANGED (no prior published)', async () => {
+    let changed = false;
+    mockApi({
+      onRequest: (url, init) => {
+        if (url.includes('/layout-draft') && init?.method === 'PUT') {
+          changed = true;
+          return jsonResponse({ success: false, code: 'LAYOUT.CHANGED' }, 409);
+        }
+        if (url.includes('/layout-draft')) {
+          return Promise.resolve(ok({ draft: changed ? null : draft }));
+        }
+        if (url.includes('/rooms/')) {
+          return Promise.resolve(
+            ok(
+              changed
+                ? {
+                    ...room,
+                    publishedLayout: { layoutId: 'pub1', version: 1, seatCount: 2, capacity: 2 },
+                  }
+                : room,
+            ),
+          );
+        }
+        return undefined;
+      },
+    });
+    renderPage();
+    await screen.findByText('Draft v2');
+
+    fireEvent.click(screen.getByRole('button', { name: /VIP/ }));
+    fireEvent.pointerDown(cell('Row 1, column 2, aisle'));
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('This draft was changed elsewhere. Reload to keep editing.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
+
+    // The draft is gone and the room now points at the published v1.
+    expect(
+      await screen.findByText('Published v1 — save to create a new draft'),
+    ).toBeInTheDocument();
+    expect(cell('Row 1, column 2, STANDARD seat A2')).toBeInTheDocument();
+  });
+
+  it('reloads to the newer published version when the room moved on', async () => {
+    let changed = false;
+    const publishedV2 = { ...published, id: 'pub2', version: 2 };
+    mockApi({
+      room: {
+        ...room,
+        publishedLayout: { layoutId: 'pub1', version: 1, seatCount: 2, capacity: 2 },
+      },
+      onRequest: (url, init) => {
+        if (url.includes('/layout-draft') && init?.method === 'PUT') {
+          changed = true;
+          return jsonResponse({ success: false, code: 'LAYOUT.CHANGED' }, 409);
+        }
+        if (url.includes('/layout-draft')) {
+          return Promise.resolve(ok({ draft: changed ? null : draft }));
+        }
+        if (url.includes('/room-layouts/')) {
+          return Promise.resolve(ok(changed ? publishedV2 : published));
+        }
+        if (url.includes('/rooms/')) {
+          return Promise.resolve(
+            ok(
+              changed
+                ? {
+                    ...room,
+                    publishedLayout: { layoutId: 'pub2', version: 2, seatCount: 2, capacity: 2 },
+                  }
+                : {
+                    ...room,
+                    publishedLayout: { layoutId: 'pub1', version: 1, seatCount: 2, capacity: 2 },
+                  },
+            ),
+          );
+        }
+        return undefined;
+      },
+    });
+    renderPage();
+    await screen.findByText('Draft v2');
+
+    fireEvent.click(screen.getByRole('button', { name: /VIP/ }));
+    fireEvent.pointerDown(cell('Row 1, column 2, aisle'));
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('This draft was changed elsewhere. Reload to keep editing.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
+
+    // v2, not the stale v1 the room pointed at before the reload.
+    expect(
+      await screen.findByText('Published v2 — save to create a new draft'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps local edits and shows an alert when the reload fetch fails', async () => {
+    let changed = false;
+    mockApi({
+      onRequest: (url, init) => {
+        if (url.includes('/layout-draft') && init?.method === 'PUT') {
+          changed = true;
+          return jsonResponse({ success: false, code: 'LAYOUT.CHANGED' }, 409);
+        }
+        if (url.includes('/rooms/') && changed) {
+          return Promise.resolve(jsonResponse({ success: false, message: 'down' }, 500));
+        }
+        return undefined;
+      },
+    });
+    renderPage();
+    await screen.findByText('Draft v2');
+
+    fireEvent.click(screen.getByRole('button', { name: /VIP/ }));
+    fireEvent.pointerDown(cell('Row 1, column 2, aisle'));
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('This draft was changed elsewhere. Reload to keep editing.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
+
+    // Local edits survive; the conflict alert (and its Reload button) stays.
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+    expect(cell('Row 1, column 2, VIP seat')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload draft' })).toBeInTheDocument();
+  });
+
+  it('adopts the publish response even when the room still shows the old layout', async () => {
+    const publishedV3 = { ...published, id: 'pubNew', version: 3 };
+    mockApi({
+      room: {
+        ...room,
+        publishedLayout: { layoutId: 'pub1', version: 1, seatCount: 2, capacity: 2 },
+      },
+      onRequest: (url) => {
+        if (url.includes('/layout-draft/publish')) {
+          return Promise.resolve(ok(publishedV3));
+        }
+        // Stale room + layout fetches would return v1 if the editor re-adopted them.
+        if (url.includes('/room-layouts/')) {
+          return Promise.resolve(ok(published));
+        }
+        return undefined;
+      },
+    });
+    renderPage();
+    await screen.findByText('Draft v2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
+
+    expect(
+      await screen.findByText('Published v3 — save to create a new draft'),
+    ).toBeInTheDocument();
+  });
+
+  it('retry after a load error refetches only enabled queries (staff)', async () => {
+    const fetchMock = mockApi({
+      onRequest: (url) =>
+        url.includes('/rooms/')
+          ? Promise.resolve(jsonResponse({ success: false, message: 'down' }, 500))
+          : undefined,
+    });
+    renderPage('staff');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([url]) => url.includes('/rooms/')).length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/layout-draft'))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/room-layouts/'))).toBe(false);
+  });
+
+  it.each(['admin', 'staff'] as const)(
+    'does not request a layout id for a room without a published layout (%s)',
+    async (role) => {
+      const fetchMock = mockApi({ draft: null });
+      renderPage(role);
+
+      await screen.findByText(role === 'admin' ? 'New layout' : 'No published layout');
+      expect(fetchMock.mock.calls.some(([url]) => url.includes('/room-layouts/'))).toBe(false);
+      expect(screen.queryByText('Something went wrong. Please try again.')).not.toBeInTheDocument();
+    },
+  );
+
+  it('locks resize, save and brushes when the room is closed', async () => {
+    const fetchMock = mockApi({ room: { ...room, status: 'closed' } });
+    renderPage();
+    await screen.findByText('Draft v2');
+
+    expect(screen.getByRole('button', { name: 'Apply size' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Aisle' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /VIP/ })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    const puts = fetchMock.mock.calls.filter(
+      ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+    );
+    expect(puts).toHaveLength(0);
+  });
+
+  it('locks editing after the server reports LAYOUT.CLOSED', async () => {
+    const fetchMock = mockApi({
+      onRequest: (url, init) =>
+        url.includes('/layout-draft') && init?.method === 'PUT'
+          ? jsonResponse({ success: false, code: 'LAYOUT.CLOSED', message: 'closed' }, 409)
+          : undefined,
+    });
+    renderPage();
+    await screen.findByText('Draft v2');
+
+    fireEvent.click(screen.getByRole('button', { name: /VIP/ }));
+    fireEvent.pointerDown(cell('Row 1, column 2, aisle'));
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(
+      await screen.findByText('This room or cinema is closed. The layout is read-only.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply size' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    const puts = fetchMock.mock.calls.filter(
+      ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+    );
+    expect(puts).toHaveLength(1);
+  });
 });
