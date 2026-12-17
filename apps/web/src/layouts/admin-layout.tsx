@@ -1,6 +1,6 @@
 import { ChevronDownIcon, LayoutGridIcon, LogOutIcon, MenuIcon, UserIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { adminModules, visibleAdminModules } from '@/features/admin/admin-modules';
+import { adminModules, adminRoutes, visibleAdminModules } from '@/features/admin/admin-modules';
 import { signOut, useSession } from '@/features/auth/session';
 import { SiteLogo } from '@/layouts/site-logo';
 import { cn } from '@/lib/cn';
@@ -46,6 +46,8 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function sectionTitle(pathname: string): string {
+  const hidden = adminRoutes.find((r) => matchPath(`/admin/${r.path}`, pathname));
+  if (hidden) return hidden.label;
   const segment = pathname.replace(/^\/admin\/?/, '').split('/')[0];
   return adminModules.find((m) => m.path === segment)?.label ?? 'Overview';
 }

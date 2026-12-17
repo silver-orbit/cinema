@@ -30,6 +30,15 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.SEAT_TYPEIN_USE]:
     'This seat type is used by room layouts or price lists and cannot be changed or deleted.',
   [ErrorCode.SEAT_TYPENOT_FOUND]: 'This seat type no longer exists. The list was refreshed.',
+  [ErrorCode.LAYOUTROOM_NOT_FOUND]: 'This room no longer exists.',
+  [ErrorCode.LAYOUTDRAFT_NOT_FOUND]: 'This layout draft no longer exists.',
+  [ErrorCode.LAYOUTCHANGED]: 'This layout draft was changed elsewhere. Reload it to continue.',
+  [ErrorCode.LAYOUTINVALID_GRID]: 'The grid dimensions are invalid.',
+  [ErrorCode.LAYOUTCLOSED]: 'This room or cinema is closed. The layout is read-only.',
+  [ErrorCode.LAYOUTINVALID_SEAT]: 'A seat is invalid or overlaps another seat.',
+  [ErrorCode.LAYOUTEMPTY]: 'An empty layout cannot be published. Add at least one seat.',
+  [ErrorCode.LAYOUTDRAFT_EXISTS]: 'A layout draft already exists for this room.',
+  [ErrorCode.LAYOUTNOT_FOUND]: 'This layout no longer exists.',
   [ErrorCode.AUTHCURRENT_PASSWORD_INVALID]: 'Current password is incorrect.',
   [ErrorCode.AUTHPASSWORD_UNCHANGED]: 'New password must be different from your current password.',
   [ErrorCode.AUTHPASSWORD_NOT_SET]:
