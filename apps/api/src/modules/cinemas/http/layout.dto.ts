@@ -28,9 +28,9 @@ const seat = z.object({
 });
 const expectedDraftId = z.uuid().toLowerCase();
 const expectedUpdatedAt = z.iso.datetime({ precision: 3 });
-export const publishBody = z
-  .object({ expectedDraftId, expectedUpdatedAt })
-  .openapi('PublishLayoutDraftRequest');
+export const deleteDraftQuery = z.object({ expectedDraftId, expectedUpdatedAt });
+export type DeleteDraftQuery = z.infer<typeof deleteDraftQuery>;
+export const publishBody = deleteDraftQuery.openapi('PublishLayoutDraftRequest');
 export type PublishBody = z.infer<typeof publishBody>;
 export const copyBody = z
   .object({ sourceLayoutId: z.uuid().toLowerCase() })

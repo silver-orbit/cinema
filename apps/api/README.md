@@ -82,7 +82,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | GET | `/api/v1/room-layouts/{id}` | Chi tiết một version layout kèm danh sách ghế đầy đủ cho viewer theo phạm vi rạp (`layouts:read`) |
 | GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
 | PUT | `/api/v1/rooms/{id}/layout-draft` | Lưu toàn bộ lưới và ghế. Trả layout đã đánh nhãn |
-| DELETE | `/api/v1/rooms/{id}/layout-draft` | Admin xóa layout `draft` hiện tại và các ghế thuộc draft (`204`); không đụng bản `published`/`retired` |
+| DELETE | `/api/v1/rooms/{id}/layout-draft` | Admin gửi query `expectedDraftId` và `expectedUpdatedAt` (UTC, chính xác đến mili giây) để xóa draft và ghế của nó (`204`). Nếu ID hoặc thời điểm cập nhật đã đổi, API trả `409 LAYOUT.CHANGED`. Bản published và retired được giữ nguyên. |
 | POST | `/api/v1/rooms/{id}/layout-draft/copy` | Admin copy từ `{ sourceLayoutId }` của cùng phòng sang draft mới (`201`), giữ nguyên nguồn; trả `409 LAYOUT.DRAFT_EXISTS` nếu đã có draft |
 | POST | `/api/v1/rooms/{id}/layout-draft/publish` | Gửi expectedDraftId và expectedUpdatedAt của draft đã lưu. Bản cũ trả 409 LAYOUT.CHANGED nếu draft đã thay đổi |
 | GET | `/api/v1/seat-types` | Danh sách loại ghế (`staff`/`manager`/`admin`, quyền `seat-types:read`), hỗ trợ `q`, `width`, `maxOccupancy`, `page`, `limit`, `sort` |

@@ -3,6 +3,7 @@ import { z } from '@/openapi/zod';
 import type { LayoutController } from './layout.controller';
 import {
   copyBody,
+  deleteDraftQuery,
   draftBody,
   draftResponse,
   layoutPageResponse,
@@ -60,13 +61,13 @@ export function layoutRoutes(controller: LayoutController) {
       operationId: 'deleteLayoutDraft',
       summary: 'Delete the current layout draft of a room (admin)',
       description:
-        'Deletes only the draft layout and its seats; published and retired layouts remain intact. ' +
+        'Returns 409 LAYOUT.CHANGED if the draft ID or timestamp has changed. Deletes only the draft layout and its seats; published and retired layouts remain intact. ' +
         'Returns 404 LAYOUT.ROOM_NOT_FOUND or LAYOUT.DRAFT_NOT_FOUND, or 409 LAYOUT.CLOSED when the cinema or room is closed.',
       access: 'layouts:manage',
-      request: { params },
+      request: { params, query: deleteDraftQuery },
       status: 204,
       errors: [404, 409],
-      handler: ({ params, auth, req }) => controller.delete(params.id, auth, req),
+      handler: ({ params, query, auth, req }) => controller.delete(params.id, query, auth, req),
     }),
     route({
       method: 'post',

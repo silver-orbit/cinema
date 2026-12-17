@@ -553,7 +553,11 @@ describe('LayoutService (#122)', () => {
       layouts: [retiredInUse, publishedInUse, draft],
     });
 
-    await service.deleteDraft(room.id, actor);
+    const revision = {
+      expectedDraftId: draft.header.id,
+      expectedUpdatedAt: draft.header.updatedAt.toISOString(),
+    };
+    await service.deleteDraft(room.id, revision, actor);
 
     expect(layoutRows.has(draft.header.id)).toBe(false);
     expect(layoutRows.get(retiredInUse.header.id)).toEqual(retiredSnapshot);
@@ -576,7 +580,7 @@ describe('LayoutService (#122)', () => {
 
     // Repeating delete when only published/retired remain fails with 404 LAYOUT.DRAFT_NOT_FOUND
     // and still does not touch published/retired layouts
-    await expect(service.deleteDraft(room.id, actor)).rejects.toMatchObject({
+    await expect(service.deleteDraft(room.id, revision, actor)).rejects.toMatchObject({
       code: 'LAYOUT.DRAFT_NOT_FOUND',
     });
     expect(layoutRows.get(retiredInUse.header.id)).toEqual(retiredSnapshot);

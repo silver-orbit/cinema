@@ -206,12 +206,13 @@ export class LayoutService {
     });
   }
 
-  deleteDraft(roomId: string, actor: AuditContext): Promise<void> {
+  deleteDraft(roomId: string, expected: DraftExpectation, actor: AuditContext): Promise<void> {
     return this.write(async (trx) => {
       const { cinemaId } = await this.lockRoom(trx, roomId);
       const repo = this.layouts.with(trx);
       const draft = await repo.find(roomId, 'draft');
       if (!draft) throw new LayoutException('LAYOUT.DRAFT_NOT_FOUND', 'Layout draft not found');
+      assertCurrentDraft(draft, expected);
       const deletedSeats = await repo.deleteDraft(draft);
       await this.audit.record(trx, {
         ...actor,

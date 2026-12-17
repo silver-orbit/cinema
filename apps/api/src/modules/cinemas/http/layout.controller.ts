@@ -7,6 +7,7 @@ import {
   toLayoutSummaryDto,
   type CopyBody,
   type DraftBody,
+  type DeleteDraftQuery,
   type LayoutPageResponse,
   type ListLayoutsQuery,
   type PublishBody,
@@ -51,8 +52,13 @@ export class LayoutController {
     );
   }
 
-  async delete(id: string, auth: AuthContext, req: Request): Promise<void> {
-    await this.service.deleteDraft(id, actor(auth, req));
+  async delete(
+    id: string,
+    query: DeleteDraftQuery,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<void> {
+    await this.service.deleteDraft(id, query, actor(auth, req));
   }
 
   async publish(id: string, body: PublishBody, auth: AuthContext, req: Request) {

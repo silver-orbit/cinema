@@ -338,6 +338,23 @@ it('copies a retired layout into a new draft without mutating the source, and bl
   });
 });
 
+it('rejects missing or stale draft revisions without deleting seats or recording a deletion', async () => {
+  const first = (await save().expect(200)).body.data as Revision;
+  const current = (await save({ ...body, ...expected(first), gridRows: 5 }).expect(200)).body
+    .data as Revision;
+  const remove = () => request(app).delete(path).set('authorization', token);
+  await remove().expect(400);
+  for (const revision of [first, { ...current, id: randomUUID() }]) {
+    const response = await remove().query(expected(revision)).expect(409);
+    expect(response.body.code).toBe('LAYOUT.CHANGED');
+  }
+  expect(await db('room_layouts').where({ id: current.id }).first()).toMatchObject({
+    grid_rows: 5,
+  });
+  expect(await db('seats').where({ layout_id: current.id })).toHaveLength(1);
+  expect(await db('audit_logs').where({ action: 'room_layout.delete' })).toHaveLength(0);
+});
+
 it('deletes draft atomically in a transaction without touching published layouts referenced by screenings', async () => {
   const v1Draft = (await save().expect(200)).body.data as Revision & {
     id: string;
@@ -380,14 +397,18 @@ it('deletes draft atomically in a transaction without touching published layouts
     "ALTER TABLE audit_logs ADD CONSTRAINT reject_layout_delete CHECK(action <> 'room_layout.delete') NOT VALID",
   );
   try {
-    await request(app).delete(path).set('authorization', token).expect(422);
+    await request(app)
+      .delete(path)
+      .query(expected(v2Draft))
+      .set('authorization', token)
+      .expect(422);
     expect(await db('room_layouts').where({ id: v2Draft.id }).first()).toBeDefined();
     expect(await db('seats').where({ layout_id: v2Draft.id })).toHaveLength(1);
   } finally {
     await db.raw('ALTER TABLE audit_logs DROP CONSTRAINT reject_layout_delete');
   }
 
-  await request(app).delete(path).set('authorization', token).expect(204);
+  await request(app).delete(path).query(expected(v2Draft)).set('authorization', token).expect(204);
 
   expect(await db('room_layouts').where({ id: v2Draft.id }).first()).toBeUndefined();
   expect(await db('seats').where({ layout_id: v2Draft.id })).toHaveLength(0);
@@ -413,7 +434,11 @@ it('deletes draft atomically in a transaction without touching published layouts
   });
 
   // Deleting again when no draft exists returns 404 LAYOUT.DRAFT_NOT_FOUND without touching v1
-  const missing = await request(app).delete(path).set('authorization', token).expect(404);
+  const missing = await request(app)
+    .delete(path)
+    .query(expected(v2Draft))
+    .set('authorization', token)
+    .expect(404);
   expect(missing.body.code).toBe('LAYOUT.DRAFT_NOT_FOUND');
   expect(await db('room_layouts').where({ id: v1Draft.id }).first()).toBeDefined();
 });
