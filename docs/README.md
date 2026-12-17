@@ -26,7 +26,7 @@
 - [Bản đồ nghiệp vụ](feature/README.md)
 - [Auth, vai trò và quyền](feature/auth.md)
 - [Phim, suất chiếu và giá vé](feature/movies.md)
-- [Rạp, phòng, sơ đồ ghế và combo](feature/cinemas.md)
+- [Rạp, phòng, sơ đồ ghế và sản phẩm](feature/cinemas.md)
 - [Hướng dẫn phát triển tính năng](feature/guide.md)
 
 ## Quy ước

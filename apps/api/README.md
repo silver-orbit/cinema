@@ -79,7 +79,7 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/cinemas` | Admin tạo rạp mới ở trạng thái `draft`, trả `201`. Trùng slug trả `409 CINEMA.SLUG_TAKEN` |
 | GET | `/api/v1/cinemas/{id}` | Chi tiết rạp theo phạm vi (`404 CINEMA.NOT_FOUND` nếu không tồn tại hoặc ngoài scope) |
 | PATCH | `/api/v1/cinemas/{id}` | Admin cập nhật thông tin hoặc đổi `status` (`draft → active ↔ inactive → closed`). Rạp `closed` trả `422 CINEMA.CLOSED`; ngừng/đóng khi có suất đang chạy/sắp tới trả `409 CINEMA.SCHEDULED` |
-| DELETE | `/api/v1/cinemas/{id}` | Admin xóa rạp `draft` chưa có tham chiếu, trả `204`. Khác `draft` trả `422 CINEMA.NOT_DRAFT`; có phòng/nhân viên/suất/combo tham chiếu trả `409 CINEMA.IN_USE` |
+| DELETE | `/api/v1/cinemas/{id}` | Admin xóa rạp `draft` chưa có tham chiếu, trả `204`. Khác `draft` trả `422 CINEMA.NOT_DRAFT`; có phòng/nhân viên/suất/sản phẩm tham chiếu trả `409 CINEMA.IN_USE` |
 | GET | `/api/v1/rooms/{id}/layouts` | Danh sách version layout của phòng theo phạm vi rạp (`staff`/`manager`/`admin`, quyền `layouts:read`), mới nhất trước, kèm `status`, `publishedAt`, kích thước lưới, `seatCount` và `capacity` |
 | GET | `/api/v1/room-layouts/{id}` | Chi tiết một version layout kèm danh sách ghế đầy đủ cho viewer theo phạm vi rạp (`layouts:read`) |
 | GET | `/api/v1/rooms/{id}/layout-draft` | Admin đọc `data.draft`. Trả null khi chưa có draft |
@@ -91,16 +91,16 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | POST | `/api/v1/seat-types` | Admin tạo loại ghế mới (`code` chuẩn hóa chữ hoa, `width` và `maxOccupancy` nguyên 1–4 độc lập), trả `201`. Trùng mã trả `409 SEAT_TYPE.CODE_TAKEN` |
 | PATCH | `/api/v1/seat-types/{code}` | Admin sửa tên hoặc kích thước/sức chứa (`code` bất biến). Chặn đổi `width`/`maxOccupancy` khi đã có ghế dùng (`409 SEAT_TYPE.IN_USE`), vẫn cho đổi `name` |
 | DELETE | `/api/v1/seat-types/{code}` | Admin xóa loại ghế chưa được ghế hoặc bảng giá tham chiếu, trả `204`. Đang dùng trả `409 SEAT_TYPE.IN_USE` |
-| GET | `/api/v1/combos` | Danh sách danh mục combo (`staff`/`manager`/`admin`, quyền `combos:read`), hỗ trợ `q`, `status`, `page`, `limit`, `sort` |
-| POST | `/api/v1/combos` | Admin tạo combo mới (`code` chuẩn hóa chữ hoa, `price` nguyên VND ≥ 0, `status` mặc định `active`), trả `201`. Trùng mã trả `409 COMBO.CODE_TAKEN` |
-| GET | `/api/v1/combos/{id}` | Chi tiết combo (`combos:read`), không tồn tại trả `404 COMBO.NOT_FOUND` |
-| PATCH | `/api/v1/combos/{id}` | Admin sửa thông tin danh mục hoặc `status` (`active`/`inactive`), trả `200`. Trùng mã trả `409 COMBO.CODE_TAKEN` |
-| DELETE | `/api/v1/combos/{id}` | Admin xóa combo chưa có tham chiếu, trả `204`. Đang được cấu hình rạp/lịch sử tham chiếu trả `409 COMBO.IN_USE` |
-| GET | `/api/v1/cinemas/{id}/combos` | Danh sách cấu hình combo của rạp theo phạm vi (`combos:read`, ngoài scope trả `404 COMBO.NOT_FOUND`), hỗ trợ `page`, `limit` |
-| GET | `/api/v1/cinemas/{id}/combos/{comboId}` | Chi tiết cấu hình combo tại rạp theo phạm vi (`combos:read`), trả `CinemaComboDto` kèm `priceOverride` và `effectivePrice` |
-| PUT | `/api/v1/cinemas/{id}/combos/{comboId}` | Admin cấu hình idempotent `{ active, priceOverride }` (`null` kế thừa giá gốc, `0` là giá hợp lệ); rạp `closed` trả `422 COMBO.CINEMA_CLOSED` |
-| DELETE | `/api/v1/cinemas/{id}/combos/{comboId}` | Admin gỡ liên kết combo khỏi rạp (`204`, không xóa combo gốc); đang bị tham chiếu trả `409 COMBO.IN_USE` |
-| GET | `/api/v1/catalog/cinemas/{id}/combos` | Public catalog combo đang bán tại rạp `active` (cả combo gốc và offering đều `active`), trả `effectivePrice` do BE tính |
+| GET | `/api/v1/concessions` | Danh sách danh mục sản phẩm (`staff`/`manager`/`admin`, quyền `concessions:read`), hỗ trợ `q`, `status`, `page`, `limit`, `sort` |
+| POST | `/api/v1/concessions` | Admin tạo sản phẩm mới (`code` chuẩn hóa chữ hoa, `price` nguyên VND ≥ 0, `status` mặc định `active`), trả `201`. Trùng mã trả `409 CONCESSION.CODE_TAKEN` |
+| GET | `/api/v1/concessions/{id}` | Chi tiết sản phẩm (`concessions:read`), không tồn tại trả `404 CONCESSION.NOT_FOUND` |
+| PATCH | `/api/v1/concessions/{id}` | Admin sửa thông tin danh mục hoặc `status` (`active`/`inactive`), trả `200`. Trùng mã trả `409 CONCESSION.CODE_TAKEN` |
+| DELETE | `/api/v1/concessions/{id}` | Admin xóa sản phẩm chưa có tham chiếu, trả `204`. Đang được cấu hình rạp/lịch sử tham chiếu trả `409 CONCESSION.IN_USE` |
+| GET | `/api/v1/cinemas/{id}/concessions` | Danh sách cấu hình sản phẩm của rạp theo phạm vi (`concessions:read`, ngoài scope trả `404 CONCESSION.NOT_FOUND`), hỗ trợ `page`, `limit` |
+| GET | `/api/v1/cinemas/{id}/concessions/{concessionId}` | Chi tiết cấu hình sản phẩm tại rạp theo phạm vi (`concessions:read`), trả `CinemaConcessionDto` kèm `priceOverride` và `effectivePrice` |
+| PUT | `/api/v1/cinemas/{id}/concessions/{concessionId}` | Admin cấu hình idempotent `{ active, priceOverride }` (`null` kế thừa giá gốc, `0` là giá hợp lệ); rạp `closed` trả `422 CONCESSION.CINEMA_CLOSED` |
+| DELETE | `/api/v1/cinemas/{id}/concessions/{concessionId}` | Admin gỡ liên kết sản phẩm khỏi rạp (`204`, không xóa sản phẩm gốc); đang bị tham chiếu trả `409 CONCESSION.IN_USE` |
+| GET | `/api/v1/catalog/cinemas/{id}/concessions` | Public catalog sản phẩm đang bán tại rạp `active` (cả sản phẩm gốc và offering đều `active`), trả `effectivePrice` do BE tính |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
@@ -146,9 +146,9 @@ Quản lý rạp (`/api/v1/cinemas`): `GET` dùng quyền `cinemas:read` và t�
 
 Quản lý loại ghế (`/api/v1/seat-types`): `GET` dùng quyền `seat-types:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `seat-types:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa theo `seatTypeCodeSchema` và bất biến sau khi tạo; `width` (số ô trên lưới) và `maxOccupancy` (sức chứa người) là hai số nguyên `1–4` độc lập. Không cho đổi `width`/`maxOccupancy` khi đã có bản ghi trong `seats` và không cho xóa khi đang bị `seats` hoặc `seat_prices` tham chiếu (`409 SEAT_TYPE.IN_USE`). Mọi thao tác ghi đều ghi audit (`seat_type.create`, `seat_type.update`, `seat_type.delete`) bằng `targetKey: code` trong cùng transaction.
 
-Quản lý danh mục combo (`/api/v1/combos`): `GET` dùng quyền `combos:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `combos:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa và duy nhất (`409 COMBO.CODE_TAKEN`), `price` là số nguyên VND không âm (0–2.147.483.647), `imageUrl` kiểm tra URL `http`/`https`. Chuyển `status` sang `inactive` sẽ ngừng bán mới mà không làm mất cấu hình riêng theo rạp ở `cinema_combos`; xóa combo đang có tham chiếu bị chặn với `409 COMBO.IN_USE`. Mọi thao tác ghi đều whitelist trường cho phép và ghi audit (`combo.create`, `combo.update`, `combo.status_change`, `combo.delete`) trong cùng transaction.
+Quản lý danh mục sản phẩm (`/api/v1/concessions`): `GET` dùng quyền `concessions:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `concessions:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa và duy nhất (`409 CONCESSION.CODE_TAKEN`), `price` là số nguyên VND không âm (0–2.147.483.647), `imageUrl` kiểm tra URL `http`/`https`. Chuyển `status` sang `inactive` sẽ ngừng bán mới mà không làm mất cấu hình riêng theo rạp ở `cinema_concessions`; xóa sản phẩm đang có tham chiếu bị chặn với `409 CONCESSION.IN_USE`. Mọi thao tác ghi đều whitelist trường cho phép và ghi audit (`concession.create`, `concession.update`, `concession.status_change`, `concession.delete`) trong cùng transaction.
 
-Cấu hình combo theo rạp (`/api/v1/cinemas/{id}/combos...` và `/api/v1/catalog/cinemas/{id}/combos`): `GET` dùng quyền `combos:read` và kiểm tra `inCinemaScope` (ngoài scope trả `404 COMBO.NOT_FOUND`); `PUT` và `DELETE` yêu cầu quyền `combos:manage` (chỉ `admin`), khóa rạp và combo cha trong transaction, ghi audit (`cinema_combo.create`, `cinema_combo.update`, `cinema_combo.delete`) với `targetKey: "${cinemaId}:${comboId}"`. `priceOverride: null` kế thừa giá danh mục, `0` là giá hợp lệ. Public catalog chỉ trả combo khi rạp `active`, combo `active` và offering `active = true`, kèm `effectivePrice` do BE tính. `db:seed` (`04_demo_combos.ts`) tự tạo sẵn các combo và cấu hình demo cho `cinema-demo` khi đặt `SEED_DEMO_PASSWORD`.
+Cấu hình sản phẩm theo rạp (`/api/v1/cinemas/{id}/concessions...` và `/api/v1/catalog/cinemas/{id}/concessions`): `GET` dùng quyền `concessions:read` và kiểm tra `inCinemaScope` (ngoài scope trả `404 CONCESSION.NOT_FOUND`); `PUT` và `DELETE` yêu cầu quyền `concessions:manage` (chỉ `admin`), khóa rạp và sản phẩm cha trong transaction, ghi audit (`cinema_concession.create`, `cinema_concession.update`, `cinema_concession.delete`) với `targetKey: "${cinemaId}:${concessionId}"`. `priceOverride: null` kế thừa giá danh mục, `0` là giá hợp lệ. Public catalog chỉ trả sản phẩm khi rạp `active`, sản phẩm `active` và offering `active = true`, kèm `effectivePrice` do BE tính. `db:seed` (`04_demo_concessions.ts`) tự tạo sẵn các sản phẩm và cấu hình demo cho `cinema-demo` khi đặt `SEED_DEMO_PASSWORD`.
 
 ## Bảng dữ liệu (schema `api`)
 
@@ -191,3 +191,7 @@ Test của API đặt theo cấu trúc `src/`, ví dụ `test/modules/movies/htt
 [Hai API giá công khai và xem thử](../../docs/feature/movies.md#api-giá-vé-theo-suất) dùng cùng công thức với bước công bố suất. Chạy `npm run test:int -- test/modules/pricing test/modules/showtimes test/db/seeds` trong thư mục API để kiểm tra.
 
 `npm run db:seed` tạo bảng giá nền toàn chuỗi từ 01/01/2026 cho các mã đang tồn tại gồm STANDARD 75.000, VIP 90.000 và COUPLE 150.000 đồng. Chạy lại chỉ bổ sung dòng thiếu, giữ nguyên giá đã sửa, kể cả 0. Seed bỏ qua nếu đã có bảng toàn chuỗi khác. Loại ghế tự tạo cần được cấu hình giá trước khi công bố suất.
+
+### Chuyển danh mục combo sang concessions
+
+API quản trị và catalog đổi đoạn đường dẫn `combos` thành `concessions`, tham số `comboId` thành `concessionId`. Cập nhật quyền và mã lỗi theo bảng endpoint ở trên. GET danh mục quản trị lọc theo `type` và mỗi DTO sản phẩm trả `food`, `drink` hoặc `combo`. POST mặc định `combo` khi bỏ trống. PATCH có thể sửa loại. Các sự kiện audit cũ giữ nguyên tên để tra cứu. Chạy migration trước khi khởi động API mới và đồng bộ client trong cùng đợt triển khai.

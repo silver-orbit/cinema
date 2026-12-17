@@ -90,7 +90,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | `MoviesRepository` | `findById`, `lockById`, `list`, `create`, `update`, `updateStatus`, `delete` | #109, #112 |
 | `MovieVersionsRepository` | `findById`, `lockById`, `listByMovie`, `countActive`, `create`, `update`, `delete` | #109, #113 |
 | `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective` | #108 tính giá, #118 cấu hình bảng giá |
-| `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
+| `ConcessionsRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
 
 Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
 
@@ -124,4 +124,4 @@ const usable = (layout?.seatCount ?? 0) > 0;
 
 Khi lấy danh sách, gom ID trên cả trang vào một lần gọi cho mỗi reader. Các reader trả Map có khóa UUID chuẩn chữ thường như PostgreSQL trả về. Chuẩn hóa UUID đầu vào trước khi đối chiếu. Reader chỉ đọc, caller chịu trách nhiệm khóa. Luồng lập suất cũng phải khóa cùng các dòng cha rồi kiểm lại trạng thái để tránh xếp lịch đồng thời với thao tác ngừng hoạt động.
 
-Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- test/modules/cinemas/model test/modules/movies/model test/modules/pricing/model test/modules/combos/model showtime-usage.reader` để kiểm tra các repository và reader.
+Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- test/modules/cinemas/model test/modules/movies/model test/modules/pricing/model test/modules/concessions/model showtime-usage.reader` để kiểm tra các repository và reader.

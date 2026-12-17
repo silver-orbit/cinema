@@ -1,10 +1,10 @@
-# Rạp, phòng, sơ đồ ghế và combo
+# Rạp, phòng, sơ đồ ghế và sản phẩm
 
 [ERD tổng thể](../architecture/database.md) · [Migration và thứ tự khóa](guide.md#triển-khai-catalog) · [Phim và suất chiếu](movies.md) · [Migration](../../apps/api/src/db/migrations/20261215000000_create_cinemas.ts)
 
 ## Nghiệp vụ
 
-Khách chỉ thấy rạp đang hoạt động. Mỗi phòng có thể chuẩn bị sơ đồ mới trong khi các suất đã công bố vẫn dùng phiên bản cũ. Combo bán theo danh mục và giá của từng rạp.
+Khách chỉ thấy rạp đang hoạt động. Mỗi phòng có thể chuẩn bị sơ đồ mới trong khi các suất đã công bố vẫn dùng phiên bản cũ. Sản phẩm bán theo danh mục và giá của từng rạp.
 
 ### Thiết lập phòng để mở bán
 
@@ -19,8 +19,8 @@ flowchart TD
     F --> G["Admin sửa bản nháp và publish layout v2"]
     G --> H["Suất đã công bố tiếp tục dùng v1"]
     G --> I["Suất công bố sau dùng v2"]
-    A --> J["Admin bật combo và đặt giá tại rạp"]
-    J --> K["Khách xem combo theo rạp của suất"]
+    A --> J["Admin bật sản phẩm và đặt giá tại rạp"]
+    J --> K["Khách xem sản phẩm theo rạp của suất"]
     F --> K
 ```
 
@@ -117,18 +117,21 @@ Ví dụ này có **3 đơn vị bán, 6 chỗ ngồi và 7 ô lưới**. Chọn
 - DB kiểm tra tọa độ không âm, duy nhất theo `(layout_id, y, x)` và `(layout_id, row_label, column_number)`. `width` và `max_occupancy` độc lập, cùng nằm trong 1–4. Service phải kiểm tra `y < grid_rows`, `x + width <= grid_cols` và mọi ô trong khoảng `[x, x + width)` chưa bị chiếm. Giữ nguyên kích thước và sức chứa của loại ghế đã sử dụng để bảo toàn sơ đồ cũ.
 - Các FK dùng RESTRICT. Khi xóa draft, xóa ghế của bản đó trước trong cùng transaction. Khi kích hoạt phòng, đọc `LayoutRepository.findPublishedByRoomIds` sau khi khóa phòng và yêu cầu `seatCount > 0`. Khi đóng phòng, kiểm tra suất đang chiếu và sắp tới bằng [reader suất](guide.md#reader-cho-các-module).
 
-### Danh mục combo và giá theo rạp
+### Danh mục bắp nước và giá theo rạp
 
-Phục vụ #125, #126, #146 và #155. Tạo combo chung một lần. Mỗi rạp chọn bán, tạm ngừng hoặc đặt giá riêng. Catalog của rạp chỉ trả combo có cả danh mục và cấu hình rạp đang bật.
+Phục vụ #125, #126, #146 và #155. Tạo sản phẩm chung một lần. Mỗi rạp chọn bán, tạm ngừng hoặc đặt giá riêng. Catalog của rạp chỉ trả sản phẩm có cả danh mục và cấu hình rạp đang bật.
+
+Mỗi sản phẩm có `type` là `food`, `drink` hoặc `combo`. Các bản ghi cũ giữ nguyên ID và giá, nhận loại `combo`. Chưa quản lý tồn kho hay thành phần bên trong combo.
 
 ```mermaid
 erDiagram
-    cinemas ||--o{ cinema_combos : cinema_id
-    combos ||--o{ cinema_combos : combo_id
+    cinemas ||--o{ cinema_concessions : cinema_id
+    concessions ||--o{ cinema_concessions : concession_id
     cinemas {
         uuid id PK
     }
-    combos {
+    concessions {
+        text type "food, drink, combo"
         uuid id PK
         text code UK
         text name
@@ -139,9 +142,9 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
-    cinema_combos {
+    cinema_concessions {
         uuid cinema_id PK, FK
-        uuid combo_id PK, FK
+        uuid concession_id PK, FK
         boolean active
         integer price_override "? null dùng giá mặc định"
         timestamptz created_at
@@ -149,9 +152,9 @@ erDiagram
     }
 ```
 
-Khóa chính ghép ngăn gắn một combo hai lần vào cùng rạp. Lọc `combos.status = 'active'` và `cinema_combos.active` rồi tính `COALESCE(price_override, price)`. Hai cột giá đều tính theo VND và cho phép 0. Khi ngừng bán tại một rạp, chỉ tắt liên kết ở rạp đó.
+Khóa chính ghép ngăn gắn một sản phẩm hai lần vào cùng rạp. Lọc `concessions.status = 'active'` và `cinema_concessions.active` rồi tính `COALESCE(price_override, price)`. Hai cột giá đều tính theo VND và cho phép 0. Khi ngừng bán tại một rạp, chỉ tắt liên kết ở rạp đó.
 
-[CombosRepository](../../apps/api/src/modules/combos/model/combos.repository.ts) thuộc module `combos`. #125 dùng `findById` để đọc giá gốc. #126 dùng `findAvailableByCinema(cinemaId)` để lấy giá bán tại rạp, sắp theo mã combo. Khi tạo đơn, #149 cần kiểm tra lại giá trong transaction qua port của booking. Khóa một dòng `combos` chỉ bảo vệ giá gốc, nên thao tác sửa liên kết theo rạp cũng cần tuân thủ cùng quy ước khóa bảng cha.
+[ConcessionsRepository](../../apps/api/src/modules/concessions/model/concessions.repository.ts) thuộc module `concessions`. #125 dùng `findById` để đọc giá gốc. #126 dùng `findAvailableByCinema(cinemaId)` để lấy giá bán tại rạp, sắp theo mã concession. Khi tạo đơn, #149 cần kiểm tra lại giá trong transaction qua port của booking. Khóa một dòng `concessions` chỉ bảo vệ giá gốc, nên thao tác sửa liên kết theo rạp cũng cần tuân thủ cùng quy ước khóa bảng cha.
 
 ## API sơ đồ phòng
 

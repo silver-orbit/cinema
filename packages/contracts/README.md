@@ -136,3 +136,5 @@ Kiểu của dữ liệu nghiệp vụ (phim, suất chiếu…) không nằm �
 ## Kiểm tra
 
 Trong thư mục package: `npm run typecheck`, `npm test` (Vitest).
+
+Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho đồ ăn (`food`), đồ uống (`drink`) và combo (`combo`).
