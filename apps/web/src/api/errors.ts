@@ -45,6 +45,17 @@ const MESSAGES: Record<string, string> = {
     'This account does not have a password yet. Use Forgot password to set one.',
   [ErrorCode.AUTHSESSION_NOT_FOUND]: 'This device session was already signed out.',
   [ErrorCode.AUTHCANNOT_REVOKE_CURRENT_SESSION]: 'Use Sign out to end your current session.',
+  [ErrorCode.MOVIENOT_FOUND]: 'This movie no longer exists.',
+  [ErrorCode.MOVIESLUG_TAKEN]: 'This slug is already in use by another movie.',
+  [ErrorCode.MOVIETMDB_TAKEN]: 'A movie with this TMDB ID already exists.',
+  [ErrorCode.MOVIEINCOMPLETE]:
+    'Complete the required publishing fields and keep an active version before publishing.',
+  [ErrorCode.MOVIENOT_DRAFT]: 'Only draft movies can be deleted. Archive published movies instead.',
+  [ErrorCode.MOVIENOT_PUBLISHED]: 'Only published movies can be archived.',
+  [ErrorCode.MOVIEIN_USE]:
+    'This movie cannot be deleted while versions or screenings still reference it.',
+  [ErrorCode.MOVIESCHEDULED]:
+    'Cancel or finish running and upcoming screenings before completing this action.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
