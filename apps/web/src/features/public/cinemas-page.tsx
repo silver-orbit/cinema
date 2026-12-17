@@ -154,32 +154,31 @@ export function CinemasPage() {
 
   const updateUrlQuery = (next: { q: string; province: string; page: number }) => {
     const nextParams = buildCinemaSearchParams(next);
-    if (nextParams.toString() === searchParams.toString()) return;
+    const nextKey = nextParams.toString();
+    const normalizedQ = parseCinemaListQuery(nextParams).q;
+    setDraft({ key: nextKey, value: normalizedQ });
+    if (nextKey === paramsKey) return;
     setSearchParams(nextParams);
   };
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const next = {
+    updateUrlQuery({
       q: searchDraft,
       province: query.province,
       page: 1,
-    };
-    const nextParams = buildCinemaSearchParams(next);
-    setDraft({ key: nextParams.toString(), value: next.q.trim() });
-    updateUrlQuery(next);
+    });
   };
 
   const handleProvinceChange = (value: string) => {
     updateUrlQuery({
-      q: query.q,
+      q: searchDraft,
       province: value === ALL_PROVINCES_VALUE ? '' : value,
       page: 1,
     });
   };
 
   const handleClearFilters = () => {
-    setDraft({ key: '', value: '' });
     updateUrlQuery({ q: '', province: '', page: 1 });
   };
 

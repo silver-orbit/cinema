@@ -186,6 +186,89 @@ describe('CinemasPage', () => {
     expect(screen.getByLabelText('Search cinemas')).toHaveValue('');
   });
 
+  it('applies the typed search keyword when changing province, resets page to 1, and restores prior filters on Back', async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string) => {
+        requestedUrls.push(input);
+        const url = new URL(input, 'http://localhost');
+        const limit = Number(url.searchParams.get('limit') ?? '12');
+        if (limit === 100) {
+          return Promise.resolve(cinemaPageResponse(cinemasFixture, { limit: 100 }));
+        }
+
+        const page = Number(url.searchParams.get('page') ?? '1');
+        const q = (url.searchParams.get('q') ?? '').toLowerCase();
+        const province = url.searchParams.get('province') ?? '';
+
+        let list = cinemasFixture;
+        if (province) list = list.filter((c) => c.province === province);
+        if (q) {
+          list = list.filter((c) =>
+            `${c.name} ${c.streetAddress} ${c.ward} ${c.province}`.toLowerCase().includes(q),
+          );
+        }
+
+        if (!q && !province) {
+          const pageItems =
+            page === 1 ? [cinemasFixture[0], cinemasFixture[1]] : [cinemasFixture[2]];
+          return Promise.resolve(
+            cinemaPageResponse(pageItems, {
+              page,
+              limit: 12,
+              total: 3,
+              totalPages: 2,
+              hasNextPage: page === 1,
+              hasPreviousPage: page === 2,
+            }),
+          );
+        }
+
+        return Promise.resolve(
+          cinemaPageResponse(list, { page, total: list.length, totalPages: 1 }),
+        );
+      }),
+    );
+
+    const router = renderCinemasRouter('/cinemas?page=2');
+
+    // Starts on page 2 with empty search and All provinces
+    expect(await screen.findByText('CTS Han River')).toBeInTheDocument();
+    expect(screen.getByLabelText('Search cinemas')).toHaveValue('');
+
+    // Type a keyword without clicking Search, then pick a province
+    fireEvent.change(screen.getByLabelText('Search cinemas'), {
+      target: { value: '  Landmark  ' },
+    });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Province' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Ho Chi Minh City' }));
+
+    // URL applies both typed keyword + province and resets page to 1; input and results stay in sync
+    expect(await screen.findByText('CTS Landmark 81')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?q=Landmark&province=Ho+Chi+Minh+City');
+    expect(screen.getByLabelText('Search cinemas')).toHaveValue('Landmark');
+    expect(screen.queryByText('CTS Han River')).not.toBeInTheDocument();
+    expect(
+      requestedUrls.some(
+        (url) =>
+          url.includes('q=Landmark') &&
+          url.includes('province=Ho+Chi+Minh+City') &&
+          url.includes('page=1'),
+      ),
+    ).toBe(true);
+
+    // Browser Back restores ?page=2, clears the input (no stale draft resurfaced), and restores results
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByText('CTS Han River')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?page=2');
+    expect(screen.getByLabelText('Search cinemas')).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Province' })).toHaveTextContent('All provinces');
+    expect(screen.queryByText('CTS Landmark 81')).not.toBeInTheDocument();
+  });
+
   it('shows empty state with Clear filters action when filtered results are empty', async () => {
     vi.stubGlobal(
       'fetch',
