@@ -141,8 +141,16 @@ describe('Home', () => {
 
     expect(await within(nowShowingSection).findByText('Crimson Horizon')).toBeInTheDocument();
     expect(within(nowShowingSection).queryByText('Winter Echoes')).not.toBeInTheDocument();
+    expect(within(nowShowingSection).getByRole('link', { name: 'View all' })).toHaveAttribute(
+      'href',
+      '/movies?status=now_showing',
+    );
     expect(await within(comingSoonSection).findByText('Winter Echoes')).toBeInTheDocument();
     expect(within(comingSoonSection).queryByText('Crimson Horizon')).not.toBeInTheDocument();
+    expect(within(comingSoonSection).getByRole('link', { name: 'View all' })).toHaveAttribute(
+      'href',
+      '/movies?status=coming_soon',
+    );
 
     // Selecting a card opens the matching /movies/:slug route via router
     fireEvent.click(
@@ -241,6 +249,7 @@ describe('Home', () => {
       'aria-busy',
       'true',
     );
+    expect(screen.getByRole('heading', { level: 1, name: 'CTS Cinema' })).toBeInTheDocument();
     expect(screen.getByLabelText('Loading Now Showing')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByLabelText('Loading Coming Soon')).toHaveAttribute('aria-busy', 'true');
   });

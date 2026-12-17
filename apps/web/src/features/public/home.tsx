@@ -8,7 +8,7 @@ import { HorizontalScroller, MovieCard, type MovieSummary } from '@/components/m
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { HeroCarousel } from '@/features/public/hero-carousel';
+import { HERO_MIN_HEIGHT_CLASS, HeroCarousel } from '@/features/public/hero-carousel';
 import { cn } from '@/lib/cn';
 
 const HERO_LIMIT = 6;
@@ -25,9 +25,11 @@ function HeroSkeleton() {
       <Container
         className={cn(
           headerOffset,
-          'flex min-h-[500px] flex-col justify-end pb-10 md:min-h-[560px] md:pb-12 lg:min-h-[600px] lg:pb-16',
+          'flex flex-col justify-end pb-10 md:pb-12 lg:pb-16',
+          HERO_MIN_HEIGHT_CLASS,
         )}
       >
+        <h1 className="sr-only">CTS Cinema</h1>
         <div className="flex max-w-[672px] flex-col gap-4">
           <Skeleton className="h-6 w-24 rounded-full" />
           <Skeleton className="h-10 w-80 max-w-full sm:h-12" />
@@ -56,7 +58,11 @@ function HeroError({ error, isRetrying, onRetry }: HeroErrorProps) {
   return (
     <section aria-label="Featured movies" className="relative w-full bg-panel">
       <Container
-        className={cn(headerOffset, 'flex min-h-[360px] flex-col items-start justify-end pb-12')}
+        className={cn(
+          headerOffset,
+          'flex flex-col items-start justify-end pb-10 md:pb-12 lg:pb-16',
+          HERO_MIN_HEIGHT_CLASS,
+        )}
       >
         <h1 className="text-3xl font-extrabold text-foreground">CTS Cinema</h1>
         <div className="mt-4 w-full max-w-xl space-y-3">
@@ -235,7 +241,7 @@ export function Home() {
           id="now-showing-heading"
           title="Now Showing"
           subtitle="Latest screenings in theaters"
-          viewAllTo="/movies?status=now-showing"
+          viewAllTo={`/movies?status=${ListCatalogMoviesStatus.now_showing}`}
           movies={nowShowingQuery.data?.data ?? []}
           isLoading={nowShowingQuery.isPending}
           isError={nowShowingQuery.isError}
@@ -249,7 +255,7 @@ export function Home() {
           id="coming-soon-heading"
           title="Coming Soon"
           subtitle="Arriving soon at CTS Cinema"
-          viewAllTo="/movies?status=coming-soon"
+          viewAllTo={`/movies?status=${ListCatalogMoviesStatus.coming_soon}`}
           movies={comingSoonQuery.data?.data ?? []}
           isLoading={comingSoonQuery.isPending}
           isError={comingSoonQuery.isError}
