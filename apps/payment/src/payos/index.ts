@@ -8,13 +8,16 @@ export {
   type PayosSignableRequest,
 } from './payos.signature';
 export {
+  interpretPayosLinkState,
   PAYOS_ERROR_KINDS,
+  PAYOS_LINK_STATES,
   PAYOS_LINK_STATUSES,
   PayosGatewayError,
   type CreatePayosLinkInput,
   type PayosErrorKind,
   type PayosGateway,
   type PayosGatewayErrorMeta,
+  type PayosLinkState,
   type PayosLinkStatus,
   type PayosPaymentLink,
 } from './payos.types';

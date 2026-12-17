@@ -4,11 +4,10 @@ import { z } from 'zod';
 import { PAYOS_MAX_TIMEOUT_MS, PAYOS_MIN_TIMEOUT_MS } from '@/config';
 import { signPayosPaymentRequest } from './payos.signature';
 import {
-  PAYOS_LINK_STATUSES,
+  interpretPayosLinkState,
   PayosGatewayError,
   type CreatePayosLinkInput,
   type PayosGateway,
-  type PayosLinkStatus,
   type PayosPaymentLink,
 } from './payos.types';
 
@@ -46,6 +45,8 @@ const createLinkDataSchema = z.object({
   paymentLinkId: z.string().min(1),
   orderCode: z.number().int().positive(),
   amount: z.number().int().positive(),
+  amountPaid: z.number().int().nonnegative().nullish(),
+  amountRemaining: z.number().int().nonnegative().nullish(),
   status: z.string().min(1),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
 });
@@ -54,8 +55,10 @@ const getLinkDataSchema = z.object({
   id: z.string().min(1),
   orderCode: z.number().int().positive(),
   amount: z.number().int().positive(),
+  amountPaid: z.number().int().nonnegative().nullish(),
+  amountRemaining: z.number().int().nonnegative().nullish(),
   status: z.string().min(1),
-  checkoutUrl: z.url({ protocol: /^https?$/ }).optional(),
+  checkoutUrl: z.url({ protocol: /^https?$/ }).nullish(),
 });
 
 export type PayosHttpConfig = z.input<typeof configSchema> & {
@@ -144,12 +147,19 @@ export class PayosHttpAdapter implements PayosGateway {
       throw new PayosGatewayError('unavailable', 'Incomplete payment link data from PayOS');
     }
 
+    const amountPaid = linkData.data.amountPaid ?? undefined;
+    const amountRemaining = linkData.data.amountRemaining ?? undefined;
+    const rawStatus = sanitizeRawStatus(linkData.data.status);
+
     return {
       paymentLinkId: linkData.data.paymentLinkId,
       orderCode: linkData.data.orderCode,
       amount: linkData.data.amount,
-      status: normalizeLinkStatus(linkData.data.status),
+      state: interpretPayosLinkState(rawStatus, amountPaid),
+      rawStatus,
       checkoutUrl: linkData.data.checkoutUrl,
+      ...(amountPaid !== undefined ? { amountPaid } : {}),
+      ...(amountRemaining !== undefined ? { amountRemaining } : {}),
     };
   }
 
@@ -192,14 +202,21 @@ export class PayosHttpAdapter implements PayosGateway {
       throw new PayosGatewayError('unavailable', 'Incomplete payment link info from PayOS');
     }
 
+    const amountPaid = linkData.data.amountPaid ?? undefined;
+    const amountRemaining = linkData.data.amountRemaining ?? undefined;
+    const rawStatus = sanitizeRawStatus(linkData.data.status);
+
     return {
       paymentLinkId: linkData.data.id,
       orderCode: linkData.data.orderCode,
       amount: linkData.data.amount,
-      status: normalizeLinkStatus(linkData.data.status),
+      state: interpretPayosLinkState(rawStatus, amountPaid),
+      rawStatus,
       checkoutUrl:
         linkData.data.checkoutUrl ??
         `${this.checkoutBaseUrl}/${encodeURIComponent(linkData.data.id)}`,
+      ...(amountPaid !== undefined ? { amountPaid } : {}),
+      ...(amountRemaining !== undefined ? { amountRemaining } : {}),
     };
   }
 
@@ -263,10 +280,6 @@ export class PayosHttpAdapter implements PayosGateway {
   }
 }
 
-function normalizeLinkStatus(rawStatus: string): PayosLinkStatus {
-  const upper = rawStatus.toUpperCase();
-  if ((PAYOS_LINK_STATUSES as readonly string[]).includes(upper)) {
-    return upper as PayosLinkStatus;
-  }
-  return 'PENDING';
+function sanitizeRawStatus(rawStatus: string): string {
+  return rawStatus.trim().slice(0, 32);
 }

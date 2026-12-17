@@ -39,8 +39,11 @@ export class FakePayosAdapter implements PayosGateway {
       paymentLinkId,
       orderCode: input.orderCode,
       amount: input.amount,
-      status: 'PENDING',
+      state: 'pending',
+      rawStatus: 'PENDING',
       checkoutUrl: `${this.checkoutBaseUrl}/${paymentLinkId}`,
+      amountPaid: 0,
+      amountRemaining: input.amount,
     };
 
     this.links.set(input.orderCode, link);

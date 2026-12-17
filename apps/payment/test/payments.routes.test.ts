@@ -128,7 +128,8 @@ describe('POST /api/v1/payments', () => {
           paymentLinkId: 'payos_link_reconciled_001',
           orderCode: input.orderCode,
           amount: input.amount,
-          status: 'PENDING',
+          state: 'pending',
+          rawStatus: 'PENDING',
           checkoutUrl: 'https://pay.payos.vn/web/payos_link_reconciled_001',
         };
       },
@@ -136,7 +137,10 @@ describe('POST /api/v1/payments', () => {
         paymentLinkId: 'payos_link_reconciled_001',
         orderCode,
         amount: timeoutFixture.request.amount,
-        status: 'PENDING',
+        amountPaid: 0,
+        amountRemaining: timeoutFixture.request.amount,
+        state: 'pending',
+        rawStatus: 'PENDING',
         checkoutUrl: 'https://pay.payos.vn/web/payos_link_reconciled_001',
       }),
     };

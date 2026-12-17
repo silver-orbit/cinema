@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   GatewayTimeoutException,
   ServiceUnavailableException,
   type CreatePaymentBody,
@@ -10,7 +11,6 @@ import {
   formatPayosDescription,
   PayosGatewayError,
   type PayosGateway,
-  type PayosLinkStatus,
   type PayosPaymentLink,
 } from '@/payos';
 import type {
@@ -28,6 +28,7 @@ import {
 
 const INT32_MAX = 2_147_483_647;
 const MAX_CODE_COLLISION_RETRIES = 5;
+const MAX_CONCURRENCY_RECOVERY_DEPTH = 3;
 
 export type PaymentsCheckoutConfig = {
   returnUrl: string;
@@ -43,11 +44,12 @@ export type CreatePaymentResult = {
 };
 
 export interface PaymentsRepositoryPort {
+  findById(id: string): Promise<Payment | null>;
   findActiveByOrderId(orderId: string): Promise<Payment | null>;
   countByOrderId(orderId: string): Promise<number>;
   createOrFindActive(input: NewPayment): Promise<CreateOrFindPaymentResult>;
-  attachProviderLink(params: AttachProviderLinkParams): Promise<Payment>;
-  updateStatus(params: UpdatePaymentStatusParams): Promise<Payment>;
+  attachProviderLink(params: AttachProviderLinkParams): Promise<Payment | null>;
+  updateStatus(params: UpdatePaymentStatusParams): Promise<Payment | null>;
 }
 
 export class PaymentsService {
@@ -63,22 +65,71 @@ export class PaymentsService {
     const existing = await this.repository.findActiveByOrderId(input.orderId);
 
     if (existing) {
-      this.assertMatchingAmount(existing, input.amount);
-
-      if (existing.status === 'succeeded' && existing.checkoutUrl) {
-        return toResult(existing, existing.checkoutUrl);
-      }
-
-      if (existing.providerRef && existing.checkoutUrl) {
-        if (existing.expiresAt.getTime() > now.getTime()) {
-          return toResult(existing, existing.checkoutUrl);
-        }
-
-        const settled = await this.reconcileExpiredPending(existing, now);
-        if (settled) return settled;
-      }
+      return this.resolveExistingPayment(existing, input, now, 0);
     }
 
+    return this.startNewAttempt(input, now, 0);
+  }
+
+  private async resolveExistingPayment(
+    existing: Payment,
+    input: CreatePaymentInput,
+    now: Date,
+    depth: number,
+  ): Promise<CreatePaymentResult> {
+    this.assertMatchingAmount(existing, input.amount);
+
+    if (existing.status === 'succeeded') {
+      return this.toSucceededResult(existing);
+    }
+
+    const isLocallyExpired = existing.expiresAt.getTime() <= now.getTime();
+    if (existing.providerRef !== null && existing.checkoutUrl !== null && !isLocallyExpired) {
+      return toResult(existing, existing.checkoutUrl);
+    }
+
+    const remote = await this.lookupPayosLink(existing);
+    if (remote === null) {
+      if (existing.providerRef !== null) {
+        this.logger.warn(
+          {
+            paymentId: existing.id,
+            orderId: existing.orderId,
+            providerOrderCode: existing.providerOrderCode,
+            providerRef: existing.providerRef,
+          },
+          'previously attached payos link not found on reconciliation',
+        );
+        throw new ServiceUnavailableException({
+          message: 'Existing payment link could not be verified on provider',
+        });
+      }
+
+      if (!isLocallyExpired) {
+        return this.issuePayosLink(existing, input, depth);
+      }
+
+      const expired = await this.repository.updateStatus({
+        id: existing.id,
+        status: 'expired',
+        updatedAt: new Date(),
+      });
+      if (!expired) {
+        return this.resolveConcurrentUpdate(existing.id, input, depth + 1);
+      }
+
+      return this.startNewAttempt(input, new Date(), depth + 1);
+    }
+
+    return this.reconcileVerifiedRemoteLink(existing, remote, input, isLocallyExpired, depth);
+  }
+
+  private async startNewAttempt(
+    input: CreatePaymentInput,
+    now: Date,
+    depth: number,
+  ): Promise<CreatePaymentResult> {
+    this.assertRecoveryDepth(depth);
     const expiresAt = parseFutureExpiration(input.expiresAt, now);
     const { payment, created } = await this.reserveActivePayment(
       input.orderId,
@@ -87,41 +138,357 @@ export class PaymentsService {
       now,
     );
 
-    this.assertMatchingAmount(payment, input.amount);
-
-    if (payment.providerRef && payment.checkoutUrl) {
-      return toResult(payment, payment.checkoutUrl);
+    if (!created) {
+      return this.resolveExistingPayment(payment, input, new Date(), depth + 1);
     }
 
-    // Retry after an earlier timeout/crash where provider_ref was not persisted yet:
-    // reconcile against PayOS using the stable providerOrderCode before creating anything new.
-    if (!created && payment.providerOrderCode !== null) {
-      const reconciled = await this.reconcileInFlightPayment(payment, expiresAt);
-      if (reconciled) return reconciled;
+    return this.issuePayosLink(payment, input, depth);
+  }
 
-      // Previous orderCode had reached a terminal cancelled/expired/failed state on PayOS;
-      // reserve a fresh attempt outside the DB transaction before creating a new link.
-      const retryNow = new Date();
-      const fresh = await this.reserveActivePayment(
-        input.orderId,
-        input.amount,
-        expiresAt,
-        retryNow,
-      );
-      this.assertMatchingAmount(fresh.payment, input.amount);
-      if (fresh.payment.providerRef && fresh.payment.checkoutUrl) {
-        return toResult(fresh.payment, fresh.payment.checkoutUrl);
+  private async issuePayosLink(
+    payment: Payment,
+    input: CreatePaymentInput,
+    depth: number,
+  ): Promise<CreatePaymentResult> {
+    const providerOrderCode = payment.providerOrderCode;
+    if (providerOrderCode === null) {
+      throw new ServiceUnavailableException({
+        message: 'Payment record is missing provider order code',
+      });
+    }
+
+    const expiredAt = Math.floor(payment.expiresAt.getTime() / 1000);
+    if (expiredAt <= Math.floor(Date.now() / 1000)) {
+      throw new PaymentOrderExpiredException();
+    }
+
+    let link: PayosPaymentLink;
+    try {
+      link = await this.gateway.createPaymentLink({
+        orderCode: providerOrderCode,
+        amount: payment.amount,
+        description: formatPayosDescription(providerOrderCode),
+        returnUrl: this.config.returnUrl,
+        cancelUrl: this.config.cancelUrl,
+        expiredAt,
+      });
+    } catch (error) {
+      if (error instanceof PayosGatewayError && error.kind === 'duplicate') {
+        const recovered = await this.lookupPayosLink(payment);
+        if (recovered) {
+          const isLocallyExpired = payment.expiresAt.getTime() <= Date.now();
+          return this.reconcileVerifiedRemoteLink(
+            payment,
+            recovered,
+            input,
+            isLocallyExpired,
+            depth,
+          );
+        }
       }
-      return this.issuePayosLink(fresh.payment);
+      throw this.toGatewayAppException(error, payment);
     }
 
-    return this.issuePayosLink(payment);
+    this.verifyProviderLink(payment, link);
+
+    if (link.state !== 'pending' && link.state !== 'paid') {
+      this.logger.warn(
+        {
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          providerOrderCode,
+          providerState: link.state,
+          providerRawStatus: link.rawStatus,
+        },
+        'payos create link returned unexpected initial state',
+      );
+      throw new ServiceUnavailableException({
+        message: 'Payment provider returned an unexpected payment state',
+      });
+    }
+
+    const targetStatus: PaymentStatus = link.state === 'paid' ? 'succeeded' : 'pending';
+    const updated = await this.repository.attachProviderLink({
+      id: payment.id,
+      providerRef: link.paymentLinkId,
+      checkoutUrl: link.checkoutUrl,
+      status: targetStatus,
+      updatedAt: new Date(),
+    });
+
+    if (!updated) {
+      return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+    }
+
+    return toResult(updated, link.checkoutUrl);
+  }
+
+  private async reconcileVerifiedRemoteLink(
+    payment: Payment,
+    remote: PayosPaymentLink,
+    input: CreatePaymentInput,
+    isLocallyExpired: boolean,
+    depth: number,
+  ): Promise<CreatePaymentResult> {
+    this.verifyProviderLink(payment, remote);
+    const updatedAt = new Date();
+
+    switch (remote.state) {
+      case 'paid': {
+        const updated = await this.repository.attachProviderLink({
+          id: payment.id,
+          providerRef: remote.paymentLinkId,
+          checkoutUrl: remote.checkoutUrl,
+          status: 'succeeded',
+          updatedAt,
+        });
+        if (!updated) {
+          return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+        }
+        return toResult(updated, remote.checkoutUrl);
+      }
+
+      case 'expired':
+      case 'failed': {
+        const finalized =
+          payment.providerRef === null
+            ? await this.repository.attachProviderLink({
+                id: payment.id,
+                providerRef: remote.paymentLinkId,
+                checkoutUrl: remote.checkoutUrl,
+                status: remote.state,
+                updatedAt,
+              })
+            : await this.repository.updateStatus({
+                id: payment.id,
+                status: remote.state,
+                updatedAt,
+              });
+
+        if (!finalized) {
+          return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+        }
+
+        return this.startNewAttempt(input, new Date(), depth + 1);
+      }
+
+      case 'pending': {
+        if (!isLocallyExpired) {
+          const attached = await this.repository.attachProviderLink({
+            id: payment.id,
+            providerRef: remote.paymentLinkId,
+            checkoutUrl: remote.checkoutUrl,
+            status: 'pending',
+            updatedAt,
+          });
+          if (!attached) {
+            return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+          }
+          return toResult(attached, remote.checkoutUrl);
+        }
+
+        // Local expiration passed, but PayOS still holds an active PENDING link:
+        // preserve `provider_ref` if missing, keep `pending`, and refuse creating a second link.
+        if (payment.providerRef === null) {
+          const attached = await this.repository.attachProviderLink({
+            id: payment.id,
+            providerRef: remote.paymentLinkId,
+            checkoutUrl: remote.checkoutUrl,
+            status: 'pending',
+            updatedAt,
+          });
+          if (!attached) {
+            return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+          }
+        }
+
+        this.logger.warn(
+          {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            providerOrderCode: payment.providerOrderCode,
+            providerRef: remote.paymentLinkId,
+          },
+          'local payment expired while payos link remains pending',
+        );
+        throw new ConflictException({
+          message: 'Existing payment link has expired locally while still pending on provider',
+        });
+      }
+
+      case 'in_progress': {
+        if (payment.providerRef === null) {
+          const attached = await this.repository.attachProviderLink({
+            id: payment.id,
+            providerRef: remote.paymentLinkId,
+            checkoutUrl: remote.checkoutUrl,
+            status: 'pending',
+            updatedAt,
+          });
+          if (!attached) {
+            return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+          }
+        }
+
+        this.logger.warn(
+          {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            providerOrderCode: payment.providerOrderCode,
+            providerRef: remote.paymentLinkId,
+            providerRawStatus: remote.rawStatus,
+          },
+          'payos link is still processing or partially paid',
+        );
+        throw new ConflictException({
+          message: 'Existing payment is currently being processed or partially paid on provider',
+        });
+      }
+
+      case 'unknown': {
+        if (payment.providerRef === null) {
+          const attached = await this.repository.attachProviderLink({
+            id: payment.id,
+            providerRef: remote.paymentLinkId,
+            checkoutUrl: remote.checkoutUrl,
+            status: 'pending',
+            updatedAt,
+          });
+          if (!attached) {
+            return this.resolveConcurrentUpdate(payment.id, input, depth + 1);
+          }
+        }
+
+        this.logger.warn(
+          {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            providerOrderCode: payment.providerOrderCode,
+            providerRef: remote.paymentLinkId,
+            providerRawStatus: remote.rawStatus,
+          },
+          'payos returned unrecognized or incomplete payment state',
+        );
+        throw new ServiceUnavailableException({
+          message: 'Payment provider returned an unrecognized or incomplete payment state',
+        });
+      }
+    }
+  }
+
+  private async resolveConcurrentUpdate(
+    paymentId: string,
+    input: CreatePaymentInput,
+    depth: number,
+  ): Promise<CreatePaymentResult> {
+    this.assertRecoveryDepth(depth);
+    const latest = await this.repository.findById(paymentId);
+    if (!latest) {
+      throw new ServiceUnavailableException({
+        message: 'Payment record missing after concurrent update',
+      });
+    }
+
+    this.assertMatchingAmount(latest, input.amount);
+
+    if (latest.status === 'succeeded') {
+      return this.toSucceededResult(latest);
+    }
+
+    if (latest.status === 'pending') {
+      if (
+        latest.providerRef !== null &&
+        latest.checkoutUrl !== null &&
+        latest.expiresAt.getTime() > Date.now()
+      ) {
+        return toResult(latest, latest.checkoutUrl);
+      }
+
+      this.logger.warn(
+        {
+          paymentId: latest.id,
+          orderId: latest.orderId,
+          providerOrderCode: latest.providerOrderCode,
+          providerRef: latest.providerRef,
+        },
+        'concurrent update conflict on pending payment',
+      );
+      throw new ServiceUnavailableException({
+        message: 'Payment state changed concurrently',
+      });
+    }
+
+    const active = await this.repository.findActiveByOrderId(input.orderId);
+    if (active) {
+      return this.resolveExistingPayment(active, input, new Date(), depth + 1);
+    }
+
+    return this.startNewAttempt(input, new Date(), depth + 1);
+  }
+
+  private verifyProviderLink(payment: Payment, link: PayosPaymentLink): void {
+    let reason: string | undefined;
+
+    if (payment.providerOrderCode === null || link.orderCode !== payment.providerOrderCode) {
+      reason = 'order_code_mismatch';
+    } else if (link.amount !== payment.amount) {
+      reason = 'amount_mismatch';
+    } else if (payment.providerRef !== null && link.paymentLinkId !== payment.providerRef) {
+      reason = 'provider_ref_mismatch';
+    } else if (link.state === 'paid') {
+      if (link.amountPaid !== undefined && link.amountPaid !== payment.amount) {
+        reason = 'amount_paid_mismatch';
+      } else if (link.amountRemaining !== undefined && link.amountRemaining !== 0) {
+        reason = 'amount_remaining_mismatch';
+      }
+    }
+
+    if (reason) {
+      this.logger.error(
+        {
+          reason,
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          expectedOrderCode: payment.providerOrderCode,
+          actualOrderCode: link.orderCode,
+          expectedProviderRef: payment.providerRef,
+          actualProviderRef: link.paymentLinkId,
+          expectedAmount: payment.amount,
+          actualAmount: link.amount,
+          amountPaid: link.amountPaid,
+          amountRemaining: link.amountRemaining,
+          providerState: link.state,
+          providerRawStatus: link.rawStatus,
+        },
+        'payos link verification failed',
+      );
+      throw new ServiceUnavailableException({
+        message: 'Reconciled payment link failed verification',
+      });
+    }
   }
 
   private assertMatchingAmount(payment: Payment, requestedAmount: number): void {
     if (payment.amount !== requestedAmount) {
       throw new PaymentAmountMismatchException();
     }
+  }
+
+  private assertRecoveryDepth(depth: number): void {
+    if (depth > MAX_CONCURRENCY_RECOVERY_DEPTH) {
+      throw new ServiceUnavailableException({
+        message: 'Unable to settle concurrent payment updates',
+      });
+    }
+  }
+
+  private toSucceededResult(payment: Payment): CreatePaymentResult {
+    if (!payment.checkoutUrl) {
+      throw new ServiceUnavailableException({
+        message: 'Succeeded payment is missing checkout URL',
+      });
+    }
+    return toResult(payment, payment.checkoutUrl);
   }
 
   private async reserveActivePayment(
@@ -156,133 +523,6 @@ export class PaymentsService {
     });
   }
 
-  private async reconcileExpiredPending(
-    payment: Payment,
-    now: Date,
-  ): Promise<CreatePaymentResult | null> {
-    if (payment.providerOrderCode !== null) {
-      const remote = await this.lookupPayosLink(payment);
-      if (remote && mapPayosLinkStatus(remote.status) === 'succeeded') {
-        const updated = await this.repository.attachProviderLink({
-          id: payment.id,
-          providerRef: remote.paymentLinkId,
-          checkoutUrl: remote.checkoutUrl,
-          status: 'succeeded',
-          updatedAt: now,
-        });
-        return toResult(updated, remote.checkoutUrl);
-      }
-    }
-
-    await this.repository.updateStatus({
-      id: payment.id,
-      status: 'expired',
-      updatedAt: now,
-    });
-    return null;
-  }
-
-  private async reconcileInFlightPayment(
-    payment: Payment,
-    requestedExpiresAt: Date,
-  ): Promise<CreatePaymentResult | null> {
-    const remote = await this.lookupPayosLink(payment);
-    const now = new Date();
-
-    if (remote) {
-      this.assertRemoteAmount(payment, remote);
-      const mappedStatus = mapPayosLinkStatus(remote.status);
-      const updated = await this.repository.attachProviderLink({
-        id: payment.id,
-        providerRef: remote.paymentLinkId,
-        checkoutUrl: remote.checkoutUrl,
-        status: mappedStatus,
-        updatedAt: now,
-      });
-
-      if (mappedStatus === 'pending' || mappedStatus === 'succeeded') {
-        return toResult(updated, remote.checkoutUrl);
-      }
-
-      // Remote link exists on PayOS in a terminal failed/expired state; caller may proceed
-      // with a new orderCode attempt as long as requestedExpiresAt is still valid.
-      parseFutureExpiration(requestedExpiresAt.toISOString(), now);
-      return null;
-    }
-
-    // PayOS confirmed `orderCode` does not exist (`null`): safe to submit with the same code.
-    if (payment.expiresAt.getTime() <= now.getTime()) {
-      await this.repository.updateStatus({
-        id: payment.id,
-        status: 'expired',
-        updatedAt: now,
-      });
-      return null;
-    }
-
-    return this.issuePayosLink(payment);
-  }
-
-  private async issuePayosLink(payment: Payment): Promise<CreatePaymentResult> {
-    const providerOrderCode = payment.providerOrderCode;
-    if (providerOrderCode === null) {
-      throw new ServiceUnavailableException({
-        message: 'Payment record is missing provider order code',
-      });
-    }
-
-    const expiredAt = Math.floor(payment.expiresAt.getTime() / 1000);
-    if (expiredAt <= Math.floor(Date.now() / 1000)) {
-      await this.repository.updateStatus({
-        id: payment.id,
-        status: 'expired',
-        updatedAt: new Date(),
-      });
-      throw new PaymentOrderExpiredException();
-    }
-
-    let link: PayosPaymentLink;
-    try {
-      link = await this.gateway.createPaymentLink({
-        orderCode: providerOrderCode,
-        amount: payment.amount,
-        description: formatPayosDescription(providerOrderCode),
-        returnUrl: this.config.returnUrl,
-        cancelUrl: this.config.cancelUrl,
-        expiredAt,
-      });
-    } catch (error) {
-      if (error instanceof PayosGatewayError && error.kind === 'duplicate') {
-        const recovered = await this.lookupPayosLink(payment);
-        if (recovered) {
-          this.assertRemoteAmount(payment, recovered);
-          const mappedStatus = mapPayosLinkStatus(recovered.status);
-          if (mappedStatus === 'pending' || mappedStatus === 'succeeded') {
-            const attached = await this.repository.attachProviderLink({
-              id: payment.id,
-              providerRef: recovered.paymentLinkId,
-              checkoutUrl: recovered.checkoutUrl,
-              status: mappedStatus,
-              updatedAt: new Date(),
-            });
-            return toResult(attached, recovered.checkoutUrl);
-          }
-        }
-      }
-      throw this.toGatewayAppException(error, payment);
-    }
-
-    const updated = await this.repository.attachProviderLink({
-      id: payment.id,
-      providerRef: link.paymentLinkId,
-      checkoutUrl: link.checkoutUrl,
-      status: mapPayosLinkStatus(link.status),
-      updatedAt: new Date(),
-    });
-
-    return toResult(updated, link.checkoutUrl);
-  }
-
   private async lookupPayosLink(payment: Payment): Promise<PayosPaymentLink | null> {
     if (payment.providerOrderCode === null) return null;
 
@@ -290,22 +530,6 @@ export class PaymentsService {
       return await this.gateway.getPaymentLink(payment.providerOrderCode);
     } catch (error) {
       throw this.toGatewayAppException(error, payment);
-    }
-  }
-
-  private assertRemoteAmount(payment: Payment, remote: PayosPaymentLink): void {
-    if (remote.amount !== payment.amount) {
-      this.logger.error(
-        {
-          paymentId: payment.id,
-          orderId: payment.orderId,
-          providerOrderCode: payment.providerOrderCode,
-        },
-        'payos reconciled link amount mismatch',
-      );
-      throw new ServiceUnavailableException({
-        message: 'Reconciled payment link does not match expected amount',
-      });
     }
   }
 
@@ -340,22 +564,6 @@ export class PaymentsService {
       'unexpected payment provider failure',
     );
     return new ServiceUnavailableException({ message: 'Payment provider unavailable' });
-  }
-}
-
-export function mapPayosLinkStatus(status: PayosLinkStatus): PaymentStatus {
-  switch (status) {
-    case 'PAID':
-      return 'succeeded';
-    case 'EXPIRED':
-      return 'expired';
-    case 'CANCELLED':
-    case 'FAILED':
-      return 'failed';
-    case 'PENDING':
-    case 'PROCESSING':
-    case 'UNDERPAID':
-      return 'pending';
   }
 }
 

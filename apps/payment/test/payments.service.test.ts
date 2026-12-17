@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger, GatewayTimeoutException, ServiceUnavailableException } from '@repo/backend';
+import {
+  ConflictException,
+  createLogger,
+  GatewayTimeoutException,
+  ServiceUnavailableException,
+} from '@repo/backend';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadEnv, SERVICE_NAME } from '@/config';
 import {
@@ -8,6 +13,7 @@ import {
   PaymentsService,
 } from '@/modules/payments';
 import {
+  derivePayosOrderCode,
   FakePayosAdapter,
   PayosGatewayError,
   type CreatePayosLinkInput,
@@ -111,12 +117,14 @@ describe('PaymentsService', () => {
     const createSpy = vi.fn<PayosGateway['createPaymentLink']>(async (input) => {
       createdInput = input;
       if (shouldTimeout) {
-        // Simulate PayOS having created the link before the client timed out.
         remoteLink = {
           paymentLinkId: `payos_${input.orderCode}`,
           orderCode: input.orderCode,
           amount: input.amount,
-          status: 'PENDING',
+          state: 'pending',
+          rawStatus: 'PENDING',
+          amountPaid: 0,
+          amountRemaining: input.amount,
           checkoutUrl: `https://pay.payos.vn/web/payos_${input.orderCode}`,
         };
         throw new PayosGatewayError('timeout', 'PayOS request timed out');
@@ -158,6 +166,309 @@ describe('PaymentsService', () => {
     });
   });
 
+  it('distinguishes unknown provider status from confirmed PENDING on retry without providerRef', async () => {
+    const orderId = randomUUID();
+    const orderCode = derivePayosOrderCode(orderId, 0);
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId,
+        amount: 150_000,
+        provider: 'payos',
+        providerOrderCode: orderCode,
+        providerRef: null,
+        checkoutUrl: null,
+        status: 'pending',
+        expiresAt: new Date('2026-12-17T03:15:00.000Z'),
+        createdAt: new Date('2026-12-17T02:58:00.000Z'),
+        updatedAt: new Date('2026-12-17T02:58:00.000Z'),
+      },
+    ]);
+    const createSpy = vi.fn<PayosGateway['createPaymentLink']>();
+    const gateway: PayosGateway = {
+      createPaymentLink: createSpy,
+      getPaymentLink: vi.fn<PayosGateway['getPaymentLink']>(async () => ({
+        paymentLinkId: 'payos_weird_1',
+        orderCode,
+        amount: 150_000,
+        state: 'unknown',
+        rawStatus: 'WAITING_BANK',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_weird_1',
+      })),
+    };
+    const service = new PaymentsService(repository, gateway, CHECKOUT_CONFIG, TEST_LOGGER);
+
+    await expect(
+      service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:15:00.000Z',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(repository.payments).toHaveLength(1);
+    expect(repository.payments[0]?.status).toBe('pending');
+    expect(repository.payments[0]?.providerRef).toBe('payos_weird_1');
+  });
+
+  it('keeps status pending and refuses a second link when local expiresAt passed but PayOS GET still returns PENDING', async () => {
+    const repository = createFakePaymentsRepository();
+    const createSpy = vi.fn<PayosGateway['createPaymentLink']>(async (input) => ({
+      paymentLinkId: `payos_${input.orderCode}`,
+      orderCode: input.orderCode,
+      amount: input.amount,
+      state: 'pending',
+      rawStatus: 'PENDING',
+      checkoutUrl: `https://pay.payos.vn/web/payos_${input.orderCode}`,
+    }));
+    const getSpy = vi.fn<PayosGateway['getPaymentLink']>(async (orderCode) => ({
+      paymentLinkId: `payos_${orderCode}`,
+      orderCode,
+      amount: 150_000,
+      amountPaid: 0,
+      amountRemaining: 150_000,
+      state: 'pending',
+      rawStatus: 'PENDING',
+      checkoutUrl: `https://pay.payos.vn/web/payos_${orderCode}`,
+    }));
+    const service = new PaymentsService(
+      repository,
+      { createPaymentLink: createSpy, getPaymentLink: getSpy },
+      CHECKOUT_CONFIG,
+      TEST_LOGGER,
+    );
+
+    const orderId = randomUUID();
+    await service.createCheckout({
+      orderId,
+      amount: 150_000,
+      expiresAt: '2026-12-17T03:05:00.000Z',
+    });
+
+    // Advance past local expiration while PayOS still reports PENDING.
+    vi.setSystemTime(new Date('2026-12-17T03:10:00.000Z'));
+
+    await expect(
+      service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:25:00.000Z',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(repository.payments).toHaveLength(1);
+    expect(repository.payments[0]?.status).toBe('pending');
+  });
+
+  it('keeps status pending and refuses a second link when local expiresAt passed and PayOS GET returns unknown status', async () => {
+    const orderId = randomUUID();
+    const orderCode = derivePayosOrderCode(orderId, 0);
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId,
+        amount: 150_000,
+        provider: 'payos',
+        providerOrderCode: orderCode,
+        providerRef: 'payos_saved_ref',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_saved_ref',
+        status: 'pending',
+        expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+        createdAt: new Date('2026-12-17T02:40:00.000Z'),
+        updatedAt: new Date('2026-12-17T02:40:00.000Z'),
+      },
+    ]);
+    const createSpy = vi.fn<PayosGateway['createPaymentLink']>();
+    const gateway: PayosGateway = {
+      createPaymentLink: createSpy,
+      getPaymentLink: vi.fn<PayosGateway['getPaymentLink']>(async () => ({
+        paymentLinkId: 'payos_saved_ref',
+        orderCode,
+        amount: 150_000,
+        state: 'unknown',
+        rawStatus: 'CHANNEL_CUSTOM_HOLD',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_saved_ref',
+      })),
+    };
+    const service = new PaymentsService(repository, gateway, CHECKOUT_CONFIG, TEST_LOGGER);
+
+    await expect(
+      service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:20:00.000Z',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(repository.payments).toHaveLength(1);
+    expect(repository.payments[0]?.status).toBe('pending');
+  });
+
+  it('transitions to expired and creates a fresh attempt only when PayOS confirms terminal state with 0 paid', async () => {
+    const orderId = randomUUID();
+    const firstCode = derivePayosOrderCode(orderId, 0);
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId,
+        amount: 150_000,
+        provider: 'payos',
+        providerOrderCode: firstCode,
+        providerRef: 'payos_old_1',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_old_1',
+        status: 'pending',
+        expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+        createdAt: new Date('2026-12-17T02:40:00.000Z'),
+        updatedAt: new Date('2026-12-17T02:40:00.000Z'),
+      },
+    ]);
+    const createSpy = vi.fn<PayosGateway['createPaymentLink']>(async (input) => ({
+      paymentLinkId: `payos_new_${input.orderCode}`,
+      orderCode: input.orderCode,
+      amount: input.amount,
+      state: 'pending',
+      rawStatus: 'PENDING',
+      checkoutUrl: `https://pay.payos.vn/web/payos_new_${input.orderCode}`,
+    }));
+    const gateway: PayosGateway = {
+      createPaymentLink: createSpy,
+      getPaymentLink: vi.fn<PayosGateway['getPaymentLink']>(async () => ({
+        paymentLinkId: 'payos_old_1',
+        orderCode: firstCode,
+        amount: 150_000,
+        amountPaid: 0,
+        amountRemaining: 150_000,
+        state: 'expired',
+        rawStatus: 'EXPIRED',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_old_1',
+      })),
+    };
+    const service = new PaymentsService(repository, gateway, CHECKOUT_CONFIG, TEST_LOGGER);
+
+    const next = await service.createCheckout({
+      orderId,
+      amount: 150_000,
+      expiresAt: '2026-12-17T03:20:00.000Z',
+    });
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(repository.payments).toHaveLength(2);
+    expect(repository.payments[0]?.status).toBe('expired');
+    expect(repository.payments[1]).toMatchObject({
+      id: next.paymentId,
+      status: 'pending',
+      providerOrderCode: derivePayosOrderCode(orderId, 1),
+    });
+  });
+
+  it.each([
+    {
+      caseName: 'mismatched orderCode',
+      makeRemote: (orderCode: number): PayosPaymentLink => ({
+        paymentLinkId: 'payos_paid_1',
+        orderCode: orderCode + 1,
+        amount: 150_000,
+        amountPaid: 150_000,
+        amountRemaining: 0,
+        state: 'paid',
+        rawStatus: 'PAID',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_paid_1',
+      }),
+    },
+    {
+      caseName: 'mismatched paymentLinkId vs saved providerRef',
+      makeRemote: (orderCode: number): PayosPaymentLink => ({
+        paymentLinkId: 'payos_different_link_id',
+        orderCode,
+        amount: 150_000,
+        amountPaid: 150_000,
+        amountRemaining: 0,
+        state: 'paid',
+        rawStatus: 'PAID',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_different_link_id',
+      }),
+    },
+    {
+      caseName: 'mismatched total amount',
+      makeRemote: (orderCode: number): PayosPaymentLink => ({
+        paymentLinkId: 'payos_paid_1',
+        orderCode,
+        amount: 120_000,
+        amountPaid: 120_000,
+        amountRemaining: 0,
+        state: 'paid',
+        rawStatus: 'PAID',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_paid_1',
+      }),
+    },
+    {
+      caseName: 'underpaid amountPaid on PAID status',
+      makeRemote: (orderCode: number): PayosPaymentLink => ({
+        paymentLinkId: 'payos_paid_1',
+        orderCode,
+        amount: 150_000,
+        amountPaid: 100_000,
+        amountRemaining: 0,
+        state: 'paid',
+        rawStatus: 'PAID',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_paid_1',
+      }),
+    },
+    {
+      caseName: 'non-zero amountRemaining on PAID status',
+      makeRemote: (orderCode: number): PayosPaymentLink => ({
+        paymentLinkId: 'payos_paid_1',
+        orderCode,
+        amount: 150_000,
+        amountPaid: 150_000,
+        amountRemaining: 10_000,
+        state: 'paid',
+        rawStatus: 'PAID',
+        checkoutUrl: 'https://pay.payos.vn/web/payos_paid_1',
+      }),
+    },
+  ])(
+    'refuses to record succeeded and keeps pending when PAID link fails verification ($caseName)',
+    async ({ makeRemote }) => {
+      const orderId = randomUUID();
+      const orderCode = derivePayosOrderCode(orderId, 0);
+      const repository = createFakePaymentsRepository([
+        {
+          id: randomUUID(),
+          orderId,
+          amount: 150_000,
+          provider: 'payos',
+          providerOrderCode: orderCode,
+          providerRef: 'payos_paid_1',
+          checkoutUrl: 'https://pay.payos.vn/web/payos_paid_1',
+          status: 'pending',
+          expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+          createdAt: new Date('2026-12-17T02:40:00.000Z'),
+          updatedAt: new Date('2026-12-17T02:40:00.000Z'),
+        },
+      ]);
+      const gateway: PayosGateway = {
+        createPaymentLink: vi.fn(),
+        getPaymentLink: vi.fn(async () => makeRemote(orderCode)),
+      };
+      const service = new PaymentsService(repository, gateway, CHECKOUT_CONFIG, TEST_LOGGER);
+
+      await expect(
+        service.createCheckout({
+          orderId,
+          amount: 150_000,
+          expiresAt: '2026-12-17T03:20:00.000Z',
+        }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+      expect(repository.payments).toHaveLength(1);
+      expect(repository.payments[0]?.status).toBe('pending');
+    },
+  );
+
   it('retries creation with the same providerOrderCode when reconciliation confirms PayOS has no record', async () => {
     const repository = createFakePaymentsRepository();
     let failFirstCreate = true;
@@ -171,7 +482,8 @@ describe('PaymentsService', () => {
         paymentLinkId: `payos_retry_${input.orderCode}`,
         orderCode: input.orderCode,
         amount: input.amount,
-        status: 'PENDING',
+        state: 'pending',
+        rawStatus: 'PENDING',
         checkoutUrl: `https://pay.payos.vn/web/payos_retry_${input.orderCode}`,
       };
     });

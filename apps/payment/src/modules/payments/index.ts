@@ -21,7 +21,6 @@ export {
 } from './payments.errors';
 export { createPaymentsModule, type PaymentsModuleDeps } from './payments.module';
 export {
-  mapPayosLinkStatus,
   PaymentsService,
   type CreatePaymentInput,
   type CreatePaymentResult,

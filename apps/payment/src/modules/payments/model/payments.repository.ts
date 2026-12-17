@@ -54,6 +54,11 @@ export class PaymentsRepository {
     return db<PaymentRow>('payments');
   }
 
+  async findById(id: string): Promise<Payment | null> {
+    const row = await this.payments().where({ id }).first<PaymentRow>(PAYMENT_COLUMNS);
+    return row ? toPayment(row) : null;
+  }
+
   async findActiveByOrderId(orderId: string): Promise<Payment | null> {
     const row = await this.payments()
       .where({ order_id: orderId })
@@ -114,9 +119,17 @@ export class PaymentsRepository {
     }
   }
 
-  async attachProviderLink(params: AttachProviderLinkParams): Promise<Payment> {
+  /**
+   * Atomically attaches provider link metadata and updates status only while the row is still
+   * `pending` (and `provider_ref` is unset or matches). Returns `null` if another request
+   * concurrently finalized or updated the row.
+   */
+  async attachProviderLink(params: AttachProviderLinkParams): Promise<Payment | null> {
     const [updated] = await this.payments()
-      .where({ id: params.id })
+      .where({ id: params.id, status: 'pending' })
+      .andWhere((qb) => {
+        qb.whereNull('provider_ref').orWhere('provider_ref', params.providerRef);
+      })
       .update({
         provider_ref: params.providerRef,
         checkout_url: params.checkoutUrl,
@@ -125,27 +138,23 @@ export class PaymentsRepository {
       })
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
-    if (!updated) {
-      throw new Error(`Payment ${params.id} not found when attaching provider link`);
-    }
-
-    return toPayment(updated);
+    return updated ? toPayment(updated) : null;
   }
 
-  async updateStatus(params: UpdatePaymentStatusParams): Promise<Payment> {
+  /**
+   * Atomically transitions status from `pending` to `params.status`. Returns `null` if the row
+   * is no longer `pending` (for example, concurrently marked `succeeded`).
+   */
+  async updateStatus(params: UpdatePaymentStatusParams): Promise<Payment | null> {
     const [updated] = await this.payments()
-      .where({ id: params.id })
+      .where({ id: params.id, status: 'pending' })
       .update({
         status: params.status,
         updated_at: params.updatedAt,
       })
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
-    if (!updated) {
-      throw new Error(`Payment ${params.id} not found when updating status`);
-    }
-
-    return toPayment(updated);
+    return updated ? toPayment(updated) : null;
   }
 }
 

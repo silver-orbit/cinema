@@ -17,6 +17,11 @@ export function createFakePaymentsRepository(
   return {
     payments,
 
+    async findById(id) {
+      const target = payments.find((item) => item.id === id);
+      return target ? clonePayment(target) : null;
+    },
+
     async findActiveByOrderId(orderId) {
       const active = payments
         .filter(
@@ -66,9 +71,14 @@ export function createFakePaymentsRepository(
     },
 
     async attachProviderLink(params) {
-      const target = payments.find((item) => item.id === params.id);
+      const target = payments.find(
+        (item) =>
+          item.id === params.id &&
+          item.status === 'pending' &&
+          (item.providerRef === null || item.providerRef === params.providerRef),
+      );
       if (!target) {
-        throw new Error(`Payment ${params.id} not found`);
+        return null;
       }
 
       target.providerRef = params.providerRef;
@@ -79,9 +89,9 @@ export function createFakePaymentsRepository(
     },
 
     async updateStatus(params) {
-      const target = payments.find((item) => item.id === params.id);
+      const target = payments.find((item) => item.id === params.id && item.status === 'pending');
       if (!target) {
-        throw new Error(`Payment ${params.id} not found`);
+        return null;
       }
 
       target.status = params.status;

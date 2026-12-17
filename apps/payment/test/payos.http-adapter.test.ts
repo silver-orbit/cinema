@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   derivePayosOrderCode,
   formatPayosDescription,
+  interpretPayosLinkState,
   PayosGatewayError,
   PayosHttpAdapter,
   signPayosPaymentRequest,
@@ -26,7 +27,7 @@ function createMockHttpClient(
   } as unknown as AxiosInstance;
 }
 
-describe('PayOS signature & deterministic codes', () => {
+describe('PayOS signature, deterministic codes & state interpretation', () => {
   it('derives stable 13-digit safe integer order codes per (orderId, attempt)', () => {
     const orderId = '0194f0c2-7e3a-7b8a-9c1d-1234567890ab';
     const first = derivePayosOrderCode(orderId, 0);
@@ -49,17 +50,35 @@ describe('PayOS signature & deterministic codes', () => {
     const payload = {
       amount: 150_000,
       cancelUrl: 'https://cinema.local/cancel',
-      description: 'DH3456789',
+      description: 'DH7890123',
       orderCode: 1234567890123,
       returnUrl: 'https://cinema.local/return',
     };
     const expected = createHmac('sha256', TEST_CONFIG.checksumKey)
       .update(
-        'amount=150000&cancelUrl=https://cinema.local/cancel&description=DH3456789&orderCode=1234567890123&returnUrl=https://cinema.local/return',
+        'amount=150000&cancelUrl=https://cinema.local/cancel&description=DH7890123&orderCode=1234567890123&returnUrl=https://cinema.local/return',
       )
       .digest('hex');
 
     expect(signPayosPaymentRequest(payload, TEST_CONFIG.checksumKey)).toBe(expected);
+  });
+
+  it('distinguishes confirmed PENDING, in-progress, terminal unpaid, and unknown states', () => {
+    expect(interpretPayosLinkState('PENDING')).toBe('pending');
+    expect(interpretPayosLinkState('PENDING', 0)).toBe('pending');
+    expect(interpretPayosLinkState('PENDING', 50_000)).toBe('in_progress');
+    expect(interpretPayosLinkState('PROCESSING', 0)).toBe('in_progress');
+    expect(interpretPayosLinkState('UNDERPAID', 50_000)).toBe('in_progress');
+    expect(interpretPayosLinkState('PAID', 150_000)).toBe('paid');
+    expect(interpretPayosLinkState('EXPIRED', 0)).toBe('expired');
+    expect(interpretPayosLinkState('CANCELLED', 0)).toBe('failed');
+    expect(interpretPayosLinkState('FAILED', 0)).toBe('failed');
+    // Missing amountPaid or partial money on terminal statuses must NOT resolve as unpaid terminal.
+    expect(interpretPayosLinkState('EXPIRED', undefined)).toBe('unknown');
+    expect(interpretPayosLinkState('CANCELLED', undefined)).toBe('unknown');
+    expect(interpretPayosLinkState('EXPIRED', 20_000)).toBe('in_progress');
+    // Unknown status strings must never fall back to confirmed 'pending'.
+    expect(interpretPayosLinkState('WAITING_BANK', 0)).toBe('unknown');
   });
 });
 
@@ -81,7 +100,7 @@ describe('PayosHttpAdapter', () => {
     }
   });
 
-  it('sends signed request with timeout and auth headers and maps checkoutUrl', async () => {
+  it('sends signed request with timeout and auth headers and maps normalized state', async () => {
     const requests: AxiosRequestConfig[] = [];
     const httpClient = createMockHttpClient(async (config) => {
       requests.push(config);
@@ -104,7 +123,7 @@ describe('PayosHttpAdapter', () => {
     const link = await adapter.createPaymentLink({
       orderCode: 1234567890123,
       amount: 150_000,
-      description: 'DH3456789',
+      description: 'DH7890123',
       returnUrl: 'https://cinema.local/return',
       cancelUrl: 'https://cinema.local/cancel',
       expiredAt: 1_900_000_000,
@@ -114,9 +133,12 @@ describe('PayosHttpAdapter', () => {
       paymentLinkId: '124c33293c934a85be5b7f8761a27a07',
       orderCode: 1234567890123,
       amount: 150_000,
-      status: 'PENDING',
+      state: 'pending',
+      rawStatus: 'PENDING',
       checkoutUrl: 'https://pay.payos.vn/web/124c33293c934a85be5b7f8761a27a07',
     });
+    expect(link.amountPaid).toBeUndefined();
+    expect(link.amountRemaining).toBeUndefined();
 
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
@@ -131,7 +153,7 @@ describe('PayosHttpAdapter', () => {
     expect(requests[0]?.data).toMatchObject({
       orderCode: 1234567890123,
       amount: 150_000,
-      description: 'DH3456789',
+      description: 'DH7890123',
       returnUrl: 'https://cinema.local/return',
       cancelUrl: 'https://cinema.local/cancel',
       expiredAt: 1_900_000_000,
@@ -139,7 +161,7 @@ describe('PayosHttpAdapter', () => {
     expect((requests[0]?.data as { signature: string }).signature).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it('reconciles existing link via GET /v2/payment-requests/{orderCode} and returns null on 404 or 101', async () => {
+  it('reconciles existing link via GET without defaulting missing settlement amounts to 0', async () => {
     const adapter = new PayosHttpAdapter({
       ...TEST_CONFIG,
       httpClient: createMockHttpClient(async () => ({
@@ -150,6 +172,8 @@ describe('PayosHttpAdapter', () => {
             id: 'link_abc_123',
             orderCode: 1234567890123,
             amount: 150_000,
+            amountPaid: 150_000,
+            amountRemaining: 0,
             status: 'PAID',
           },
         },
@@ -160,9 +184,42 @@ describe('PayosHttpAdapter', () => {
       paymentLinkId: 'link_abc_123',
       orderCode: 1234567890123,
       amount: 150_000,
-      status: 'PAID',
+      amountPaid: 150_000,
+      amountRemaining: 0,
+      state: 'paid',
+      rawStatus: 'PAID',
       checkoutUrl: 'https://pay.payos.vn/web/link_abc_123',
     });
+
+    const unknownStatusAdapter = new PayosHttpAdapter({
+      ...TEST_CONFIG,
+      httpClient: createMockHttpClient(async () => ({
+        data: {
+          code: '00',
+          desc: 'success',
+          data: {
+            id: 'link_unknown_1',
+            orderCode: 1234567890123,
+            amount: 150_000,
+            amountPaid: null,
+            amountRemaining: null,
+            status: 'BANK_VERIFYING',
+          },
+        },
+      })),
+    });
+
+    const unknownLink = await unknownStatusAdapter.getPaymentLink(1234567890123);
+    expect(unknownLink).toEqual({
+      paymentLinkId: 'link_unknown_1',
+      orderCode: 1234567890123,
+      amount: 150_000,
+      state: 'unknown',
+      rawStatus: 'BANK_VERIFYING',
+      checkoutUrl: 'https://pay.payos.vn/web/link_unknown_1',
+    });
+    expect(unknownLink?.amountPaid).toBeUndefined();
+    expect(unknownLink?.amountRemaining).toBeUndefined();
 
     const notFoundAdapter = new PayosHttpAdapter({
       ...TEST_CONFIG,
@@ -201,7 +258,7 @@ describe('PayosHttpAdapter', () => {
       await timeoutAdapter.createPaymentLink({
         orderCode: 1234567890123,
         amount: 150_000,
-        description: 'DH3456789',
+        description: 'DH7890123',
         returnUrl: 'https://cinema.local/return',
         cancelUrl: 'https://cinema.local/cancel',
         expiredAt: 1_900_000_000,
@@ -230,7 +287,7 @@ describe('PayosHttpAdapter', () => {
       duplicateAdapter.createPaymentLink({
         orderCode: 1234567890123,
         amount: 150_000,
-        description: 'DH3456789',
+        description: 'DH7890123',
         returnUrl: 'https://cinema.local/return',
         cancelUrl: 'https://cinema.local/cancel',
         expiredAt: 1_900_000_000,
@@ -254,7 +311,7 @@ describe('PayosHttpAdapter', () => {
       authConfigAdapter.createPaymentLink({
         orderCode: 1234567890123,
         amount: 150_000,
-        description: 'DH3456789',
+        description: 'DH7890123',
         returnUrl: 'https://cinema.local/return',
         cancelUrl: 'https://cinema.local/cancel',
         expiredAt: 1_900_000_000,

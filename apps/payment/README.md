@@ -74,9 +74,10 @@ curl -X POST http://localhost:3001/api/v1/payments \
 
 | Bảng | Mô tả |
 | --- | --- |
-| `payments` | Thanh toán của từng đơn: `order_id`, `amount`, `provider`, `provider_order_code` (`UNIQUE`), `provider_ref` (`paymentLinkId`), `checkout_url`, `status` (`pending`/`succeeded`/`failed`/`expired`), `expires_at` |
+| `payments` | Thanh toán của từng đơn: `order_id`, `amount`, `provider`, `provider_order_code` (`UNIQUE`), `provider_ref` (`paymentLinkId`), `checkout_url`, `status` (`CHECK`: `pending`/`succeeded`/`failed`/`expired`), `expires_at` |
 | `provider_events` | Sự kiện đã nhận từ cổng thanh toán, khóa theo id để chống xử lý trùng |
 
 ## Test
 
-`npm test` chạy unit/HTTP test bằng Vitest với repository giả lập trong bộ nhớ (`test/fakes/`) và `FakePayosAdapter` / mock HTTP client, không cần Postgres hay mạng ngoài.
+- `npm test`: chạy unit/HTTP test bằng Vitest với repository giả lập trong bộ nhớ (`test/fakes/`) và `FakePayosAdapter` / mock HTTP client, không cần Postgres hay mạng ngoài.
+- `npm run test:int`: chạy integration test trên PostgreSQL thật (`TEST_DATABASE_URL`, tạo schema riêng `payment_test_*` cho mỗi file test) với `FakePayosAdapter`, kiểm tra `payments_status_check`, retry cùng `orderId` và chống ghi đè khi cập nhật đồng thời.
