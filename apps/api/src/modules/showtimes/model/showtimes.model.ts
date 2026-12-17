@@ -25,3 +25,15 @@ export type Showtime = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+/** Admin schedule filters; `from` and `to` are inclusive business dates. */
+export type ListShowtimesParams = {
+  page: number;
+  limit: number;
+  from: string;
+  to: string;
+  cinemaId?: string;
+  roomId?: string;
+  movieId?: string;
+  status?: ShowtimeStatus;
+};

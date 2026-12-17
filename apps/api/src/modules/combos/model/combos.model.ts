@@ -26,6 +26,45 @@ export type CinemaCombo = {
   updatedAt: Date;
 };
 
+export type CinemaComboOffering = CinemaCombo & {
+  code: string;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  catalogPrice: number;
+  comboStatus: ComboStatus;
+  /** Effective selling price at this cinema (`priceOverride ?? catalogPrice`); 0 is valid. */
+  effectivePrice: number;
+};
+
+export type PublicCinemaCombo = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  /** Effective selling price at this cinema; 0 is valid. */
+  effectivePrice: number;
+};
+
+export const CINEMA_COMBO_EDITABLE_FIELDS = [
+  'active',
+  'priceOverride',
+] as const satisfies readonly (keyof CinemaCombo)[];
+export type CinemaComboEditableField = (typeof CINEMA_COMBO_EDITABLE_FIELDS)[number];
+
+export type UpsertCinemaComboInput = Pick<CinemaCombo, CinemaComboEditableField>;
+
+export type ListCinemaCombosParams = {
+  page: number;
+  limit: number;
+};
+
+export type ListPublicCinemaCombosParams = {
+  page: number;
+  limit: number;
+};
+
 export const COMBO_SORT_FIELDS = ['createdAt', 'code', 'name', 'price'] as const;
 export type ComboSortField = (typeof COMBO_SORT_FIELDS)[number];
 
