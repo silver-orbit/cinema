@@ -757,6 +757,24 @@ describe('LayoutEditorPage', () => {
     ).toBeInTheDocument();
   });
 
+  it.each(['/rooms/r1', '/seat-types'])(
+    'offers retry when %s fails even though the draft loaded',
+    async (endpoint) => {
+      let failing = true;
+      mockApi({
+        onRequest: (url) =>
+          failing && new URL(url, 'http://localhost').pathname.endsWith(endpoint)
+            ? jsonResponse({ success: false, message: 'down' }, 500)
+            : undefined,
+      });
+      renderPage();
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      failing = false;
+      fireEvent.click(retry);
+      expect(await screen.findByText('Draft v2')).toBeInTheDocument();
+    },
+  );
+
   it('retry after a load error refetches only enabled queries (staff)', async () => {
     const fetchMock = mockApi({
       onRequest: (url) =>

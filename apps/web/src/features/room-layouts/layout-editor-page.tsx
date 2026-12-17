@@ -384,9 +384,11 @@ export function LayoutEditorPage() {
     (canManage ? draftQuery.error : null) ??
     seatTypesQuery.error ??
     (needPublished ? publishedQuery.error : null);
-  // With a baseline already adopted the editor stays mounted — fetch failures
-  // (e.g. a failed reload, which also flips query error state) show inline.
-  if (loadError && baseline === null) {
+  // A draft can arrive before the room or seat types. Only keep the editor
+  // mounted after a failed refresh when all required data is already available.
+  const room = roomQuery.data?.data;
+  const ready = baseline !== null && room !== undefined && seatTypesQuery.data !== undefined;
+  if (loadError && !ready) {
     return (
       <Alert variant="error">
         <OctagonXIcon aria-hidden="true" />
@@ -415,11 +417,10 @@ export function LayoutEditorPage() {
     (canManage && draftQuery.isLoading) ||
     seatTypesQuery.isLoading ||
     (needPublished && publishedQuery.isLoading) ||
-    baseline === null;
+    !ready;
 
   if (loading) return <PageLoading />;
 
-  const room = roomQuery.data!.data;
   const statusLabel =
     baseline.kind === 'draft'
       ? `Draft v${baseline.version}`
