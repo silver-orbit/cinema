@@ -1,0 +1,31 @@
+import { z } from 'zod';
+import type { SeatType, UpdateSeatTypeRequest } from '@/api/generated/model';
+
+const dimension = z.number().int().min(1, 'Use 1–4').max(4, 'Use 1–4');
+
+export const seatTypeFormSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(1, 'Enter a code')
+    .max(32, 'Use at most 32 characters')
+    .regex(/^[A-Z][A-Z0-9_]*$/, 'Start with a letter; use letters, digits and underscores'),
+  name: z.string().trim().min(1, 'Enter a name').max(100, 'Use at most 100 characters'),
+  width: dimension,
+  maxOccupancy: dimension,
+});
+
+export type SeatTypeFormValues = z.infer<typeof seatTypeFormSchema>;
+
+/** PATCH body: only the fields that differ from the original. */
+export function diffSeatType(
+  original: SeatType,
+  values: SeatTypeFormValues,
+): UpdateSeatTypeRequest {
+  const patch: UpdateSeatTypeRequest = {};
+  if (values.name !== original.name) patch.name = values.name;
+  if (values.width !== original.width) patch.width = values.width;
+  if (values.maxOccupancy !== original.maxOccupancy) patch.maxOccupancy = values.maxOccupancy;
+  return patch;
+}

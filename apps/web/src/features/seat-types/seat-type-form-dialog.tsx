@@ -1,0 +1,286 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { Loader2Icon, OctagonXIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { toast } from 'sonner';
+import { ApiError } from '@/api/client';
+import { getErrorMessage, toFieldErrors } from '@/api/errors';
+import {
+  getListSeatTypesQueryKey,
+  useCreateSeatType,
+  useUpdateSeatType,
+} from '@/api/generated/endpoints/seat-types/seat-types';
+import { ErrorCode, type SeatType } from '@/api/generated/model';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  diffSeatType,
+  seatTypeFormSchema,
+  type SeatTypeFormValues,
+} from '@/features/seat-types/seat-type.schema';
+
+const DIMENSION_OPTIONS = [1, 2, 3, 4];
+
+type SeatTypeFormDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Set for edit mode; omit to create. */
+  seatType?: SeatType;
+};
+
+export function SeatTypeFormDialog({ open, onOpenChange, seatType }: SeatTypeFormDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Remounting on each open resets the form without an effect. */}
+      {open ? <SeatTypeFormContent seatType={seatType} onOpenChange={onOpenChange} /> : null}
+    </Dialog>
+  );
+}
+
+function SeatTypeFormContent({
+  seatType,
+  onOpenChange,
+}: {
+  seatType?: SeatType;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [formError, setFormError] = useState<string | null>(null);
+  const isEdit = seatType !== undefined;
+
+  const form = useForm<SeatTypeFormValues>({
+    resolver: zodResolver(seatTypeFormSchema),
+    defaultValues: {
+      code: seatType?.code ?? '',
+      name: seatType?.name ?? '',
+      width: seatType?.width ?? 1,
+      maxOccupancy: seatType?.maxOccupancy ?? 1,
+    },
+  });
+
+  const invalidate = () =>
+    // getListSeatTypesQueryKey() with no params returns ['/seat-types'], a prefix of every
+    // parameterized list key, so one call clears all filtered/paged variants.
+    queryClient.invalidateQueries({ queryKey: getListSeatTypesQueryKey() });
+
+  const createMutation = useCreateSeatType();
+  const updateMutation = useUpdateSeatType();
+
+  const pending = createMutation.isPending || updateMutation.isPending;
+
+  const watched = useWatch({ control: form.control });
+  const currentValues: SeatTypeFormValues = {
+    code: watched.code ?? '',
+    name: watched.name ?? '',
+    width: watched.width ?? 1,
+    maxOccupancy: watched.maxOccupancy ?? 1,
+  };
+  const noChanges = isEdit && Object.keys(diffSeatType(seatType, currentValues)).length === 0;
+
+  const onSubmit = form.handleSubmit((values) => {
+    setFormError(null);
+    const handleError = (error: unknown) => {
+      if (error instanceof ApiError && error.code === ErrorCode.SEAT_TYPECODE_TAKEN) {
+        form.setError('code', { message: getErrorMessage(error) });
+        return;
+      }
+      if (error instanceof ApiError && error.code === ErrorCode.SEAT_TYPEIN_USE) {
+        setFormError(
+          'This seat type is used by room layouts or price lists. You can only change its name.',
+        );
+        return;
+      }
+      if (error instanceof ApiError && error.code === ErrorCode.SEAT_TYPENOT_FOUND) {
+        toast.error(getErrorMessage(error));
+        onOpenChange(false);
+        void invalidate();
+        return;
+      }
+      const fieldErrors = toFieldErrors(error);
+      let applied = false;
+      for (const field of ['code', 'name', 'width', 'maxOccupancy'] as const) {
+        if (fieldErrors[field]) {
+          form.setError(field, { message: fieldErrors[field] });
+          applied = true;
+        }
+      }
+      if (!applied) setFormError(getErrorMessage(error));
+    };
+
+    if (isEdit) {
+      const body = diffSeatType(seatType, values);
+      updateMutation.mutate(
+        { code: seatType.code, data: body },
+        {
+          onSuccess: () => {
+            toast.success('Seat type updated');
+            onOpenChange(false);
+            void invalidate();
+          },
+          onError: handleError,
+        },
+      );
+    } else {
+      createMutation.mutate(
+        { data: values },
+        {
+          onSuccess: () => {
+            toast.success('Seat type created');
+            onOpenChange(false);
+            void invalidate();
+          },
+          onError: handleError,
+        },
+      );
+    }
+  });
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>{isEdit ? `Edit seat type ${seatType.code}` : 'New seat type'}</DialogTitle>
+        <DialogDescription>
+          {isEdit
+            ? 'Code is fixed once created. Width or occupancy can change only while unused.'
+            : 'Define a sellable seat type used by room layouts.'}
+        </DialogDescription>
+      </DialogHeader>
+
+      {formError && (
+        <Alert variant="error">
+          <OctagonXIcon aria-hidden="true" />
+          <AlertDescription className="text-error">{formError}</AlertDescription>
+        </Alert>
+      )}
+
+      <Form {...form}>
+        <form onSubmit={onSubmit} noValidate className="grid gap-4">
+          <FormField
+            control={form.control}
+            name="code"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  Code <span className="text-required">*</span>
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="VIP"
+                    autoComplete="off"
+                    disabled={isEdit || pending}
+                    aria-required="true"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  Name <span className="text-required">*</span>
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="VIP seat"
+                    disabled={pending}
+                    aria-required="true"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            {(
+              [
+                ['width', 'Width (cells)'],
+                ['maxOccupancy', 'Max occupancy (guests)'],
+              ] as const
+            ).map(([name, label]) => (
+              <FormField
+                key={name}
+                control={form.control}
+                name={name}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      {label} <span className="text-required">*</span>
+                    </FormLabel>
+                    <Select
+                      value={String(field.value)}
+                      onValueChange={(v) => field.onChange(Number(v))}
+                      disabled={pending}
+                    >
+                      <FormControl>
+                        <SelectTrigger aria-required="true">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {DIMENSION_OPTIONS.map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            ))}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={pending}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending || noChanges} aria-busy={pending || undefined}>
+              {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
+              {isEdit
+                ? pending
+                  ? 'Saving…'
+                  : 'Save changes'
+                : pending
+                  ? 'Creating…'
+                  : 'Create seat type'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Form>
+    </DialogContent>
+  );
+}

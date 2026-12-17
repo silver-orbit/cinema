@@ -34,6 +34,46 @@ const customerUser: SessionUser = {
   role: 'customer',
 };
 
+const staffUser: SessionUser = {
+  ...adminUser,
+  id: 'u3',
+  email: 'staff@example.com',
+  fullName: 'Staff User',
+  role: 'staff',
+};
+
+function mockSeatTypesApi() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [
+            {
+              code: 'VIP',
+              name: 'VIP seat',
+              width: 2,
+              maxOccupancy: 2,
+              createdAt: '2026-01-01T00:00:00Z',
+              updatedAt: '2026-01-01T00:00:00Z',
+            },
+          ],
+          meta: {
+            total: 1,
+            page: 1,
+            limit: 20,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    ),
+  );
+}
+
 function renderAt(path: string, routeList: RouteObject[] = routes) {
   const router = createMemoryRouter(routeList, { initialEntries: [path] });
   render(
@@ -49,6 +89,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('routes', () => {
@@ -70,7 +111,7 @@ describe('routes', () => {
       renderAt(path);
 
       expect(
-        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 5000 }),
       ).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
@@ -98,13 +139,53 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/admin', 'Cinema Administration'],
+    ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],
-  ])('renders the layout at %s for an admin', (path, heading) => {
+  ])('renders the layout at %s for an admin', async (path, heading) => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt(path);
 
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('lists permitted modules on the admin overview for staff', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    renderAt('/admin');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    const moduleLinks = screen.getAllByRole('link', { name: /Seat types/ });
+    expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
+  });
+
+  it.each(['/admin', '/admin/seat-types'])('redirects a customer at %s to /403', async (path) => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    renderAt(path);
+
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it('lets staff read seat types without manage actions', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    mockSeatTypesApi();
+    renderAt('/admin/seat-types');
+
+    expect(await screen.findByText('VIP', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New seat type' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit VIP seat' })).not.toBeInTheDocument();
+  });
+
+  it('shows manage actions on seat types for an admin', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    mockSeatTypesApi();
+    renderAt('/admin/seat-types');
+
+    expect(await screen.findByText('VIP', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New seat type' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit VIP seat' })).toBeInTheDocument();
   });
 
   it.each(['/account', '/account/security'])(

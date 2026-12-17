@@ -7,6 +7,8 @@ import { useSession } from '@/features/auth/session';
 
 type RequireAuthProps = {
   permission?: Permission;
+  /** Grants access when the user has at least one of these permissions. */
+  anyPermission?: readonly Permission[];
   roles?: readonly Role[];
   /** Shown while the session is loading. Defaults to `PageLoading`. */
   fallback?: ReactNode;
@@ -16,6 +18,7 @@ type RequireAuthProps = {
 /** Route guard: waits for the session, redirects to /login or /403 as needed. */
 export function RequireAuth({
   permission,
+  anyPermission,
   roles,
   fallback = <PageLoading />,
   children,
@@ -27,7 +30,12 @@ export function RequireAuth({
   if (status === 'unauthenticated' || !user) {
     return <Navigate replace to={loginPath(location.pathname + location.search)} />;
   }
-  if ((roles && !roles.includes(user.role)) || (permission && !can(user.role, permission))) {
+  const missingAny = anyPermission && !anyPermission.some((p) => can(user.role, p));
+  if (
+    (roles && !roles.includes(user.role)) ||
+    (permission && !can(user.role, permission)) ||
+    missingAny
+  ) {
     return <Navigate replace to="/403" />;
   }
   return children ?? <Outlet />;
