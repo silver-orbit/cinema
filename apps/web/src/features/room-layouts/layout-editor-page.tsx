@@ -169,17 +169,42 @@ export function LayoutEditorPage() {
 
   const seatTypes = seatTypesQuery.data?.data ?? [];
 
-  const saveMutation = useSaveLayoutDraft();
-  const publishMutation = usePublishLayoutDraft();
-  const pending = saveMutation.isPending || publishMutation.isPending;
-  const roomClosed = roomQuery.data?.data.status === 'closed';
-  const editable = canManage && !closed && !roomClosed && !pending;
-
   const invalidateLists = () => {
     void queryClient.invalidateQueries({ queryKey: getGetLayoutDraftQueryKey(roomId) });
     void queryClient.invalidateQueries({ queryKey: getGetRoomQueryKey(roomId) });
     void queryClient.invalidateQueries({ queryKey: getListRoomLayoutsQueryKey(roomId) });
   };
+
+  // Hook-level onSuccess still runs if the editor unmounts mid-request; mutate()
+  // callbacks would be dropped and leave caches stale. Only component-state
+  // updates (adoptBaseline) stay in mutate().
+  const saveMutation = useSaveLayoutDraft({
+    mutation: {
+      onSuccess: (response) => {
+        queryClient.setQueryData(getGetLayoutDraftQueryKey(roomId), {
+          success: true,
+          data: { draft: response.data },
+          message: response.message,
+          timestamp: response.timestamp,
+        });
+        void queryClient.invalidateQueries({ queryKey: getGetRoomQueryKey(roomId) });
+        toast.success('Layout saved');
+      },
+    },
+  });
+  const publishMutation = usePublishLayoutDraft({
+    mutation: {
+      onSuccess: () => {
+        toast.success('Layout published');
+        // Draft refetches as null → the render-phase adoption re-initialises
+        // from the newly published layout once it loads.
+        invalidateLists();
+      },
+    },
+  });
+  const pending = saveMutation.isPending || publishMutation.isPending;
+  const roomClosed = roomQuery.data?.data.status === 'closed';
+  const editable = canManage && !closed && !roomClosed && !pending;
 
   const adoptBaseline = (kind: 'draft' | 'published', layout: RoomLayout) => {
     const next = baselineFromLayout(kind, layout);
@@ -245,17 +270,7 @@ export function LayoutEditorPage() {
         },
       },
       {
-        onSuccess: (response) => {
-          adoptBaseline('draft', response.data);
-          queryClient.setQueryData(getGetLayoutDraftQueryKey(roomId), {
-            success: true,
-            data: { draft: response.data },
-            message: response.message,
-            timestamp: response.timestamp,
-          });
-          void queryClient.invalidateQueries({ queryKey: getGetRoomQueryKey(roomId) });
-          toast.success('Layout saved');
-        },
+        onSuccess: (response) => adoptBaseline('draft', response.data),
         onError: handleError,
       },
     );
@@ -271,15 +286,7 @@ export function LayoutEditorPage() {
           expectedUpdatedAt: baseline.expectedUpdatedAt,
         },
       },
-      {
-        onSuccess: () => {
-          toast.success('Layout published');
-          // Draft refetches as null → the render-phase adoption re-initialises
-          // from the newly published layout once it loads.
-          invalidateLists();
-        },
-        onError: handleError,
-      },
+      { onError: handleError },
     );
   };
 
