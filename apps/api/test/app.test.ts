@@ -127,6 +127,8 @@ describe('app', () => {
       '/movies/{id}/archive',
       '/movies/{id}/publish',
       '/movies/{id}/versions',
+      '/price-lists',
+      '/price-lists/{id}',
       '/room-layouts/{id}',
       '/rooms/{id}',
       '/rooms/{id}/layout-draft',

@@ -23,13 +23,18 @@ import {
   createRoomsModule,
   createSeatTypesModule,
   CatalogVenuesReader,
+  PriceListReferencesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
 import { createCombosModule } from '@/modules/combos';
 import { CatalogFilmsReader, createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
-import { SchedulePricingReader } from '@/modules/pricing';
-import { createShowtimesModule, ShowtimeUsageReader } from '@/modules/showtimes';
+import { createPricingModule, SchedulePricingReader } from '@/modules/pricing';
+import {
+  createShowtimesModule,
+  OnSaleScreeningsReader,
+  ShowtimeUsageReader,
+} from '@/modules/showtimes';
 import {
   AccessScopesReader,
   AuditActorsReader,
@@ -85,6 +90,11 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
       films: new CatalogFilmsReader(),
     },
   );
+  const pricing = createPricingModule(db, {
+    references: new PriceListReferencesReader(),
+    screenings: new OnSaleScreeningsReader(new ScheduleRoomsReader(), versions),
+    audit: auditLogs.auditLogs,
+  });
   const users = createUsersModule(db, {
     cinemas,
     signInMethods,
@@ -105,6 +115,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     showtimes.routes,
     showtimes.catalogPriceRoutes,
     showtimes.catalogRoutes,
+    pricing.routes,
     users.adminRoutes,
     users.meRoutes,
     auth.meRoutes,

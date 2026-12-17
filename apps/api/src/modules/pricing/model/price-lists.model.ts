@@ -44,3 +44,50 @@ export type PriceListDetail = PriceList & {
   experienceSurcharges: ExperienceSurcharge[];
   weekdaySurcharges: WeekdaySurcharge[];
 };
+
+/** Parent fields an admin may write. `id` and timestamps are not here. */
+export const PRICE_LIST_FIELDS = [
+  'cinemaId',
+  'name',
+  'validFrom',
+  'validTo',
+  'active',
+] as const satisfies readonly (keyof PriceList)[];
+export type PriceListField = (typeof PRICE_LIST_FIELDS)[number];
+
+/** The four component groups. Each one is replaced as a whole. */
+export const PRICE_COMPONENT_GROUPS = [
+  'seatPrices',
+  'dimensionSurcharges',
+  'experienceSurcharges',
+  'weekdaySurcharges',
+] as const;
+export type PriceComponentGroup = (typeof PRICE_COMPONENT_GROUPS)[number];
+
+/** Rows as a request sends them; the parent ID never comes from a row. */
+export type PriceListComponents = {
+  seatPrices: Omit<SeatPrice, 'priceListId'>[];
+  dimensionSurcharges: Omit<DimensionSurcharge, 'priceListId'>[];
+  experienceSurcharges: Omit<ExperienceSurcharge, 'priceListId'>[];
+  weekdaySurcharges: Omit<WeekdaySurcharge, 'priceListId'>[];
+};
+
+export type NewPriceList = Pick<PriceList, 'cinemaId' | 'name' | 'validFrom' | 'validTo'> &
+  Partial<Pick<PriceList, 'active'>> &
+  Partial<PriceListComponents>;
+export type PriceListFieldChanges = Partial<Pick<PriceList, PriceListField>>;
+/** A missing group is kept, a sent group replaces the old rows and `[]` clears it. */
+export type PriceListChanges = PriceListFieldChanges & Partial<PriceListComponents>;
+
+export const PRICE_LIST_SCOPES = ['chain', 'cinema'] as const;
+export type PriceListScope = (typeof PRICE_LIST_SCOPES)[number];
+
+export type ListPriceListsParams = {
+  page: number;
+  limit: number;
+  cinemaId?: string;
+  scope?: PriceListScope;
+  active?: boolean;
+  /** Lists whose inclusive range contains this business date. */
+  date?: string;
+};

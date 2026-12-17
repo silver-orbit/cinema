@@ -89,7 +89,7 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | `SeatTypesRepository` | `findByCodes`, `lockWidths` | #106 kiểm tra lưới, #121 loại ghế |
 | `MoviesRepository` | `findById`, `lockById`, `list`, `create`, `update`, `updateStatus`, `delete` | #109, #112 |
 | `MovieVersionsRepository` | `findById`, `lockById`, `listByMovie`, `countActive`, `create`, `update`, `delete` | #109, #113 |
-| `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective` | #108 tính giá, #118 cấu hình bảng giá |
+| `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective`, `list`, `create`, `update`, `replaceComponents`, `delete` | #108 tính giá, #118 cấu hình bảng giá |
 | `CombosRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
 
 Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.

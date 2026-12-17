@@ -19,3 +19,4 @@ export type {
   CatalogVenues,
 } from './services/catalog-ports';
 export { isOnSale, isPublicShowtime, screeningPhase } from './services/schedule.policy';
+export { OnSaleScreeningsReader } from './model/on-sale-screenings.reader';
