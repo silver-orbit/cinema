@@ -241,7 +241,7 @@ describe('CatalogCinemasService', () => {
     const cinema = makeCinema({ status: 'active' });
     const room = makeRoom(cinema.id, {
       code: 'INTERNAL-01',
-      experiences: ['IMAX', 'DOLBY_ATMOS'],
+      experiences: ['IMAX', '4DX'],
       supports3D: true,
       status: 'active',
     });
@@ -279,6 +279,6 @@ describe('CatalogCinemasService', () => {
 
     // Mutating the original room array does not mutate the mapped DTO.
     room.experiences.push('STANDARD');
-    expect(detailDto.rooms[0]!.experiences).toEqual(['IMAX', 'DOLBY_ATMOS']);
+    expect(detailDto.rooms[0]!.experiences).toEqual(['IMAX', '4DX']);
   });
 });

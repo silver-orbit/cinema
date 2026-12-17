@@ -181,7 +181,7 @@ describe('/api/v1/catalog/cinemas with Postgres', () => {
     });
     const imaxRoomId = await insertRoom(activeId, 'R02', {
       name: 'Hall A - IMAX',
-      experiences: ['IMAX', 'DOLBY_ATMOS'],
+      experiences: ['IMAX', '4DX'],
       supports_3d: true,
       status: 'active',
     });
@@ -215,7 +215,7 @@ describe('/api/v1/catalog/cinemas with Postgres', () => {
         {
           id: imaxRoomId,
           name: 'Hall A - IMAX',
-          experiences: ['IMAX', 'DOLBY_ATMOS'],
+          experiences: ['IMAX', '4DX'],
           supports3D: true,
         },
         {
