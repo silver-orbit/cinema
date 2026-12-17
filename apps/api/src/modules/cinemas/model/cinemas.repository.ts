@@ -133,6 +133,6 @@ function toColumns(values: Partial<Record<CinemaEditableField, unknown>>) {
   return row;
 }
 
-function escapeLike(value: string) {
+export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
 }
