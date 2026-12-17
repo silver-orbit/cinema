@@ -150,6 +150,23 @@ stateDiagram-v2
 - Đổi trạng thái và audit `movie.publish` hoặc `movie.archive` (`changes.status`) nằm trong cùng transaction. Service khóa phim FOR UPDATE, nên phải đợi luồng lập lịch và luồng ghi phiên bản commit xong rồi mới kiểm tra.
 - Cho #115: catalog công khai chỉ lấy `status = 'published'`. Lập lịch (#107) đọc cờ `published` qua `ScheduleVersionsReader`, nên phim archived không xếp thêm suất được.
 
+#### Catalog phim công khai (#115)
+
+Khách không cần đăng nhập, dữ liệu áp dụng cho toàn chuỗi và không theo phạm vi rạp của nhân viên. Cả ba API chỉ trả phim `published`. Phim draft, archived và slug không tồn tại đều trả chung `404 MOVIE.NOT_FOUND`.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/catalog/movies` | Trang `MovieCard`. Lọc `status`, `isFeatured`, `genre`, `q` (tên hoặc tên gốc), kèm `page`, `limit` (tối đa 100) và `sort` (`releaseDate` hoặc `title`). |
+| `/api/v1/catalog/movies/suggestions` | Tối đa `limit` (1–10, mặc định 5) gợi ý `{ id, slug, title, posterUrl }`. Tên bắt đầu bằng `q` xếp trước. `q` rỗng trả `[]`. |
+| `/api/v1/catalog/movies/:slug` | `MovieDetail`: các trường của card, thêm `originalTitle`, `trailerUrl`, `directorNames`, `castNames` và `formats` (các phiên bản active). |
+
+- **Đang chiếu hay sắp chiếu** chỉ dựa vào `releaseDate` so với ngày hôm nay theo giờ Việt Nam (lịch thường, đổi lúc 00:00, không phải ngày kinh doanh 05:00). `now_showing` từ ngày khởi chiếu trở đi, `coming_soon` trước ngày đó. Lịch chiếu không làm phim đổi nhóm, nên phim sắp chiếu chưa có suất vẫn có trang chi tiết. Phim hết chiếu thì admin archive (#109) để gỡ khỏi catalog.
+- Mỗi card có `status` tính theo cùng một mốc ngày với bộ lọc. Không truyền `sort` thì `coming_soon` xếp phim sắp ra mắt gần nhất trước, các trường hợp khác xếp phim mới nhất trước. `id` giữ thứ tự ổn định khi phân trang.
+- `isFeatured=true` lấy phim cho carousel (#137); admin bật cờ ở #112. `genre` nhận một tên trong `MOVIE_GENRES`. Mọi bộ lọc chạy trong SQL trước khi đếm, nên `meta.total` chỉ đếm phim khách thấy.
+- Index `movies_catalog_idx (status, release_date, id)` phục vụ lọc trạng thái và ngày, GIN `movies_genres_idx` phục vụ thể loại. Tìm `q` dùng `ILIKE` trên tập phim published (đã thoát `%` và `_`). Khi catalog lớn, có thể thêm index trigram (`pg_trgm`), nhưng việc này cần cài extension trên DB cloud.
+- Slug `suggestions` dành riêng cho autocomplete. Đổi slug này trước khi migrate nếu đã có phim trùng tên đường dẫn.
+- Tìm kiếm chuỗi con dùng hai GIN index trên `title` và `original_title`. Migration dùng lại `pg_trgm` hoặc cài vào schema `extensions`. Nếu role API thiếu quyền, cài trước và cấp quyền USAGE trên schema chứa extension. Rollback chỉ xóa hai index.
+
 ### Suất chiếu và cửa sổ bán
 
 Phục vụ #107, #116, #117, #123 và #134. Draft tham chiếu layout published hiện tại để admin xem trước giá. Khi publish, API kiểm lại phòng và chốt layout published mới nhất trong transaction. Từ đó, mỗi lần đọc sơ đồ đều dùng `showtimes.layout_id`.
@@ -363,3 +380,26 @@ Ví dụ trường `data` khi xem thử giá ghế đôi:
 ```
 
 FE dùng trực tiếp `amount` cho một ghế. Giá hiển thị không đảm bảo suất đang mở bán. API tạo đơn cần kiểm tra lại và chốt giá. Suất bị ẩn hoặc ngoài phạm vi trả `404 SHOWTIME.NOT_FOUND`. Nếu thiếu giá nền, cả yêu cầu trả `422 PRICING.NO_MATCH`, mã loại ghế nằm trong `details` ở trường `seatTypeCode`.
+
+### Lịch chiếu công khai (#117)
+
+Khách không cần đăng nhập. Hai API dùng cùng quy tắc với API giá công khai, nên một suất hoặc xuất hiện ở cả ba endpoint, hoặc bị ẩn ở cả ba.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/catalog/showtimes` | Trang `ShowtimePublic`, sắp theo giờ bắt đầu. Lọc `movieId`, `cinemaId`, `showDate`, `dimension`, `experience`, `timeFrom`, `timeTo`, kèm `page`, `limit`. |
+| `/api/v1/catalog/showtimes/:id` | Một `ShowtimePublic`. Suất bị ẩn trả `404 SHOWTIME.NOT_FOUND`. |
+
+Một suất được hiển thị khi thỏa tất cả điều kiện sau:
+
+- `status = 'published'` và `now < salesCloseAt`. Suất đã bắt đầu vẫn hiển thị tới giờ đóng bán. Draft và suất đã hủy luôn bị ẩn.
+- Rạp và phòng `active`, layout đã chốt trên suất còn ít nhất một ghế `active`.
+- Phim `published`, phiên bản `active`.
+
+Điều kiện được lọc trong cùng một câu SQL trước khi đếm và phân trang, nên `meta.total` chỉ đếm suất khách thấy. Mỗi request dùng một mốc `now` của server cho cả bộ lọc lẫn `isOnSale` và `phase`. Trước giờ mở bán, khách vẫn xem được lịch và giá nhưng `isOnSale = false`. API giữ ghế (#148) phải kiểm tra lại lúc ghi.
+
+`showDate` là ngày kinh doanh, tính từ 05:00 hôm đó tới 05:00 hôm sau theo giờ Việt Nam. Suất 00:30 ngày 03 thuộc `showDate` ngày 02. `timeFrom` (tính cả mốc) và `timeTo` (không tính mốc) có dạng `HH:MM` và cũng đếm trong ngày kinh doanh, nên `timeFrom=22:00&timeTo=02:00` lấy được suất qua nửa đêm, còn `timeTo=05:00` nghĩa là hết ngày. `timeFrom` phải trước `timeTo`, nếu không API trả 400.
+
+Mỗi suất trả kèm `cinema` (id, name, slug, province), `room` (id, name), `movie` (id, title, slug, posterUrl, ageRating, durationMinutes) và `version` (dimension, experience, audioLanguageCode, subtitleLanguageCode). FE hiển thị tiếng thoại và phụ đề để phân biệt các suất cùng phim.
+
+Về module, `showtimes` khai báo hai port trong [catalog-ports.ts](../../apps/api/src/modules/showtimes/services/catalog-ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.

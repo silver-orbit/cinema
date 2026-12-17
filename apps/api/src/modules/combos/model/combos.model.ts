@@ -1,6 +1,9 @@
 export const COMBO_STATUSES = ['active', 'inactive'] as const;
 export type ComboStatus = (typeof COMBO_STATUSES)[number];
 
+/** Maximum 32-bit signed integer stored by PostgreSQL `integer` for VND prices. */
+export const COMBO_MAX_PRICE = 2_147_483_647;
+
 export type Combo = {
   id: string;
   code: string;
@@ -22,3 +25,38 @@ export type CinemaCombo = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export const COMBO_SORT_FIELDS = ['createdAt', 'code', 'name', 'price'] as const;
+export type ComboSortField = (typeof COMBO_SORT_FIELDS)[number];
+
+/** Catalog fields an admin may write directly. Status, id and timestamps are managed separately. */
+export const COMBO_EDITABLE_FIELDS = [
+  'code',
+  'name',
+  'description',
+  'imageUrl',
+  'price',
+] as const satisfies readonly (keyof Combo)[];
+export type ComboEditableField = (typeof COMBO_EDITABLE_FIELDS)[number];
+
+export type ComboFields = Pick<Combo, ComboEditableField>;
+
+export type NewCombo = Pick<Combo, 'code' | 'name' | 'price'> & {
+  description?: string | null;
+  imageUrl?: string | null;
+  status?: ComboStatus;
+};
+
+export type ComboChanges = Partial<ComboFields> & { status?: ComboStatus };
+
+export type ListCombosParams = {
+  page: number;
+  limit: number;
+  q?: string;
+  status?: ComboStatus;
+  sort: `${ComboSortField}:${'asc' | 'desc'}`[];
+};
+
+export function normalizeComboCode(code: string): string {
+  return code.trim().toUpperCase();
+}

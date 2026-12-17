@@ -4,8 +4,9 @@ import {
   MAX_LAYOUT_SEATS,
   seatTypeCodeSchema,
 } from '@repo/contracts';
+import { pageQuerySchema, type PageQuery } from '@/common/requests';
+import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
-import { successResponseSchema } from '@/common/responses';
 import {
   buildSeatCode,
   LAYOUT_STATUSES,
@@ -27,10 +28,16 @@ const seat = z.object({
 });
 const expectedDraftId = z.uuid().toLowerCase();
 const expectedUpdatedAt = z.iso.datetime({ precision: 3 });
-export const publishBody = z
-  .object({ expectedDraftId, expectedUpdatedAt })
-  .openapi('PublishLayoutDraftRequest');
+export const deleteDraftQuery = z.object({ expectedDraftId, expectedUpdatedAt });
+export type DeleteDraftQuery = z.infer<typeof deleteDraftQuery>;
+export const publishBody = deleteDraftQuery.openapi('PublishLayoutDraftRequest');
 export type PublishBody = z.infer<typeof publishBody>;
+export const copyBody = z
+  .object({ sourceLayoutId: z.uuid().toLowerCase() })
+  .openapi('CopyLayoutDraftRequest');
+export type CopyBody = z.infer<typeof copyBody>;
+export const listLayoutsQuery = pageQuerySchema;
+export type ListLayoutsQuery = PageQuery;
 export const draftBody = z
   .object({
     expectedDraftId: expectedDraftId.nullable(),
@@ -79,6 +86,8 @@ const layout = layoutSummary
   .openapi('RoomLayout');
 
 export const layoutResponse = successResponseSchema(layout, 'RoomLayoutResponse');
+export const layoutPageResponse = paginatedResponseSchema(layoutSummary, 'RoomLayoutPage');
+export type LayoutPageResponse = z.infer<typeof layoutPageResponse>;
 export const draftResponse = successResponseSchema(
   z.object({ draft: layout.nullable() }),
   'RoomLayoutDraftResponse',

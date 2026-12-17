@@ -144,6 +144,6 @@ function toColumns(fields: MovieChanges): Record<string, unknown> {
   return row;
 }
 
-function escapeLike(value: string): string {
+export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
 }
