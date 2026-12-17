@@ -36,9 +36,11 @@ function SheetContent({
   className,
   children,
   side = 'right',
+  closeLabel = 'Close menu',
   ...props
 }: ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left';
+  closeLabel?: string;
 }) {
   return (
     <SheetPortal>
@@ -61,7 +63,7 @@ function SheetContent({
       >
         {children}
         <SheetPrimitive.Close
-          aria-label="Close menu"
+          aria-label={closeLabel}
           className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground transition-colors hover:text-white disabled:pointer-events-none"
         >
           <XIcon className="size-4" />

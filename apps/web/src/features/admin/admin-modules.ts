@@ -1,9 +1,10 @@
 import { can, type Permission, type Role } from '@repo/contracts';
 import type { AdminModule } from '@/features/admin/admin-module';
+import { auditLogsModule } from '@/features/audit-logs/audit-logs.module';
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
 
 /** The only list a new admin page appends to — routes and nav are built from it. */
-export const adminModules: AdminModule[] = [seatTypesModule];
+export const adminModules: AdminModule[] = [seatTypesModule, auditLogsModule];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */
 export function visibleAdminModules(role: Role): AdminModule[] {

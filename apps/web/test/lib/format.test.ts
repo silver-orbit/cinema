@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatCurrency, formatDate, formatMovieMeta, formatTime } from '@/lib/format';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatMovieMeta,
+  formatTime,
+} from '@/lib/format';
 
 // Intl puts a non-breaking space before the currency symbol.
 const normalize = (value: string) => value.replace(/\u00a0/g, ' ');
@@ -13,10 +19,12 @@ describe('format', () => {
     // 12:30 UTC is 19:30 in Asia/Ho_Chi_Minh.
     expect(formatDate('2026-12-20T12:30:00.000Z')).toBe('20/12/2026');
     expect(formatTime('2026-12-20T12:30:00.000Z')).toBe('19:30');
+    expect(formatDateTime('2026-12-20T12:30:45.000Z')).toBe('20/12/2026 19:30:45');
   });
 
   it('uses Vietnam date even when UTC is still the previous day', () => {
     expect(formatDate('2026-12-19T18:00:00.000Z')).toBe('20/12/2026');
+    expect(formatDateTime('2026-12-19T18:05:09.000Z')).toBe('20/12/2026 01:05:09');
   });
 
   it('formats movie duration and release year', () => {
