@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Role } from '@repo/contracts';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
 import { CombosRepository } from '@/modules/combos';
 import { COMBO_ERROR_CODE } from '@/modules/combos/combos.errors';
@@ -223,4 +223,44 @@ describe('/api/v1/combos with Postgres', () => {
       await remove(second.body.data.id, token).expect(403);
     }
   });
+});
+
+it('records one creation when two identical PUTs race on a new offering', async () => {
+  const cinema = makeCinemaRow();
+  const comboId = randomUUID();
+  await db('cinemas').insert(cinema);
+  await db('combos').insert({ id: comboId, code: 'DEMO', name: 'Popcorn', price: 50000 });
+  const put = () =>
+    Promise.resolve(
+      request(app)
+        .put(`/api/v1/cinemas/${cinema.id}/combos/${comboId}`)
+        .set('authorization', adminToken)
+        .send({ active: true, priceOverride: 0 }),
+    );
+
+  const trx = await db.transaction();
+  await trx.raw('LOCK TABLE cinema_combos IN SHARE MODE');
+  const responses = Promise.all([put(), put()]);
+  try {
+    // Hold the first insert until both writers are waiting in this test schema.
+    await vi.waitFor(
+      async () => {
+        const writers = await trx('pg_catalog.pg_locks')
+          .whereRaw("relation = 'cinemas'::regclass AND mode = 'RowShareLock'")
+          .whereRaw('cardinality(pg_blocking_pids(pid)) > 0')
+          .pluck('pid');
+        expect(writers).toHaveLength(2);
+      },
+      { timeout: 3000, interval: 20 },
+    );
+  } finally {
+    await trx.rollback();
+  }
+  expect((await responses).map((r) => r.status)).toEqual([200, 200]);
+  expect(await db('cinema_combos').select('price_override')).toEqual([{ price_override: 0 }]);
+  expect(
+    await db('audit_logs')
+      .where({ target_key: `${cinema.id}:${comboId}` })
+      .pluck('action'),
+  ).toEqual(['cinema_combo.create']);
 });
