@@ -1578,7 +1578,8 @@
           "slug": {
             "type": "string",
             "maxLength": 200,
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Lower-case movie slug. The value \"suggestions\" is reserved."
           },
           "originalTitle": {
             "type": [
@@ -1712,7 +1713,8 @@
           "slug": {
             "type": "string",
             "maxLength": 200,
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Lower-case movie slug. The value \"suggestions\" is reserved."
           },
           "originalTitle": {
             "type": [

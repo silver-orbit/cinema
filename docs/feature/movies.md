@@ -164,7 +164,8 @@ Khách không cần đăng nhập, dữ liệu áp dụng cho toàn chuỗi và 
 - Mỗi card có `status` tính theo cùng một mốc ngày với bộ lọc. Không truyền `sort` thì `coming_soon` xếp phim sắp ra mắt gần nhất trước, các trường hợp khác xếp phim mới nhất trước. `id` giữ thứ tự ổn định khi phân trang.
 - `isFeatured=true` lấy phim cho carousel (#137); admin bật cờ ở #112. `genre` nhận một tên trong `MOVIE_GENRES`. Mọi bộ lọc chạy trong SQL trước khi đếm, nên `meta.total` chỉ đếm phim khách thấy.
 - Index `movies_catalog_idx (status, release_date, id)` phục vụ lọc trạng thái và ngày, GIN `movies_genres_idx` phục vụ thể loại. Tìm `q` dùng `ILIKE` trên tập phim published (đã thoát `%` và `_`). Khi catalog lớn, có thể thêm index trigram (`pg_trgm`), nhưng việc này cần cài extension trên DB cloud.
-- Route `/suggestions` được khai báo trước `/:slug`, nên không bị hiểu nhầm là slug.
+- Slug `suggestions` dành riêng cho autocomplete. Đổi slug này trước khi migrate nếu đã có phim trùng tên đường dẫn.
+- Tìm kiếm chuỗi con dùng hai GIN index trên `title` và `original_title`. Migration dùng lại `pg_trgm` hoặc cài vào schema `extensions`. Nếu role API thiếu quyền, cài trước và cấp quyền USAGE trên schema chứa extension. Rollback chỉ xóa hai index.
 
 ### Suất chiếu và cửa sổ bán
 

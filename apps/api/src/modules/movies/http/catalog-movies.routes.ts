@@ -9,7 +9,7 @@ import {
   movieSuggestionsResponse,
 } from './catalog-movies.dto';
 
-// Any text reaches the lookup, so a malformed slug is the same 404 as a hidden one.
+// The controller returns the same 404 for malformed and hidden slugs.
 const params = z.object({ slug: z.string().max(200) });
 
 const VISIBILITY = 'Only published movies, chain-wide; drafts and archived movies never appear. ';

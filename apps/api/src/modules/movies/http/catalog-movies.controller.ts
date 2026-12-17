@@ -1,4 +1,6 @@
 import { PaginatedResponse, SuccessResponse } from '@repo/contracts';
+import { MovieException } from '../movies.errors';
+import { movieSlugSchema } from './movies.dto';
 import type { CatalogMoviesService } from '../services/catalog-movies.service';
 import {
   toMovieCardDto,
@@ -28,6 +30,8 @@ export class CatalogMoviesController {
   }
 
   async get(slug: string): Promise<MovieDetailResponse> {
+    if (slug !== slug.trim() || !movieSlugSchema.safeParse(slug).success)
+      throw new MovieException('MOVIE.NOT_FOUND', 'Movie not found');
     const { movie, formats, today } = await this.movies.get(slug);
     return SuccessResponse.of(toMovieDetailDto(movie, formats, today));
   }

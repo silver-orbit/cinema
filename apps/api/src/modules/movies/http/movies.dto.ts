@@ -28,14 +28,18 @@ const names = z
   .refine(uniqueItems, 'Must not repeat a name')
   .describe('Display order is kept.');
 
+export const movieSlugSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, digits and single hyphens')
+  .refine((slug) => slug !== 'suggestions', 'This slug is reserved for movie suggestions')
+  .describe('Lower-case movie slug. The value "suggestions" is reserved.');
+
 const movieFields = {
   tmdbId: z.int().min(1).max(2_147_483_647).nullable(),
   title: text(200),
-  slug: z
-    .string()
-    .trim()
-    .max(200)
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, digits and single hyphens'),
+  slug: movieSlugSchema,
   originalTitle: text(200).nullable(),
   synopsis: text(5000).nullable(),
   durationMinutes: z.int().min(1).max(600).nullable(),

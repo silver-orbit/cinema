@@ -219,7 +219,7 @@ describe('GET /catalog/movies/:slug', () => {
     await movie('draft', { status: 'draft' });
     await movie('archived', { status: 'archived' });
 
-    for (const slug of ['draft', 'archived', 'missing', 'NOT%20A%20SLUG']) {
+    for (const slug of ['draft', 'archived', 'missing', 'NOT%20A%20SLUG', 'avatar%00']) {
       const res = await detail(slug).expect(404);
       expect((res.body as ErrorBody).code).toBe('MOVIE.NOT_FOUND');
     }
