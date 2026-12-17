@@ -5,6 +5,8 @@ export {
   derivePayosOrderCode,
   formatPayosDescription,
   signPayosPaymentRequest,
+  signPayosResponseData,
+  verifyPayosResponseSignature,
   type PayosSignableRequest,
 } from './payos.signature';
 export {

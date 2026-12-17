@@ -511,6 +511,48 @@ describe('PaymentsService', () => {
     expect(result.checkoutUrl).toContain('payos_retry_');
   });
 
+  it('keeps pending and refuses a new attempt when reconciliation gets HTTP 404 from gateway', async () => {
+    const orderId = randomUUID();
+    const orderCode = derivePayosOrderCode(orderId, 0);
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId,
+        amount: 150_000,
+        provider: 'payos',
+        providerOrderCode: orderCode,
+        providerRef: null,
+        checkoutUrl: null,
+        status: 'pending',
+        expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+        createdAt: new Date('2026-12-17T02:40:00.000Z'),
+        updatedAt: new Date('2026-12-17T02:40:00.000Z'),
+      },
+    ]);
+    const createSpy = vi.fn<PayosGateway['createPaymentLink']>();
+    const gateway: PayosGateway = {
+      createPaymentLink: createSpy,
+      getPaymentLink: vi.fn(async () => {
+        throw new PayosGatewayError('unavailable', 'PayOS gateway request failed', {
+          httpStatus: 404,
+        });
+      }),
+    };
+    const service = new PaymentsService(repository, gateway, CHECKOUT_CONFIG, TEST_LOGGER);
+
+    await expect(
+      service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:20:00.000Z',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(repository.payments).toHaveLength(1);
+    expect(repository.payments[0]?.status).toBe('pending');
+  });
+
   it('maps PayOS config errors to ServiceUnavailableException', async () => {
     const repository = createFakePaymentsRepository();
     const gateway: PayosGateway = {

@@ -2,7 +2,7 @@ import { MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
 import axios, { isAxiosError, type AxiosInstance } from 'axios';
 import { z } from 'zod';
 import { PAYOS_MAX_TIMEOUT_MS, PAYOS_MIN_TIMEOUT_MS } from '@/config';
-import { signPayosPaymentRequest } from './payos.signature';
+import { signPayosPaymentRequest, verifyPayosResponseSignature } from './payos.signature';
 import {
   interpretPayosLinkState,
   PayosGatewayError,
@@ -39,6 +39,7 @@ const payosEnvelopeSchema = z.object({
   code: z.string(),
   desc: z.string().optional(),
   data: z.unknown().nullable().optional(),
+  signature: z.string().optional(),
 });
 
 const createLinkDataSchema = z.object({
@@ -142,6 +143,12 @@ export class PayosHttpAdapter implements PayosGateway {
       throw this.toBusinessError(envelope.data.code);
     }
 
+    if (
+      !verifyPayosResponseSignature(envelope.data.data, envelope.data.signature, this.checksumKey)
+    ) {
+      throw new PayosGatewayError('unavailable', 'Invalid or missing PayOS response signature');
+    }
+
     const linkData = createLinkDataSchema.safeParse(envelope.data.data);
     if (!linkData.success) {
       throw new PayosGatewayError('unavailable', 'Incomplete payment link data from PayOS');
@@ -178,9 +185,6 @@ export class PayosHttpAdapter implements PayosGateway {
       });
       responseData = response.data;
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
-        return null;
-      }
       throw this.toSanitizedHttpError(error);
     }
 
@@ -195,6 +199,12 @@ export class PayosHttpAdapter implements PayosGateway {
 
     if (envelope.data.code !== PAYOS_SUCCESS_CODE) {
       throw this.toBusinessError(envelope.data.code);
+    }
+
+    if (
+      !verifyPayosResponseSignature(envelope.data.data, envelope.data.signature, this.checksumKey)
+    ) {
+      throw new PayosGatewayError('unavailable', 'Invalid or missing PayOS response signature');
     }
 
     const linkData = getLinkDataSchema.safeParse(envelope.data.data);

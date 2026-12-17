@@ -8,6 +8,8 @@ import {
   PayosGatewayError,
   PayosHttpAdapter,
   signPayosPaymentRequest,
+  signPayosResponseData,
+  verifyPayosResponseSignature,
 } from '@/payos';
 
 const TEST_CONFIG = {
@@ -25,6 +27,15 @@ function createMockHttpClient(
   return {
     request: vi.fn(handler),
   } as unknown as AxiosInstance;
+}
+
+function signedSuccessEnvelope<T extends Record<string, unknown>>(data: T) {
+  return {
+    code: '00',
+    desc: 'success',
+    data,
+    signature: signPayosResponseData(data, TEST_CONFIG.checksumKey),
+  };
 }
 
 describe('PayOS signature, deterministic codes & state interpretation', () => {
@@ -63,6 +74,39 @@ describe('PayOS signature, deterministic codes & state interpretation', () => {
     expect(signPayosPaymentRequest(payload, TEST_CONFIG.checksumKey)).toBe(expected);
   });
 
+  it('verifies PayOS response signatures with null fields and nested object arrays', () => {
+    const rawData = {
+      id: 'link_abc_123',
+      orderCode: 1234567890123,
+      amount: 150_000,
+      amountPaid: 150_000,
+      amountRemaining: 0,
+      status: 'PAID',
+      canceledAt: null,
+      cancellationReason: null,
+      transactions: [
+        {
+          reference: 'FT263510001',
+          amount: 150_000,
+          accountNumber: '113366668888',
+          description: 'DH7890123',
+        },
+      ],
+    };
+
+    const signature = signPayosResponseData(rawData, TEST_CONFIG.checksumKey);
+    expect(verifyPayosResponseSignature(rawData, signature, TEST_CONFIG.checksumKey)).toBe(true);
+    expect(verifyPayosResponseSignature(rawData, undefined, TEST_CONFIG.checksumKey)).toBe(false);
+    expect(verifyPayosResponseSignature(rawData, 'not-hex', TEST_CONFIG.checksumKey)).toBe(false);
+    expect(
+      verifyPayosResponseSignature(
+        { ...rawData, transactions: [{ ...rawData.transactions[0], amount: 100 }] },
+        signature,
+        TEST_CONFIG.checksumKey,
+      ),
+    ).toBe(false);
+  });
+
   it('distinguishes confirmed PENDING, in-progress, terminal unpaid, and unknown states', () => {
     expect(interpretPayosLinkState('PENDING')).toBe('pending');
     expect(interpretPayosLinkState('PENDING', 0)).toBe('pending');
@@ -73,11 +117,9 @@ describe('PayOS signature, deterministic codes & state interpretation', () => {
     expect(interpretPayosLinkState('EXPIRED', 0)).toBe('expired');
     expect(interpretPayosLinkState('CANCELLED', 0)).toBe('failed');
     expect(interpretPayosLinkState('FAILED', 0)).toBe('failed');
-    // Missing amountPaid or partial money on terminal statuses must NOT resolve as unpaid terminal.
     expect(interpretPayosLinkState('EXPIRED', undefined)).toBe('unknown');
     expect(interpretPayosLinkState('CANCELLED', undefined)).toBe('unknown');
     expect(interpretPayosLinkState('EXPIRED', 20_000)).toBe('in_progress');
-    // Unknown status strings must never fall back to confirmed 'pending'.
     expect(interpretPayosLinkState('WAITING_BANK', 0)).toBe('unknown');
   });
 });
@@ -100,22 +142,22 @@ describe('PayosHttpAdapter', () => {
     }
   });
 
-  it('sends signed request with timeout and auth headers and maps normalized state', async () => {
+  it('sends signed request, verifies response signature, and maps normalized state', async () => {
     const requests: AxiosRequestConfig[] = [];
     const httpClient = createMockHttpClient(async (config) => {
       requests.push(config);
       return {
-        data: {
-          code: '00',
-          desc: 'success',
-          data: {
-            paymentLinkId: '124c33293c934a85be5b7f8761a27a07',
-            orderCode: 1234567890123,
-            amount: 150_000,
-            status: 'PENDING',
-            checkoutUrl: 'https://pay.payos.vn/web/124c33293c934a85be5b7f8761a27a07',
-          },
-        },
+        data: signedSuccessEnvelope({
+          bin: '970422',
+          accountNumber: '113366668888',
+          paymentLinkId: '124c33293c934a85be5b7f8761a27a07',
+          orderCode: 1234567890123,
+          amount: 150_000,
+          description: 'DH7890123',
+          currency: 'VND',
+          status: 'PENDING',
+          checkoutUrl: 'https://pay.payos.vn/web/124c33293c934a85be5b7f8761a27a07',
+        }),
       };
     });
 
@@ -150,33 +192,70 @@ describe('PayosHttpAdapter', () => {
         'x-api-key': TEST_CONFIG.apiKey,
       },
     });
-    expect(requests[0]?.data).toMatchObject({
+    expect((requests[0]?.data as { signature: string }).signature).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('rejects POST createPaymentLink responses with missing, invalid, or tampered signature', async () => {
+    const baseData = {
+      bin: '970422',
+      paymentLinkId: '124c33293c934a85be5b7f8761a27a07',
+      orderCode: 1234567890123,
+      amount: 150_000,
+      status: 'PENDING',
+      checkoutUrl: 'https://pay.payos.vn/web/124c33293c934a85be5b7f8761a27a07',
+    };
+    const validSig = signPayosResponseData(baseData, TEST_CONFIG.checksumKey);
+
+    const input = {
       orderCode: 1234567890123,
       amount: 150_000,
       description: 'DH7890123',
       returnUrl: 'https://cinema.local/return',
       cancelUrl: 'https://cinema.local/cancel',
       expiredAt: 1_900_000_000,
-    });
-    expect((requests[0]?.data as { signature: string }).signature).toMatch(/^[a-f0-9]{64}$/);
+    };
+
+    for (const badResponse of [
+      { code: '00', desc: 'success', data: baseData },
+      { code: '00', desc: 'success', data: baseData, signature: '0'.repeat(64) },
+      {
+        code: '00',
+        desc: 'success',
+        data: { ...baseData, bin: '970415' },
+        signature: validSig,
+      },
+    ]) {
+      const adapter = new PayosHttpAdapter({
+        ...TEST_CONFIG,
+        httpClient: createMockHttpClient(async () => ({ data: badResponse })),
+      });
+      await expect(adapter.createPaymentLink(input)).rejects.toMatchObject({
+        kind: 'unavailable',
+      });
+    }
   });
 
-  it('reconciles existing link via GET without defaulting missing settlement amounts to 0', async () => {
+  it('reconciles signed GET responses and distinguishes HTTP 200 code 101 from HTTP 404', async () => {
     const adapter = new PayosHttpAdapter({
       ...TEST_CONFIG,
       httpClient: createMockHttpClient(async () => ({
-        data: {
-          code: '00',
-          desc: 'success',
-          data: {
-            id: 'link_abc_123',
-            orderCode: 1234567890123,
-            amount: 150_000,
-            amountPaid: 150_000,
-            amountRemaining: 0,
-            status: 'PAID',
-          },
-        },
+        data: signedSuccessEnvelope({
+          id: 'link_abc_123',
+          orderCode: 1234567890123,
+          amount: 150_000,
+          amountPaid: 150_000,
+          amountRemaining: 0,
+          status: 'PAID',
+          canceledAt: null,
+          cancellationReason: null,
+          transactions: [
+            {
+              reference: 'FT263510001',
+              amount: 150_000,
+              accountNumber: '113366668888',
+            },
+          ],
+        }),
       })),
     });
 
@@ -194,18 +273,14 @@ describe('PayosHttpAdapter', () => {
     const unknownStatusAdapter = new PayosHttpAdapter({
       ...TEST_CONFIG,
       httpClient: createMockHttpClient(async () => ({
-        data: {
-          code: '00',
-          desc: 'success',
-          data: {
-            id: 'link_unknown_1',
-            orderCode: 1234567890123,
-            amount: 150_000,
-            amountPaid: null,
-            amountRemaining: null,
-            status: 'BANK_VERIFYING',
-          },
-        },
+        data: signedSuccessEnvelope({
+          id: 'link_unknown_1',
+          orderCode: 1234567890123,
+          amount: 150_000,
+          amountPaid: null,
+          amountRemaining: null,
+          status: 'BANK_VERIFYING',
+        }),
       })),
     });
 
@@ -221,7 +296,17 @@ describe('PayosHttpAdapter', () => {
     expect(unknownLink?.amountPaid).toBeUndefined();
     expect(unknownLink?.amountRemaining).toBeUndefined();
 
-    const notFoundAdapter = new PayosHttpAdapter({
+    // HTTP 200 with PayOS business code 101 means orderCode does not exist on PayOS -> null.
+    const notFoundCodeAdapter = new PayosHttpAdapter({
+      ...TEST_CONFIG,
+      httpClient: createMockHttpClient(async () => ({
+        data: { code: '101', desc: 'Mã thanh toán không tồn tại' },
+      })),
+    });
+    await expect(notFoundCodeAdapter.getPaymentLink(1234567890123)).resolves.toBeNull();
+
+    // Generic HTTP 404 (e.g. wrong base URL / gateway error) must NOT return null.
+    const http404Adapter = new PayosHttpAdapter({
       ...TEST_CONFIG,
       httpClient: createMockHttpClient(async () => {
         throw new AxiosError('Not Found', 'ERR_BAD_REQUEST', undefined, undefined, {
@@ -229,12 +314,50 @@ describe('PayosHttpAdapter', () => {
           statusText: 'Not Found',
           headers: new AxiosHeaders(),
           config: { headers: new AxiosHeaders() },
-          data: { code: '101', desc: 'Not found' },
+          data: { message: 'Route not found' },
         });
       }),
     });
 
-    await expect(notFoundAdapter.getPaymentLink(1234567890123)).resolves.toBeNull();
+    await expect(http404Adapter.getPaymentLink(1234567890123)).rejects.toMatchObject({
+      kind: 'unavailable',
+      httpStatus: 404,
+    });
+  });
+
+  it('rejects GET getPaymentLink responses with missing, invalid, or tampered signature', async () => {
+    const baseData = {
+      id: 'link_abc_123',
+      orderCode: 1234567890123,
+      amount: 150_000,
+      amountPaid: 150_000,
+      amountRemaining: 0,
+      status: 'PAID',
+      transactions: [{ reference: 'FT263510001', amount: 150_000 }],
+    };
+    const validSig = signPayosResponseData(baseData, TEST_CONFIG.checksumKey);
+
+    for (const badResponse of [
+      { code: '00', desc: 'success', data: baseData },
+      { code: '00', desc: 'success', data: baseData, signature: 'f'.repeat(64) },
+      {
+        code: '00',
+        desc: 'success',
+        data: {
+          ...baseData,
+          transactions: [{ reference: 'FT263510001', amount: 1 }],
+        },
+        signature: validSig,
+      },
+    ]) {
+      const adapter = new PayosHttpAdapter({
+        ...TEST_CONFIG,
+        httpClient: createMockHttpClient(async () => ({ data: badResponse })),
+      });
+      await expect(adapter.getPaymentLink(1234567890123)).rejects.toMatchObject({
+        kind: 'unavailable',
+      });
+    }
   });
 
   it('maps timeout, duplicate, and config errors without leaking credentials or signed payload', async () => {
