@@ -96,6 +96,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   });
   const routeGroups = [
     cinemasModule.routes,
+    cinemasModule.catalogRoutes,
     ...rooms.routes,
     layouts.routes,
     layouts.versionRoutes,
