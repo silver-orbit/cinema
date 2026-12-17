@@ -69,7 +69,7 @@ export class CinemaCombosService {
    * Idempotently creates or updates a cinema combo offering.
    * Locks parent cinema and catalog combo first in deterministic order inside the transaction.
    */
-  upsert(
+  async upsert(
     cinemaId: string,
     comboId: string,
     input: UpsertCinemaComboInput,
@@ -139,7 +139,12 @@ export class CinemaCombosService {
    * Removes only the cinema offering link; the catalog combo itself is preserved.
    * Any table-level ON DELETE RESTRICT reference maps to 409 COMBO.IN_USE.
    */
-  delete(cinemaId: string, comboId: string, auth: AuthContext, actor: AuditContext): Promise<void> {
+  async delete(
+    cinemaId: string,
+    comboId: string,
+    auth: AuthContext,
+    actor: AuditContext,
+  ): Promise<void> {
     if (!inCinemaScope(auth, cinemaId)) throw notFound('Cinema not found');
 
     return this.write(async (trx) => {
