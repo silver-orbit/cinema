@@ -14,3 +14,12 @@ export type AdminModule = {
   permission: Permission;
   lazy: NonNullable<RouteObject['lazy']>;
 };
+
+/** A guarded admin page without a sidebar/overview entry, e.g. a detail editor. */
+export type AdminRoute = {
+  path: string;
+  /** Topbar title. */
+  label: string;
+  permission: Permission;
+  lazy: NonNullable<RouteObject['lazy']>;
+};
