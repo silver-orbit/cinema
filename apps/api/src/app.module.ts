@@ -70,7 +70,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const versions = new ScheduleVersionsReader();
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
-  const combos = createCombosModule(db, auditLogs.auditLogs);
+  const combos = createCombosModule(db, cinemas, auditLogs.auditLogs);
   const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
   const showtimes = createShowtimesModule(
     db,
@@ -101,6 +101,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     layouts.versionRoutes,
     seatTypes.routes,
     combos.routes,
+    combos.catalogRoutes,
     ...movies.routes,
     showtimes.routes,
     showtimes.catalogPriceRoutes,
