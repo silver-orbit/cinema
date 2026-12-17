@@ -161,15 +161,18 @@ describe('routes', () => {
     expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
   });
 
-  it.each(['/admin', '/admin/seat-types', '/admin/rooms/r1/layout'])(
-    'redirects a customer at %s to /403',
-    async (path) => {
-      useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
-      renderAt(path);
+  it.each([
+    '/admin',
+    '/admin/seat-types',
+    '/admin/cinemas',
+    '/admin/cinemas/11111111-1111-4111-8111-111111111111',
+    '/admin/rooms/r1/layout',
+  ])('redirects a customer at %s to /403', async (path) => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    renderAt(path);
 
-      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
-    },
-  );
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
 
   it('lets staff read seat types without manage actions', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
