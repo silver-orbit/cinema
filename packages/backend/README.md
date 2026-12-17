@@ -278,7 +278,7 @@ try {
 
 Chỉ bắt những mã cần xử lý riêng, còn lại để error handler trả 503.
 
-Hợp đồng dữ liệu giữa hai backend (danh sách template, kiểu dữ liệu và schema Zod của body/response khi gọi nhau, ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
+Hợp đồng dữ liệu giữa hai backend (ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`; và `createPaymentBodySchema`, `createPaymentDtoSchema`, `PAYMENT_ERROR_CODE` cho `POST /api/v1/payments` của `payment` với scope `payments:create`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
 
 ## Database
 
