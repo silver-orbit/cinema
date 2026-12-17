@@ -150,6 +150,22 @@ stateDiagram-v2
 - Đổi trạng thái và audit `movie.publish` hoặc `movie.archive` (`changes.status`) nằm trong cùng transaction. Service khóa phim FOR UPDATE, nên phải đợi luồng lập lịch và luồng ghi phiên bản commit xong rồi mới kiểm tra.
 - Cho #115: catalog công khai chỉ lấy `status = 'published'`. Lập lịch (#107) đọc cờ `published` qua `ScheduleVersionsReader`, nên phim archived không xếp thêm suất được.
 
+#### Catalog phim công khai (#115)
+
+Khách không cần đăng nhập, dữ liệu áp dụng cho toàn chuỗi và không theo phạm vi rạp của nhân viên. Cả ba API chỉ trả phim `published`. Phim draft, archived và slug không tồn tại đều trả chung `404 MOVIE.NOT_FOUND`.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/catalog/movies` | Trang `MovieCard`. Lọc `status`, `isFeatured`, `genre`, `q` (tên hoặc tên gốc), kèm `page`, `limit` (tối đa 100) và `sort` (`releaseDate` hoặc `title`). |
+| `/api/v1/catalog/movies/suggestions` | Tối đa `limit` (1–10, mặc định 5) gợi ý `{ id, slug, title, posterUrl }`. Tên bắt đầu bằng `q` xếp trước. `q` rỗng trả `[]`. |
+| `/api/v1/catalog/movies/:slug` | `MovieDetail`: các trường của card, thêm `originalTitle`, `trailerUrl`, `directorNames`, `castNames` và `formats` (các phiên bản active). |
+
+- **Đang chiếu hay sắp chiếu** chỉ dựa vào `releaseDate` so với ngày hôm nay theo giờ Việt Nam (lịch thường, đổi lúc 00:00, không phải ngày kinh doanh 05:00). `now_showing` từ ngày khởi chiếu trở đi, `coming_soon` trước ngày đó. Lịch chiếu không làm phim đổi nhóm, nên phim sắp chiếu chưa có suất vẫn có trang chi tiết. Phim hết chiếu thì admin archive (#109) để gỡ khỏi catalog.
+- Mỗi card có `status` tính theo cùng một mốc ngày với bộ lọc. Không truyền `sort` thì `coming_soon` xếp phim sắp ra mắt gần nhất trước, các trường hợp khác xếp phim mới nhất trước. `id` giữ thứ tự ổn định khi phân trang.
+- `isFeatured=true` lấy phim cho carousel (#137); admin bật cờ ở #112. `genre` nhận một tên trong `MOVIE_GENRES`. Mọi bộ lọc chạy trong SQL trước khi đếm, nên `meta.total` chỉ đếm phim khách thấy.
+- Index `movies_catalog_idx (status, release_date, id)` phục vụ lọc trạng thái và ngày, GIN `movies_genres_idx` phục vụ thể loại. Tìm `q` dùng `ILIKE` trên tập phim published (đã thoát `%` và `_`). Khi catalog lớn, có thể thêm index trigram (`pg_trgm`), nhưng việc này cần cài extension trên DB cloud.
+- Route `/suggestions` được khai báo trước `/:slug`, nên không bị hiểu nhầm là slug.
+
 ### Suất chiếu và cửa sổ bán
 
 Phục vụ #107, #116, #117, #123 và #134. Draft tham chiếu layout published hiện tại để admin xem trước giá. Khi publish, API kiểm lại phòng và chốt layout published mới nhất trong transaction. Từ đó, mỗi lần đọc sơ đồ đều dùng `showtimes.layout_id`.
