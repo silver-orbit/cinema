@@ -105,6 +105,44 @@ describe('routes', () => {
     ).toBeInTheDocument();
   });
 
+  it('renders the public cinema listing page at /cinemas even when signed in as staff', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'staff' },
+      status: 'authenticated',
+    });
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: {
+              total: 0,
+              page: 1,
+              limit: 12,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            },
+            message: 'OK',
+            timestamp: '2026-12-17T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/cinemas');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cinemas' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cinemas' })).toHaveAttribute('href', '/cinemas');
+    expect(
+      fetchMock.mock.calls.every(([url]) => String(url).startsWith('/api/v1/catalog/cinemas')),
+    ).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it.each(['/login', '/register'])(
     'renders the auth page at %s inside the public layout',
     async (path) => {
