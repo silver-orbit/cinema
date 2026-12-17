@@ -2365,6 +2365,250 @@
           "timestamp"
         ]
       },
+      "ShowtimePublicPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShowtimePublic"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "ShowtimePublic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "showDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "salesOpenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "salesCloseAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isOnSale": {
+            "type": "boolean",
+            "description": "salesOpenAt <= now < salesCloseAt. Holding seats rechecks it."
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "scheduled",
+              "started",
+              "completed",
+              "cancelled"
+            ],
+            "description": "scheduled before startAt, started after."
+          },
+          "cinema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "province": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "slug",
+              "province"
+            ]
+          },
+          "room": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "movie": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "posterUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ageRating": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "durationMinutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "slug",
+              "posterUrl",
+              "ageRating",
+              "durationMinutes"
+            ]
+          },
+          "version": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "dimension": {
+                "type": "string",
+                "enum": [
+                  "2D",
+                  "3D"
+                ]
+              },
+              "experience": {
+                "type": "string",
+                "enum": [
+                  "STANDARD",
+                  "IMAX",
+                  "4DX",
+                  "SCREENX"
+                ]
+              },
+              "audioLanguageCode": {
+                "type": "string"
+              },
+              "subtitleLanguageCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "dimension",
+              "experience",
+              "audioLanguageCode",
+              "subtitleLanguageCode"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "showDate",
+          "startAt",
+          "endAt",
+          "salesOpenAt",
+          "salesCloseAt",
+          "isOnSale",
+          "phase",
+          "cinema",
+          "room",
+          "movie",
+          "version"
+        ]
+      },
+      "ShowtimePublicResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ShowtimePublic"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
       "UserAdminPage": {
         "type": "object",
         "properties": {
@@ -7820,6 +8064,235 @@
           },
           "422": {
             "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/showtimes": {
+      "get": {
+        "operationId": "listCatalogShowtimes",
+        "summary": "List public screenings",
+        "description": "Lists published screenings until sales close, also before sales open, when the cinema and room are active with an active seat, the movie is published and its version active. Ordered by start time. Hidden screenings are left out before counting. isOnSale tells whether seats can be held now.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "movieId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "cinemaId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Business date in Vietnam, year 0001 or later. A day runs 05:00 to 05:00, so 00:30 belongs to the day before."
+            },
+            "required": false,
+            "description": "Business date in Vietnam, year 0001 or later. A day runs 05:00 to 05:00, so 00:30 belongs to the day before.",
+            "name": "showDate",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2D",
+                "3D"
+              ]
+            },
+            "required": false,
+            "name": "dimension",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "STANDARD",
+                "IMAX",
+                "4DX",
+                "SCREENX"
+              ]
+            },
+            "required": false,
+            "name": "experience",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "example": "18:00",
+              "description": "Start time from, inclusive. Counted within the business day, so 22:00–02:00 works."
+            },
+            "required": false,
+            "description": "Start time from, inclusive. Counted within the business day, so 22:00–02:00 works.",
+            "name": "timeFrom",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "example": "18:00",
+              "description": "Start time before, exclusive. 05:00 means the end of the day."
+            },
+            "required": false,
+            "description": "Start time before, exclusive. 05:00 means the end of the day.",
+            "name": "timeTo",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowtimePublicPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/showtimes/{id}": {
+      "get": {
+        "operationId": "getCatalogShowtime",
+        "summary": "Get a public screening",
+        "description": "Lists published screenings until sales close, also before sales open, when the cinema and room are active with an active seat, the movie is published and its version active. Returns 404 SHOWTIME.NOT_FOUND for a hidden screening.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowtimePublicResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
