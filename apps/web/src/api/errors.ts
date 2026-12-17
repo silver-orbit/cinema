@@ -26,6 +26,10 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
   [ErrorCode.AUTHGOOGLE_TOKEN_INVALID]: 'Google sign-in failed. Please try again.',
   [ErrorCode.AUTHGOOGLE_EMAIL_NOT_VERIFIED]: 'Your Google email is not verified.',
+  [ErrorCode.SEAT_TYPECODE_TAKEN]: 'This seat type code is already in use.',
+  [ErrorCode.SEAT_TYPEIN_USE]:
+    'This seat type is used by room layouts or price lists and cannot be changed or deleted.',
+  [ErrorCode.SEAT_TYPENOT_FOUND]: 'This seat type no longer exists. The list was refreshed.',
   [ErrorCode.AUTHCURRENT_PASSWORD_INVALID]: 'Current password is incorrect.',
   [ErrorCode.AUTHPASSWORD_UNCHANGED]: 'New password must be different from your current password.',
   [ErrorCode.AUTHPASSWORD_NOT_SET]:

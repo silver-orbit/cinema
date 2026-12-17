@@ -41,6 +41,12 @@ Module `src/features/auth/` quản lý phiên qua `useSession()` (trả về `{ 
 
 `/login` và `/register` cùng render `AuthPage` (`src/features/auth/auth-page.tsx`): hai tab form, nút Google và điều hướng `returnTo` (luôn qua `safeReturnTo`). Nút Google chính thức của GIS chỉ chạy khi `VITE_GOOGLE_CLIENT_ID` được đặt (giá trị công khai, cùng Client ID với `GOOGLE_CLIENT_ID` phía API); chưa đặt thì hiện nút bị vô hiệu hoá. `/register` và `/verify-email` gọi API qua client Orval sinh ra (`src/api/generated`). `/verify-email` (`verify-email-page.tsx`) xác minh mã 6 số rồi `signIn`; nút gửi lại mã đếm ngược 60s theo `Retry-After` hoặc `codeSentAt` truyền qua location state.
 
+## Trang admin
+
+`/admin` dùng `src/layouts/admin-layout.tsx` (sidebar cố định trên lg, Sheet trên màn nhỏ) và trang tổng quan `features/admin/admin-overview.tsx`. Mỗi trang quản trị tự khai báo module trong `features/<x>/<x>.module.ts` (`path`, `label`, `icon`, `permission` đọc, `lazy` import trang) rồi thêm một dòng vào `adminModules` trong `features/admin/admin-modules.ts` — routes (`src/routes.tsx`), sidebar và overview tự sinh ra từ danh sách này, không cần sửa thêm. Quyền luôn kiểm qua `can(role, permission)` của `@repo/contracts`: route dùng `RequireAuth` (`anyPermission` cho cửa `/admin`, `permission` cho từng trang con), nút hành động (vd. "New seat type", sửa/xoá) ẩn theo quyền manage.
+
+Trang mẫu là `features/seat-types/`: state lọc/sắp xếp/trang nằm hết trong URL (`seat-types.search.ts` parse/serialize, `pageSize` 20, sort `field:asc|desc`), DataTable chạy server mode (`rowCount` từ `PaginationMeta`, sorting/pagination controlled). Sau mutation gọi `queryClient.invalidateQueries({ queryKey: getListXQueryKey() })` trong `mutation.onSuccess` của hook (`useX({ mutation: { onSuccess } })`) chứ không trong callback của `mutate()` — callback `mutate()` bị bỏ khi component unmount (vd. dialog đóng giữa request) nên list sẽ không refetch. Query key generated không tham số (`['/seat-types']`) là prefix của mọi khoá có tham số. Lỗi API map qua `getErrorMessage`/`toFieldErrors` trong `src/api/errors.ts`: lỗi field đẩy vào `form.setError`, lỗi conflict/404 xử lý riêng (toast + invalidate), còn lại hiện `Alert` form-level.
+
 ## Thêm component shadcn/ui
 
 ```bash

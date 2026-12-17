@@ -1,0 +1,16 @@
+import type { Permission } from '@repo/contracts';
+import type { LucideIcon } from 'lucide-react';
+import type { RouteObject } from 'react-router';
+
+export type AdminModule = {
+  /** Path relative to /admin, e.g. 'seat-types'. */
+  path: string;
+  /** Sidebar + overview label. */
+  label: string;
+  /** One line for the overview card. */
+  description: string;
+  icon: LucideIcon;
+  /** Read permission that grants the page. */
+  permission: Permission;
+  lazy: NonNullable<RouteObject['lazy']>;
+};
