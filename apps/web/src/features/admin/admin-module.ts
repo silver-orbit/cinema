@@ -16,3 +16,12 @@ export type AdminModule = {
   /** Nested routes under `/admin/<path>` guarded by the same permission. */
   children?: RouteObject[];
 };
+
+/** A guarded admin page without a sidebar/overview entry, e.g. a detail editor. */
+export type AdminRoute = {
+  path: string;
+  /** Topbar title. */
+  label: string;
+  permission: Permission;
+  lazy: NonNullable<RouteObject['lazy']>;
+};
