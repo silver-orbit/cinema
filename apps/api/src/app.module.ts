@@ -114,6 +114,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     combos.catalogRoutes,
     ...movies.routes,
     showtimes.routes,
+    showtimes.cancelRoutes,
     showtimes.catalogPriceRoutes,
     showtimes.catalogRoutes,
     users.adminRoutes,

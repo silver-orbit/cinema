@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { canEnterAdmin } from '@/features/admin/admin-modules';
 import { loginPath } from '@/features/auth/return-to';
 import { signOut, useSession } from '@/features/auth/session';
 import { isNavItemActive, navItems } from '@/layouts/nav-items';
@@ -166,6 +167,11 @@ function AccountArea() {
         {user.role === 'customer' && (
           <DropdownMenuItem asChild>
             <Link to="/account">Account</Link>
+          </DropdownMenuItem>
+        )}
+        {canEnterAdmin(user.role) && (
+          <DropdownMenuItem asChild>
+            <Link to="/admin">Admin</Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
