@@ -9,13 +9,15 @@ const noNul = (value: string) => !value.includes('\0');
 const text = (max: number) =>
   z.string().trim().min(1).max(max).refine(noNul, 'Must not contain a NUL character');
 
+export const cinemaSlugSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, digits and single hyphens');
+
 const cinemaFields = {
   name: text(200),
-  slug: z
-    .string()
-    .trim()
-    .max(200)
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, digits and single hyphens'),
+  slug: cinemaSlugSchema,
   streetAddress: text(300),
   ward: text(100),
   province: text(100),

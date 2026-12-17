@@ -105,6 +105,8 @@ describe('app', () => {
       '/auth/register',
       '/auth/verify-email',
       '/auth/verify-email/resend',
+      '/catalog/cinemas',
+      '/catalog/cinemas/{slug}',
       '/catalog/movies',
       '/catalog/movies/suggestions',
       '/catalog/movies/{slug}',
