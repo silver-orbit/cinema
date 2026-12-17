@@ -161,7 +161,7 @@ describe('routes', () => {
     expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
   });
 
-  it.each(['/admin', '/admin/seat-types', '/admin/rooms/r1/layout'])(
+  it.each(['/admin', '/admin/seat-types', '/admin/combos', '/admin/rooms/r1/layout'])(
     'redirects a customer at %s to /403',
     async (path) => {
       useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });

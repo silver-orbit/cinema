@@ -1,0 +1,63 @@
+import { ImageOffIcon, PopcornIcon } from 'lucide-react';
+import { useState } from 'react';
+import { cn } from '@/lib/cn';
+
+type ComboThumbnailProps = {
+  src: string | null | undefined;
+  alt: string;
+  className?: string;
+  size?: 'table' | 'preview';
+};
+
+/**
+ * Fixed-frame combo image with resilient fallback when missing or broken,
+ * ensuring failed image loads never distort the table or preview layout.
+ */
+export function ComboThumbnail({ src, alt, className, size = 'table' }: ComboThumbnailProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const trimmed = src?.trim() ?? '';
+  const hasBrokenImage = trimmed.length > 0 && failedSrc === trimmed;
+  const showImage = trimmed.length > 0 && !hasBrokenImage;
+
+  const frameClass =
+    size === 'preview'
+      ? 'h-36 w-full rounded-lg border border-border bg-surface-2'
+      : 'size-11 shrink-0 rounded-lg border border-border bg-surface-2';
+
+  if (!showImage) {
+    return (
+      <div
+        role="img"
+        aria-label={hasBrokenImage ? `${alt} image unavailable` : `${alt} placeholder`}
+        className={cn(
+          frameClass,
+          'flex flex-col items-center justify-center gap-1 text-muted-foreground',
+          className,
+        )}
+      >
+        {hasBrokenImage ? (
+          <ImageOffIcon className={size === 'preview' ? 'size-6' : 'size-4'} aria-hidden="true" />
+        ) : (
+          <PopcornIcon className={size === 'preview' ? 'size-6' : 'size-4'} aria-hidden="true" />
+        )}
+        {size === 'preview' ? (
+          <span className="text-xs">
+            {hasBrokenImage ? 'Image failed to load — fallback shown' : 'No image URL'}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={trimmed}
+      alt={alt}
+      width={size === 'preview' ? 320 : 44}
+      height={size === 'preview' ? 144 : 44}
+      loading="lazy"
+      onError={() => setFailedSrc(trimmed)}
+      className={cn(frameClass, 'object-cover', className)}
+    />
+  );
+}
