@@ -1578,7 +1578,8 @@
           "slug": {
             "type": "string",
             "maxLength": 200,
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Lower-case movie slug. The value \"suggestions\" is reserved."
           },
           "originalTitle": {
             "type": [
@@ -1712,7 +1713,8 @@
           "slug": {
             "type": "string",
             "maxLength": 200,
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Lower-case movie slug. The value \"suggestions\" is reserved."
           },
           "originalTitle": {
             "type": [
@@ -2030,6 +2032,401 @@
             ]
           }
         }
+      },
+      "MovieCardPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieCard"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "MovieCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "synopsis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backdropUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ageRating": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "releaseDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Action",
+                "Adventure",
+                "Animation",
+                "Comedy",
+                "Crime",
+                "Documentary",
+                "Drama",
+                "Family",
+                "Fantasy",
+                "History",
+                "Horror",
+                "Music",
+                "Mystery",
+                "Romance",
+                "Sci-Fi",
+                "TV Movie",
+                "Thriller",
+                "War",
+                "Western"
+              ]
+            }
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "now_showing",
+              "coming_soon"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "synopsis",
+          "posterUrl",
+          "backdropUrl",
+          "ageRating",
+          "durationMinutes",
+          "releaseDate",
+          "genres",
+          "isFeatured",
+          "status"
+        ]
+      },
+      "MovieSuggestionsResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieSuggestion"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "MovieSuggestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "posterUrl"
+        ]
+      },
+      "MovieDetailResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/MovieDetail"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "MovieDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "synopsis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backdropUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ageRating": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "releaseDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Action",
+                "Adventure",
+                "Animation",
+                "Comedy",
+                "Crime",
+                "Documentary",
+                "Drama",
+                "Family",
+                "Fantasy",
+                "History",
+                "Horror",
+                "Music",
+                "Mystery",
+                "Romance",
+                "Sci-Fi",
+                "TV Movie",
+                "Thriller",
+                "War",
+                "Western"
+              ]
+            }
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "now_showing",
+              "coming_soon"
+            ]
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trailerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "directorNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "castNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieFormat"
+            },
+            "description": "Active versions in the order they were added."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "synopsis",
+          "posterUrl",
+          "backdropUrl",
+          "ageRating",
+          "durationMinutes",
+          "releaseDate",
+          "genres",
+          "isFeatured",
+          "status",
+          "originalTitle",
+          "trailerUrl",
+          "directorNames",
+          "castNames",
+          "formats"
+        ]
+      },
+      "MovieFormat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dimension": {
+            "type": "string",
+            "enum": [
+              "2D",
+              "3D"
+            ]
+          },
+          "experience": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "IMAX",
+              "4DX",
+              "SCREENX"
+            ]
+          },
+          "audioLanguageCode": {
+            "type": "string"
+          },
+          "subtitleLanguageCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "dimension",
+          "experience",
+          "audioLanguageCode",
+          "subtitleLanguageCode"
+        ]
       },
       "PreviewShowtimePricesResponse": {
         "type": "object",
@@ -8009,6 +8406,319 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/movies": {
+      "get": {
+        "operationId": "listCatalogMovies",
+        "summary": "List public movies",
+        "description": "Only published movies, chain-wide; drafts and archived movies never appear. status splits them by release date in Vietnam: now_showing on and after it, coming_soon before it, with or without screenings. Filters apply before counting. Sort by releaseDate or title.",
+        "tags": [
+          "Movies"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Matches title or original title. Blank lists every movie."
+            },
+            "required": false,
+            "description": "Matches title or original title. Blank lists every movie.",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Action",
+                "Adventure",
+                "Animation",
+                "Comedy",
+                "Crime",
+                "Documentary",
+                "Drama",
+                "Family",
+                "Fantasy",
+                "History",
+                "Horror",
+                "Music",
+                "Mystery",
+                "Romance",
+                "Sci-Fi",
+                "TV Movie",
+                "Thriller",
+                "War",
+                "Western"
+              ],
+              "description": "One genre name. Omit to list every genre."
+            },
+            "required": false,
+            "description": "One genre name. Omit to list every genre.",
+            "name": "genre",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "now_showing",
+                "coming_soon"
+              ],
+              "description": "now_showing from the release date in Vietnam, coming_soon before it. Omit for both."
+            },
+            "required": false,
+            "description": "now_showing from the release date in Vietnam, coming_soon before it. Omit for both.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "boolean",
+              "description": "true lists the carousel movies."
+            },
+            "required": false,
+            "description": "true lists the carousel movies.",
+            "name": "isFeatured",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "releaseDate:asc",
+                  "releaseDate:desc",
+                  "title:asc",
+                  "title:desc"
+                ]
+              },
+              "example": [],
+              "description": "Defaults to releaseDate:asc for coming_soon and releaseDate:desc otherwise."
+            },
+            "required": false,
+            "description": "Defaults to releaseDate:asc for coming_soon and releaseDate:desc otherwise.",
+            "name": "sort",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieCardPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/movies/suggestions": {
+      "get": {
+        "operationId": "suggestCatalogMovies",
+        "summary": "Suggest public movies for a search box",
+        "description": "Only published movies, chain-wide; drafts and archived movies never appear. Titles that start with q come first. A blank q returns an empty list.",
+        "tags": [
+          "Movies"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Matches title or original title. Blank returns an empty list."
+            },
+            "required": true,
+            "description": "Matches title or original title. Blank returns an empty list.",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 5
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieSuggestionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/movies/{slug}": {
+      "get": {
+        "operationId": "getCatalogMovie",
+        "summary": "Get a public movie by slug",
+        "description": "Only published movies, chain-wide; drafts and archived movies never appear. A coming-soon movie has a page before any screening. Returns 404 MOVIE.NOT_FOUND for a hidden or unknown slug.",
+        "tags": [
+          "Movies"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

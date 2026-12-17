@@ -60,6 +60,12 @@ async function schedule(hours: number, status = 'draft') {
   return fixture;
 }
 
+it('reserves the suggestions route on create and rename', async () => {
+  await create({ title: 'Suggestions', slug: 'suggestions' }).expect(400);
+  const id = await createId({ title: 'Suggestions', slug: ' suggestions-2 ' });
+  await patch(id, { slug: 'suggestions' }).expect(400);
+});
+
 describe('create', () => {
   it('saves a draft with only title and slug and audits it', async () => {
     const res = await create({ title: ' Dune ', slug: 'dune', unknown: 1, status: 'published' });
