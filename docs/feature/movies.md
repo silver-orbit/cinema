@@ -257,10 +257,19 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 | 409 | `SHOWTIME.SCHEDULE_CONFLICT` khi đụng lịch kể cả lúc dọn phòng. `SHOWTIME.INVALID_STATUS` khi trạng thái hoặc liên kết draft đã đổi. `SHOWTIME.SALES_LOCKED` khi đã đến giờ mở bán, kể cả sau khi đóng bán. |
 | 422 | `SHOWTIME.INVALID_TIME`, `SHOWTIME.INVALID_ROOM`, `SHOWTIME.INVALID_VERSION`, `SHOWTIME.FORMAT_MISMATCH` hoặc `SHOWTIME.MISSING_PRICE`. Kiểm tra giờ, trạng thái catalog, định dạng và giá cho từng loại ghế active. Giá 0 hợp lệ. |
 
+#### Hủy suất đã công bố (#111)
+
+`POST /api/v1/showtimes/:id/cancel` với body `{ "reason": "Projector failure", "note": "..." }`. Quyền `showtimes:manage` (admin, manager đúng rạp). Trả 200 với `ShowtimeAdminDto` có `status: "cancelled"`, `cancelReason`, `cancelNote` và `cancelledAt` lấy theo giờ server.
+
+- `reason` được trim, không được rỗng, tối đa 200 ký tự. `note` tối đa 2.000 ký tự, chuỗi trống lưu thành `null`. Trường ngoài whitelist trả 400.
+- Service khóa suất `FOR UPDATE` theo phạm vi rạp rồi mới kiểm tra. Suất rạp khác trả `404 SHOWTIME.NOT_FOUND`. Draft và suất đã hủy trả `409 SHOWTIME.INVALID_STATUS` (draft thì xóa bằng #116). Suất đã tới giờ bắt đầu trả `409 SHOWTIME.ALREADY_STARTED`. Hai request hủy cùng lúc chỉ một request thành công, và lý do cùng thời điểm của lần hủy đầu được giữ nguyên.
+- Trạng thái, lý do, ghi chú, thời điểm và audit `showtime.cancel` ghi trong cùng transaction. Layout và lịch sử của suất giữ nguyên. Exclusion chỉ áp dụng cho suất chưa hủy, nên khoảng lịch được giải phóng ngay. Lịch công khai (#117) không còn hiển thị suất này.
+- Port `ShowtimeBookings.claims(trx, showtimeId)` do booking (#148, #149) cài đặt và truyền vào `createShowtimesModule`. Service gọi port sau khi đã khóa suất. Nếu còn ghế đang giữ hoặc đơn còn hiệu lực thì trả `409 SHOWTIME.HAS_BOOKINGS`. Thao tác giữ ghế cần khóa suất `FOR SHARE`, để việc hủy và giữ ghế không chạy chồng lên nhau. API không hoàn tiền và không xóa đơn. Khi booking chưa nối port, chưa có ghế nào được giữ.
+
 #### Dùng lại trong các issue sau
 
 - #116 dùng `resolveSchedule`, `scheduleTimes`, `checkSalesOpenAt` và `scheduleConflict` khi sửa draft. Khóa rạp, phòng, layout, phim và phiên bản trước khi khóa suất. Đọc lại draft sau khi khóa. Giữ nguyên thời lượng đã chốt khi publish.
-- #111 dùng `ShowtimesService.lockScoped` trong transaction để khóa suất theo phạm vi rạp. #117 và #148 dùng [screeningPhase và isOnSale](../../apps/api/src/modules/showtimes/services/schedule.policy.ts) với cùng một mốc thời gian cho mỗi lần đọc.
+- #111 khóa suất theo phạm vi rạp khi hủy, xem [Hủy suất đã công bố](#hủy-suất-đã-công-bố-111). #117 và #148 dùng [screeningPhase và isOnSale](../../apps/api/src/modules/showtimes/services/schedule.policy.ts) với cùng một mốc thời gian cho mỗi lần đọc.
 - #108 dùng [calculateSeatPrice](../../apps/api/src/modules/pricing/services/pricing.policy.ts). Khi publish, `SchedulePricingReader` kiểm tra các loại ghế active trên layout mới nhất theo ngày kinh doanh. Mỗi thành phần ưu tiên bảng giá rạp rồi đến bảng toàn chuỗi. Thiếu giá gốc thì giữ draft.
 
 #### Ràng buộc và cách ghi

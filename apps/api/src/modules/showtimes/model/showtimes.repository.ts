@@ -102,6 +102,20 @@ export class ShowtimesRepository {
       .returning<Showtime[]>(columns);
     return row!;
   }
+  /** Only a published row; the caller has locked it and checked the time. */
+  async cancel(trx: Knex.Transaction, id: string, reason: string, note: string | null, now: Date) {
+    const [row] = await trx('showtimes')
+      .where({ id, status: 'published' })
+      .update({
+        status: 'cancelled',
+        cancel_reason: reason,
+        cancel_note: note,
+        cancelled_at: now,
+        updated_at: now,
+      })
+      .returning<Showtime[]>(columns);
+    return row!;
+  }
   async changeSalesWindow(trx: Knex.Transaction, id: string, salesOpenAt: Date | null, now: Date) {
     const [row] = await trx('showtimes')
       .where({ id })
