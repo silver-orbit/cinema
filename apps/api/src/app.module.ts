@@ -70,19 +70,27 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const versions = new ScheduleVersionsReader();
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
-  const combos = createCombosModule(db, auditLogs.auditLogs);
+  const combos = createCombosModule(db, cinemas, auditLogs.auditLogs);
   const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
+  const scheduleRooms = new ScheduleRoomsReader();
+  const catalogVenues = new CatalogVenuesReader();
+  const catalogFilms = new CatalogFilmsReader();
   const showtimes = createShowtimesModule(
     db,
     {
-      rooms: new ScheduleRoomsReader(),
+      rooms: scheduleRooms,
       versions,
       pricing: new SchedulePricingReader(),
+      labels: {
+        venues: (db, ids) => catalogVenues.venues(db, ids),
+        films: (db, ids) => catalogFilms.films(db, ids),
+        layoutVersions: (db, ids) => scheduleRooms.layoutVersions(db, ids),
+      },
       audit: auditLogs.auditLogs,
     },
     {
-      venues: new CatalogVenuesReader(),
-      films: new CatalogFilmsReader(),
+      venues: catalogVenues,
+      films: catalogFilms,
     },
   );
   const users = createUsersModule(db, {
@@ -102,6 +110,8 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     layouts.versionRoutes,
     seatTypes.routes,
     combos.routes,
+    combos.cinemaRoutes,
+    combos.catalogRoutes,
     ...movies.routes,
     showtimes.routes,
     showtimes.cancelRoutes,

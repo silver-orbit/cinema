@@ -3,12 +3,18 @@ import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
 import { toOffset, toOrderBy } from '@/common/requests';
 import type {
+  CinemaCombo,
+  CinemaComboOffering,
   Combo,
   ComboChanges,
   ComboEditableField,
   ComboSortField,
+  ListCinemaCombosParams,
   ListCombosParams,
+  ListPublicCinemaCombosParams,
   NewCombo,
+  PublicCinemaCombo,
+  UpsertCinemaComboInput,
 } from './combos.model';
 
 const columns = [
@@ -19,6 +25,15 @@ const columns = [
   'image_url as imageUrl',
   'price',
   'status',
+  'created_at as createdAt',
+  'updated_at as updatedAt',
+];
+
+const cinemaComboColumns = [
+  'cinema_id as cinemaId',
+  'combo_id as comboId',
+  'active',
+  'price_override as priceOverride',
   'created_at as createdAt',
   'updated_at as updatedAt',
 ];
@@ -60,7 +75,10 @@ export class CombosRepository {
     return db('combos as c')
       .join('cinema_combos as cc', 'cc.combo_id', 'c.id')
       .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' })
-      .orderBy('c.code')
+      .orderBy([
+        { column: 'c.code', order: 'asc' },
+        { column: 'c.id', order: 'asc' },
+      ])
       .select<Combo[]>(
         'c.id',
         'c.code',
@@ -72,6 +90,134 @@ export class CombosRepository {
         'c.created_at as createdAt',
         'c.updated_at as updatedAt',
       );
+  }
+
+  /** Paginated public catalog for an active cinema; returns only active combos with active offerings. */
+  async listAvailableByCinema(
+    cinemaId: string,
+    query: ListPublicCinemaCombosParams,
+    db: Db = this.db,
+  ): Promise<Page<PublicCinemaCombo>> {
+    const filtered = db('combos as c')
+      .join('cinema_combos as cc', 'cc.combo_id', 'c.id')
+      .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' });
+    const { limit, offset } = toOffset(query);
+
+    const [items, total] = await Promise.all([
+      filtered
+        .clone()
+        .select<PublicCinemaCombo[]>(
+          'c.id',
+          'c.code',
+          'c.name',
+          'c.description',
+          'c.image_url as imageUrl',
+          db.raw('coalesce(cc.price_override, c.price) as "effectivePrice"'),
+        )
+        .orderBy([
+          { column: 'c.code', order: 'asc' },
+          { column: 'c.id', order: 'asc' },
+        ])
+        .limit(limit)
+        .offset(offset),
+      filtered.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+    return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
+  }
+
+  private offeringQuery(cinemaId: string, db: Db) {
+    return db('cinema_combos as cc')
+      .join('combos as c', 'c.id', 'cc.combo_id')
+      .where('cc.cinema_id', cinemaId);
+  }
+
+  private offeringSelect(db: Db) {
+    return [
+      'cc.cinema_id as cinemaId',
+      'cc.combo_id as comboId',
+      'cc.active',
+      'cc.price_override as priceOverride',
+      'cc.created_at as createdAt',
+      'cc.updated_at as updatedAt',
+      'c.code',
+      'c.name',
+      'c.description',
+      'c.image_url as imageUrl',
+      'c.price as catalogPrice',
+      'c.status as comboStatus',
+      db.raw('coalesce(cc.price_override, c.price) as "effectivePrice"'),
+    ];
+  }
+
+  async listOfferingsByCinema(
+    cinemaId: string,
+    query: ListCinemaCombosParams,
+    db: Db = this.db,
+  ): Promise<Page<CinemaComboOffering>> {
+    const filtered = this.offeringQuery(cinemaId, db);
+    const { limit, offset } = toOffset(query);
+
+    const [items, total] = await Promise.all([
+      filtered
+        .clone()
+        .select<CinemaComboOffering[]>(...this.offeringSelect(db))
+        .orderBy([
+          { column: 'c.code', order: 'asc' },
+          { column: 'c.id', order: 'asc' },
+        ])
+        .limit(limit)
+        .offset(offset),
+      filtered.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+    return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
+  }
+
+  async findOffering(
+    cinemaId: string,
+    comboId: string,
+    db: Db = this.db,
+  ): Promise<CinemaComboOffering | undefined> {
+    return this.offeringQuery(cinemaId, db)
+      .where('cc.combo_id', comboId)
+      .first<CinemaComboOffering | undefined>(...this.offeringSelect(db));
+  }
+
+  async lockOffering(
+    trx: Knex.Transaction,
+    cinemaId: string,
+    comboId: string,
+  ): Promise<CinemaCombo | undefined> {
+    return trx('cinema_combos')
+      .where({ cinema_id: cinemaId, combo_id: comboId })
+      .forUpdate()
+      .first<CinemaCombo | undefined>(cinemaComboColumns);
+  }
+
+  async upsertOffering(
+    trx: Knex.Transaction,
+    cinemaId: string,
+    comboId: string,
+    input: UpsertCinemaComboInput,
+  ): Promise<CinemaCombo> {
+    const [row] = await trx('cinema_combos')
+      .insert({
+        cinema_id: cinemaId,
+        combo_id: comboId,
+        active: input.active,
+        price_override: input.priceOverride,
+      })
+      .onConflict(['cinema_id', 'combo_id'])
+      .merge({
+        active: input.active,
+        price_override: input.priceOverride,
+        updated_at: trx.fn.now(),
+      })
+      .returning<CinemaCombo[]>(cinemaComboColumns);
+    return row!;
+  }
+
+  async deleteOffering(trx: Knex.Transaction, cinemaId: string, comboId: string): Promise<void> {
+    await trx('cinema_combos').where({ cinema_id: cinemaId, combo_id: comboId }).delete();
   }
 
   async list(query: ListCombosParams, db: Db = this.db): Promise<Page<Combo>> {

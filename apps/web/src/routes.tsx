@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
 import { AccountLoading } from '@/features/account/account-loading';
+import { adminEntryPermissions, adminModules } from '@/features/admin/admin-modules';
 import { RequireAuth } from '@/features/auth/require-auth';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
@@ -89,8 +90,27 @@ export const routes: RouteObject[] = [
         ],
       },
       {
-        element: <RequireAuth permission="users:read" />,
-        children: [{ path: '/admin', Component: AdminLayout }],
+        element: <RequireAuth anyPermission={adminEntryPermissions()} />,
+        children: [
+          {
+            path: '/admin',
+            Component: AdminLayout,
+            children: [
+              {
+                index: true,
+                lazy: () =>
+                  import('@/features/admin/admin-overview').then((m) => ({
+                    Component: m.AdminOverview,
+                  })),
+              },
+              ...adminModules.map((m) => ({
+                path: m.path,
+                element: <RequireAuth permission={m.permission} />,
+                children: [{ index: true, lazy: m.lazy }],
+              })),
+            ],
+          },
+        ],
       },
       {
         element: <RequireAuth roles={['staff', 'manager', 'admin']} />,

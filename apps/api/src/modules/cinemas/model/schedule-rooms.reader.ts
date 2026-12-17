@@ -1,3 +1,4 @@
+import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type { ScheduleRoom, ScheduleRooms, ScheduleSeatType } from '@/modules/showtimes';
 
@@ -74,5 +75,14 @@ export class ScheduleRoomsReader implements ScheduleRooms {
       result.set(layoutId, types);
     }
     return result;
+  }
+
+  /** Version numbers of any layouts, retired ones included, keyed by layout id. */
+  async layoutVersions(db: Db, ids: readonly string[]) {
+    if (!ids.length) return new Map<string, number>();
+    const rows = await db('room_layouts')
+      .whereIn('id', ids)
+      .select<{ id: string; version: number }[]>('id', 'version');
+    return new Map(rows.map((row) => [row.id, row.version]));
   }
 }

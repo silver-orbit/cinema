@@ -2,9 +2,10 @@ import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
 import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import type { Showtime } from '../model/showtimes.model';
+import type { ListShowtimesParams, Showtime } from '../model/showtimes.model';
 import type { ShowtimesRepository } from '../model/showtimes.repository';
 import { ShowtimeException } from '../showtimes.errors';
+import type { ShowtimeLabels } from './admin-ports';
 import type { ScheduleRooms, ScheduleVersions, SchedulePricing } from './schedule-ports';
 import {
   assertFuture,
@@ -20,11 +21,16 @@ export type ScheduleDependencies = {
   rooms: ScheduleRooms;
   versions: ScheduleVersions;
   pricing: SchedulePricing;
+  labels: ShowtimeLabels;
   audit: Pick<AuditLogsService, 'record'>;
 };
 type CreateDraft = Pick<Showtime, 'roomId' | 'movieVersionId' | 'startAt' | 'salesOpenAt'> & {
   prerollMinutes?: number;
 };
+/** Fields a draft edit may send; the rest is derived again from the room and version. */
+export type DraftChanges = Partial<
+  Pick<Showtime, 'roomId' | 'movieVersionId' | 'startAt' | 'prerollMinutes' | 'salesOpenAt'>
+>;
 export type Operator = { auth: AuthContext; actor: AuditContext };
 
 export class ShowtimesService {
@@ -53,6 +59,31 @@ export class ShowtimesService {
         const { cinemaId, showDate } = show;
         const { dimension, experience } = version;
         return this.deps.pricing.quote(trx, { cinemaId, showDate, dimension, experience }, seats);
+      },
+      { isolationLevel: 'repeatable read', readOnly: true },
+    );
+  }
+
+  /** One snapshot for the page and its labels; a manager sees only their cinema. */
+  list(query: ListShowtimesParams, auth: AuthContext) {
+    const scope = scopeToCinema(auth);
+    return this.db.transaction(
+      async (trx) => {
+        const page = await this.repo.list(query, scope, trx);
+        return { ...page, items: await this.withLabels(trx, page.items) };
+      },
+      { isolationLevel: 'repeatable read', readOnly: true },
+    );
+  }
+
+  /** Another cinema's screening is the same 404 as a missing one. */
+  get(id: string, auth: AuthContext) {
+    return this.db.transaction(
+      async (trx) => {
+        const show = await this.repo.findById(id, trx);
+        if (!show || !inCinemaScope(auth, show.cinemaId)) throw notFound();
+        const [item] = await this.withLabels(trx, [show]);
+        return item!;
       },
       { isolationLevel: 'repeatable read', readOnly: true },
     );
@@ -162,19 +193,102 @@ export class ShowtimesService {
     });
   }
 
+  /**
+   * Edits a draft with the same rules as scheduling it: lock the room and version first, then the
+   * screening, and derive every time from the current movie duration. Published screenings are
+   * cancelled instead (#111).
+   */
+  updateDraft(id: string, changes: DraftChanges, { auth, actor }: Operator) {
+    return this.db.transaction(async (trx) => {
+      const initial = await this.repo.findById(id, trx);
+      if (!initial || !inCinemaScope(auth, initial.cinemaId)) throw notFound();
+      if (initial.status !== 'draft') throw notDraft();
+      const roomId = changes.roomId ?? initial.roomId;
+      const movieVersionId = changes.movieVersionId ?? initial.movieVersionId;
+      const { cinemaId, layoutId, movieId, durationMinutes } = await this.resolveSchedule(
+        trx,
+        { roomId, movieVersionId },
+        auth,
+      );
+      const show = await this.lockScoped(trx, id, auth);
+      if (show.status !== 'draft') throw notDraft();
+      if (show.roomId !== initial.roomId || show.movieVersionId !== initial.movieVersionId)
+        throw new ShowtimeException(
+          'SHOWTIME.INVALID_STATUS',
+          'The draft changed. Reload it before editing',
+        );
+      const startAt = changes.startAt ?? show.startAt;
+      const times = scheduleTimes(
+        startAt,
+        durationMinutes,
+        new Date(),
+        changes.prerollMinutes ?? show.prerollMinutes,
+      );
+      const salesOpenAt =
+        changes.salesOpenAt === undefined ? show.salesOpenAt : changes.salesOpenAt;
+      const updated = await this.repo.updateDraft(trx, id, {
+        ...times,
+        roomId,
+        movieVersionId,
+        cinemaId,
+        layoutId,
+        movieId,
+        durationMinutes,
+        salesOpenAt: checkSalesOpenAt(salesOpenAt, startAt),
+      });
+      await this.audit(trx, actor, 'showtime.update', show, updated);
+      return updated;
+    });
+  }
+
+  /** Only drafts; nothing can reference a screening before it is published. */
+  deleteDraft(id: string, { auth, actor }: Operator) {
+    return this.db.transaction(async (trx) => {
+      const show = await this.lockScoped(trx, id, auth);
+      if (show.status !== 'draft') throw notDraft();
+      await this.repo.deleteDraft(trx, id);
+      await this.audit(trx, actor, 'showtime.delete', show, {});
+    });
+  }
+
+  private async withLabels(trx: Knex.Transaction, shows: Showtime[]) {
+    const ids = (pick: (show: Showtime) => string) => [...new Set(shows.map(pick))];
+    if (!shows.length) return [];
+    const venues = await this.deps.labels.venues(
+      trx,
+      ids((s) => s.roomId),
+    );
+    const films = await this.deps.labels.films(
+      trx,
+      ids((s) => s.movieVersionId),
+    );
+    const layouts = await this.deps.labels.layoutVersions(
+      trx,
+      ids((s) => s.layoutId),
+    );
+    return shows.map((show) => ({
+      show,
+      venue: venues.get(show.roomId)!,
+      film: films.get(show.movieVersionId)!,
+      layoutVersion: layouts.get(show.layoutId)!,
+    }));
+  }
+
   private audit(
     trx: Knex.Transaction,
     actor: AuditContext,
-    action: 'showtime.create' | 'showtime.publish' | 'showtime.update',
+    action: 'showtime.create' | 'showtime.publish' | 'showtime.update' | 'showtime.delete',
     before: Partial<Showtime>,
-    after: Showtime,
+    after: Partial<Showtime>,
   ) {
+    // A deleted draft has no after state, so it is identified by its last one.
+    const target = (after.id ? after : before) as Showtime;
     return this.deps.audit.record(trx, {
       ...actor,
       action,
-      cinemaId: after.cinemaId,
+      cinemaId: target.cinemaId,
       targetType: 'showtime',
-      targetId: after.id,
+      targetId: target.id,
       changes: diffChanges<Partial<Showtime>>(before, after, [
         'status',
         'roomId',
@@ -192,4 +306,15 @@ export class ShowtimesService {
       ]),
     });
   }
+}
+
+function notFound() {
+  return new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
+}
+
+function notDraft() {
+  return new ShowtimeException(
+    'SHOWTIME.INVALID_STATUS',
+    'Only drafts can be edited or deleted; cancel a published screening instead',
+  );
 }
