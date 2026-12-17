@@ -94,6 +94,11 @@ API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat
 | GET | `/api/v1/combos/{id}` | Chi tiết combo (`combos:read`), không tồn tại trả `404 COMBO.NOT_FOUND` |
 | PATCH | `/api/v1/combos/{id}` | Admin sửa thông tin danh mục hoặc `status` (`active`/`inactive`), trả `200`. Trùng mã trả `409 COMBO.CODE_TAKEN` |
 | DELETE | `/api/v1/combos/{id}` | Admin xóa combo chưa có tham chiếu, trả `204`. Đang được cấu hình rạp/lịch sử tham chiếu trả `409 COMBO.IN_USE` |
+| GET | `/api/v1/cinemas/{id}/combos` | Danh sách cấu hình combo của rạp theo phạm vi (`combos:read`, ngoài scope trả `404 COMBO.NOT_FOUND`), hỗ trợ `page`, `limit` |
+| GET | `/api/v1/cinemas/{id}/combos/{comboId}` | Chi tiết cấu hình combo tại rạp theo phạm vi (`combos:read`), trả `CinemaComboDto` kèm `priceOverride` và `effectivePrice` |
+| PUT | `/api/v1/cinemas/{id}/combos/{comboId}` | Admin cấu hình idempotent `{ active, priceOverride }` (`null` kế thừa giá gốc, `0` là giá hợp lệ); rạp `closed` trả `422 COMBO.CINEMA_CLOSED` |
+| DELETE | `/api/v1/cinemas/{id}/combos/{comboId}` | Admin gỡ liên kết combo khỏi rạp (`204`, không xóa combo gốc); đang bị tham chiếu trả `409 COMBO.IN_USE` |
+| GET | `/api/v1/catalog/cinemas/{id}/combos` | Public catalog combo đang bán tại rạp `active` (cả combo gốc và offering đều `active`), trả `effectivePrice` do BE tính |
 | GET | `/api/v1/users` | Danh sách người dùng (admin), có `q`, `role`, `status`, `emailVerified`, `page`, `limit`, `sort`. Mỗi user kèm `providers` và `hasPassword` |
 | GET | `/api/v1/users/{id}` | Chi tiết người dùng (admin) |
 | POST | `/api/v1/users` | Admin tạo tài khoản `staff`, `manager` hoặc `admin` với `email`, `fullName`, `role`, `password`. Gửi thêm `cinemaId` cho staff/manager. Email coi như đã xác thực, không gửi mail, trả 201. Trùng trả `409 USER.EMAIL_TAKEN` |
@@ -140,6 +145,8 @@ Quản lý rạp (`/api/v1/cinemas`): `GET` dùng quyền `cinemas:read` và t�
 Quản lý loại ghế (`/api/v1/seat-types`): `GET` dùng quyền `seat-types:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `seat-types:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa theo `seatTypeCodeSchema` và bất biến sau khi tạo; `width` (số ô trên lưới) và `maxOccupancy` (sức chứa người) là hai số nguyên `1–4` độc lập. Không cho đổi `width`/`maxOccupancy` khi đã có bản ghi trong `seats` và không cho xóa khi đang bị `seats` hoặc `seat_prices` tham chiếu (`409 SEAT_TYPE.IN_USE`). Mọi thao tác ghi đều ghi audit (`seat_type.create`, `seat_type.update`, `seat_type.delete`) bằng `targetKey: code` trong cùng transaction.
 
 Quản lý danh mục combo (`/api/v1/combos`): `GET` dùng quyền `combos:read`; `POST`, `PATCH`, `DELETE` yêu cầu quyền `combos:manage` (chỉ `admin`). `code` được chuẩn hóa chữ hoa và duy nhất (`409 COMBO.CODE_TAKEN`), `price` là số nguyên VND không âm (0–2.147.483.647), `imageUrl` kiểm tra URL `http`/`https`. Chuyển `status` sang `inactive` sẽ ngừng bán mới mà không làm mất cấu hình riêng theo rạp ở `cinema_combos`; xóa combo đang có tham chiếu bị chặn với `409 COMBO.IN_USE`. Mọi thao tác ghi đều whitelist trường cho phép và ghi audit (`combo.create`, `combo.update`, `combo.status_change`, `combo.delete`) trong cùng transaction.
+
+Cấu hình combo theo rạp (`/api/v1/cinemas/{id}/combos...` và `/api/v1/catalog/cinemas/{id}/combos`): `GET` dùng quyền `combos:read` và kiểm tra `inCinemaScope` (ngoài scope trả `404 COMBO.NOT_FOUND`); `PUT` và `DELETE` yêu cầu quyền `combos:manage` (chỉ `admin`), khóa rạp và combo cha trong transaction, ghi audit (`cinema_combo.create`, `cinema_combo.update`, `cinema_combo.delete`) với `targetKey: "${cinemaId}:${comboId}"`. `priceOverride: null` kế thừa giá danh mục, `0` là giá hợp lệ. Public catalog chỉ trả combo khi rạp `active`, combo `active` và offering `active = true`, kèm `effectivePrice` do BE tính. `db:seed` (`04_demo_combos.ts`) tự tạo sẵn các combo và cấu hình demo cho `cinema-demo` khi đặt `SEED_DEMO_PASSWORD`.
 
 ## Bảng dữ liệu (schema `api`)
 
