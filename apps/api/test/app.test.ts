@@ -111,6 +111,8 @@ describe('app', () => {
       '/cinemas',
       '/cinemas/{id}',
       '/cinemas/{id}/rooms',
+      '/combos',
+      '/combos/{id}',
       '/me',
       '/me/email',
       '/me/email/confirm',
