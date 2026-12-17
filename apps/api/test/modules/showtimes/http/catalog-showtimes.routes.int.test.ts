@@ -257,12 +257,15 @@ describe('filters', () => {
     expect((await list('experience=STANDARD')).meta.total).toBe(2);
   });
 
-  it.each(['timeFrom=02:00&timeTo=22:00', 'timeFrom=25:00', 'timeTo=7:00', 'dimension=4D'])(
-    'rejects %s',
-    async (query) => {
-      await request(app).get(`${path}?${query}`).expect(400);
-    },
-  );
+  it.each([
+    'timeFrom=02:00&timeTo=22:00',
+    'timeFrom=25:00',
+    'timeTo=7:00',
+    'dimension=4D',
+    'showDate=0000-01-01',
+  ])('rejects %s', async (query) => {
+    await request(app).get(`${path}?${query}`).expect(400);
+  });
 
   it('reads a page with a fixed number of queries', async () => {
     const count = async (query: string) => {

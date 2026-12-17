@@ -17,9 +17,10 @@ export const listCatalogShowtimesQuery = pageQuerySchema
     cinemaId: z.uuid().toLowerCase().optional(),
     showDate: z.iso
       .date()
+      .refine((date) => !date.startsWith('0000-'), 'Year must be at least 0001')
       .optional()
       .describe(
-        'Business date in Vietnam. A day runs 05:00 to 05:00, so 00:30 belongs to the day before.',
+        'Business date in Vietnam, year 0001 or later. A day runs 05:00 to 05:00, so 00:30 belongs to the day before.',
       ),
     dimension: z.enum(DIMENSIONS).optional(),
     experience: z.enum(EXPERIENCES).optional(),
