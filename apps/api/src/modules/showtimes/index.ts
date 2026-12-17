@@ -11,4 +11,11 @@ export type {
   SchedulePricing,
   ScreeningPriceInput,
 } from './services/schedule-ports';
+export type {
+  CatalogFilm,
+  CatalogFilms,
+  CatalogFormat,
+  CatalogVenue,
+  CatalogVenues,
+} from './services/catalog-ports';
 export { isOnSale, isPublicShowtime, screeningPhase } from './services/schedule.policy';

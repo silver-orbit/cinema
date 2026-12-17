@@ -363,3 +363,26 @@ Ví dụ trường `data` khi xem thử giá ghế đôi:
 ```
 
 FE dùng trực tiếp `amount` cho một ghế. Giá hiển thị không đảm bảo suất đang mở bán. API tạo đơn cần kiểm tra lại và chốt giá. Suất bị ẩn hoặc ngoài phạm vi trả `404 SHOWTIME.NOT_FOUND`. Nếu thiếu giá nền, cả yêu cầu trả `422 PRICING.NO_MATCH`, mã loại ghế nằm trong `details` ở trường `seatTypeCode`.
+
+### Lịch chiếu công khai (#117)
+
+Khách không cần đăng nhập. Hai API dùng cùng quy tắc với API giá công khai, nên một suất hoặc xuất hiện ở cả ba endpoint, hoặc bị ẩn ở cả ba.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/catalog/showtimes` | Trang `ShowtimePublic`, sắp theo giờ bắt đầu. Lọc `movieId`, `cinemaId`, `showDate`, `dimension`, `experience`, `timeFrom`, `timeTo`, kèm `page`, `limit`. |
+| `/api/v1/catalog/showtimes/:id` | Một `ShowtimePublic`. Suất bị ẩn trả `404 SHOWTIME.NOT_FOUND`. |
+
+Một suất được hiển thị khi thỏa tất cả điều kiện sau:
+
+- `status = 'published'` và `now < salesCloseAt`. Suất đã bắt đầu vẫn hiển thị tới giờ đóng bán. Draft và suất đã hủy luôn bị ẩn.
+- Rạp và phòng `active`, layout đã chốt trên suất còn ít nhất một ghế `active`.
+- Phim `published`, phiên bản `active`.
+
+Điều kiện được lọc trong cùng một câu SQL trước khi đếm và phân trang, nên `meta.total` chỉ đếm suất khách thấy. Mỗi request dùng một mốc `now` của server cho cả bộ lọc lẫn `isOnSale` và `phase`. Trước giờ mở bán, khách vẫn xem được lịch và giá nhưng `isOnSale = false`. API giữ ghế (#148) phải kiểm tra lại lúc ghi.
+
+`showDate` là ngày kinh doanh, tính từ 05:00 hôm đó tới 05:00 hôm sau theo giờ Việt Nam. Suất 00:30 ngày 03 thuộc `showDate` ngày 02. `timeFrom` (tính cả mốc) và `timeTo` (không tính mốc) có dạng `HH:MM` và cũng đếm trong ngày kinh doanh, nên `timeFrom=22:00&timeTo=02:00` lấy được suất qua nửa đêm, còn `timeTo=05:00` nghĩa là hết ngày. `timeFrom` phải trước `timeTo`, nếu không API trả 400.
+
+Mỗi suất trả kèm `cinema` (id, name, slug, province), `room` (id, name), `movie` (id, title, slug, posterUrl, ageRating, durationMinutes) và `version` (dimension, experience, audioLanguageCode, subtitleLanguageCode). FE hiển thị tiếng thoại và phụ đề để phân biệt các suất cùng phim.
+
+Về module, `showtimes` khai báo hai port trong [catalog-ports.ts](../../apps/api/src/modules/showtimes/services/catalog-ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.
