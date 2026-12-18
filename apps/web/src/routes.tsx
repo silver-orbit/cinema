@@ -1,7 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
 import { AccountLoading } from '@/features/account/account-loading';
-import { adminEntryPermissions, adminModules } from '@/features/admin/admin-modules';
+import { adminEntryPermissions, adminModules, adminRoutes } from '@/features/admin/admin-modules';
 import { RequireAuth } from '@/features/auth/require-auth';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
@@ -83,6 +83,13 @@ export const routes: RouteObject[] = [
               },
             ],
           },
+          {
+            path: 'movies',
+            lazy: () =>
+              import('@/features/movies/movies-page').then((m) => ({
+                Component: m.MoviesPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
@@ -114,6 +121,11 @@ export const routes: RouteObject[] = [
                 path: m.path,
                 element: <RequireAuth permission={m.permission} />,
                 children: [{ index: true, lazy: m.lazy }],
+              })),
+              ...adminRoutes.map((r) => ({
+                path: r.path,
+                element: <RequireAuth permission={r.permission} />,
+                children: [{ index: true, lazy: r.lazy }],
               })),
             ],
           },

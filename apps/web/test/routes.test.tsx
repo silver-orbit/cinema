@@ -176,6 +176,15 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
+  it('lazy loads the movies page at /movies', async () => {
+    renderAt('/movies');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Movies' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Search movies' })).toBeInTheDocument();
+  });
+
   it.each([
     ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],
@@ -199,12 +208,15 @@ describe('routes', () => {
     expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
   });
 
-  it.each(['/admin', '/admin/seat-types'])('redirects a customer at %s to /403', async (path) => {
-    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
-    renderAt(path);
+  it.each(['/admin', '/admin/seat-types', '/admin/rooms/r1/layout'])(
+    'redirects a customer at %s to /403',
+    async (path) => {
+      useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+      renderAt(path);
 
-    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
-  });
+      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+    },
+  );
 
   it('lets staff read seat types without manage actions', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });

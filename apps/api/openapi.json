@@ -143,6 +143,8 @@
           "SHOWTIME.SCHEDULE_CONFLICT",
           "SHOWTIME.INVALID_STATUS",
           "SHOWTIME.SALES_LOCKED",
+          "SHOWTIME.ALREADY_STARTED",
+          "SHOWTIME.HAS_BOOKINGS",
           "SHOWTIME.INVALID_TIME",
           "SHOWTIME.INVALID_ROOM",
           "SHOWTIME.INVALID_VERSION",
@@ -3367,6 +3369,29 @@
         "required": [
           "salesOpenAt"
         ]
+      },
+      "CancelShowtimeRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Shown to staff and kept with the screening, for example \"Projector failure\"."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000,
+            "description": "Internal detail. Blank is stored as null."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
       },
       "PublicShowtimePricesResponse": {
         "type": "object",
@@ -11088,6 +11113,134 @@
           },
           "422": {
             "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/showtimes/{id}/cancel": {
+      "post": {
+        "operationId": "cancelShowtime",
+        "summary": "Cancel a published screening before it starts",
+        "description": "Admin or manager of the screening cinema. Keeps the screening, its layout and history, records the reason, note and server time, and frees the room slot. Returns 404 SHOWTIME.NOT_FOUND outside scope, 409 SHOWTIME.INVALID_STATUS for a draft (delete it instead) or an already cancelled screening, 409 SHOWTIME.ALREADY_STARTED once it has started and 409 SHOWTIME.HAS_BOOKINGS while seats are held or sold. Never refunds or deletes orders.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelShowtimeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowtimeAdminResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
             "content": {
               "application/json": {
                 "schema": {
