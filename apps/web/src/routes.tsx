@@ -25,6 +25,13 @@ export const routes: RouteObject[] = [
             lazy: () => import('@/features/public/home').then((m) => ({ Component: m.Home })),
           },
           {
+            path: 'cinemas',
+            lazy: () =>
+              import('@/features/public/cinemas-page').then((m) => ({
+                Component: m.CinemasPage,
+              })),
+          },
+          {
             path: 'login',
             lazy: () =>
               import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
@@ -83,6 +90,13 @@ export const routes: RouteObject[] = [
                 Component: m.MoviesPage,
               })),
           },
+          {
+            path: 'movies/:slug',
+            lazy: () =>
+              import('@/features/movies/public-movie-detail-page').then((m) => ({
+                Component: m.PublicMovieDetailPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
@@ -113,7 +127,7 @@ export const routes: RouteObject[] = [
               ...adminModules.map((m) => ({
                 path: m.path,
                 element: <RequireAuth permission={m.permission} />,
-                children: [{ index: true, lazy: m.lazy }],
+                children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
               })),
               ...adminRoutes.map((r) => ({
                 path: r.path,
