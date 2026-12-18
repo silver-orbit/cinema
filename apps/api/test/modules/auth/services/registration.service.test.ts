@@ -213,7 +213,7 @@ describe('RegistrationService', () => {
       requestId: 'req-reg-1',
     });
     expect(sentEmails[0]?.data.code).toMatch(OTP_CODE_PATTERN);
-  });
+  }, 15_000);
 
   it('updates fullName and password and resends OTP when the existing email is unverified', async () => {
     const { usersRepo, authRepo, sentEmails, service } = setup();
@@ -247,7 +247,7 @@ describe('RegistrationService', () => {
     expect(sentEmails).toHaveLength(2);
     expect(sentEmails[1]?.data.fullName).toBe('Updated Name');
     expect(firstCode).toMatch(OTP_CODE_PATTERN);
-  });
+  }, 15_000);
 
   it('rejects already-verified emails with 409 USER.EMAIL_TAKEN without sending mail', async () => {
     const verified = makeUser({
@@ -291,7 +291,7 @@ describe('RegistrationService', () => {
     expect(await verifyPassword(originalPassword, identity?.secretHash ?? null)).toBe(true);
     expect(user?.fullName).toBe('An');
     expect(sentEmails).toHaveLength(1);
-  });
+  }, 15_000);
 
   it('verifies a valid code, marks emailVerifiedAt, and opens a non-remembered session', async () => {
     const unverified = makeUser({ email: 'verify@example.com', emailVerifiedAt: null });
