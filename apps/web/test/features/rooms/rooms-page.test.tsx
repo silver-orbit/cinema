@@ -124,6 +124,12 @@ function renderPage(
   return { router, queryClient };
 }
 
+async function openActions(code: string) {
+  const trigger = screen.getByRole('button', { name: `Actions for ${code}` });
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  await screen.findByRole('menuitem', { name: 'Layout versions' });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -225,11 +231,8 @@ describe('RoomsPage', () => {
 
     renderPage();
 
-    expect(await screen.findByText('88')).toBeInTheDocument();
-    expect(screen.getByText('96')).toBeInTheDocument();
-    expect(screen.getByText('v3')).toBeInTheDocument();
-    expect(screen.getByText('Capacity')).toBeInTheDocument();
-    expect(screen.getByText('Active seats')).toBeInTheDocument();
+    expect(await screen.findByText(/Active seats 88/)).toBeInTheDocument();
+    expect(screen.getByText(/Capacity 96 · Layout v3/)).toBeInTheDocument();
   });
 
   it('shows inline code error on ROOM.CODE_TAKEN and keeps inputs', async () => {
@@ -291,7 +294,8 @@ describe('RoomsPage', () => {
 
     renderPage();
     await screen.findByText('Screen 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Activate S1' }));
+    await openActions('S1');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Activate' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Activate' }));
 
@@ -320,7 +324,8 @@ describe('RoomsPage', () => {
 
     renderPage();
     await screen.findByText('Screen 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Deactivate S1' }));
+    await openActions('S1');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
 
@@ -347,7 +352,8 @@ describe('RoomsPage', () => {
 
     renderPage();
     await screen.findByText('Screen 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit room S1' }));
+    await openActions('S1');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
 
     // Remove IMAX to narrow experiences → API rejects with SCHEDULED
@@ -372,8 +378,11 @@ describe('RoomsPage', () => {
 
     renderPage();
     await screen.findByText('Screen 1');
-    expect(screen.getByRole('button', { name: 'Delete room S1' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete room S2' })).not.toBeInTheDocument();
+    await openActions('S1');
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await openActions('S2');
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
   it('shows read-only view for staff', async () => {
@@ -383,8 +392,14 @@ describe('RoomsPage', () => {
 
     expect(await screen.findByText('Screen 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add room' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit room S1' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete room S1' })).not.toBeInTheDocument();
+    await openActions('S1');
+    expect(screen.getByRole('menuitem', { name: 'Layout versions' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Layout versions' })).not.toBeInTheDocument(),
+    );
     expect(screen.getByText(/read-only access to rooms/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View seat layout for S1' })).toHaveAttribute(
       'href',
@@ -406,7 +421,8 @@ describe('RoomsPage', () => {
 
     renderPage();
     await screen.findByText('Screen 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Delete room S1' }));
+    await openActions('S1');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 

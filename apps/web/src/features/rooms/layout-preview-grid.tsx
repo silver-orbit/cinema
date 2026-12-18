@@ -71,23 +71,18 @@ export function LayoutPreviewGrid({
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span
-            className={cn('inline-block size-3 rounded-sm border', seatTypeClasses('STANDARD'))}
-          />
-          Seat
-        </span>
+        {[...new Set(seats.map((s) => s.seatTypeCode))].map((code) => (
+          <span key={code} className="flex items-center gap-1.5">
+            <span className={cn('inline-block size-3 rounded-sm border', seatTypeClasses(code))} />
+            {code}
+          </span>
+        ))}
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3 rounded-sm border border-dashed border-muted-foreground/40" />
           Aisle
         </span>
         <span className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              'inline-block size-3 rounded-sm border opacity-30',
-              seatTypeClasses('VIP'),
-            )}
-          />
+          <span className="inline-block size-3 rounded-sm border border-border bg-surface-2 opacity-40" />
           Inactive seat
         </span>
       </div>

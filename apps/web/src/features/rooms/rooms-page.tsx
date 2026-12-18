@@ -1,8 +1,8 @@
 import { can, EXPERIENCES } from '@repo/contracts';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowLeftIcon, OctagonXIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeftIcon, EllipsisIcon, OctagonXIcon, PlusIcon, XIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -27,6 +27,12 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -205,13 +211,17 @@ export function RoomsPage() {
           <Link to={`/admin/rooms/${room.id}/layout`} className="underline">
             Open the layout editor
           </Link>
-          .
         </>,
       );
       return;
     }
     setActionError(getErrorMessage(error));
   };
+
+  const startAction = useCallback((a: NonNullable<typeof pendingAction>) => {
+    setActionError(null);
+    setPendingAction(a);
+  }, []);
 
   const confirmAction = async () => {
     if (!pendingAction) return;
@@ -253,19 +263,20 @@ export function RoomsPage() {
     const cols: ColumnDef<Room>[] = [
       {
         accessorKey: 'code',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
-        cell: ({ row }) => <span className="font-mono text-xs">{row.original.code}</span>,
-      },
-      {
-        accessorKey: 'name',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
-      },
-      {
-        id: 'experiences',
-        accessorFn: (r) => r.experiences.join(' '),
-        header: 'Experiences',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Room" />,
         cell: ({ row }) => (
-          <div className="flex flex-wrap gap-1">
+          <div className="min-w-24">
+            <span className="font-mono text-xs font-semibold">{row.original.code}</span>
+            <div className="text-xs text-muted-foreground">{row.original.name}</div>
+          </div>
+        ),
+      },
+      {
+        id: 'formats',
+        accessorFn: (r) => r.experiences.join(' ') + (r.supports3D ? ' 3D' : ''),
+        header: 'Formats',
+        cell: ({ row }) => (
+          <div className="flex max-w-36 flex-wrap gap-1">
             {row.original.experiences.map((x) => (
               <span
                 key={x}
@@ -274,44 +285,42 @@ export function RoomsPage() {
                 {x}
               </span>
             ))}
+            {row.original.supports3D && (
+              <span className="rounded-full border border-primary/30 bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
+                3D
+              </span>
+            )}
           </div>
         ),
       },
       {
-        id: 'supports3D',
-        accessorFn: (r) => (r.supports3D ? 'Yes' : 'No'),
-        header: '3D',
-      },
-      {
         accessorKey: 'status',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-        cell: ({ row }) => <RoomStatusBadge status={row.original.status} />,
+        cell: ({ row }) => (
+          <div>
+            <RoomStatusBadge status={row.original.status} />
+            {!row.original.sellable && (
+              <div className="mt-0.5 text-xs text-muted-foreground">Not sellable</div>
+            )}
+          </div>
+        ),
       },
       {
-        id: 'sellable',
-        accessorFn: (r) => (r.sellable ? 'Yes' : 'No'),
-        header: 'Sellable',
-      },
-      {
-        id: 'capacity',
-        header: 'Capacity',
+        id: 'seats',
+        accessorFn: (r) => r.publishedLayout?.seatCount ?? -1,
+        header: 'Seats',
         cell: ({ row }) =>
           row.original.publishedLayout ? (
-            row.original.publishedLayout.capacity
+            <div className="text-sm whitespace-nowrap">
+              Active seats {row.original.publishedLayout.seatCount}
+              <div className="text-xs text-muted-foreground">
+                Capacity {row.original.publishedLayout.capacity} · Layout v
+                {row.original.publishedLayout.version}
+              </div>
+            </div>
           ) : (
             <span className="text-muted-foreground">No published layout</span>
           ),
-      },
-      {
-        id: 'seatCount',
-        header: 'Active seats',
-        cell: ({ row }) => row.original.publishedLayout?.seatCount ?? '—',
-      },
-      {
-        id: 'layoutVersion',
-        header: 'Layout',
-        cell: ({ row }) =>
-          row.original.publishedLayout ? `v${row.original.publishedLayout.version}` : '—',
       },
       {
         accessorKey: 'createdAt',
@@ -330,16 +339,6 @@ export function RoomsPage() {
         return (
           <div className="flex items-center justify-end gap-1">
             {canReadLayouts && (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={`Layout versions for ${r.code}`}
-                onClick={() => setPreviewRoom(r)}
-              >
-                Versions
-              </Button>
-            )}
-            {canReadLayouts && (
               <Button asChild variant="ghost" size="sm">
                 <Link
                   to={`/admin/rooms/${r.id}/layout`}
@@ -349,49 +348,55 @@ export function RoomsPage() {
                 </Link>
               </Button>
             )}
-            {canManage && !closed && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Edit room ${r.code}`}
-                onClick={() => {
-                  setEditing(r);
-                  setDialogOpen(true);
-                }}
-              >
-                <PencilIcon className="size-4" />
-              </Button>
-            )}
-            {canManage &&
-              actions.map((a) => (
-                <Button
-                  key={a.next}
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`${a.label} ${r.code}`}
-                  onClick={() =>
-                    setPendingAction({ kind: 'status', room: r, next: a.next, label: a.label })
-                  }
-                >
-                  {a.label}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={`Actions for ${r.code}`}>
+                  <EllipsisIcon className="size-4" />
                 </Button>
-              ))}
-            {canManage && r.status === RoomStatus.draft && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Delete room ${r.code}`}
-                onClick={() => setPendingAction({ kind: 'delete', room: r })}
-              >
-                <Trash2Icon className="size-4" />
-              </Button>
-            )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {canReadLayouts && (
+                  <DropdownMenuItem onSelect={() => setPreviewRoom(r)}>
+                    Layout versions
+                  </DropdownMenuItem>
+                )}
+                {canManage && !closed && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setEditing(r);
+                      setDialogOpen(true);
+                    }}
+                  >
+                    Edit
+                  </DropdownMenuItem>
+                )}
+                {canManage &&
+                  actions.map((a) => (
+                    <DropdownMenuItem
+                      key={a.next}
+                      onSelect={() =>
+                        startAction({ kind: 'status', room: r, next: a.next, label: a.label })
+                      }
+                    >
+                      {a.label}
+                    </DropdownMenuItem>
+                  ))}
+                {canManage && r.status === RoomStatus.draft && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => startAction({ kind: 'delete', room: r })}
+                  >
+                    Delete
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         );
       },
     });
     return cols;
-  }, [canManage, canReadLayouts]);
+  }, [canManage, canReadLayouts, startAction]);
 
   const filtersRow = (
     <div className="flex flex-wrap items-end gap-3">
@@ -573,11 +578,23 @@ export function RoomsPage() {
           {actionError && (
             <Alert variant="error">
               <OctagonXIcon aria-hidden="true" />
-              <AlertDescription className="text-error">{actionError}</AlertDescription>
+              <AlertDescription className="flex items-center justify-between gap-3 text-error">
+                <span>{actionError}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Dismiss error"
+                  className="size-7 shrink-0"
+                  onClick={() => setActionError(null)}
+                >
+                  <XIcon className="size-4" />
+                </Button>
+              </AlertDescription>
             </Alert>
           )}
           <DataTable
-            className="overflow-x-auto"
+            className="overflow-x-auto [&_td]:px-2 [&_th]:px-2"
             columns={columns}
             data={page?.data}
             label="Rooms"
