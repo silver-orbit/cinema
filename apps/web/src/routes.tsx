@@ -76,6 +76,13 @@ export const routes: RouteObject[] = [
               },
             ],
           },
+          {
+            path: 'movies',
+            lazy: () =>
+              import('@/features/movies/movies-page').then((m) => ({
+                Component: m.MoviesPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
