@@ -56,6 +56,12 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.CINEMAINVALID_STATUS_TRANSITION]:
     'This status change is not allowed from the current cinema status.',
   [ErrorCode.CINEMANOT_DRAFT]: 'Only draft cinemas can be deleted.',
+  [ErrorCode.CONCESSIONNOT_FOUND]: 'This concession no longer exists.',
+  [ErrorCode.CONCESSIONCODE_TAKEN]: 'This concession code is already in use.',
+  [ErrorCode.CONCESSIONIN_USE]:
+    'This concession is referenced by cinema offerings or orders and cannot be deleted.',
+  [ErrorCode.CONCESSIONCINEMA_CLOSED]:
+    'This cinema is closed and its concession offerings cannot be modified.',
   [ErrorCode.MOVIENOT_FOUND]: 'This movie no longer exists.',
   [ErrorCode.MOVIESLUG_TAKEN]: 'This slug is already in use by another movie.',
   [ErrorCode.MOVIETMDB_TAKEN]: 'A movie with this TMDB ID already exists.',

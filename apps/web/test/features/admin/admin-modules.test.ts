@@ -9,16 +9,18 @@ describe('visibleAdminModules', () => {
       'users',
       'movies',
       'cinemas',
+      'concessions',
     ]);
   });
 
   it.each(['manager', 'staff'] as const)(
-    '%s sees seat types, movies and cinemas, not audit logs or users',
+    '%s sees operational modules, not audit logs or users',
     (role) => {
       expect(visibleAdminModules(role).map((m) => m.path)).toEqual([
         'seat-types',
         'movies',
         'cinemas',
+        'concessions',
       ]);
     },
   );

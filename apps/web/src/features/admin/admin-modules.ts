@@ -2,6 +2,7 @@ import { can, type Permission, type Role } from '@repo/contracts';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
 import { auditLogsModule } from '@/features/audit-logs/audit-logs.module';
 import { cinemaDetailRoute, cinemasModule } from '@/features/cinemas/cinemas.module';
+import { concessionsModule } from '@/features/concessions/concessions.module';
 import { movieDetailRoute, movieNewRoute, moviesModule } from '@/features/movies/movies.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
@@ -14,6 +15,7 @@ export const adminModules: AdminModule[] = [
   usersModule,
   moviesModule,
   cinemasModule,
+  concessionsModule,
 ];
 
 /** Hidden admin pages (no sidebar/overview entry); their permission guards the URL only. */
