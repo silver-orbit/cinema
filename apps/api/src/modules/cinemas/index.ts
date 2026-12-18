@@ -4,6 +4,13 @@ export type { CinemaShowtimeUsage, RoomShowtimeUsage } from './services/showtime
 export type { Cinema } from './model/cinemas.model';
 export type { Room } from './model/rooms.model';
 export type { RoomLayout, Seat } from './model/layout.model';
+export type {
+  OrderSeatClaims,
+  PublicScreening,
+  PublicScreeningReader,
+  SeatClaimStatus,
+  SeatShowtimeUsage,
+} from './services/seat-ports';
 export type { SeatType } from './model/seat-types.model';
 export { createCinemasModule } from './cinemas.module';
 export { createLayoutModule } from './layout.module';

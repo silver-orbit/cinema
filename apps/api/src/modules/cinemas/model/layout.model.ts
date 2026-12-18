@@ -1,3 +1,11 @@
+import {
+  SEAT_AVAILABILITIES,
+  SEAT_STATUSES,
+  type SeatAvailability,
+  type SeatStatus,
+} from '@repo/contracts';
+import type { CinemaStatus } from './cinemas.model';
+import type { RoomStatus } from './rooms.model';
 import type { SeatType } from './seat-types.model';
 
 export const LAYOUT_STATUSES = ['draft', 'published', 'retired'] as const;
@@ -15,8 +23,7 @@ export type RoomLayout = {
   updatedAt: Date;
 };
 
-export const SEAT_STATUSES = ['active', 'inactive'] as const;
-export type SeatStatus = (typeof SEAT_STATUSES)[number];
+export { SEAT_AVAILABILITIES, SEAT_STATUSES, type SeatAvailability, type SeatStatus };
 
 export type Seat = {
   id: string;
@@ -57,6 +64,31 @@ export type ListLayoutsParams = {
   page: number;
   limit: number;
 };
+
+export type ScreeningSeat = LayoutSeat & {
+  availability: SeatAvailability;
+};
+
+export type ScreeningSeatInventory = {
+  showtimeId: string;
+  layoutId: string;
+  version: number;
+  gridRows: number;
+  gridCols: number;
+  capacity: number;
+  seats: ScreeningSeat[];
+};
+
+export type SeatWithScope = Seat &
+  Pick<SeatType, 'width' | 'maxOccupancy'> & {
+    roomId: string;
+    cinemaId: string;
+    cinemaStatus: CinemaStatus;
+    roomStatus: RoomStatus;
+    layoutStatus: LayoutStatus;
+  };
+
+export type SeatStatusChanges = Pick<Seat, 'status'>;
 
 export function buildSeatCode(rowLabel: string, columnNumber: number) {
   return rowLabel + String(columnNumber).padStart(2, '0');

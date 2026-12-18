@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
-import type { CinemaShowtimeUsage, RoomShowtimeUsage } from '@/modules/cinemas';
+import type { CinemaShowtimeUsage, RoomShowtimeUsage, SeatShowtimeUsage } from '@/modules/cinemas';
 import type { MovieShowtimeUsage } from '@/modules/movies';
 import type { ShowtimeUsage } from './showtime-usage';
 
@@ -16,7 +16,7 @@ type UsageRow = ShowtimeUsage & { resourceId: string };
 
 /** A missing key means no references. Even a cancelled showtime prevents deletion. */
 export class ShowtimeUsageReader
-  implements CinemaShowtimeUsage, RoomShowtimeUsage, MovieShowtimeUsage
+  implements CinemaShowtimeUsage, RoomShowtimeUsage, MovieShowtimeUsage, SeatShowtimeUsage
 {
   constructor(private readonly db: Db) {}
 
@@ -50,6 +50,20 @@ export class ShowtimeUsageReader
 
   byVersionIds(ids: readonly string[]) {
     return this.byResource(RESOURCE_COLUMNS.version, ids);
+  }
+
+  lockActiveShowtimeIdsByLayout(
+    trx: Knex.Transaction,
+    layoutId: string,
+    now: Date,
+  ): Promise<string[]> {
+    return trx('showtimes')
+      .where({ layout_id: layoutId })
+      .whereNot('status', 'cancelled')
+      .where('end_at', '>', now)
+      .orderBy('id', 'asc')
+      .forShare()
+      .pluck<string[]>('id');
   }
 
   private async byResource(column: ResourceColumn, ids: readonly string[]) {
