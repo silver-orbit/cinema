@@ -89,6 +89,7 @@ export type SeatWithScope = Seat &
   };
 
 export type SeatStatusChanges = Pick<Seat, 'status'>;
+export type SeatWithDetails = Seat & Pick<SeatType, 'width' | 'maxOccupancy'>;
 
 export function buildSeatCode(rowLabel: string, columnNumber: number) {
   return rowLabel + String(columnNumber).padStart(2, '0');
