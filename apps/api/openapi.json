@@ -2439,7 +2439,10 @@
             "example": "vi"
           },
           "subtitleLanguageCode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[a-z]{2}$",
             "example": "vi",
             "description": "null for no subtitles."
@@ -2483,7 +2486,10 @@
             "example": "vi"
           },
           "subtitleLanguageCode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[a-z]{2}$",
             "example": "vi",
             "description": "null for no subtitles."

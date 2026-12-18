@@ -160,6 +160,13 @@ describe('app', () => {
       operationId: 'login',
       security: [],
     });
+    // subtitleLanguageCode accepts null ("remove subtitles") — nullable must survive into the doc.
+    for (const name of ['CreateMovieVersionRequest', 'UpdateMovieVersionRequest']) {
+      expect(res.body.components.schemas[name].properties.subtitleLanguageCode.type).toEqual([
+        'string',
+        'null',
+      ]);
+    }
     expect(res.body.paths['/auth/login'].post.responses['200'].headers).toHaveProperty(
       'Set-Cookie',
     );

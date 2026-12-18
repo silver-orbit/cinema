@@ -271,6 +271,7 @@ describe('routes', () => {
     '/admin/movies',
     '/admin/movies/new',
     '/admin/movies/11111111-1111-4111-8111-111111111111',
+    '/admin/movies/11111111-1111-4111-8111-111111111111/versions',
     '/admin/cinemas',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111',
     '/admin/concessions',
