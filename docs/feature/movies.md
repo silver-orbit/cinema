@@ -279,7 +279,7 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 - `reason` được trim, không được rỗng, tối đa 200 ký tự. `note` tối đa 2.000 ký tự, chuỗi trống lưu thành `null`. Trường ngoài whitelist trả 400.
 - Service khóa suất `FOR UPDATE` theo phạm vi rạp rồi mới kiểm tra. Suất rạp khác trả `404 SHOWTIME.NOT_FOUND`. Draft và suất đã hủy trả `409 SHOWTIME.INVALID_STATUS` (draft thì xóa bằng #116). Suất đã tới giờ bắt đầu trả `409 SHOWTIME.ALREADY_STARTED`. Hai request hủy cùng lúc chỉ một request thành công, và lý do cùng thời điểm của lần hủy đầu được giữ nguyên.
 - Trạng thái, lý do, ghi chú, thời điểm và audit `showtime.cancel` ghi trong cùng transaction. Layout và lịch sử của suất giữ nguyên. Exclusion chỉ áp dụng cho suất chưa hủy, nên khoảng lịch được giải phóng ngay. Lịch công khai (#117) không còn hiển thị suất này.
-- Port `ShowtimeBookings.claims(trx, showtimeId)` do booking (#148, #149) cài đặt và truyền vào `createShowtimesModule`. Service gọi port sau khi đã khóa suất. Nếu còn ghế đang giữ hoặc đơn còn hiệu lực thì trả `409 SHOWTIME.HAS_BOOKINGS`. Thao tác giữ ghế cần khóa suất `FOR SHARE`, để việc hủy và giữ ghế không chạy chồng lên nhau. API không hoàn tiền và không xóa đơn. Khi booking chưa nối port, chưa có ghế nào được giữ.
+- Sau khi khóa suất, service gọi `ShowtimeBookings.claims(trx, showtimeId)` do [Orders](orders.md) cung cấp. Đơn đang giữ ghế, đang thanh toán còn hạn hoặc đã trả tiền chặn hủy với `409 SHOWTIME.HAS_BOOKINGS`. Khi tạo và sửa đơn, khóa cùng suất trước khi kiểm tra lại cửa sổ bán. Hủy suất không xóa đơn hay tự hoàn tiền.
 
 #### Dùng lại trong các issue sau
 

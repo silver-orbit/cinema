@@ -59,13 +59,20 @@ erDiagram
     price_lists ||--o{ dimension_surcharges : price_list_id
     price_lists ||--o{ experience_surcharges : price_list_id
     price_lists ||--o{ weekday_surcharges : price_list_id
-    cinemas ||--o{ cinema_combos : cinema_id
-    combos ||--o{ cinema_combos : combo_id
+    cinemas ||--o{ cinema_concessions : cinema_id
+    concessions ||--o{ cinema_concessions : concession_id
+    users o|--o{ orders : user_id
+    showtimes ||--o{ orders : showtime_id
+    orders ||--|{ order_seats : "order_id + showtime_id"
+    seats ||--o{ order_seats : "seat_id + layout_id"
+    showtimes ||--o{ order_seats : "showtime_id + layout_id"
+    orders ||--o{ order_concessions : order_id
+    concessions ||--o{ order_concessions : concession_id
 ```
 
 ## Schema payment
 
-`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ dự kiến với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
+`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
 
 ```mermaid
 erDiagram
@@ -73,7 +80,7 @@ erDiagram
     provider_events
 ```
 
-Xem [rạp, phòng và combo](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
+Xem [đơn hàng](../feature/orders.md), [rạp, phòng và sản phẩm](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
 
 ### Transaction auth
 
@@ -156,7 +163,7 @@ Nhật ký thao tác của nhân viên, chỉ thêm, không sửa hay xóa. Dùn
 | `actor_id` | User thực hiện (→ `users`) |
 | `action` | `user.create`, `user.update`, `user.role_change`, `user.ban`, `user.unban`, `user.password_reset`… |
 | `cinema_id` | Rạp của tài nguyên nếu có. Với thao tác trên rạp draft còn được phép xóa, lưu ID ở `target_id` và để `cinema_id` trống để tránh tạo FK chặn xóa. |
-| `target_type`, `target_id`, `target_key` | Đúng một khóa có giá trị. Dùng `target_key` cho `seat_type` (mã loại ghế) và `cinema_combo` (`cinemaId:comboId`). Các loại khác dùng `target_id` UUID. |
+| `target_type`, `target_id`, `target_key` | Đúng một khóa có giá trị. Dùng `target_key` cho `seat_type` (mã loại ghế) và `cinema_concession` (`cinemaId:concessionId`). Các loại khác dùng `target_id` UUID. |
 | `changes` | jsonb, giá trị trước và sau của các trường đã đổi. Không ghi mật khẩu hay hash. Null khi không có gì để so (đặt lại mật khẩu) |
 | `reason` | Lý do, hiện chỉ dùng cho `user.ban`. Null nếu không nhập |
 | `ip_address`, `request_id` | Đối chiếu với log |

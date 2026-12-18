@@ -9,8 +9,11 @@ const CATALOG_TARGETS = [
   'movie_version',
   'showtime',
   'price_list',
+  // Historical audit entries keep their original names.
   'combo',
   'cinema_combo',
+  'concession',
+  'cinema_concession',
 ] as const;
 
 export const AUDIT_ACTIONS = [
@@ -54,6 +57,13 @@ export const AUDIT_ACTIONS = [
   'cinema_combo.create',
   'cinema_combo.update',
   'cinema_combo.delete',
+  'concession.create',
+  'concession.update',
+  'concession.delete',
+  'concession.status_change',
+  'cinema_concession.create',
+  'cinema_concession.update',
+  'cinema_concession.delete',
   'user.cinema_change',
   'user.create',
   'user.update',

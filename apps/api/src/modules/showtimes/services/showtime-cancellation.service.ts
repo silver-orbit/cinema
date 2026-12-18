@@ -25,8 +25,7 @@ export class ShowtimeCancellationService {
     private readonly db: Db,
     private readonly repo: ShowtimesRepository,
     private readonly audit: Pick<AuditLogsService, 'record'>,
-    /** Until booking is wired (#148, #149) there are no holds or orders to protect. */
-    private readonly bookings?: ShowtimeBookings,
+    private readonly bookings: ShowtimeBookings,
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
@@ -51,8 +50,8 @@ export class ShowtimeCancellationService {
           'SHOWTIME.ALREADY_STARTED',
           'The screening has already started',
         );
-      const claims = await this.bookings?.claims(trx, id);
-      if (claims && (claims.activeHolds > 0 || claims.activeOrders > 0))
+      const claims = await this.bookings.claims(trx, id);
+      if (claims.activeHolds > 0 || claims.activeOrders > 0)
         throw new ShowtimeException(
           'SHOWTIME.HAS_BOOKINGS',
           'Seats are held or sold for this screening',
