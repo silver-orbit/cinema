@@ -5,9 +5,11 @@ import {
   formatAuditValue,
   getAuditTargetIdentifier,
   isInvertedDateRange,
+  isKeyTargetType,
   PAGE_SIZE,
   parseAuditLogsParams,
   serializeAuditLogsParams,
+  TARGET_TYPE_LABELS,
   toListAuditLogsParams,
   validateAuditLogsDraft,
 } from '@/features/audit-logs/audit-logs.search';
@@ -186,7 +188,16 @@ describe('toListAuditLogsParams', () => {
 });
 
 describe('getAuditTargetIdentifier', () => {
-  it('returns targetKey for seat_type and cinema_combo', () => {
+  it('returns targetKey for seat_type, cinema_combo and cinema_concession', () => {
+    expect(isKeyTargetType('seat_type')).toBe(true);
+    expect(isKeyTargetType('cinema_combo')).toBe(true);
+    expect(isKeyTargetType('cinema_concession')).toBe(true);
+    expect(isKeyTargetType('concession')).toBe(false);
+    expect(TARGET_TYPE_LABELS.concession).toBe('Concession');
+    expect(TARGET_TYPE_LABELS.cinema_concession).toBe('Cinema concession');
+    expect(TARGET_TYPE_LABELS.combo).toBe('Combo');
+    expect(TARGET_TYPE_LABELS.cinema_combo).toBe('Cinema combo');
+
     expect(
       getAuditTargetIdentifier({
         targetType: 'seat_type',
@@ -202,6 +213,14 @@ describe('getAuditTargetIdentifier', () => {
         targetKey: 'cinema-1:combo-2',
       }),
     ).toEqual({ kind: 'key', value: 'cinema-1:combo-2' });
+
+    expect(
+      getAuditTargetIdentifier({
+        targetType: 'cinema_concession',
+        targetId: null,
+        targetKey: 'cinema-1:concession-3',
+      }),
+    ).toEqual({ kind: 'key', value: 'cinema-1:concession-3' });
   });
 
   it('returns targetId for UUID-backed target types', () => {
@@ -221,6 +240,20 @@ describe('actionsForTargetType', () => {
       'seat_type.create',
       'seat_type.update',
       'seat_type.delete',
+    ]);
+  });
+
+  it('returns only concession.* actions when filtering by concession (without cinema_concession.*)', () => {
+    expect(actionsForTargetType('concession')).toEqual([
+      'concession.create',
+      'concession.update',
+      'concession.delete',
+      'concession.status_change',
+    ]);
+    expect(actionsForTargetType('cinema_concession')).toEqual([
+      'cinema_concession.create',
+      'cinema_concession.update',
+      'cinema_concession.delete',
     ]);
   });
 });

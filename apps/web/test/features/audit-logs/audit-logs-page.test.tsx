@@ -300,6 +300,73 @@ describe('AuditLogsPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('displays targetKey in the detail drawer for cinema_concession.update and shows key hint in filter form', async () => {
+    const cinemaConcessionLog: AuditLog = {
+      id: 'dddd4444-4444-4444-8444-444444444444',
+      actor: { id: ACTOR_B, email: 'ops@cinema.vn', fullName: 'Lan Ops' },
+      action: 'cinema_concession.update',
+      targetType: 'cinema_concession',
+      targetId: null,
+      targetKey: 'landmark-81:popcorn-large',
+      cinemaId: CINEMA_ID,
+      changes: {
+        price: [65000, 75000],
+      },
+      reason: 'Adjusted concession price',
+      ipAddress: '203.0.113.30',
+      requestId: 'req-concession-003',
+      createdAt: '2026-12-19T12:00:00.000Z',
+    };
+
+    mockApi(() => pageResponse([cinemaConcessionLog]));
+    renderAt('/admin/audit-logs');
+
+    expect(await screen.findByText('landmark-81:popcorn-large')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'View details for cinema_concession.update at 19/12/2026 19:00:00',
+      }),
+    );
+
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('Cinema concession')).toBeInTheDocument();
+    expect(within(drawer).getByText('(cinema_concession)')).toBeInTheDocument();
+    expect(within(drawer).getByText('Target key')).toBeInTheDocument();
+    expect(within(drawer).getByText('landmark-81:popcorn-large')).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Filter target' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close details' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // Selecting Cinema concession in Resource type shows the target-key hint via KEY_TARGET_TYPES.
+    fireEvent.keyDown(screen.getByLabelText('Resource type'), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Cinema concession' }));
+    expect(screen.getByText(/cinema concessions use target keys/i)).toBeInTheDocument();
+  });
+
+  it('lists only concession.* actions when filtering Resource type by Concession', async () => {
+    mockApi();
+    renderAt('/admin/audit-logs');
+    await screen.findByText('VIP');
+
+    fireEvent.keyDown(screen.getByLabelText('Resource type'), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Concession' }));
+
+    // Open Action select and inspect options.
+    fireEvent.keyDown(screen.getByLabelText('Action'), { key: 'ArrowDown' });
+    const options = (await screen.findAllByRole('option')).map((el) => el.textContent?.trim());
+
+    expect(options).toEqual([
+      'All actions',
+      'concession.create',
+      'concession.update',
+      'concession.delete',
+      'concession.status_change',
+    ]);
+    expect(options.some((opt) => opt?.startsWith('cinema_concession.'))).toBe(false);
+  });
+
   it('shows mapped error message and retries when the API fails', async () => {
     let attempt = 0;
     mockApi(() => {

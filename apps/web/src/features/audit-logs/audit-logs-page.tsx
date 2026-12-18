@@ -24,6 +24,7 @@ import {
   AUDIT_TARGET_TYPES,
   getAuditTargetIdentifier,
   isInvertedDateRange,
+  isKeyTargetType,
   PAGE_SIZE,
   parseAuditLogsParams,
   serializeAuditLogsParams,
@@ -124,6 +125,7 @@ export function AuditLogsPage() {
     () => actionsForTargetType(draft.targetType === ALL ? undefined : draft.targetType),
     [draft.targetType],
   );
+  const isDraftKeyTarget = isKeyTargetType(draft.targetType);
 
   const hasFilters = Boolean(
     query.actorId || query.action || query.targetType || query.targetId || query.from || query.to,
@@ -357,7 +359,7 @@ export function AuditLogsPage() {
               aria-describedby={
                 fieldErrors.targetId
                   ? 'audit-target-id-error'
-                  : draft.targetType === 'seat_type' || draft.targetType === 'cinema_combo'
+                  : isDraftKeyTarget
                     ? 'audit-target-id-hint'
                     : undefined
               }
@@ -368,10 +370,10 @@ export function AuditLogsPage() {
                 {fieldErrors.targetId}
               </p>
             ) : (
-              (draft.targetType === 'seat_type' || draft.targetType === 'cinema_combo') && (
+              isDraftKeyTarget && (
                 <p id="audit-target-id-hint" className="text-xs text-muted-foreground">
-                  Seat types and cinema combos use target keys; Target ID only filters UUID
-                  resources.
+                  Seat types, cinema combos and cinema concessions use target keys; Target ID only
+                  filters UUID resources.
                 </p>
               )
             )}

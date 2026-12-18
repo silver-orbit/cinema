@@ -22,9 +22,10 @@ const TARGET_TYPE_SET = new Set<string>(AUDIT_TARGET_TYPES);
 const ACTION_SET = new Set<string>(AUDIT_ACTIONS);
 
 /** Target types identified by a string key (`targetKey`) rather than a UUID (`targetId`). */
-const KEY_TARGET_TYPES = new Set<AuditLogTargetType>([
+const KEY_TARGET_TYPES = new Set<string>([
   AuditLogTargetType.seat_type,
   AuditLogTargetType.cinema_combo,
+  AuditLogTargetType.cinema_concession,
 ]);
 
 export const TARGET_TYPE_LABELS: Record<AuditLogTargetType, string> = {
@@ -40,6 +41,8 @@ export const TARGET_TYPE_LABELS: Record<AuditLogTargetType, string> = {
   price_list: 'Price list',
   combo: 'Combo',
   cinema_combo: 'Cinema combo',
+  concession: 'Concession',
+  cinema_concession: 'Cinema concession',
 };
 
 export type AuditLogsQuery = {
@@ -83,13 +86,13 @@ export function isInvertedDateRange(from?: string, to?: string): boolean {
   return from > to;
 }
 
-export function isKeyTargetType(targetType: AuditLogTargetType): boolean {
+export function isKeyTargetType(targetType: string): boolean {
   return KEY_TARGET_TYPES.has(targetType);
 }
 
 /**
  * Returns the target identifier to display for an audit log row.
- * Key-backed resources (`seat_type`, `cinema_combo`) use `targetKey`; others use `targetId`.
+ * Key-backed resources (`seat_type`, `cinema_combo`, `cinema_concession`) use `targetKey`; others use `targetId`.
  */
 export function getAuditTargetIdentifier(
   log: Pick<AuditLog, 'targetType' | 'targetId' | 'targetKey'>,
