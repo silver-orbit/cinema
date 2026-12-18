@@ -13,6 +13,7 @@ describe('getErrorMessage', () => {
     ['AUTH.INVALID_CREDENTIALS', 'Incorrect email or password.'],
     ['AUTH.ACCOUNT_BANNED', 'This account has been locked. Contact support for help.'],
     ['AUTH.EMAIL_NOT_VERIFIED', 'Verify your email to continue.'],
+    ['USER.NOT_FOUND', 'This user could not be found.'],
     ['USER.EMAIL_TAKEN', 'This email is already registered. Sign in instead.'],
     ['AUTH.OTP_RESEND_TOO_SOON', 'A code was sent recently. Wait a moment and try again.'],
     ['AUTH.GOOGLE_TOKEN_INVALID', 'Google sign-in failed. Please try again.'],

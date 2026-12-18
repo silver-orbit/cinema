@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.AUTHINVALID_CREDENTIALS]: 'Incorrect email or password.',
   [ErrorCode.AUTHACCOUNT_BANNED]: 'This account has been locked. Contact support for help.',
   [ErrorCode.AUTHEMAIL_NOT_VERIFIED]: 'Verify your email to continue.',
+  [ErrorCode.USERNOT_FOUND]: 'This user could not be found.',
   [ErrorCode.USEREMAIL_TAKEN]: 'This email is already registered. Sign in instead.',
   [ErrorCode.USEREMAIL_UNCHANGED]: 'New email must be different from your current email.',
   [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
