@@ -6,20 +6,20 @@ const location = (pathname: string, search = '') => ({ pathname, search });
 describe('isNavItemActive', () => {
   it('returns true when pathname and search match exactly', () => {
     expect(
-      isNavItemActive(location('/movies', '?status=now-showing'), '/movies?status=now-showing'),
+      isNavItemActive(location('/movies', '?status=now_showing'), '/movies?status=now_showing'),
     ).toBe(true);
   });
 
   it('returns false when the search differs', () => {
     expect(
-      isNavItemActive(location('/movies', '?status=coming-soon'), '/movies?status=now-showing'),
+      isNavItemActive(location('/movies', '?status=coming_soon'), '/movies?status=now_showing'),
     ).toBe(false);
-    expect(isNavItemActive(location('/movies'), '/movies?status=now-showing')).toBe(false);
+    expect(isNavItemActive(location('/movies'), '/movies?status=now_showing')).toBe(false);
   });
 
   it('returns false when the pathname differs', () => {
     expect(
-      isNavItemActive(location('/cinemas', '?status=now-showing'), '/movies?status=now-showing'),
+      isNavItemActive(location('/cinemas', '?status=now_showing'), '/movies?status=now_showing'),
     ).toBe(false);
   });
 

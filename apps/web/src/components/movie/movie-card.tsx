@@ -2,9 +2,9 @@ import { Link } from 'react-router';
 import { AgeBadge } from '@/components/movie/age-badge';
 import { GenreTag } from '@/components/movie/genre-tag';
 import { MoviePoster } from '@/components/movie/movie-poster';
-import { MOVIE_STATUS_LABELS, type MovieSummary } from '@/components/movie/types';
+import { isAgeRating, MOVIE_STATUS_LABELS, type MovieSummary } from '@/components/movie/types';
 import { cn } from '@/lib/cn';
-import { formatMovieMeta } from '@/lib/format';
+import { formatMovieMeta, parseReleaseYear } from '@/lib/format';
 
 type MovieCardProps = {
   movie: MovieSummary;
@@ -12,10 +12,13 @@ type MovieCardProps = {
 };
 
 export function MovieCard({ movie, className }: MovieCardProps) {
+  const releaseYear = parseReleaseYear(movie.releaseDate);
+  const meta = formatMovieMeta(movie.durationMinutes, releaseYear);
+
   return (
     <article className={cn('h-full', className)}>
       <Link
-        to={`/movies/${movie.id}`}
+        to={`/movies/${movie.slug}`}
         aria-label={`View details for ${movie.title}`}
         className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg transition-colors hover:border-white/15"
       >
@@ -23,11 +26,21 @@ export function MovieCard({ movie, className }: MovieCardProps) {
           <MoviePoster
             src={movie.posterUrl}
             alt={`${movie.title} poster`}
+            width={240}
+            height={360}
             loading="lazy"
             imgClassName="transition-transform duration-300 group-hover:scale-105"
           />
           <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
-            <AgeBadge rating={movie.ageRating} />
+            {isAgeRating(movie.ageRating) ? (
+              <AgeBadge rating={movie.ageRating} />
+            ) : (
+              movie.ageRating && (
+                <span className="inline-flex items-center rounded-sm bg-surface-2/90 px-2 py-0.5 text-[10px] leading-[15px] font-bold tracking-wide whitespace-nowrap text-foreground">
+                  {movie.ageRating}
+                </span>
+              )
+            )}
             <span className="rounded-sm bg-black/60 px-2 py-0.5 text-[10px] leading-[15px] font-semibold text-soft-foreground backdrop-blur-xs">
               {MOVIE_STATUS_LABELS[movie.status]}
             </span>
@@ -47,9 +60,11 @@ export function MovieCard({ movie, className }: MovieCardProps) {
             </div>
           )}
 
-          <p className="mt-auto pt-3 text-[11px] leading-[16.5px] text-muted-foreground">
-            {formatMovieMeta(movie.durationMinutes, movie.releaseYear)}
-          </p>
+          {meta && (
+            <p className="mt-auto pt-3 text-[11px] leading-[16.5px] text-muted-foreground">
+              {meta}
+            </p>
+          )}
         </div>
       </Link>
     </article>
