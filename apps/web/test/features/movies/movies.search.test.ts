@@ -1,70 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { ListMoviesStatus } from '@/api/generated/model';
 import {
-  DEFAULT_MOVIE_SORT,
-  PAGE_SIZE,
+  MOVIES_PAGE_SIZE,
   parseMoviesParams,
-  sanitizeMoviesReturnTo,
   serializeMoviesParams,
-  toListMoviesParams,
+  toListCatalogMoviesParams,
 } from '@/features/movies/movies.search';
 
-describe('movies.search', () => {
-  it('parses defaults when params are empty or invalid', () => {
-    const query = parseMoviesParams(
-      new URLSearchParams('page=0&status=bogus&genre=UnknownGenre&sort=invalid'),
-    );
-    expect(query).toEqual({
-      q: undefined,
-      status: undefined,
-      genre: undefined,
-      page: 1,
-      sort: DEFAULT_MOVIE_SORT,
-    });
-  });
+const parse = (s: string) => parseMoviesParams(new URLSearchParams(s));
 
-  it('parses valid q, status, genre from MOVIE_GENRES, page and sort', () => {
-    const query = parseMoviesParams(
-      new URLSearchParams('q=  Dune  &status=draft&genre=Sci-Fi&page=3&sort=title'),
-    );
-    expect(query).toEqual({
-      q: 'Dune',
-      status: ListMoviesStatus.draft,
+describe('parseMoviesParams', () => {
+  it('parses a full valid query', () => {
+    expect(parse('status=coming_soon&genre=Sci-Fi&sort=title:asc&q=dune&page=2')).toEqual({
+      status: 'coming_soon',
       genre: 'Sci-Fi',
-      page: 3,
-      sort: { id: 'title', desc: false },
-    });
-  });
-
-  it('omits defaults when serializing and maps to OpenAPI ListMoviesParams', () => {
-    const query = parseMoviesParams(
-      new URLSearchParams('status=published&genre=Action&sort=-releaseDate&page=2'),
-    );
-    expect(serializeMoviesParams(query).toString()).toBe(
-      'status=published&genre=Action&page=2&sort=-releaseDate',
-    );
-    expect(toListMoviesParams(query)).toEqual({
+      sort: 'title:asc',
+      q: 'dune',
       page: 2,
-      limit: PAGE_SIZE,
-      q: undefined,
-      status: ListMoviesStatus.published,
-      genre: 'Action',
-      sort: ['releaseDate:desc'],
     });
-
-    const defaults = parseMoviesParams(new URLSearchParams());
-    expect(serializeMoviesParams(defaults).toString()).toBe('');
-    expect(toListMoviesParams(defaults).genre).toBeUndefined();
-    expect(toListMoviesParams(defaults).status).toBeUndefined();
   });
 
-  it('sanitizes returnTo to paths inside /admin/movies only', () => {
-    expect(sanitizeMoviesReturnTo('/admin/movies?status=draft&genre=Sci-Fi')).toBe(
-      '/admin/movies?status=draft&genre=Sci-Fi',
-    );
-    expect(sanitizeMoviesReturnTo('/admin/movies')).toBe('/admin/movies');
-    expect(sanitizeMoviesReturnTo('https://evil.example/admin/movies')).toBe('/admin/movies');
-    expect(sanitizeMoviesReturnTo('/admin/users')).toBe('/admin/movies');
-    expect(sanitizeMoviesReturnTo(null)).toBe('/admin/movies');
+  it('defaults to page 1 and no filters on an empty query', () => {
+    expect(parse('')).toEqual({ page: 1 });
+  });
+
+  it('drops invalid status, genre and sort values', () => {
+    expect(parse('status=now-showing&genre=SciFi&sort=rating:desc')).toEqual({ page: 1 });
+  });
+
+  it('drops non-integer and out-of-range pages', () => {
+    expect(parse('page=abc')).toEqual({ page: 1 });
+    expect(parse('page=0')).toEqual({ page: 1 });
+    expect(parse('page=-3')).toEqual({ page: 1 });
+    expect(parse('page=2.5')).toEqual({ page: 1 });
+  });
+
+  it('trims q, drops blank q and truncates at 100 characters', () => {
+    expect(parse('q=%20dune%20%20')).toEqual({ q: 'dune', page: 1 });
+    expect(parse('q=%20%20')).toEqual({ page: 1 });
+    expect(parse(`q=${'a'.repeat(150)}`)).toEqual({ q: 'a'.repeat(100), page: 1 });
+  });
+});
+
+describe('serializeMoviesParams', () => {
+  it('omits defaults and absent values', () => {
+    expect(serializeMoviesParams({ page: 1 }).toString()).toBe('');
+  });
+
+  it('writes only page above 1 and set filters', () => {
+    const s = serializeMoviesParams({
+      page: 3,
+      status: 'now_showing',
+      q: 'dune',
+      genre: 'Action',
+      sort: 'title:desc',
+    }).toString();
+    expect(s).toBe('status=now_showing&q=dune&genre=Action&sort=title%3Adesc&page=3');
+  });
+});
+
+describe('toListCatalogMoviesParams', () => {
+  it('maps the query to API params with limit 20', () => {
+    expect(
+      toListCatalogMoviesParams({
+        page: 2,
+        status: 'coming_soon',
+        q: 'dune',
+        genre: 'Sci-Fi',
+        sort: 'releaseDate:asc',
+      }),
+    ).toEqual({
+      page: 2,
+      limit: MOVIES_PAGE_SIZE,
+      q: 'dune',
+      genre: 'Sci-Fi',
+      status: 'coming_soon',
+      sort: ['releaseDate:asc'],
+    });
+  });
+
+  it('omits sort when unset', () => {
+    expect(toListCatalogMoviesParams({ page: 1 })).toEqual({
+      page: 1,
+      limit: MOVIES_PAGE_SIZE,
+      q: undefined,
+      genre: undefined,
+      status: undefined,
+      sort: undefined,
+    });
   });
 });

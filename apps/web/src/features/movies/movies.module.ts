@@ -8,7 +8,7 @@ export const moviesModule: AdminModule = {
   icon: FilmIcon,
   permission: 'movies:read',
   lazy: () =>
-    import('@/features/movies/movies-page').then((m) => ({
+    import('@/features/movies/admin-movies-page').then((m) => ({
       Component: m.MoviesPage,
     })),
 };

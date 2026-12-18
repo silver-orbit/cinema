@@ -2,7 +2,7 @@ import { ArrowLeftIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { MovieForm } from '@/features/movies/movie-form';
-import { sanitizeMoviesReturnTo } from '@/features/movies/movies.search';
+import { sanitizeMoviesReturnTo } from '@/features/movies/admin-movies.search';
 
 export function MovieNewPage() {
   const navigate = useNavigate();

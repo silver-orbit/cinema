@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
 import { isUuid } from '@/features/movies/movie.schema';
 import { MovieForm } from '@/features/movies/movie-form';
-import { sanitizeMoviesReturnTo } from '@/features/movies/movies.search';
+import { sanitizeMoviesReturnTo } from '@/features/movies/admin-movies.search';
 
 export function MovieDetailPage() {
   const { id } = useParams();
