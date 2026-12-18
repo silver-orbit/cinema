@@ -98,6 +98,29 @@ describe('MovieSearchBox', () => {
     expect(await screen.findByText('Detail: star-wars')).toBeInTheDocument();
   });
 
+  it('selects the last suggestion on the first ArrowUp', async () => {
+    mockSuggest();
+    renderBox();
+    fireEvent.change(input(), { target: { value: 'star' } });
+    const last = await screen.findByRole('option', { name: /Stardust/ });
+
+    fireEvent.keyDown(input(), { key: 'ArrowUp' });
+    expect(input()).toHaveAttribute('aria-activedescendant', last.id);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(await screen.findByText('Detail: stardust')).toBeInTheDocument();
+  });
+
+  it('distinguishes a suggestion failure from no matches and still allows search', async () => {
+    mockSuggest(async () => new Response(null, { status: 503 }));
+    const { router } = renderBox();
+    fireEvent.change(input(), { target: { value: 'star' } });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Suggestions unavailable');
+    expect(screen.queryByText('No matching movies')).not.toBeInTheDocument();
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await waitFor(() => expect(router.state.location.search).toContain('q=star'));
+  });
+
   it('shows only results for the latest term', async () => {
     const resolvers = new Map<string, (r: Response) => void>();
     mockSuggest(

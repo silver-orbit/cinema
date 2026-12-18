@@ -35,7 +35,7 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
     { q: debounced, limit: SUGGEST_LIMIT },
     { query: { enabled: debounced.trim().length > 0 } },
   );
-  const suggestions = suggestQuery.data?.data ?? [];
+  const suggestions = suggestQuery.isError ? [] : (suggestQuery.data?.data ?? []);
 
   // The list only shows results that belong to the currently typed text — while
   // the input is ahead of the debounce the stale list stays hidden.
@@ -60,7 +60,9 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
       const next =
         e.key === 'ArrowDown'
           ? (active + 1) % suggestions.length
-          : (active - 1 + suggestions.length) % suggestions.length;
+          : active <= 0
+            ? suggestions.length - 1
+            : active - 1;
       setActive(next);
       return;
     }
@@ -140,6 +142,10 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
             <p className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted-foreground">
               <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
               Searching…
+            </p>
+          ) : suggestQuery.isError ? (
+            <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+              Suggestions unavailable. Press Enter to search.
             </p>
           ) : suggestions.length === 0 ? (
             <p className="px-3 py-2.5 text-xs text-muted-foreground">No matching movies</p>
