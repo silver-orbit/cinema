@@ -16,5 +16,6 @@ export { createCinemasModule } from './cinemas.module';
 export { createLayoutModule } from './layout.module';
 export { createRoomsModule } from './rooms.module';
 export { createSeatTypesModule } from './seat-types.module';
+export { createSeatsModule } from './seats.module';
 export { ScheduleRoomsReader } from './model/schedule-rooms.reader';
 export { CatalogVenuesReader } from './model/catalog-venues.reader';

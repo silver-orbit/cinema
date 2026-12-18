@@ -1,4 +1,4 @@
-import { OrderClaimsReader } from '@/modules/orders';
+import { OrderClaimsReader, OrderSeatClaimsReader } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
@@ -23,6 +23,7 @@ import {
   createLayoutModule,
   createRoomsModule,
   createSeatTypesModule,
+  createSeatsModule,
   CatalogVenuesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
@@ -30,7 +31,11 @@ import { createConcessionsModule } from '@/modules/concessions';
 import { CatalogFilmsReader, createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
 import { SchedulePricingReader } from '@/modules/pricing';
-import { createShowtimesModule, ShowtimeUsageReader } from '@/modules/showtimes';
+import {
+  createShowtimesModule,
+  PublicScreeningReader,
+  ShowtimeUsageReader,
+} from '@/modules/showtimes';
 import {
   AccessScopesReader,
   AuditActorsReader,
@@ -76,6 +81,13 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
+  const seats = createSeatsModule(
+    db,
+    new PublicScreeningReader(catalogVenues, catalogFilms),
+    showtimeUsage,
+    new OrderSeatClaimsReader(),
+    auditLogs.auditLogs,
+  );
   const showtimes = createShowtimesModule(
     db,
     {
@@ -110,6 +122,8 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     ...rooms.routes,
     layouts.routes,
     layouts.versionRoutes,
+    seats.catalogRoutes,
+    seats.routes,
     seatTypes.routes,
     concessions.routes,
     concessions.cinemaRoutes,
