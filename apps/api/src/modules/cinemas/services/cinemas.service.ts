@@ -25,7 +25,10 @@ const CONSTRAINT_ERRORS = {
     rooms_cinema_id_fkey: ['CINEMA.IN_USE', 'Delete the rooms in this cinema first'],
     users_cinema_id_fkey: ['CINEMA.IN_USE', 'Reassign employees from this cinema first'],
     showtimes_cinema_id_fkey: ['CINEMA.IN_USE', 'Screenings reference this cinema'],
-    cinema_combos_cinema_id_fkey: ['CINEMA.IN_USE', 'Remove cinema combo overrides first'],
+    cinema_concessions_cinema_id_fkey: [
+      'CINEMA.IN_USE',
+      'Remove cinema concession overrides first',
+    ],
     price_lists_cinema_id_fkey: ['CINEMA.IN_USE', 'Remove cinema price lists first'],
     audit_logs_cinema_id_fkey: ['CINEMA.IN_USE', 'Audit history references this cinema'],
   },

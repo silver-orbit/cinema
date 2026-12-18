@@ -347,7 +347,7 @@ describe('CinemasService', () => {
     await expect(service.delete(row.id, actor)).rejects.toBe(error);
   });
 
-  it.each(['rooms_cinema_id_fkey', 'users_cinema_id_fkey', 'cinema_combos_cinema_id_fkey'])(
+  it.each(['rooms_cinema_id_fkey', 'users_cinema_id_fkey', 'cinema_concessions_cinema_id_fkey'])(
     'blocks deleting a draft cinema referenced by %s with 409 CINEMA.IN_USE',
     async (constraint) => {
       const draft = makeCinema({ status: 'draft' });
