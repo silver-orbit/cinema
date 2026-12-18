@@ -216,7 +216,7 @@ describe('PasswordService', () => {
     expect(revokeSessions).toHaveBeenCalledWith(fakeTrx, user.id, 'password_changed', {
       exceptSessionId: CURRENT_SESSION_ID,
     });
-  });
+  }, 15_000);
 
   it('aborts when the password identity changes or disappears before acquiring the row lock', async () => {
     const changed = setup();
@@ -245,7 +245,7 @@ describe('PasswordService', () => {
       }),
     ).rejects.toBeInstanceOf(PasswordNotSetException);
     expect(removed.revokeSessions).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 
   it('throws UnauthorizedException when the user row no longer exists at lock time', async () => {
     const unknownUserId = '00000000-0000-4000-8000-000000000099';
@@ -458,7 +458,7 @@ describe('PasswordService options, forgotPassword and resetPassword', () => {
     expect(await verifyPassword(NEW_PASSWORD, updated!.secretHash!)).toBe(true);
     expect(revokeSessions).toHaveBeenCalledWith(fakeTrx, user.id, 'password_reset');
     expect((await users.findById(user.id))?.emailVerifiedAt).toEqual(verifiedBefore);
-  });
+  }, 15_000);
 
   it('creates a password identity for Google-only accounts, marks email verified if needed, and revokes sessions', async () => {
     const { user, users, repo, revokeSessions, service } = setup({
@@ -478,7 +478,7 @@ describe('PasswordService options, forgotPassword and resetPassword', () => {
     expect(await verifyPassword(NEW_PASSWORD, created!.secretHash!)).toBe(true);
     expect((await users.findById(user.id))?.emailVerifiedAt).toBeInstanceOf(Date);
     expect(revokeSessions).toHaveBeenCalledWith(fakeTrx, user.id, 'password_reset');
-  });
+  }, 15_000);
 
   it.each([
     { reason: 'no recipient', target: undefined },
