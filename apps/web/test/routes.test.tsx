@@ -76,7 +76,7 @@ function mockSeatTypesApi() {
 
 function renderAt(path: string, routeList: RouteObject[] = routes) {
   const router = createMemoryRouter(routeList, { initialEntries: [path] });
-  render(
+  return render(
     <QueryClientProvider client={createTestQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
@@ -103,6 +103,44 @@ describe('routes', () => {
     expect(
       screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
     ).toBeInTheDocument();
+  });
+
+  it('renders the public cinema listing page at /cinemas even when signed in as staff', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'staff' },
+      status: 'authenticated',
+    });
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: {
+              total: 0,
+              page: 1,
+              limit: 12,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            },
+            message: 'OK',
+            timestamp: '2026-12-17T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/cinemas');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cinemas' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cinemas' })).toHaveAttribute('href', '/cinemas');
+    expect(
+      fetchMock.mock.calls.every(([url]) => String(url).startsWith('/api/v1/catalog/cinemas')),
+    ).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it.each(['/login', '/register'])(
@@ -170,15 +208,44 @@ describe('routes', () => {
     expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
   });
 
-  it.each(['/admin', '/admin/seat-types', '/admin/concessions', '/admin/rooms/r1/layout'])(
-    'redirects a customer at %s to /403',
-    async (path) => {
-      useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
-      renderAt(path);
+  it.each([
+    '/admin',
+    '/admin/seat-types',
+    '/admin/movies',
+    '/admin/movies/new',
+    '/admin/movies/11111111-1111-4111-8111-111111111111',
+    '/admin/cinemas',
+    '/admin/cinemas/11111111-1111-4111-8111-111111111111',
+    '/admin/concessions',
+    '/admin/rooms/r1/layout',
+  ])('redirects a customer at %s to /403', async (path) => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    renderAt(path);
+
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager'] as const)(
+    'redirects %s navigating directly to /admin/movies/new to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role },
+        status: 'authenticated',
+      });
+      renderAt('/admin/movies/new');
 
       expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
     },
   );
+
+  it('allows an admin to open /admin/movies/new directly', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    renderAt('/admin/movies/new');
+
+    expect(
+      await screen.findByRole('heading', { name: 'New movie' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
 
   it('lets staff read seat types without manage actions', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
@@ -200,6 +267,205 @@ describe('routes', () => {
     expect(screen.getByRole('button', { name: 'Edit VIP seat' })).toBeInTheDocument();
   });
 
+  it('renders /admin/users directly for an admin', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [],
+          meta: {
+            total: 0,
+            page: 1,
+            limit: 20,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+          message: 'OK',
+          timestamp: '2026-12-17T10:00:00.000Z',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/admin/users');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Users' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/users'),
+      expect.anything(),
+    );
+  });
+
+  it('renders /admin/audit-logs directly for an admin', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [],
+          meta: {
+            total: 0,
+            page: 1,
+            limit: 20,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+          message: 'OK',
+          timestamp: '2026-12-17T10:00:00.000Z',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/admin/audit-logs');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Audit logs' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/audit-logs'),
+      expect.anything(),
+    );
+  });
+
+  it('renders /admin/users/:id directly for an admin (valid user and missing user)', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    const userId = '11111111-1111-4111-8111-111111111111';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: userId,
+              email: 'ada@example.com',
+              fullName: 'Ada Lovelace',
+              phone: '0901234567',
+              dateOfBirth: '1995-08-20',
+              role: 'customer',
+              cinemaId: null,
+              status: 'active',
+              emailVerified: true,
+              hasPassword: true,
+              providers: ['password'],
+              createdAt: '2026-12-10T08:00:00.000Z',
+              updatedAt: '2026-12-11T09:00:00.000Z',
+            },
+            message: 'OK',
+            timestamp: '2026-12-17T10:00:00.000Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    const { unmount } = renderAt(`/admin/users/${userId}`);
+    expect(
+      await screen.findByRole('heading', { name: 'Ada Lovelace' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    unmount();
+
+    const missingId = '22222222-2222-4222-8222-222222222222';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            code: 'USER.NOT_FOUND',
+            message: 'User not found',
+          }),
+          { status: 404, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    renderAt(`/admin/users/${missingId}`);
+    expect(await screen.findByText('User not found', {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['staff', '/admin/users'],
+    ['manager', '/admin/users'],
+    ['customer', '/admin/users'],
+    ['staff', '/admin/users/11111111-1111-4111-8111-111111111111'],
+    ['manager', '/admin/users/11111111-1111-4111-8111-111111111111'],
+    ['customer', '/admin/users/11111111-1111-4111-8111-111111111111'],
+  ] as const)('redirects %s opening %s directly to /403', async (role, path) => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role },
+      status: 'authenticated',
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(path);
+
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows Users on admin overview for admin and hides it for staff', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    const { unmount } = renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Users/ })).not.toBeInTheDocument();
+    unmount();
+
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    const userLinks = screen.getAllByRole('link', { name: /Users/ });
+    expect(userLinks.some((a) => a.getAttribute('href') === '/admin/users')).toBe(true);
+  });
+
+  it.each(['staff', 'manager', 'customer'] as const)(
+    'redirects %s opening /admin/audit-logs directly to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role },
+        status: 'authenticated',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      renderAt('/admin/audit-logs');
+
+      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('hides Audit logs from admin overview for staff and shows it for admin', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    const { unmount } = renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Audit logs/ })).not.toBeInTheDocument();
+    unmount();
+
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    const auditLinks = screen.getAllByRole('link', { name: /Audit logs/ });
+    expect(auditLinks.some((a) => a.getAttribute('href') === '/admin/audit-logs')).toBe(true);
+  });
+
   it.each(['/account', '/account/security'])(
     'shows the account skeleton below the header while session is loading at %s',
     async (path) => {
@@ -214,16 +480,21 @@ describe('routes', () => {
     },
   );
 
-  it.each(['/admin', '/staff', '/account', '/account/security'])(
-    'redirects %s to login when unauthenticated',
-    async (path) => {
-      renderAt(path);
+  it.each([
+    '/admin',
+    '/admin/audit-logs',
+    '/admin/users',
+    '/admin/users/11111111-1111-4111-8111-111111111111',
+    '/staff',
+    '/account',
+    '/account/security',
+  ])('redirects %s to login when unauthenticated', async (path) => {
+    renderAt(path);
 
-      expect(
-        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
-      ).toBeInTheDocument();
-    },
-  );
+    expect(
+      await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
 
   it('renders the account layout with Profile and Security nav links for a customer', async () => {
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
