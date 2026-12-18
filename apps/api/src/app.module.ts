@@ -19,6 +19,7 @@ import {
 } from '@/modules/auth';
 import {
   CinemasRepository,
+  OrderVenuesReader,
   createCinemasModule,
   createLayoutModule,
   createRoomsModule,
@@ -27,7 +28,7 @@ import {
   PriceListReferencesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
-import { createConcessionsModule } from '@/modules/concessions';
+import { createConcessionsModule, OrderProductsReader } from '@/modules/concessions';
 import {
   CatalogFilmsReader,
   createMoviesModule,
@@ -97,12 +98,13 @@ export function createRouteGroups({
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
+  const quotes = new SchedulePricingReader();
   const showtimes = createShowtimesModule(
     db,
     {
       rooms: scheduleRooms,
       versions,
-      pricing: new SchedulePricingReader(),
+      pricing: quotes,
       labels: {
         venues: (db, ids) => catalogVenues.venues(db, ids),
         films: (db, ids) => catalogFilms.films(db, ids),
@@ -130,7 +132,19 @@ export function createRouteGroups({
     otp,
     mailer,
   });
-  const orders = createOrdersModule(db, authOptions.rateLimitStore);
+  const orders = createOrdersModule(
+    db,
+    {
+      screenings: showtimes.screenings,
+      venues: new OrderVenuesReader(),
+      products: new OrderProductsReader(),
+      films: catalogFilms,
+      versions,
+      pricing: { quote: (trx, screening, seats) => quotes.quoteForOrder(trx, screening, seats) },
+    },
+    authOptions.allowedOrigins,
+    authOptions.rateLimitStore,
+  );
   const routeGroups = [
     cinemasModule.routes,
     cinemasModule.catalogRoutes,
@@ -147,6 +161,7 @@ export function createRouteGroups({
     showtimes.catalogPriceRoutes,
     showtimes.catalogRoutes,
     orders.routes,
+    orders.createRoutes,
     pricing.routes,
     users.adminRoutes,
     users.meRoutes,

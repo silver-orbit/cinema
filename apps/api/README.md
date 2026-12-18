@@ -24,7 +24,7 @@ npm run dev
 
 - [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - [src/db](src/db) chứa CLI, migration và seed. [test](test) tổ chức theo `src`, dùng chung [fixture](test/support/factories).
-- [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hiện có schema và repository, chưa có route HTTP.
+- [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hỗ trợ tạo phiên guest, tạo đơn và đọc hóa đơn. Chạy `npm run test:int -- test/modules/orders` với PostgreSQL và Redis để kiểm tra.
 
 ## Kiểm tra
 

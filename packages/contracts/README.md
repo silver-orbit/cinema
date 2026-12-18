@@ -19,7 +19,7 @@ Thêm vào `package.json` của app (backend hoặc web):
 | `Page<T>` | Kiểu | Repository trả về `{ items, page, limit, total }`, `PaginatedResponse.of` đổi thành `data` và `meta` |
 | `PaginationMeta` | Class | `total`, `page`, `limit`, `totalPages`, `hasNextPage`, `hasPreviousPage` (tự tính) |
 | `ErrorResponse` | Class | Response lỗi. Error handler của `@repo/backend` dựng, code nghiệp vụ không tự tạo |
-| `ErrorDetail` | Kiểu | Một lỗi theo trường: `field`, `message`, `code` |
+| `ErrorDetail` | Kiểu | Lỗi gồm `field`, `message`, `code` và `resourceId` tùy chọn khi client được phép biết UUID liên quan |
 | `successResponseSchema(data)` | Schema | Envelope thành công với schema của `data` |
 | `paginatedResponseSchema(item)` | Schema | Envelope danh sách với schema của một phần tử |
 | `paginationMetaSchema` | Schema | `meta` của danh sách |
@@ -141,4 +141,4 @@ Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho
 
 ### Đơn hàng
 
-[Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. Cả tạo và sửa đơn giới hạn `MAX_ORDER_CONCESSIONS` (20) sản phẩm, tối đa `MAX_CONCESSION_QUANTITY` (20) phần mỗi sản phẩm. Email được trim và chuyển thành chữ thường. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.
+[Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. Cả tạo và sửa đơn dùng `countPortions(concessions)` để kiểm tra tổng số phần không vượt `MAX_ORDER_PORTIONS` (20), độc lập với số ghế. Mỗi combo tính một phần. `orderReceiptSchema` và kiểu `OrderReceipt` mô tả kết quả tạo đơn. Email được trim và chuyển thành chữ thường. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.

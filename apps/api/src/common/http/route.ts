@@ -14,6 +14,7 @@ type RequestSchemas = {
   query?: z.ZodObject;
   params?: z.ZodObject;
   cookies?: z.ZodObject;
+  headers?: z.ZodObject;
 };
 
 type RequestPart = keyof RequestSchemas;
@@ -36,6 +37,8 @@ type RouteSpec = {
   description?: string;
   /** Runs before authentication. */
   before?: RequestHandler[];
+  /** Also verify the current session for signed-in callers of optional-auth writes. */
+  checkSessionIfPresent?: boolean;
   /** Runs after authorization, so it can key on `req.auth`. */
   rateLimit?: RequestHandler[];
   request?: RequestSchemas;
@@ -88,6 +91,7 @@ function parseRequest<S extends RequestSchemas>(schemas: S | undefined, req: Req
     body: schemas?.body?.parse(req.body),
     query: schemas?.query?.parse(req.query),
     params: schemas?.params?.parse(req.params),
+    headers: schemas?.headers?.parse(req.headers),
     cookies: schemas?.cookies?.parse(req.cookies ?? {}),
   } as Parsed<S>;
 }
