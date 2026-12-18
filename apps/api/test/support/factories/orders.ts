@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '@repo/backend/database';
 import { OrdersRepository } from '@/modules/orders/model/orders.repository';
+import { GUEST_SESSION_COOKIE } from '@/modules/orders';
 import type { NewOrder } from '@/modules/orders/model/orders.model';
 import {
   guestOwner,
@@ -82,6 +83,11 @@ export async function createOrderFixture(db: Db) {
     concessions: [{ concessionId, concessionName: 'Cola', quantity: 2, unitAmount: 30000 }],
   };
   return { order, token, input };
+}
+
+/** Cookie header for a guest session, e.g. `request(app).get(url).set('cookie', guestCookie(token))`. */
+export function guestCookie(token: string) {
+  return `${GUEST_SESSION_COOKIE}=${token}`;
 }
 
 /** Repeatable pending/expired checkout data for #150 and #152, only on isolated test schemas. */

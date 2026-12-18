@@ -114,12 +114,12 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 
 ## Hợp đồng API checkout
 
-**Trạng thái triển khai trong #147**. Đã có schema, repository, hàm nghiệp vụ và fixture. Các route dưới đây là hợp đồng cho các PR tiếp theo. Chỉ các route đã đăng ký mới xuất hiện trong OpenAPI. Đường dẫn bỏ tiền tố `/api/v1`.
+**Trạng thái triển khai**. #147 có schema, repository, hàm nghiệp vụ và fixture. `GET /orders/:id` đã có từ #150, các route còn lại là hợp đồng cho các PR tiếp theo. Chỉ các route đã đăng ký mới xuất hiện trong OpenAPI. Đường dẫn bỏ tiền tố `/api/v1`.
 
 | Method | Route | Hành vi dự kiến |
 | --- | --- | --- |
 | POST | `/orders` | Nhận `createOrderSchema` và Idempotency-Key. Tạo đơn cùng các dòng, giữ ghế một lần. 201 khi tạo mới |
-| GET | `/orders/:id` | Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
+| GET | `/orders/:id` | **Đã có (#150).** Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
 | PATCH | `/orders/:id` | Nhận `editOrderSchema` gồm version, toàn bộ seatIds, concessions và contact tùy chọn. Bỏ contact để giữ thông tin cũ. Không cho đổi suất |
 | DELETE | `/orders/:id` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
 | POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry |
@@ -164,6 +164,15 @@ Ví dụ phần data của hóa đơn cho lựa chọn trên
 ```
 
 Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, phiên bản cũ hoặc key bị dùng cho yêu cầu khác, 422 khi vi phạm quy tắc bán và 429 khi vượt giới hạn. Tải lại sơ đồ khi có xung đột. Không gửi owner, số tiền hay URL thanh toán từ web.
+
+### Đọc hóa đơn hiện hành (#150)
+
+- **Owner:** có Bearer token hợp lệ thì owner là user đó, cookie guest bị bỏ qua. Không có token thì đọc cookie `guest_session` (hằng `GUEST_SESSION_COOKIE`), băm SHA-256 bằng `guestOwner`. Không nhận owner từ URL hay query. #148 cần đặt cookie đúng tên này, HttpOnly và Secure; nên đặt `Path=/api/v1/orders` để cookie gửi kèm mọi route đơn hàng.
+- **404 đồng nhất:** không có phiên, cookie sai dạng, đơn của người khác và ID không tồn tại đều trả `404 ORDER.NOT_FOUND` với cùng message. ID sai định dạng UUID trả 400. Mọi response, kể cả lỗi, có `Cache-Control: no-store`.
+- **Đọc nhất quán:** [OrdersRepository.findCheckout](../../apps/api/src/modules/orders/model/orders.repository.ts) đọc đơn, dòng ghế, dòng bắp nước và `clock_timestamp()` trong cùng một transaction `repeatable read` chỉ đọc. `toCheckout` tính trạng thái theo giờ DB đó, nên đơn `pending` hoặc `pending_payment` quá `expiresAt` đọc là `expired` ngay cả khi cleanup chưa chạy. Đơn `paid` giữ nguyên. GET không ghi DB và không gọi Payment.
+- **Snapshot:** số tiền và tên lấy từ dòng đã lưu, không đọc lại giá hiện hành.
+- **Giới hạn:** 120 lần mỗi phút theo user hoặc IP.
+- **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/checkout.routes.int.test.ts).
 
 ## Tích hợp Payment và nhận tại quầy
 
