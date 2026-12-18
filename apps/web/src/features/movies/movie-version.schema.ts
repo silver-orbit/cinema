@@ -32,8 +32,7 @@ export function diffMovieVersion(
   const subtitle = values.subtitleLanguageCode.trim().toLowerCase();
   const nextSubtitle = subtitle === '' ? null : subtitle;
   if (nextSubtitle !== original.subtitleLanguageCode) {
-    // The generated type omits null but the API accepts it as "remove subtitles".
-    (patch as { subtitleLanguageCode?: string | null }).subtitleLanguageCode = nextSubtitle;
+    patch.subtitleLanguageCode = nextSubtitle;
   }
   if (values.status !== original.status) patch.status = values.status;
   return patch;

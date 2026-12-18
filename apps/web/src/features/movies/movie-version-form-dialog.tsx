@@ -228,11 +228,8 @@ function MovieVersionFormContent({
             dimension: values.dimension,
             experience: values.experience,
             audioLanguageCode: values.audioLanguageCode,
-            // The API accepts null for "no subtitles"; the generated type only
-            // declares string, so the null is cast through.
-            subtitleLanguageCode: (values.subtitleLanguageCode === ''
-              ? null
-              : values.subtitleLanguageCode) as string,
+            subtitleLanguageCode:
+              values.subtitleLanguageCode === '' ? null : values.subtitleLanguageCode,
             status: values.status,
           },
         },
