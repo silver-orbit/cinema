@@ -276,17 +276,21 @@ describe('ScreeningSelector — sale window refresh', () => {
     expect(screen.getByText('Sales closed')).toBeInTheDocument();
   });
 
-  it('shows "Opening…" and stays non-interactive when the refetch fails', async () => {
+  it('shows "Opening…" with a retry banner when the refetch fails, then recovers', async () => {
     let first = true;
+    let fail = true;
     stubFetch(() => {
       if (first) {
         first = false;
         return showtimePage([A]);
       }
-      return new Response(JSON.stringify({ success: false, code: 'X', message: 'err' }), {
-        status: 500,
-        headers: { 'content-type': 'application/json' },
-      });
+      if (fail) {
+        return new Response(JSON.stringify({ success: false, code: 'X', message: 'err' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return showtimePage([makeShowtime({ ...A, isOnSale: true })]);
     });
     renderSelector(<ScreeningSelector movieId="m-1" />);
 
@@ -294,6 +298,54 @@ describe('ScreeningSelector — sale window refresh', () => {
     await vi.advanceTimersByTimeAsync(61_000);
     expect(await screen.findByText('Opening…')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Book / })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Couldn't refresh showtimes. Some times may be out of date."),
+    ).toBeInTheDocument();
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Couldn't refresh showtimes. Some times may be out of date."),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole('link', { name: /Book 19:45.*CTS Central/ })).toHaveAttribute(
+      'href',
+      '/showtimes/st-open/seats',
+    );
+  });
+
+  it('keeps loaded items and retries when loading the next page fails', async () => {
+    let fail = true;
+    const calls = stubFetch((url) => {
+      if (url.searchParams.get('page') === '2') {
+        if (fail) {
+          return new Response(JSON.stringify({ success: false, code: 'X', message: 'err' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return showtimePage([movieContextShowtimes[2]], { page: 2, totalPages: 2 });
+      }
+      return showtimePage([movieContextShowtimes[0]], { totalPages: 2 });
+    });
+    renderSelector(<ScreeningSelector movieId="m-1" />);
+
+    const more = await screen.findByRole('button', { name: 'Load more showtimes' });
+    fireEvent.click(more);
+    expect(await screen.findByText("Couldn't load more showtimes.")).toBeInTheDocument();
+    // page-1 items stay visible
+    expect(screen.getByText('CTS Central')).toBeInTheDocument();
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(
+        showtimeCalls(calls).filter((u) => u.searchParams.get('page') === '2').length,
+      ).toBeGreaterThanOrEqual(2);
+    });
+    expect(await screen.findByText('CTS Riverside')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load more showtimes.")).not.toBeInTheDocument();
   });
 
   it('refetches when the tab becomes visible after >30s', async () => {

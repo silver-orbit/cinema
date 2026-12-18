@@ -325,6 +325,28 @@ export function ScreeningSelector({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
+          {showtimes.isError && (
+            <div className="flex items-center gap-3">
+              <Alert variant="error">
+                <AlertDescription className="text-error">
+                  {showtimes.isFetchNextPageError
+                    ? "Couldn't load more showtimes."
+                    : "Couldn't refresh showtimes. Some times may be out of date."}
+                </AlertDescription>
+              </Alert>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  showtimes.isFetchNextPageError ? showtimes.fetchNextPage() : showtimes.refetch()
+                }
+                disabled={showtimes.isFetching}
+              >
+                {showtimes.isFetching && <Loader2 className="animate-spin" aria-hidden />}
+                Retry
+              </Button>
+            </div>
+          )}
           {groups.map((group) => (
             <section
               key={group.id}
