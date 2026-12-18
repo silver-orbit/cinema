@@ -1,11 +1,18 @@
 import { can, type Permission, type Role } from '@repo/contracts';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
+import { auditLogsModule } from '@/features/audit-logs/audit-logs.module';
 import { movieDetailRoute, movieNewRoute, moviesModule } from '@/features/movies/movies.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
+import { usersModule } from '@/features/users/users.module';
 
 /** The only list a new admin page appends to — routes and nav are built from it. */
-export const adminModules: AdminModule[] = [seatTypesModule, moviesModule];
+export const adminModules: AdminModule[] = [
+  seatTypesModule,
+  auditLogsModule,
+  usersModule,
+  moviesModule,
+];
 
 /** Hidden admin pages (no sidebar/overview entry); their permission guards the URL only. */
 export const adminRoutes: AdminRoute[] = [roomLayoutRoute, movieNewRoute, movieDetailRoute];
