@@ -170,6 +170,63 @@ describe('routes', () => {
     expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
   });
 
+  it('lazy loads the movie detail page at /movies/:slug', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string) => {
+        const url = String(input);
+        if (url.includes('/catalog/movies/')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                success: true,
+                data: {
+                  id: 'm-1',
+                  slug: 'stellar-odyssey',
+                  title: 'Stellar Odyssey',
+                  originalTitle: null,
+                  synopsis: null,
+                  posterUrl: null,
+                  backdropUrl: null,
+                  ageRating: 'T13',
+                  durationMinutes: 120,
+                  releaseDate: '2026-06-15',
+                  genres: [],
+                  isFeatured: false,
+                  status: 'now_showing',
+                  trailerUrl: null,
+                  directorNames: [],
+                  castNames: [],
+                  formats: [],
+                },
+                message: 'OK',
+                timestamp: 'x',
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: [],
+              meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+              message: 'OK',
+              timestamp: 'x',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }),
+    );
+    renderAt('/movies/stellar-odyssey');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Stellar Odyssey' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
   it('renders the forbidden page at /403', () => {
     renderAt('/403');
 

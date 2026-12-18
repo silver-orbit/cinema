@@ -53,3 +53,31 @@ export const formatMovieMeta = (
   if (releaseYear != null && !Number.isNaN(releaseYear)) parts.push(String(releaseYear));
   return parts.join(' · ');
 };
+
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
+
+function languageName(code: string): string {
+  try {
+    return languageNames.of(code) ?? code.toUpperCase();
+  } catch {
+    return code.toUpperCase();
+  }
+}
+
+/** Screening version/format → "2D · IMAX · English audio · Vietnamese subtitles". */
+export function formatScreeningVersion(version: {
+  dimension: string;
+  experience: string;
+  audioLanguageCode: string;
+  subtitleLanguageCode?: string | null;
+}): string {
+  const parts = [
+    version.dimension,
+    version.experience,
+    `${languageName(version.audioLanguageCode)} audio`,
+  ];
+  if (version.subtitleLanguageCode) {
+    parts.push(`${languageName(version.subtitleLanguageCode)} subtitles`);
+  }
+  return parts.join(' · ');
+}
