@@ -5,6 +5,7 @@ import { cinemaDetailRoute, cinemasModule } from '@/features/cinemas/cinemas.mod
 import { concessionsModule } from '@/features/concessions/concessions.module';
 import { movieDetailRoute, movieNewRoute, moviesModule } from '@/features/movies/movies.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
+import { cinemaRoomsRoute } from '@/features/rooms/rooms.route';
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
 import { usersModule } from '@/features/users/users.module';
 
@@ -24,6 +25,7 @@ export const adminRoutes: AdminRoute[] = [
   movieNewRoute,
   movieDetailRoute,
   cinemaDetailRoute,
+  cinemaRoomsRoute,
 ];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */

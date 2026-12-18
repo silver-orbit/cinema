@@ -1,0 +1,664 @@
+import { can, EXPERIENCES } from '@repo/contracts';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
+import { ArrowLeftIcon, OctagonXIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
+import { ApiError } from '@/api/client';
+import { getErrorMessage } from '@/api/errors';
+import { getGetCinemaQueryKey, useGetCinema } from '@/api/generated/endpoints/cinemas/cinemas';
+import {
+  getGetRoomQueryKey,
+  getListRoomsQueryKey,
+  useDeleteRoom,
+  useListRooms,
+  useUpdateRoom,
+} from '@/api/generated/endpoints/rooms/rooms';
+import {
+  CinemaAdminStatus,
+  ErrorCode,
+  RoomStatus,
+  type ListRoomsStatus,
+  type Room,
+  type UpdateRoomRequestStatus,
+} from '@/api/generated/model';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DataTable } from '@/components/data-table/data-table';
+import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useSession } from '@/features/auth/session';
+import { isUuid } from '@/features/cinemas/cinema.schema';
+import { CinemaStatusBadge } from '@/features/cinemas/cinema-status-badge';
+import { RoomFormDialog } from '@/features/rooms/room-form-dialog';
+import { RoomLayoutPreviewSheet } from '@/features/rooms/room-layout-preview-sheet';
+import {
+  PAGE_SIZE,
+  parseRoomsParams,
+  serializeRoomsParams,
+  toListRoomsParams,
+} from '@/features/rooms/rooms.search';
+import { cn } from '@/lib/cn';
+import { formatDate } from '@/lib/format';
+
+const ALL = '__all__';
+const ANY3D = '__any__';
+
+const ROOM_STATUS_STYLES: Record<Room['status'], { label: string; className: string }> = {
+  [RoomStatus.draft]: {
+    label: 'Draft',
+    className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+  },
+  [RoomStatus.active]: {
+    label: 'Active',
+    className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+  },
+  [RoomStatus.inactive]: {
+    label: 'Inactive',
+    className: 'border-orange-500/30 bg-orange-500/15 text-orange-300',
+  },
+  [RoomStatus.closed]: {
+    label: 'Closed',
+    className: 'border-border bg-white/5 text-muted-foreground',
+  },
+};
+
+function RoomStatusBadge({ status }: { status: Room['status'] }) {
+  const cfg = ROOM_STATUS_STYLES[status];
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+        cfg.className,
+      )}
+    >
+      {cfg.label}
+    </span>
+  );
+}
+
+/** Allowed status transitions on the API. */
+const STATUS_ACTIONS: Partial<
+  Record<Room['status'], { next: UpdateRoomRequestStatus; label: string; permanent?: boolean }[]>
+> = {
+  [RoomStatus.draft]: [{ next: 'active', label: 'Activate' }],
+  [RoomStatus.active]: [{ next: 'inactive', label: 'Deactivate' }],
+  [RoomStatus.inactive]: [
+    { next: 'active', label: 'Activate' },
+    { next: 'closed', label: 'Close', permanent: true },
+  ],
+};
+
+export function RoomsPage() {
+  const { id } = useParams();
+  const { user } = useSession();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = useMemo(() => parseRoomsParams(searchParams), [searchParams]);
+  const apiParams = useMemo(() => toListRoomsParams(query), [query]);
+  const canManage = !!user && can(user.role, 'rooms:manage');
+  const canReadLayouts = !!user && can(user.role, 'layouts:read');
+
+  const [searchInput, setSearchInput] = useState(query.q ?? '');
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<Room | undefined>(undefined);
+  const [previewRoom, setPreviewRoom] = useState<Room | undefined>(undefined);
+  const [pendingAction, setPendingAction] = useState<
+    | { kind: 'status'; room: Room; next: UpdateRoomRequestStatus; label: string }
+    | { kind: 'delete'; room: Room }
+    | null
+  >(null);
+  const [actionError, setActionError] = useState<ReactNode | null>(null);
+
+  const update = (patch: Partial<typeof query>, replace = true) => {
+    const merged = { ...query, ...patch };
+    setSearchParams(serializeRoomsParams(merged), { replace });
+  };
+
+  // Debounced search input merges into the URL without dropping filter changes.
+  const searchParamsRef = useRef(searchParams);
+  useEffect(() => {
+    searchParamsRef.current = searchParams;
+  }, [searchParams]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const trimmed = searchInput.trim();
+      const latest = parseRoomsParams(searchParamsRef.current);
+      if (trimmed === (latest.q ?? '')) return;
+      setSearchParams(serializeRoomsParams({ ...latest, q: trimmed || undefined, page: 1 }), {
+        replace: true,
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
+  // External URL changes (Back/Forward, Clear filters) sync back into the input.
+  const [lastQ, setLastQ] = useState(query.q ?? '');
+  if ((query.q ?? '') !== lastQ) {
+    setLastQ(query.q ?? '');
+    if (searchInput.trim() !== (query.q ?? '')) setSearchInput(query.q ?? '');
+  }
+
+  const validId = isUuid(id);
+  const cinemaQuery = useGetCinema(validId ? id! : '', { query: { enabled: validId } });
+  const cinema = cinemaQuery.data?.data;
+  const cinemaClosed = cinema?.status === CinemaAdminStatus.closed;
+
+  const isNotFound =
+    !validId ||
+    (cinemaQuery.error instanceof ApiError &&
+      (cinemaQuery.error.status === 404 || cinemaQuery.error.code === ErrorCode.CINEMANOT_FOUND));
+
+  const listQuery = useListRooms(validId ? id! : '', apiParams, {
+    query: { enabled: validId && cinemaQuery.isSuccess, placeholderData: keepPreviousData },
+  });
+  const page = listQuery.data;
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: getListRoomsQueryKey(validId ? id! : '') });
+    void queryClient.invalidateQueries({ queryKey: getGetCinemaQueryKey(validId ? id! : '') });
+  };
+
+  const statusMutation = useUpdateRoom({
+    mutation: {
+      onSuccess: (res) => {
+        toast.success(`Room ${res.data.code} is now ${res.data.status}`);
+        invalidate();
+      },
+    },
+  });
+  const deleteMutation = useDeleteRoom({
+    mutation: {
+      onSuccess: () => {
+        toast.success('Room deleted');
+        invalidate();
+      },
+    },
+  });
+
+  const handleActionError = (room: Room, error: unknown) => {
+    if (
+      error instanceof ApiError &&
+      (error.code === ErrorCode.ROOMNOT_FOUND || error.code === ErrorCode.CINEMANOT_FOUND)
+    ) {
+      toast.error(getErrorMessage(error));
+      invalidate();
+      return;
+    }
+    if (error instanceof ApiError && error.code === ErrorCode.ROOMNO_PUBLISHED_LAYOUT) {
+      setActionError(
+        <>
+          Publish a seat layout before activating this room.{' '}
+          <Link to={`/admin/rooms/${room.id}/layout`} className="underline">
+            Open the layout editor
+          </Link>
+          .
+        </>,
+      );
+      return;
+    }
+    setActionError(getErrorMessage(error));
+  };
+
+  const confirmAction = async () => {
+    if (!pendingAction) return;
+    setActionError(null);
+    try {
+      if (pendingAction.kind === 'delete') {
+        await deleteMutation.mutateAsync({ id: pendingAction.room.id });
+      } else {
+        await statusMutation.mutateAsync({
+          id: pendingAction.room.id,
+          data: { status: pendingAction.next },
+        });
+        void queryClient.invalidateQueries({
+          queryKey: getGetRoomQueryKey(pendingAction.room.id),
+        });
+      }
+    } catch (error) {
+      handleActionError(pendingAction.room, error);
+    }
+    // Resolve in all cases so the dialog closes; handled errors were already surfaced.
+  };
+
+  // An out-of-range page (e.g. deleting the last row) is replaced with the last valid one.
+  useEffect(() => {
+    if (
+      page !== undefined &&
+      !listQuery.isPlaceholderData &&
+      query.page > Math.max(1, page.meta.totalPages)
+    ) {
+      update({ page: Math.max(1, page.meta.totalPages) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.page, page]);
+
+  const hasFilters =
+    !!query.q || !!query.status || !!query.experience || query.supports3D !== undefined;
+
+  const columns = useMemo<ColumnDef<Room>[]>(() => {
+    const cols: ColumnDef<Room>[] = [
+      {
+        accessorKey: 'code',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+        cell: ({ row }) => <span className="font-mono text-xs">{row.original.code}</span>,
+      },
+      {
+        accessorKey: 'name',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+      },
+      {
+        id: 'experiences',
+        accessorFn: (r) => r.experiences.join(' '),
+        header: 'Experiences',
+        cell: ({ row }) => (
+          <div className="flex flex-wrap gap-1">
+            {row.original.experiences.map((x) => (
+              <span
+                key={x}
+                className="rounded-full border border-white/10 bg-surface-2 px-2 py-0.5 text-[11px]"
+              >
+                {x}
+              </span>
+            ))}
+          </div>
+        ),
+      },
+      {
+        id: 'supports3D',
+        accessorFn: (r) => (r.supports3D ? 'Yes' : 'No'),
+        header: '3D',
+      },
+      {
+        accessorKey: 'status',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+        cell: ({ row }) => <RoomStatusBadge status={row.original.status} />,
+      },
+      {
+        id: 'sellable',
+        accessorFn: (r) => (r.sellable ? 'Yes' : 'No'),
+        header: 'Sellable',
+      },
+      {
+        id: 'capacity',
+        header: 'Capacity',
+        cell: ({ row }) =>
+          row.original.publishedLayout ? (
+            row.original.publishedLayout.capacity
+          ) : (
+            <span className="text-muted-foreground">No published layout</span>
+          ),
+      },
+      {
+        id: 'seatCount',
+        header: 'Active seats',
+        cell: ({ row }) => row.original.publishedLayout?.seatCount ?? '—',
+      },
+      {
+        id: 'layoutVersion',
+        header: 'Layout',
+        cell: ({ row }) =>
+          row.original.publishedLayout ? `v${row.original.publishedLayout.version}` : '—',
+      },
+      {
+        accessorKey: 'createdAt',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        cell: ({ row }) => formatDate(row.original.createdAt),
+      },
+    ];
+
+    cols.push({
+      id: 'actions',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const r = row.original;
+        const closed = r.status === RoomStatus.closed;
+        const actions = STATUS_ACTIONS[r.status] ?? [];
+        return (
+          <div className="flex items-center justify-end gap-1">
+            {canReadLayouts && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Layout versions for ${r.code}`}
+                onClick={() => setPreviewRoom(r)}
+              >
+                Versions
+              </Button>
+            )}
+            {canReadLayouts && (
+              <Button asChild variant="ghost" size="sm">
+                <Link
+                  to={`/admin/rooms/${r.id}/layout`}
+                  aria-label={`${canManage ? 'Edit' : 'View'} seat layout for ${r.code}`}
+                >
+                  {canManage ? 'Edit layout' : 'View layout'}
+                </Link>
+              </Button>
+            )}
+            {canManage && !closed && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Edit room ${r.code}`}
+                onClick={() => {
+                  setEditing(r);
+                  setDialogOpen(true);
+                }}
+              >
+                <PencilIcon className="size-4" />
+              </Button>
+            )}
+            {canManage &&
+              actions.map((a) => (
+                <Button
+                  key={a.next}
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`${a.label} ${r.code}`}
+                  onClick={() =>
+                    setPendingAction({ kind: 'status', room: r, next: a.next, label: a.label })
+                  }
+                >
+                  {a.label}
+                </Button>
+              ))}
+            {canManage && r.status === RoomStatus.draft && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Delete room ${r.code}`}
+                onClick={() => setPendingAction({ kind: 'delete', room: r })}
+              >
+                <Trash2Icon className="size-4" />
+              </Button>
+            )}
+          </div>
+        );
+      },
+    });
+    return cols;
+     
+  }, [canManage, canReadLayouts]);
+
+  const filtersRow = (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="grid gap-1.5">
+        <Label htmlFor="rooms-search" className="text-xs">
+          Search
+        </Label>
+        <Input
+          id="rooms-search"
+          placeholder="Code or name…"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-56"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="rooms-status" className="text-xs">
+          Status
+        </Label>
+        <Select
+          value={query.status ?? ALL}
+          onValueChange={(v) =>
+            update({ status: v === ALL ? undefined : (v as ListRoomsStatus), page: 1 })
+          }
+        >
+          <SelectTrigger id="rooms-status" className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All</SelectItem>
+            {Object.values(RoomStatus).map((s) => (
+              <SelectItem key={s} value={s}>
+                {ROOM_STATUS_STYLES[s].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="rooms-experience" className="text-xs">
+          Experience
+        </Label>
+        <Select
+          value={query.experience ?? ALL}
+          onValueChange={(v) =>
+            update({ experience: v === ALL ? undefined : (v as typeof query.experience), page: 1 })
+          }
+        >
+          <SelectTrigger id="rooms-experience" className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All</SelectItem>
+            {EXPERIENCES.map((x) => (
+              <SelectItem key={x} value={x}>
+                {x}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="rooms-3d" className="text-xs">
+          3D support
+        </Label>
+        <Select
+          value={query.supports3D === undefined ? ANY3D : String(query.supports3D)}
+          onValueChange={(v) =>
+            update({
+              supports3D: v === ANY3D ? undefined : v === 'true',
+              page: 1,
+            })
+          }
+        >
+          <SelectTrigger id="rooms-3d" className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY3D}>Any</SelectItem>
+            <SelectItem value="true">3D only</SelectItem>
+            <SelectItem value="false">Non-3D only</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {hasFilters && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() =>
+            update({
+              q: undefined,
+              status: undefined,
+              experience: undefined,
+              supports3D: undefined,
+              page: 1,
+            })
+          }
+        >
+          Clear filters
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
+            <Link to={`/admin/cinemas/${id}`}>
+              <ArrowLeftIcon className="size-4" aria-hidden="true" />
+              Back to cinema
+            </Link>
+          </Button>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              {cinema ? `Rooms — ${cinema.name}` : 'Rooms'}
+            </h1>
+            {cinema && <CinemaStatusBadge status={cinema.status} />}
+          </div>
+        </div>
+        {canManage && !isNotFound && !cinemaClosed && (
+          <Button
+            onClick={() => {
+              setEditing(undefined);
+              setDialogOpen(true);
+            }}
+          >
+            <PlusIcon className="size-4" aria-hidden="true" />
+            Add room
+          </Button>
+        )}
+      </div>
+
+      {isNotFound ? (
+        <div className="rounded-xl border border-border bg-panel p-8 text-center">
+          <h2 className="text-lg font-bold text-foreground">Cinema not found</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            This cinema does not exist or is outside your assigned scope.
+          </p>
+          <Button asChild variant="outline" className="mt-4">
+            <Link to="/admin/cinemas">Return to cinemas</Link>
+          </Button>
+        </div>
+      ) : cinemaQuery.isPending ? (
+        <div role="status" aria-busy="true" aria-label="Loading cinema" className="space-y-4">
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-xl" />
+        </div>
+      ) : cinemaQuery.isError ? (
+        <Alert variant="error">
+          <OctagonXIcon aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-error">
+            <span>{getErrorMessage(cinemaQuery.error)}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={cinemaQuery.isFetching}
+              onClick={() => void cinemaQuery.refetch()}
+            >
+              Try again
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          {cinemaClosed && (
+            <Alert>
+              <AlertDescription>
+                This cinema is closed, so new rooms can&apos;t be added.
+              </AlertDescription>
+            </Alert>
+          )}
+          {!canManage && (
+            <p className="text-sm text-muted-foreground">You have read-only access to rooms.</p>
+          )}
+          {filtersRow}
+          {actionError && (
+            <Alert variant="error">
+              <OctagonXIcon aria-hidden="true" />
+              <AlertDescription className="text-error">{actionError}</AlertDescription>
+            </Alert>
+          )}
+          <DataTable
+            columns={columns}
+            data={page?.data}
+            label="Rooms"
+            isLoading={listQuery.isLoading}
+            error={listQuery.error}
+            onRetry={() => void listQuery.refetch()}
+            emptyMessage={
+              hasFilters
+                ? 'No rooms match your filters.'
+                : 'No rooms yet. Add the first room to set up screenings.'
+            }
+            pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
+            onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
+            rowCount={page?.meta.total ?? 0}
+            getRowId={(row) => row.id}
+            sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
+            onSortingChange={(sorting) => {
+              const s = sorting[0];
+              if (s && (s.id === 'code' || s.id === 'name' || s.id === 'createdAt')) {
+                update({ sort: { id: s.id, desc: s.desc }, page: 1 });
+              }
+            }}
+          />
+        </>
+      )}
+
+      {validId && (
+        <>
+          <RoomFormDialog
+            open={dialogOpen}
+            onOpenChange={setDialogOpen}
+            cinemaId={id!}
+            room={editing}
+          />
+          {previewRoom && (
+            <RoomLayoutPreviewSheet
+              room={previewRoom}
+              open
+              onOpenChange={(open) => {
+                if (!open) setPreviewRoom(undefined);
+              }}
+            />
+          )}
+          <ConfirmDialog
+            open={pendingAction !== null}
+            onOpenChange={(open) => {
+              if (!open) setPendingAction(null);
+            }}
+            variant={
+              pendingAction?.kind === 'delete' ||
+              (pendingAction?.kind === 'status' && pendingAction.next === 'closed')
+                ? 'destructive'
+                : 'default'
+            }
+            title={
+              pendingAction?.kind === 'delete'
+                ? `Delete room ${pendingAction.room.code}?`
+                : pendingAction?.kind === 'status'
+                  ? `${pendingAction.label} room ${pendingAction.room.code}?`
+                  : ''
+            }
+            description={
+              pendingAction?.kind === 'delete'
+                ? 'This cannot be undone. Only draft rooms without referenced layouts or screenings can be deleted.'
+                : pendingAction?.kind === 'status' && pendingAction.next === 'closed'
+                  ? 'Closing is permanent — the room cannot be reopened.'
+                  : pendingAction?.kind === 'status' && pendingAction.next === 'active'
+                    ? 'Activating requires a published seat layout with active seats.'
+                    : 'Running or upcoming screenings may keep this room active.'
+            }
+            confirmLabel={
+              pendingAction?.kind === 'delete'
+                ? 'Delete'
+                : pendingAction?.kind === 'status'
+                  ? pendingAction.label
+                  : 'Confirm'
+            }
+            onConfirm={confirmAction}
+          />
+        </>
+      )}
+    </div>
+  );
+}

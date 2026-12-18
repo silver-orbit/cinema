@@ -273,6 +273,7 @@ describe('routes', () => {
     '/admin/movies/11111111-1111-4111-8111-111111111111',
     '/admin/cinemas',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111',
+    '/admin/cinemas/11111111-1111-4111-8111-111111111111/rooms',
     '/admin/concessions',
     '/admin/rooms/r1/layout',
   ])('redirects a customer at %s to /403', async (path) => {
