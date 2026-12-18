@@ -44,6 +44,37 @@ function owned(db: Db, owner: OrderOwner) {
   return db('orders').where({ user_id: owner.userId, guest_session_hash: owner.guestSessionHash });
 }
 
+/** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
+async function readOwned(
+  trx: Knex.Transaction,
+  id: string,
+  owner: OrderOwner,
+): Promise<OrderDetail | undefined> {
+  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+  if (!order) return undefined;
+  const seats = await trx('order_seats')
+    .where({ order_id: id })
+    .orderBy('seat_label')
+    .select<OrderSeat[]>(
+      'seat_id as seatId',
+      'layout_id as layoutId',
+      'seat_label as seatLabel',
+      'seat_type_code as seatTypeCode',
+      'max_occupancy as maxOccupancy',
+      'unit_amount as unitAmount',
+    );
+  const concessions = await trx('order_concessions')
+    .where({ order_id: id })
+    .orderBy('concession_id')
+    .select<OrderConcession[]>(
+      'concession_id as concessionId',
+      'concession_name as concessionName',
+      'quantity',
+      'unit_amount as unitAmount',
+    );
+  return { ...order, seats, concessions };
+}
+
 export class OrdersRepository {
   constructor(private readonly db: Db) {}
 
@@ -52,31 +83,29 @@ export class OrdersRepository {
   }
 
   findOwned(id: string, owner: OrderOwner): Promise<OrderDetail | undefined> {
+    return this.db.transaction((trx) => readOwned(trx, id, owner), {
+      isolationLevel: 'repeatable read',
+      readOnly: true,
+    });
+  }
+
+  /**
+   * The bill and the database clock from one read-only snapshot, so the effective status
+   * matches the lines even before cleanup has expired the order. Writes nothing.
+   */
+  findCheckout(
+    id: string,
+    owner: OrderOwner,
+  ): Promise<{ order: OrderDetail; now: Date } | undefined> {
     return this.db.transaction(
       async (trx) => {
-        const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+        const order = await readOwned(trx, id, owner);
         if (!order) return undefined;
-        const seats = await trx('order_seats')
-          .where({ order_id: id })
-          .orderBy('seat_label')
-          .select<OrderSeat[]>(
-            'seat_id as seatId',
-            'layout_id as layoutId',
-            'seat_label as seatLabel',
-            'seat_type_code as seatTypeCode',
-            'max_occupancy as maxOccupancy',
-            'unit_amount as unitAmount',
-          );
-        const concessions = await trx('order_concessions')
-          .where({ order_id: id })
-          .orderBy('concession_id')
-          .select<OrderConcession[]>(
-            'concession_id as concessionId',
-            'concession_name as concessionName',
-            'quantity',
-            'unit_amount as unitAmount',
-          );
-        return { ...order, seats, concessions };
+        const clock = await trx
+          .select(trx.raw('clock_timestamp() as now'))
+          .first<{ now: Date } | undefined>();
+        if (!clock) throw new Error('Database clock query returned no row');
+        return { order, now: clock.now };
       },
       { isolationLevel: 'repeatable read', readOnly: true },
     );

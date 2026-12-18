@@ -142,6 +142,12 @@
           "MOVIE_IMPORT.BAD_GATEWAY",
           "MOVIE_IMPORT.TIMEOUT",
           "PRICING.NO_MATCH",
+          "PRICE_LIST.NOT_FOUND",
+          "PRICE_LIST.CINEMA_NOT_FOUND",
+          "PRICE_LIST.SEAT_TYPE_NOT_FOUND",
+          "PRICE_LIST.INVALID_DATES",
+          "PRICE_LIST.OVERLAP",
+          "PRICE_LIST.IN_USE",
           "SHOWTIME.NOT_FOUND",
           "SHOWTIME.ROOM_NOT_FOUND",
           "SHOWTIME.VERSION_NOT_FOUND",
@@ -155,6 +161,7 @@
           "SHOWTIME.INVALID_VERSION",
           "SHOWTIME.FORMAT_MISMATCH",
           "SHOWTIME.MISSING_PRICE",
+          "ORDER.NOT_FOUND",
           "AUTH.INVALID_CREDENTIALS",
           "AUTH.EMAIL_NOT_VERIFIED",
           "AUTH.ACCOUNT_BANNED",
@@ -2438,7 +2445,10 @@
             "example": "vi"
           },
           "subtitleLanguageCode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[a-z]{2}$",
             "example": "vi",
             "description": "null for no subtitles."
@@ -2482,7 +2492,10 @@
             "example": "vi"
           },
           "subtitleLanguageCode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[a-z]{2}$",
             "example": "vi",
             "description": "null for no subtitles."
@@ -3966,6 +3979,749 @@
           "message",
           "timestamp"
         ]
+      },
+      "CheckoutResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bookingCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "pending_payment",
+                  "paid",
+                  "expired",
+                  "cancelled"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "paymentExpiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "VND"
+                ]
+              },
+              "totalAmount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "screening": {
+                "type": "object",
+                "properties": {
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "cinemaName": {
+                    "type": "string"
+                  },
+                  "roomName": {
+                    "type": "string"
+                  },
+                  "movieTitle": {
+                    "type": "string"
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "showtimeId",
+                  "cinemaName",
+                  "roomName",
+                  "movieTitle",
+                  "startAt"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "unitAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "lineAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "seat"
+                          ]
+                        },
+                        "seatId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "number",
+                          "enum": [
+                            1
+                          ]
+                        },
+                        "seatTypeCode": {
+                          "type": "string"
+                        },
+                        "maxOccupancy": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 4
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "unitAmount",
+                        "lineAmount",
+                        "kind",
+                        "seatId",
+                        "quantity",
+                        "seatTypeCode",
+                        "maxOccupancy"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "unitAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "lineAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "concession"
+                          ]
+                        },
+                        "concessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "unitAmount",
+                        "lineAmount",
+                        "kind",
+                        "concessionId",
+                        "quantity"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "orderId",
+              "bookingCode",
+              "status",
+              "version",
+              "expiresAt",
+              "paymentExpiresAt",
+              "currency",
+              "totalAmount",
+              "screening",
+              "items"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "PriceListPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceList"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "PriceList": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "validTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "name",
+          "validFrom",
+          "validTo",
+          "active",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "PriceListDetailResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/PriceListDetail"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "PriceListDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "validTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seatPrices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seatTypeCode": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "seatTypeCode",
+                "amount"
+              ]
+            }
+          },
+          "dimensionSurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dimension": {
+                  "type": "string",
+                  "enum": [
+                    "2D",
+                    "3D"
+                  ]
+                },
+                "amount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "dimension",
+                "amount"
+              ]
+            }
+          },
+          "experienceSurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "experience": {
+                  "type": "string",
+                  "enum": [
+                    "STANDARD",
+                    "IMAX",
+                    "4DX",
+                    "SCREENX"
+                  ]
+                },
+                "amount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "experience",
+                "amount"
+              ]
+            }
+          },
+          "weekdaySurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "weekday": {
+                  "type": "number",
+                  "enum": [
+                    1
+                  ]
+                },
+                "amount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "weekday",
+                "amount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "name",
+          "validFrom",
+          "validTo",
+          "active",
+          "createdAt",
+          "updatedAt",
+          "seatPrices",
+          "dimensionSurcharges",
+          "experienceSurcharges",
+          "weekdaySurcharges"
+        ]
+      },
+      "CreatePriceListRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "null applies to the whole chain."
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First business date, inclusive."
+          },
+          "validTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last business date, inclusive; null never ends."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "seatPrices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seatTypeCode": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "seatTypeCode",
+                "amount"
+              ]
+            },
+            "maxItems": 100,
+            "description": "Base price of each seat type. A cinema list falls back to the chain for the rest."
+          },
+          "dimensionSurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dimension": {
+                  "type": "string",
+                  "enum": [
+                    "2D",
+                    "3D"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "dimension",
+                "amount"
+              ]
+            },
+            "maxItems": 2,
+            "description": "Per occupant of the seat."
+          },
+          "experienceSurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "experience": {
+                  "type": "string",
+                  "enum": [
+                    "STANDARD",
+                    "IMAX",
+                    "4DX",
+                    "SCREENX"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "experience",
+                "amount"
+              ]
+            },
+            "maxItems": 4,
+            "description": "Per occupant of the seat."
+          },
+          "weekdaySurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "weekday": {
+                  "type": "number",
+                  "enum": [
+                    1
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "weekday",
+                "amount"
+              ]
+            },
+            "maxItems": 7,
+            "description": "ISO weekday of the business date, Monday = 1. Added once per seat."
+          }
+        },
+        "required": [
+          "name",
+          "cinemaId",
+          "validFrom"
+        ]
+      },
+      "UpdatePriceListRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "cinemaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "null applies to the whole chain."
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First business date, inclusive."
+          },
+          "validTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last business date, inclusive; null never ends."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "seatPrices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seatTypeCode": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "seatTypeCode",
+                "amount"
+              ]
+            },
+            "maxItems": 100,
+            "description": "Base price of each seat type. A cinema list falls back to the chain for the rest."
+          },
+          "dimensionSurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dimension": {
+                  "type": "string",
+                  "enum": [
+                    "2D",
+                    "3D"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "dimension",
+                "amount"
+              ]
+            },
+            "maxItems": 2,
+            "description": "Per occupant of the seat."
+          },
+          "experienceSurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "experience": {
+                  "type": "string",
+                  "enum": [
+                    "STANDARD",
+                    "IMAX",
+                    "4DX",
+                    "SCREENX"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "experience",
+                "amount"
+              ]
+            },
+            "maxItems": 4,
+            "description": "Per occupant of the seat."
+          },
+          "weekdaySurcharges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "weekday": {
+                  "type": "number",
+                  "enum": [
+                    1
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "weekday",
+                "amount"
+              ]
+            },
+            "maxItems": 7,
+            "description": "ISO weekday of the business date, Monday = 1. Added once per seat."
+          }
+        }
       },
       "UserAdminPage": {
         "type": "object",
@@ -12142,6 +12898,696 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "operationId": "getOrderCheckout",
+        "summary": "Read the current bill of my order (customer or guest)",
+        "description": "A signed-in customer reads with the Bearer token; a guest reads with the `guest_session` cookie set by POST /orders. The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. Amounts and lines come from what the order saved, not current prices. status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. Always sent with Cache-Control: no-store. Reads only.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/price-lists": {
+      "get": {
+        "operationId": "listPriceLists",
+        "summary": "List price lists (admin)",
+        "description": "Filters by cinemaId, scope (chain or cinema), active and a business date inside the range. Newest ranges first.",
+        "tags": [
+          "Pricing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Lists of one cinema."
+            },
+            "required": false,
+            "description": "Lists of one cinema.",
+            "name": "cinemaId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "chain",
+                "cinema"
+              ],
+              "description": "chain for chain-wide lists, cinema for every cinema list."
+            },
+            "required": false,
+            "description": "chain for chain-wide lists, cinema for every cinema list.",
+            "name": "scope",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "name": "active",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Lists whose range contains this business date."
+            },
+            "required": false,
+            "description": "Lists whose range contains this business date.",
+            "name": "date",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPriceList",
+        "summary": "Create a price list (admin)",
+        "description": "cinemaId null applies to the whole chain and validTo null never ends; both dates are inclusive business dates. A cinema list and the chain list may share dates; the cinema wins per component. Returns 404 PRICE_LIST.CINEMA_NOT_FOUND for an unknown or closed cinema, 404 PRICE_LIST.SEAT_TYPE_NOT_FOUND naming every unknown seat type, 409 PRICE_LIST.OVERLAP when another active list of the same scope (the same cinema, or chain-wide) shares a date.",
+        "tags": [
+          "Pricing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePriceListRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/price-lists/{id}": {
+      "get": {
+        "operationId": "getPriceList",
+        "summary": "Read a price list with its four groups (admin)",
+        "tags": [
+          "Pricing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePriceList",
+        "summary": "Update a price list (admin)",
+        "description": "Missing fields and groups are kept; a sent group replaces its rows and [] clears it. The result is checked as a whole. Returns 404 PRICE_LIST.NOT_FOUND, 422 PRICE_LIST.INVALID_DATES when validTo ends before validFrom, Returns 404 PRICE_LIST.CINEMA_NOT_FOUND for an unknown or closed cinema, 404 PRICE_LIST.SEAT_TYPE_NOT_FOUND naming every unknown seat type, 409 PRICE_LIST.OVERLAP when another active list of the same scope (the same cinema, or chain-wide) shares a date, and 409 PRICE_LIST.IN_USE when a published screening still on sale would be left without a base price for one of its seat types. Prices already on orders never change.",
+        "tags": [
+          "Pricing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePriceListRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePriceList",
+        "summary": "Delete a price list (admin)",
+        "description": "Returns 404 PRICE_LIST.NOT_FOUND and 409 PRICE_LIST.IN_USE when a published screening still on sale would be left without a base price for one of its seat types. Deactivate it to keep the history.",
+        "tags": [
+          "Pricing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {

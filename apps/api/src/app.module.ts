@@ -1,4 +1,4 @@
-import { OrderClaimsReader } from '@/modules/orders';
+import { createOrdersModule, OrderClaimsReader } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
@@ -24,6 +24,7 @@ import {
   createRoomsModule,
   createSeatTypesModule,
   CatalogVenuesReader,
+  PriceListReferencesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
 import { createConcessionsModule } from '@/modules/concessions';
@@ -34,8 +35,12 @@ import {
   TmdbClient,
 } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
-import { SchedulePricingReader } from '@/modules/pricing';
-import { createShowtimesModule, ShowtimeUsageReader } from '@/modules/showtimes';
+import { createPricingModule, SchedulePricingReader } from '@/modules/pricing';
+import {
+  createShowtimesModule,
+  OnSaleScreeningsReader,
+  ShowtimeUsageReader,
+} from '@/modules/showtimes';
 import {
   AccessScopesReader,
   AuditActorsReader,
@@ -111,6 +116,11 @@ export function createRouteGroups({
     },
     new OrderClaimsReader(),
   );
+  const pricing = createPricingModule(db, {
+    references: new PriceListReferencesReader(),
+    screenings: new OnSaleScreeningsReader(new ScheduleRoomsReader(), versions),
+    audit: auditLogs.auditLogs,
+  });
   const users = createUsersModule(db, {
     cinemas,
     signInMethods,
@@ -120,6 +130,7 @@ export function createRouteGroups({
     otp,
     mailer,
   });
+  const orders = createOrdersModule(db, authOptions.rateLimitStore);
   const routeGroups = [
     cinemasModule.routes,
     cinemasModule.catalogRoutes,
@@ -135,6 +146,8 @@ export function createRouteGroups({
     showtimes.cancelRoutes,
     showtimes.catalogPriceRoutes,
     showtimes.catalogRoutes,
+    orders.routes,
+    pricing.routes,
     users.adminRoutes,
     users.meRoutes,
     auth.meRoutes,
