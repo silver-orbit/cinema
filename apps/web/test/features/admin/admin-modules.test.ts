@@ -3,9 +3,9 @@ import { adminModules, canEnterAdmin, visibleAdminModules } from '@/features/adm
 
 describe('visibleAdminModules', () => {
   it.each(['admin', 'manager', 'staff'] as const)(
-    '%s sees the seat types and combos modules',
+    '%s sees the seat types and concessions modules',
     (role) => {
-      expect(visibleAdminModules(role).map((m) => m.path)).toEqual(['seat-types', 'combos']);
+      expect(visibleAdminModules(role).map((m) => m.path)).toEqual(['seat-types', 'concessions']);
     },
   );
 

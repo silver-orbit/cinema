@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { CONCESSION_TYPES, type ConcessionType } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -7,13 +8,18 @@ import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import {
-  getGetComboQueryKey,
-  getListCombosQueryKey,
-  useCreateCombo,
-  useGetCombo,
-  useUpdateCombo,
-} from '@/api/generated/endpoints/combos/combos';
-import { ComboStatus, ErrorCode, type Combo, type UpdateComboRequest } from '@/api/generated/model';
+  getGetConcessionQueryKey,
+  getListConcessionsQueryKey,
+  useCreateConcession,
+  useGetConcession,
+  useUpdateConcession,
+} from '@/api/generated/endpoints/concessions/concessions';
+import {
+  ConcessionStatus,
+  ErrorCode,
+  type Concession,
+  type UpdateConcessionRequest,
+} from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -45,69 +51,79 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  comboFormSchema,
-  comboToFormValues,
-  diffComboUpdate,
-  EMPTY_COMBO_FORM_VALUES,
+  concessionFormSchema,
+  concessionToFormValues,
+  diffConcessionUpdate,
+  EMPTY_CONCESSION_FORM_VALUES,
   isPreviewableImageUrl,
   parseVndPrice,
-  toCreateComboRequest,
-  type ComboFormValues,
-} from '@/features/combos/combo.schema';
-import { ComboThumbnail } from '@/features/combos/combo-thumbnail';
+  toCreateConcessionRequest,
+  type ConcessionFormValues,
+} from '@/features/concessions/concession.schema';
+import { ConcessionThumbnail } from '@/features/concessions/concession-thumbnail';
+import { CONCESSION_TYPE_LABELS } from '@/features/concessions/concessions.search';
 import { formatCurrency } from '@/lib/format';
 
 const TEXTAREA_CLASS =
   'flex min-h-20 w-full rounded-lg border border-input bg-surface-2 px-3.5 py-3 text-sm text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-error';
 
-const FORM_FIELDS = ['code', 'name', 'description', 'imageUrl', 'price', 'status'] as const;
+const FORM_FIELDS = ['code', 'type', 'name', 'description', 'imageUrl', 'price', 'status'] as const;
 
-type ComboFormDialogProps = {
+type ConcessionFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Set to load a single combo via `useGetCombo`; omit to create. */
-  comboId?: string;
+  /** Set to load a single concession via `useGetConcession`; omit to create. */
+  concessionId?: string;
   readOnly?: boolean;
 };
 
-export function ComboFormDialog({
+export function ConcessionFormDialog({
   open,
   onOpenChange,
-  comboId,
+  concessionId,
   readOnly = false,
-}: ComboFormDialogProps) {
+}: ConcessionFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        comboId ? (
-          <ComboDetailLoader comboId={comboId} readOnly={readOnly} onOpenChange={onOpenChange} />
+        concessionId ? (
+          <ConcessionDetailLoader
+            concessionId={concessionId}
+            readOnly={readOnly}
+            onOpenChange={onOpenChange}
+          />
         ) : (
-          <ComboFormContent onOpenChange={onOpenChange} />
+          <ConcessionFormContent onOpenChange={onOpenChange} />
         )
       ) : null}
     </Dialog>
   );
 }
 
-function ComboDetailLoader({
-  comboId,
+function ConcessionDetailLoader({
+  concessionId,
   readOnly,
   onOpenChange,
 }: {
-  comboId: string;
+  concessionId: string;
   readOnly: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const detailQuery = useGetCombo(comboId);
+  const detailQuery = useGetConcession(concessionId);
 
   if (detailQuery.isPending) {
     return (
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{readOnly ? 'Combo details' : 'Edit combo'}</DialogTitle>
-          <DialogDescription>Loading combo details…</DialogDescription>
+          <DialogTitle>{readOnly ? 'Concession details' : 'Edit concession'}</DialogTitle>
+          <DialogDescription>Loading concession details…</DialogDescription>
         </DialogHeader>
-        <div role="status" aria-busy="true" aria-label="Loading combo" className="space-y-3 py-2">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading concession"
+          className="space-y-3 py-2"
+        >
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-24 w-full" />
@@ -119,14 +135,17 @@ function ComboDetailLoader({
   if (detailQuery.isError || !detailQuery.data?.data) {
     const isNotFound =
       detailQuery.error instanceof ApiError &&
-      (detailQuery.error.status === 404 || detailQuery.error.code === ErrorCode.COMBONOT_FOUND);
+      (detailQuery.error.status === 404 ||
+        detailQuery.error.code === ErrorCode.CONCESSIONNOT_FOUND);
     return (
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{isNotFound ? 'Combo not found' : 'Could not load combo'}</DialogTitle>
+          <DialogTitle>
+            {isNotFound ? 'Concession not found' : 'Could not load concession'}
+          </DialogTitle>
           <DialogDescription>
             {isNotFound
-              ? 'This combo no longer exists or may have been deleted.'
+              ? 'This concession no longer exists or may have been deleted.'
               : getErrorMessage(detailQuery.error)}
           </DialogDescription>
         </DialogHeader>
@@ -151,55 +170,55 @@ function ComboDetailLoader({
   }
 
   return (
-    <ComboFormContent
-      key={`${detailQuery.data.data.id}:${detailQuery.data.data.updatedAt}`}
-      combo={detailQuery.data.data}
+    <ConcessionFormContent
+      key={detailQuery.data.data.id}
+      concession={detailQuery.data.data}
       readOnly={readOnly}
       onOpenChange={onOpenChange}
     />
   );
 }
 
-function ComboFormContent({
-  combo,
+function ConcessionFormContent({
+  concession,
   readOnly = false,
   onOpenChange,
 }: {
-  combo?: Combo;
+  concession?: Concession;
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const isEdit = combo !== undefined;
+  const isEdit = concession !== undefined;
 
   const [formError, setFormError] = useState<string | null>(null);
-  const [confirmDeactivatePatch, setConfirmDeactivatePatch] = useState<UpdateComboRequest | null>(
-    null,
-  );
+  const [confirmDeactivatePatch, setConfirmDeactivatePatch] =
+    useState<UpdateConcessionRequest | null>(null);
 
-  const form = useForm<ComboFormValues>({
-    resolver: zodResolver(comboFormSchema),
-    defaultValues: isEdit ? comboToFormValues(combo) : EMPTY_COMBO_FORM_VALUES,
+  const form = useForm<ConcessionFormValues>({
+    resolver: zodResolver(concessionFormSchema),
+    defaultValues: isEdit ? concessionToFormValues(concession) : EMPTY_CONCESSION_FORM_VALUES,
   });
 
-  const invalidateList = () => queryClient.invalidateQueries({ queryKey: getListCombosQueryKey() });
+  const invalidateList = () =>
+    queryClient.invalidateQueries({ queryKey: getListConcessionsQueryKey() });
 
-  const createMutation = useCreateCombo({
+  const createMutation = useCreateConcession({
     mutation: {
       onSuccess: (response) => {
-        queryClient.setQueryData(getGetComboQueryKey(response.data.id), response);
+        queryClient.setQueryData(getGetConcessionQueryKey(response.data.id), response);
         void invalidateList();
-        toast.success(`Combo ${response.data.code} created`);
+        toast.success(`Concession ${response.data.code} created`);
       },
     },
   });
 
-  const updateMutation = useUpdateCombo({
+  const updateMutation = useUpdateConcession({
     mutation: {
       onSuccess: (response) => {
-        queryClient.setQueryData(getGetComboQueryKey(response.data.id), response);
+        queryClient.setQueryData(getGetConcessionQueryKey(response.data.id), response);
         void invalidateList();
-        toast.success(`Combo ${response.data.code} updated`);
+        toast.success(`Concession ${response.data.code} updated`);
       },
     },
   });
@@ -208,25 +227,27 @@ function ComboFormContent({
   const disabled = readOnly || pending;
 
   const watched = useWatch({ control: form.control });
-  const currentValues: ComboFormValues = {
+  const currentValues: ConcessionFormValues = {
     code: watched.code ?? '',
+    type: (watched.type as ConcessionType | undefined) ?? 'combo',
     name: watched.name ?? '',
     description: watched.description ?? '',
     imageUrl: watched.imageUrl ?? '',
     price: watched.price ?? '',
-    status: (watched.status as ComboStatus | undefined) ?? ComboStatus.active,
+    status: (watched.status as ConcessionStatus | undefined) ?? ConcessionStatus.active,
   };
 
   const parsedPrice = parseVndPrice(currentValues.price);
-  const noChanges = isEdit && Object.keys(diffComboUpdate(combo, currentValues)).length === 0;
+  const noChanges =
+    isEdit && Object.keys(diffConcessionUpdate(concession, currentValues)).length === 0;
 
   const handleError = (error: unknown) => {
     if (error instanceof ApiError) {
-      if (error.code === ErrorCode.COMBOCODE_TAKEN) {
+      if (error.code === ErrorCode.CONCESSIONCODE_TAKEN) {
         form.setError('code', { message: getErrorMessage(error) });
         return;
       }
-      if (error.code === ErrorCode.COMBONOT_FOUND) {
+      if (error.code === ErrorCode.CONCESSIONNOT_FOUND) {
         toast.error(getErrorMessage(error));
         void invalidateList();
         onOpenChange(false);
@@ -244,10 +265,10 @@ function ComboFormContent({
     if (!applied) setFormError(getErrorMessage(error));
   };
 
-  const submitPatch = (patch: UpdateComboRequest) => {
-    if (!combo) return;
+  const submitPatch = (patch: UpdateConcessionRequest) => {
+    if (!concession) return;
     updateMutation.mutate(
-      { id: combo.id, data: patch },
+      { id: concession.id, data: patch },
       {
         onSuccess: () => onOpenChange(false),
         onError: handleError,
@@ -260,13 +281,16 @@ function ComboFormContent({
     setFormError(null);
 
     if (isEdit) {
-      const body = diffComboUpdate(combo, values);
+      const body = diffConcessionUpdate(concession, values);
       if (Object.keys(body).length === 0) {
         onOpenChange(false);
         return;
       }
-      // Require confirmation when switching an active combo to inactive (stop selling).
-      if (combo.status === ComboStatus.active && body.status === ComboStatus.inactive) {
+      // Require confirmation when switching an active concession to inactive (stop selling).
+      if (
+        concession.status === ConcessionStatus.active &&
+        body.status === ConcessionStatus.inactive
+      ) {
         setConfirmDeactivatePatch(body);
         return;
       }
@@ -275,7 +299,7 @@ function ComboFormContent({
     }
 
     createMutation.mutate(
-      { data: toCreateComboRequest(values) },
+      { data: toCreateConcessionRequest(values) },
       {
         onSuccess: () => onOpenChange(false),
         onError: handleError,
@@ -298,17 +322,17 @@ function ComboFormContent({
         <DialogHeader>
           <DialogTitle>
             {readOnly
-              ? `Combo ${combo?.code ?? ''}`
+              ? `Concession ${concession?.code ?? ''}`
               : isEdit
-                ? `Edit combo ${combo.code}`
-                : 'New combo'}
+                ? `Edit concession ${concession.code}`
+                : 'New concession'}
           </DialogTitle>
           <DialogDescription>
             {readOnly
-              ? 'Read-only catalog item details. Only administrators can edit combos.'
+              ? 'Read-only catalog item details. Only administrators can edit concessions.'
               : isEdit
-                ? 'Update default catalog details and price in VND. Per-cinema overrides are managed separately.'
-                : 'Add a combo to the chain-wide catalog with a default price in VND.'}
+                ? 'Update default catalog details, type and price in VND. Per-cinema overrides are managed separately.'
+                : 'Add a food, drink or combo item to the chain-wide catalog with a default price in VND.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -332,7 +356,7 @@ function ComboFormContent({
                     </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="COMBO_COUPLE"
+                        placeholder="FD-POPCORN-L"
                         autoComplete="off"
                         disabled={disabled}
                         aria-required="true"
@@ -354,25 +378,57 @@ function ComboFormContent({
 
               <FormField
                 control={form.control}
-                name="name"
+                name="type"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Name <span className="text-required">*</span>
+                      Type <span className="text-required">*</span>
                     </FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Sweet Couple Combo"
-                        disabled={disabled}
-                        aria-required="true"
-                        {...field}
-                      />
-                    </FormControl>
+                    <Select
+                      value={field.value}
+                      onValueChange={(v) => field.onChange(v as ConcessionType)}
+                      disabled={disabled}
+                    >
+                      <FormControl>
+                        <SelectTrigger aria-label="Type">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {CONCESSION_TYPES.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {CONCESSION_TYPE_LABELS[type]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>Food, drink or combo.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             </div>
+
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    Name <span className="text-required">*</span>
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="Caramel Popcorn (Large)"
+                      disabled={disabled}
+                      aria-required="true"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <div className="grid items-start gap-4 sm:grid-cols-2">
               <FormField
@@ -386,7 +442,7 @@ function ComboFormContent({
                     <FormControl>
                       <Input
                         inputMode="numeric"
-                        placeholder="95000"
+                        placeholder="45000"
                         disabled={disabled}
                         aria-required="true"
                         {...field}
@@ -410,7 +466,7 @@ function ComboFormContent({
                     <FormLabel>Status</FormLabel>
                     <Select
                       value={field.value}
-                      onValueChange={(v) => field.onChange(v as ComboStatus)}
+                      onValueChange={(v) => field.onChange(v as ConcessionStatus)}
                       disabled={disabled}
                     >
                       <FormControl>
@@ -419,8 +475,10 @@ function ComboFormContent({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value={ComboStatus.active}>Active (selling)</SelectItem>
-                        <SelectItem value={ComboStatus.inactive}>Inactive (stopped)</SelectItem>
+                        <SelectItem value={ConcessionStatus.active}>Active (selling)</SelectItem>
+                        <SelectItem value={ConcessionStatus.inactive}>
+                          Inactive (stopped)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -469,9 +527,9 @@ function ComboFormContent({
             />
 
             {isPreviewableImageUrl(currentValues.imageUrl) ? (
-              <ComboThumbnail
+              <ConcessionThumbnail
                 src={currentValues.imageUrl}
-                alt={currentValues.name || 'Combo preview'}
+                alt={currentValues.name || 'Concession preview'}
                 size="preview"
               />
             ) : null}
@@ -497,7 +555,7 @@ function ComboFormContent({
                       : 'Save changes'
                     : pending
                       ? 'Creating…'
-                      : 'Create combo'}
+                      : 'Create concession'}
                 </Button>
               ) : null}
             </DialogFooter>
@@ -510,8 +568,8 @@ function ComboFormContent({
         onOpenChange={(next) => {
           if (!next) setConfirmDeactivatePatch(null);
         }}
-        title={`Stop selling "${combo?.name ?? ''}"?`}
-        description="Setting this combo to inactive stops new sales across cinemas without deleting existing cinema offerings."
+        title={`Stop selling "${concession?.name ?? ''}"?`}
+        description="Setting this concession to inactive stops new sales across cinemas without deleting existing cinema offerings."
         confirmLabel="Stop selling"
         onConfirm={() => {
           if (!confirmDeactivatePatch) return;

@@ -2,7 +2,7 @@ import { ImageOffIcon, PopcornIcon } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/cn';
 
-type ComboThumbnailProps = {
+type ConcessionThumbnailProps = {
   src: string | null | undefined;
   alt: string;
   className?: string;
@@ -10,10 +10,15 @@ type ComboThumbnailProps = {
 };
 
 /**
- * Fixed-frame combo image with resilient fallback when missing or broken,
+ * Fixed-frame concession image with resilient fallback when missing or broken,
  * ensuring failed image loads never distort the table or preview layout.
  */
-export function ComboThumbnail({ src, alt, className, size = 'table' }: ComboThumbnailProps) {
+export function ConcessionThumbnail({
+  src,
+  alt,
+  className,
+  size = 'table',
+}: ConcessionThumbnailProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const trimmed = src?.trim() ?? '';
   const hasBrokenImage = trimmed.length > 0 && failedSrc === trimmed;

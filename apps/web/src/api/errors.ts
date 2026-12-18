@@ -45,12 +45,12 @@ const MESSAGES: Record<string, string> = {
     'This account does not have a password yet. Use Forgot password to set one.',
   [ErrorCode.AUTHSESSION_NOT_FOUND]: 'This device session was already signed out.',
   [ErrorCode.AUTHCANNOT_REVOKE_CURRENT_SESSION]: 'Use Sign out to end your current session.',
-  [ErrorCode.COMBONOT_FOUND]: 'This combo no longer exists.',
-  [ErrorCode.COMBOCODE_TAKEN]: 'This combo code is already in use.',
-  [ErrorCode.COMBOIN_USE]:
-    'This combo is referenced by cinema offerings or historical records and cannot be deleted.',
-  [ErrorCode.COMBOCINEMA_CLOSED]:
-    'This cinema is closed and its combo offerings cannot be modified.',
+  [ErrorCode.CONCESSIONNOT_FOUND]: 'This concession no longer exists.',
+  [ErrorCode.CONCESSIONCODE_TAKEN]: 'This concession code is already in use.',
+  [ErrorCode.CONCESSIONIN_USE]:
+    'This concession is referenced by cinema offerings or orders and cannot be deleted.',
+  [ErrorCode.CONCESSIONCINEMA_CLOSED]:
+    'This cinema is closed and its concession offerings cannot be modified.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';

@@ -1,4 +1,4 @@
-import { can } from '@repo/contracts';
+import { can, CONCESSION_TYPES, type ConcessionType } from '@repo/contracts';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import {
@@ -16,13 +16,19 @@ import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
-  getGetComboQueryKey,
-  getListCombosQueryKey,
-  useDeleteCombo,
-  useListCombos,
-  useUpdateCombo,
-} from '@/api/generated/endpoints/combos/combos';
-import { ComboStatus, ErrorCode, ListCombosStatus, type Combo } from '@/api/generated/model';
+  getGetConcessionQueryKey,
+  getListConcessionsQueryKey,
+  useDeleteConcession,
+  useListConcessions,
+  useUpdateConcession,
+} from '@/api/generated/endpoints/concessions/concessions';
+import {
+  ConcessionStatus,
+  ErrorCode,
+  ListConcessionsStatus,
+  type Concession,
+  type ListConcessionsType,
+} from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
@@ -38,33 +44,40 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useSession } from '@/features/auth/session';
-import { ComboFormDialog } from '@/features/combos/combo-form-dialog';
-import { ComboThumbnail } from '@/features/combos/combo-thumbnail';
+import { ConcessionFormDialog } from '@/features/concessions/concession-form-dialog';
+import { ConcessionThumbnail } from '@/features/concessions/concession-thumbnail';
 import {
-  DEFAULT_COMBO_SORT,
+  CONCESSION_TYPE_LABELS,
+  DEFAULT_CONCESSION_SORT,
   PAGE_SIZE,
-  parseCombosParams,
-  serializeCombosParams,
-  toListCombosParams,
-  type ComboSortField,
-} from '@/features/combos/combos.search';
+  parseConcessionsParams,
+  serializeConcessionsParams,
+  toListConcessionsParams,
+  type ConcessionSortField,
+} from '@/features/concessions/concessions.search';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate } from '@/lib/format';
 
 const ALL = '__all__';
 
-type PendingAction =
-  | { kind: 'deactivate'; combo: Combo }
-  | { kind: 'activate'; combo: Combo }
-  | { kind: 'delete'; combo: Combo };
+const TYPE_BADGE_STYLES: Record<ConcessionType, string> = {
+  food: 'border-amber-500/30 bg-amber-500/15 text-amber-200',
+  drink: 'border-sky-500/30 bg-sky-500/15 text-sky-200',
+  combo: 'border-primary/30 bg-primary/15 text-primary',
+};
 
-export function CombosPage() {
+type PendingAction =
+  | { kind: 'deactivate'; concession: Concession }
+  | { kind: 'activate'; concession: Concession }
+  | { kind: 'delete'; concession: Concession };
+
+export function ConcessionsPage() {
   const { user } = useSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const query = useMemo(() => parseCombosParams(searchParams), [searchParams]);
-  const apiParams = useMemo(() => toListCombosParams(query), [query]);
-  const canManage = !!user && can(user.role, 'combos:manage');
+  const query = useMemo(() => parseConcessionsParams(searchParams), [searchParams]);
+  const apiParams = useMemo(() => toListConcessionsParams(query), [query]);
+  const canManage = !!user && can(user.role, 'concessions:manage');
 
   const [searchInput, setSearchInput] = useState(query.q ?? '');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -79,7 +92,7 @@ export function CombosPage() {
       q: 'q' in patch ? patch.q : draftQ,
       ...patch,
     };
-    setSearchParams(serializeCombosParams(merged), { replace });
+    setSearchParams(serializeConcessionsParams(merged), { replace });
   };
 
   // Always keep a ref to the latest URL params so debounced typing merges safely.
@@ -91,9 +104,9 @@ export function CombosPage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       const trimmed = searchInput.trim();
-      const latest = parseCombosParams(searchParamsRef.current);
+      const latest = parseConcessionsParams(searchParamsRef.current);
       if (trimmed === (latest.q ?? '')) return;
-      setSearchParams(serializeCombosParams({ ...latest, q: trimmed || undefined, page: 1 }), {
+      setSearchParams(serializeConcessionsParams({ ...latest, q: trimmed || undefined, page: 1 }), {
         replace: true,
       });
     }, 300);
@@ -108,31 +121,31 @@ export function CombosPage() {
     if (searchInput.trim() !== (query.q ?? '')) setSearchInput(query.q ?? '');
   }
 
-  const listQuery = useListCombos(apiParams, {
+  const listQuery = useListConcessions(apiParams, {
     query: { placeholderData: keepPreviousData },
   });
   const page = listQuery.data;
 
   const invalidateList = () =>
-    void queryClient.invalidateQueries({ queryKey: getListCombosQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListConcessionsQueryKey() });
 
-  const updateMutation = useUpdateCombo({
+  const updateMutation = useUpdateConcession({
     mutation: {
       onSuccess: (response) => {
-        queryClient.setQueryData(getGetComboQueryKey(response.data.id), response);
+        queryClient.setQueryData(getGetConcessionQueryKey(response.data.id), response);
         invalidateList();
         setActionError(null);
       },
     },
   });
 
-  const deleteMutation = useDeleteCombo({
+  const deleteMutation = useDeleteConcession({
     mutation: {
       onSuccess: (_data, variables) => {
-        queryClient.removeQueries({ queryKey: getGetComboQueryKey(variables.id) });
+        queryClient.removeQueries({ queryKey: getGetConcessionQueryKey(variables.id) });
         invalidateList();
         setActionError(null);
-        toast.success('Combo deleted');
+        toast.success('Concession deleted');
       },
     },
   });
@@ -149,32 +162,35 @@ export function CombosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.page, page]);
 
-  const hasFilters = !!query.q || query.status !== undefined;
+  const hasFilters = !!query.q || query.type !== undefined || query.status !== undefined;
 
   const handleConfirmAction = async () => {
     if (!pendingAction) return;
-    const { kind, combo } = pendingAction;
+    const { kind, concession } = pendingAction;
     try {
       if (kind === 'delete') {
-        await deleteMutation.mutateAsync({ id: combo.id });
+        await deleteMutation.mutateAsync({ id: concession.id });
         return;
       }
-      const nextStatus = kind === 'deactivate' ? ComboStatus.inactive : ComboStatus.active;
-      await updateMutation.mutateAsync({ id: combo.id, data: { status: nextStatus } });
+      const nextStatus =
+        kind === 'deactivate' ? ConcessionStatus.inactive : ConcessionStatus.active;
+      await updateMutation.mutateAsync({ id: concession.id, data: { status: nextStatus } });
       toast.success(
-        kind === 'deactivate' ? `Stopped selling "${combo.name}"` : `"${combo.name}" is now active`,
+        kind === 'deactivate'
+          ? `Stopped selling "${concession.name}"`
+          : `"${concession.name}" is now active`,
       );
     } catch (error) {
       const message = getErrorMessage(error);
       setActionError(message);
       toast.error(message);
-      if (error instanceof ApiError && error.code === ErrorCode.COMBONOT_FOUND) {
+      if (error instanceof ApiError && error.code === ErrorCode.CONCESSIONNOT_FOUND) {
         invalidateList();
       }
     }
   };
 
-  const columns = useMemo<ColumnDef<Combo>[]>(() => {
+  const columns = useMemo<ColumnDef<Concession>[]>(() => {
     return [
       {
         accessorKey: 'code',
@@ -185,19 +201,37 @@ export function CombosPage() {
       },
       {
         accessorKey: 'name',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Combo" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Concession" />,
         cell: ({ row }) => {
-          const combo = row.original;
+          const concession = row.original;
           return (
             <div className="flex max-w-64 min-w-44 items-center gap-3">
-              <ComboThumbnail src={combo.imageUrl} alt={combo.name} size="table" />
+              <ConcessionThumbnail src={concession.imageUrl} alt={concession.name} size="table" />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-foreground">{combo.name}</p>
-                {combo.description ? (
-                  <p className="truncate text-xs text-muted-foreground">{combo.description}</p>
+                <p className="truncate font-semibold text-foreground">{concession.name}</p>
+                {concession.description ? (
+                  <p className="truncate text-xs text-muted-foreground">{concession.description}</p>
                 ) : null}
               </div>
             </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'type',
+        enableSorting: false,
+        header: 'Type',
+        cell: ({ row }) => {
+          const type = row.original.type as ConcessionType;
+          return (
+            <span
+              className={cn(
+                'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+                TYPE_BADGE_STYLES[type],
+              )}
+            >
+              {CONCESSION_TYPE_LABELS[type]}
+            </span>
           );
         },
       },
@@ -215,7 +249,7 @@ export function CombosPage() {
         enableSorting: false,
         header: 'Status',
         cell: ({ row }) => {
-          const active = row.original.status === ComboStatus.active;
+          const active = row.original.status === ConcessionStatus.active;
           return (
             <span
               className={cn(
@@ -241,16 +275,16 @@ export function CombosPage() {
         id: 'actions',
         enableSorting: false,
         cell: ({ row }) => {
-          const combo = row.original;
-          const isActive = combo.status === ComboStatus.active;
+          const concession = row.original;
+          const isActive = concession.status === ConcessionStatus.active;
           return (
             <div className="flex items-center justify-end gap-1">
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${canManage ? 'Edit' : 'View'} ${combo.name}`}
+                aria-label={`${canManage ? 'Edit' : 'View'} ${concession.name}`}
                 onClick={() => {
-                  setSelectedId(combo.id);
+                  setSelectedId(concession.id);
                   setDialogOpen(true);
                 }}
               >
@@ -261,11 +295,13 @@ export function CombosPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={isActive ? `Stop selling ${combo.name}` : `Activate ${combo.name}`}
+                    aria-label={
+                      isActive ? `Stop selling ${concession.name}` : `Activate ${concession.name}`
+                    }
                     onClick={() =>
                       setPendingAction({
                         kind: isActive ? 'deactivate' : 'activate',
-                        combo,
+                        concession,
                       })
                     }
                   >
@@ -278,8 +314,8 @@ export function CombosPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Delete ${combo.name}`}
-                    onClick={() => setPendingAction({ kind: 'delete', combo })}
+                    aria-label={`Delete ${concession.name}`}
+                    onClick={() => setPendingAction({ kind: 'delete', concession })}
                   >
                     <Trash2Icon className="size-4" />
                   </Button>
@@ -296,9 +332,9 @@ export function CombosPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Combos</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Concessions</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage chain-wide food and beverage combo catalog items and default VND pricing.
+            Manage chain-wide food, drink and combo concession items and default VND pricing.
           </p>
         </div>
         {canManage ? (
@@ -309,7 +345,7 @@ export function CombosPage() {
             }}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
-            New combo
+            New concession
           </Button>
         ) : null}
       </div>
@@ -323,11 +359,11 @@ export function CombosPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="combos-search" className="text-xs">
+          <Label htmlFor="concessions-search" className="text-xs">
             Search
           </Label>
           <Input
-            id="combos-search"
+            id="concessions-search"
             placeholder="Code or name…"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -336,22 +372,49 @@ export function CombosPage() {
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="combos-status" className="text-xs">
+          <Label htmlFor="concessions-type" className="text-xs">
+            Type
+          </Label>
+          <Select
+            value={query.type ?? ALL}
+            onValueChange={(v) =>
+              update({ type: v === ALL ? undefined : (v as ListConcessionsType), page: 1 }, true)
+            }
+          >
+            <SelectTrigger id="concessions-type" className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All types</SelectItem>
+              {CONCESSION_TYPES.map((type) => (
+                <SelectItem key={type} value={type}>
+                  {CONCESSION_TYPE_LABELS[type]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="concessions-status" className="text-xs">
             Status
           </Label>
           <Select
             value={query.status ?? ALL}
             onValueChange={(v) =>
-              update({ status: v === ALL ? undefined : (v as ListCombosStatus), page: 1 }, true)
+              update(
+                { status: v === ALL ? undefined : (v as ListConcessionsStatus), page: 1 },
+                true,
+              )
             }
           >
-            <SelectTrigger id="combos-status" className="w-36">
+            <SelectTrigger id="concessions-status" className="w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All statuses</SelectItem>
-              <SelectItem value={ListCombosStatus.active}>Active</SelectItem>
-              <SelectItem value={ListCombosStatus.inactive}>Inactive</SelectItem>
+              <SelectItem value={ListConcessionsStatus.active}>Active</SelectItem>
+              <SelectItem value={ListConcessionsStatus.inactive}>Inactive</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -362,7 +425,7 @@ export function CombosPage() {
             size="sm"
             onClick={() => {
               setSearchInput('');
-              update({ q: undefined, status: undefined, page: 1 }, true);
+              update({ q: undefined, type: undefined, status: undefined, page: 1 }, true);
             }}
           >
             Clear filters
@@ -373,16 +436,16 @@ export function CombosPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Combos"
+        label="Concessions"
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No combos match your filters.' : 'No combos yet.'}
+        emptyMessage={hasFilters ? 'No concessions match your filters.' : 'No concessions yet.'}
         sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
         onSortingChange={(sorting: SortingState) => {
           const next = sorting[0]
-            ? { id: sorting[0].id as ComboSortField, desc: sorting[0].desc }
-            : DEFAULT_COMBO_SORT;
+            ? { id: sorting[0].id as ConcessionSortField, desc: sorting[0].desc }
+            : DEFAULT_CONCESSION_SORT;
           update({ sort: next, page: 1 });
         }}
         pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
@@ -391,10 +454,10 @@ export function CombosPage() {
         getRowId={(row) => row.id}
       />
 
-      <ComboFormDialog
+      <ConcessionFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        comboId={selectedId}
+        concessionId={selectedId}
         readOnly={!canManage}
       />
 
@@ -406,26 +469,26 @@ export function CombosPage() {
         variant={pendingAction?.kind === 'delete' ? 'destructive' : 'default'}
         title={
           pendingAction?.kind === 'deactivate'
-            ? `Stop selling "${pendingAction.combo.name}"?`
+            ? `Stop selling "${pendingAction.concession.name}"?`
             : pendingAction?.kind === 'activate'
-              ? `Activate "${pendingAction.combo.name}"?`
+              ? `Activate "${pendingAction.concession.name}"?`
               : pendingAction
-                ? `Delete combo "${pendingAction.combo.code}"?`
+                ? `Delete concession "${pendingAction.concession.code}"?`
                 : ''
         }
         description={
           pendingAction?.kind === 'deactivate'
-            ? 'Stopping sales marks this combo inactive across the catalog without removing existing cinema offerings.'
+            ? 'Stopping sales marks this concession inactive across the catalog without removing existing cinema offerings.'
             : pendingAction?.kind === 'activate'
-              ? 'This combo will become available for sale again.'
-              : 'This cannot be undone. Combos referenced by cinema offerings or historical records cannot be deleted.'
+              ? 'This concession will become available for sale again.'
+              : 'This cannot be undone. Concessions referenced by cinema offerings or orders cannot be deleted.'
         }
         confirmLabel={
           pendingAction?.kind === 'deactivate'
             ? 'Stop selling'
             : pendingAction?.kind === 'activate'
               ? 'Activate'
-              : 'Delete combo'
+              : 'Delete concession'
         }
         onConfirm={handleConfirmAction}
       />

@@ -1,12 +1,13 @@
+import { CONCESSION_TYPES, type ConcessionType } from '@repo/contracts';
 import { z } from 'zod';
 import {
-  ComboStatus,
-  type Combo,
-  type CreateComboRequest,
-  type UpdateComboRequest,
+  ConcessionStatus,
+  type Concession,
+  type CreateConcessionRequest,
+  type UpdateConcessionRequest,
 } from '@/api/generated/model';
 
-export const COMBO_MAX_PRICE = 2_147_483_647;
+export const CONCESSION_MAX_PRICE = 2_147_483_647;
 
 function isValidHttpUrl(value: string): boolean {
   try {
@@ -27,22 +28,23 @@ export function parseVndPrice(raw: string): number | null {
   const trimmed = raw.trim();
   if (!/^\d+$/.test(trimmed)) return null;
   const amount = Number(trimmed);
-  if (!Number.isSafeInteger(amount) || amount < 0 || amount > COMBO_MAX_PRICE) return null;
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > CONCESSION_MAX_PRICE) return null;
   return amount;
 }
 
-export const comboFormSchema = z.object({
+export const concessionFormSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(1, 'Combo code is required')
-    .max(50, 'Combo code must be at most 50 characters')
+    .min(1, 'Concession code is required')
+    .max(50, 'Concession code must be at most 50 characters')
     .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+  type: z.enum(CONCESSION_TYPES),
   name: z
     .string()
     .trim()
-    .min(1, 'Combo name is required')
-    .max(200, 'Combo name must be at most 200 characters')
+    .min(1, 'Concession name is required')
+    .max(200, 'Concession name must be at most 200 characters')
     .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
   description: z
     .string()
@@ -81,41 +83,44 @@ export const comboFormSchema = z.object({
         return;
       }
       const parsed = Number(value);
-      if (!Number.isSafeInteger(parsed) || parsed > COMBO_MAX_PRICE) {
+      if (!Number.isSafeInteger(parsed) || parsed > CONCESSION_MAX_PRICE) {
         ctx.addIssue({
           code: 'custom',
-          message: `Price must be at most ${COMBO_MAX_PRICE.toLocaleString('en-US')} VND`,
+          message: `Price must be at most ${CONCESSION_MAX_PRICE.toLocaleString('en-US')} VND`,
         });
       }
     }),
-  status: z.enum([ComboStatus.active, ComboStatus.inactive]),
+  status: z.enum([ConcessionStatus.active, ConcessionStatus.inactive]),
 });
 
-export type ComboFormValues = z.infer<typeof comboFormSchema>;
+export type ConcessionFormValues = z.infer<typeof concessionFormSchema>;
 
-export const EMPTY_COMBO_FORM_VALUES: ComboFormValues = {
+export const EMPTY_CONCESSION_FORM_VALUES: ConcessionFormValues = {
   code: '',
+  type: 'combo',
   name: '',
   description: '',
   imageUrl: '',
   price: '',
-  status: ComboStatus.active,
+  status: ConcessionStatus.active,
 };
 
-export function comboToFormValues(combo: Combo): ComboFormValues {
+export function concessionToFormValues(concession: Concession): ConcessionFormValues {
   return {
-    code: combo.code,
-    name: combo.name,
-    description: combo.description ?? '',
-    imageUrl: combo.imageUrl ?? '',
-    price: String(combo.price),
-    status: combo.status,
+    code: concession.code,
+    type: concession.type as ConcessionType,
+    name: concession.name,
+    description: concession.description ?? '',
+    imageUrl: concession.imageUrl ?? '',
+    price: String(concession.price),
+    status: concession.status,
   };
 }
 
-export function toCreateComboRequest(values: ComboFormValues): CreateComboRequest {
-  const payload: CreateComboRequest = {
+export function toCreateConcessionRequest(values: ConcessionFormValues): CreateConcessionRequest {
+  const payload: CreateConcessionRequest = {
     code: values.code.trim().toUpperCase(),
+    type: values.type,
     name: values.name.trim(),
     price: Number(values.price.trim()),
     status: values.status,
@@ -128,14 +133,19 @@ export function toCreateComboRequest(values: ComboFormValues): CreateComboReques
 }
 
 /**
- * Only sends modified fields. Note: backend `updateComboBodySchema` accepts `null`
+ * Only sends modified fields. Note: backend `updateConcessionBodySchema` accepts `null`
  * to clear `imageUrl`, though OpenAPI generated `string | undefined` for `httpUrl.nullable()`.
  */
-export function diffComboUpdate(current: Combo, values: ComboFormValues): UpdateComboRequest {
-  const patch: UpdateComboRequest = {};
+export function diffConcessionUpdate(
+  current: Concession,
+  values: ConcessionFormValues,
+): UpdateConcessionRequest {
+  const patch: UpdateConcessionRequest = {};
 
   const code = values.code.trim().toUpperCase();
   if (code !== current.code) patch.code = code;
+
+  if (values.type !== current.type) patch.type = values.type;
 
   const name = values.name.trim();
   if (name !== current.name) patch.name = name;
