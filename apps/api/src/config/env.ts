@@ -31,6 +31,9 @@ const envSchema = databaseEnvSchema.extend({
   NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+  /** TMDB API Read Access Token. Without it, the TMDB import routes answer 503. */
+  TMDB_ACCESS_TOKEN: z.string().trim().min(1).optional(),
+  TMDB_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
 });
 
 export type Env = z.infer<typeof envSchema>;

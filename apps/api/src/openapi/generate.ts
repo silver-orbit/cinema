@@ -5,6 +5,7 @@ import { createRouteGroups } from '@/app.module';
 import { AccessTokenService } from '@/common/auth';
 import { DB_SCHEMA } from '@/config';
 import { OTP_TTL_MINUTES, type AuthMailer, type AuthOtp } from '@/modules/auth';
+import { TmdbClient } from '@/modules/movies';
 import type { EmailChangeMailer, EmailChangeOtp } from '@/modules/users';
 import { buildOpenApiDocument } from './document';
 
@@ -30,7 +31,15 @@ const mailer: AuthMailer & EmailChangeMailer = { send: async () => undefined };
 
 try {
   const document = buildOpenApiDocument(
-    createRouteGroups({ db, accessTokens, otp, mailer, authOptions: { allowedOrigins: [] } }),
+    createRouteGroups({
+      db,
+      accessTokens,
+      otp,
+      mailer,
+      authOptions: { allowedOrigins: [] },
+      // Without a token the client never calls TMDB.
+      tmdb: new TmdbClient({ accessToken: undefined, timeoutMs: 5000 }),
+    }),
   );
   writeFileSync(output, `${JSON.stringify(document, null, 2)}\n`);
   console.log(`OpenAPI written to ${output}`);

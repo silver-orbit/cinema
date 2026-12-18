@@ -6,7 +6,7 @@ export type SuccessStatus = (typeof SUCCESS_STATUSES)[number];
 
 /** Error statuses the OpenAPI spec has a description for. */
 export const DOCUMENTED_ERROR_STATUSES = [
-  400, 401, 403, 404, 409, 413, 422, 429, 500, 503,
+  400, 401, 403, 404, 409, 413, 422, 429, 500, 502, 503, 504,
 ] as const;
 export type DocumentedErrorStatus = (typeof DOCUMENTED_ERROR_STATUSES)[number];
 

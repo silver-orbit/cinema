@@ -16,6 +16,10 @@ npm run dev
 - Kiểm tra [health](http://localhost:3000/health). Xem [tài khoản demo và Google sign-in](../../docs/infra/local-development.md#tài-khoản-demo-và-google-sign-in).
 - Với DB có dữ liệu, đọc [preflight catalog](../../docs/feature/guide.md#migration-và-dữ-liệu-nền), [phân rạp nhân viên](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp) và [migration đơn hàng](../../docs/feature/orders.md#migration-và-kiểm-thử) trước khi chạy `npm run db:migrate`.
 
+### Tra cứu TMDB trên máy
+
+`GET /movie-imports/tmdb` và `GET /movie-imports/tmdb/:tmdbId` cần `TMDB_ACCESS_TOKEN`. Thiếu biến này thì hai route trả `503 MOVIE_IMPORT.NOT_CONFIGURED`, các route khác vẫn chạy. Tạo tài khoản ở themoviedb.org, vào **Settings > API**, chép **API Read Access Token** vào `apps/api/.env`. Token chỉ nằm ở API, không đặt trong web. Token cho staging do lead đặt trên Render. Xem [API tra cứu TMDB](../../docs/feature/movies.md#api-tra-cứu-tmdb-114).
+
 ## Cấu trúc
 
 - [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).

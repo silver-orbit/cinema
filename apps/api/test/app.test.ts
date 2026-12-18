@@ -126,6 +126,8 @@ describe('app', () => {
       '/me/email/confirm',
       '/me/sessions',
       '/me/sessions/{id}',
+      '/movie-imports/tmdb',
+      '/movie-imports/tmdb/{tmdbId}',
       '/movie-versions/{id}',
       '/movies',
       '/movies/{id}',
