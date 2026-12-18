@@ -9,7 +9,7 @@ const OPERATIONAL_READ = [
   'movie-versions:read',
   'showtimes:read',
   'prices:read',
-  'combos:read',
+  'concessions:read',
 ] as const;
 export const PERMISSIONS = [
   ...OPERATIONAL_READ,
@@ -22,7 +22,7 @@ export const PERMISSIONS = [
   'movie-versions:manage',
   'showtimes:manage',
   'price-lists:manage',
-  'combos:manage',
+  'concessions:manage',
   'users:update-cinema',
   'users:read',
   'users:create',

@@ -119,10 +119,10 @@
           "SEAT_TYPE.NOT_FOUND",
           "SEAT_TYPE.CODE_TAKEN",
           "SEAT_TYPE.IN_USE",
-          "COMBO.NOT_FOUND",
-          "COMBO.CODE_TAKEN",
-          "COMBO.IN_USE",
-          "COMBO.CINEMA_CLOSED",
+          "CONCESSION.NOT_FOUND",
+          "CONCESSION.CODE_TAKEN",
+          "CONCESSION.IN_USE",
+          "CONCESSION.CINEMA_CLOSED",
           "MOVIE.NOT_FOUND",
           "MOVIE.SLUG_TAKEN",
           "MOVIE.TMDB_TAKEN",
@@ -1331,7 +1331,7 @@
           }
         }
       },
-      "ComboPage": {
+      "ConcessionPage": {
         "type": "object",
         "properties": {
           "success": {
@@ -1343,7 +1343,7 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Combo"
+              "$ref": "#/components/schemas/Concession"
             }
           },
           "meta": {
@@ -1365,12 +1365,20 @@
           "timestamp"
         ]
       },
-      "Combo": {
+      "Concession": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "food",
+              "drink",
+              "combo"
+            ]
           },
           "code": {
             "type": "string"
@@ -1411,6 +1419,7 @@
         },
         "required": [
           "id",
+          "type",
           "code",
           "name",
           "description",
@@ -1421,7 +1430,7 @@
           "updatedAt"
         ]
       },
-      "ComboResponse": {
+      "ConcessionResponse": {
         "type": "object",
         "properties": {
           "success": {
@@ -1431,7 +1440,7 @@
             ]
           },
           "data": {
-            "$ref": "#/components/schemas/Combo"
+            "$ref": "#/components/schemas/Concession"
           },
           "message": {
             "type": "string"
@@ -1448,14 +1457,22 @@
           "timestamp"
         ]
       },
-      "CreateComboRequest": {
+      "CreateConcessionRequest": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
             "minLength": 1,
             "maxLength": 50,
-            "description": "Unique combo code normalized to upper case."
+            "description": "Unique concession code normalized to upper case."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "food",
+              "drink",
+              "combo"
+            ]
           },
           "name": {
             "type": "string",
@@ -1495,14 +1512,22 @@
           "price"
         ]
       },
-      "UpdateComboRequest": {
+      "UpdateConcessionRequest": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
             "minLength": 1,
             "maxLength": 50,
-            "description": "Unique combo code normalized to upper case."
+            "description": "Unique concession code normalized to upper case."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "food",
+              "drink",
+              "combo"
+            ]
           },
           "name": {
             "type": "string",
@@ -1537,7 +1562,7 @@
           }
         }
       },
-      "CinemaComboPage": {
+      "CinemaConcessionPage": {
         "type": "object",
         "properties": {
           "success": {
@@ -1549,7 +1574,7 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CinemaCombo"
+              "$ref": "#/components/schemas/CinemaConcession"
             }
           },
           "meta": {
@@ -1571,16 +1596,24 @@
           "timestamp"
         ]
       },
-      "CinemaCombo": {
+      "CinemaConcession": {
         "type": "object",
         "properties": {
           "cinemaId": {
             "type": "string",
             "format": "uuid"
           },
-          "comboId": {
+          "concessionId": {
             "type": "string",
             "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "food",
+              "drink",
+              "combo"
+            ]
           },
           "code": {
             "type": "string"
@@ -1615,7 +1648,7 @@
           "active": {
             "type": "boolean"
           },
-          "comboStatus": {
+          "concessionStatus": {
             "type": "string",
             "enum": [
               "active",
@@ -1633,7 +1666,8 @@
         },
         "required": [
           "cinemaId",
-          "comboId",
+          "concessionId",
+          "type",
           "code",
           "name",
           "description",
@@ -1642,12 +1676,12 @@
           "priceOverride",
           "effectivePrice",
           "active",
-          "comboStatus",
+          "concessionStatus",
           "createdAt",
           "updatedAt"
         ]
       },
-      "CinemaComboResponse": {
+      "CinemaConcessionResponse": {
         "type": "object",
         "properties": {
           "success": {
@@ -1657,7 +1691,7 @@
             ]
           },
           "data": {
-            "$ref": "#/components/schemas/CinemaCombo"
+            "$ref": "#/components/schemas/CinemaConcession"
           },
           "message": {
             "type": "string"
@@ -1674,12 +1708,12 @@
           "timestamp"
         ]
       },
-      "UpsertCinemaComboRequest": {
+      "UpsertCinemaConcessionRequest": {
         "type": "object",
         "properties": {
           "active": {
             "type": "boolean",
-            "description": "Whether this combo is available for sale at this cinema."
+            "description": "Whether this concession is available for sale at this cinema."
           },
           "priceOverride": {
             "type": [
@@ -1696,7 +1730,7 @@
           "priceOverride"
         ]
       },
-      "PublicCinemaComboPage": {
+      "PublicCinemaConcessionPage": {
         "type": "object",
         "properties": {
           "success": {
@@ -1708,7 +1742,7 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PublicCinemaCombo"
+              "$ref": "#/components/schemas/PublicCinemaConcession"
             }
           },
           "meta": {
@@ -1730,12 +1764,20 @@
           "timestamp"
         ]
       },
-      "PublicCinemaCombo": {
+      "PublicCinemaConcession": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "food",
+              "drink",
+              "combo"
+            ]
           },
           "code": {
             "type": "string"
@@ -1762,6 +1804,7 @@
         },
         "required": [
           "id",
+          "type",
           "code",
           "name",
           "description",
@@ -4655,6 +4698,13 @@
               "cinema_combo.create",
               "cinema_combo.update",
               "cinema_combo.delete",
+              "concession.create",
+              "concession.update",
+              "concession.delete",
+              "concession.status_change",
+              "cinema_concession.create",
+              "cinema_concession.update",
+              "cinema_concession.delete",
               "user.cinema_change",
               "user.create",
               "user.update",
@@ -4678,7 +4728,9 @@
               "showtime",
               "price_list",
               "combo",
-              "cinema_combo"
+              "cinema_combo",
+              "concession",
+              "cinema_concession"
             ]
           },
           "targetId": {
@@ -7565,13 +7617,13 @@
         }
       }
     },
-    "/combos": {
+    "/concessions": {
       "get": {
-        "operationId": "listCombos",
-        "summary": "List combo catalog items (staff)",
-        "description": "Filters by q (code or name) and status. Sort by createdAt, code, name or price.",
+        "operationId": "listConcessions",
+        "summary": "List concession catalog items (staff)",
+        "description": "Filters by q (code or name), type and status. Sort by createdAt, code, name or price.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -7603,12 +7655,25 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100,
-              "description": "Matches combo code or name."
+              "enum": [
+                "food",
+                "drink",
+                "combo"
+              ]
             },
             "required": false,
-            "description": "Matches combo code or name.",
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Matches concession code or name."
+            },
+            "required": false,
+            "description": "Matches concession code or name.",
             "name": "q",
             "in": "query"
           },
@@ -7655,7 +7720,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ComboPage"
+                  "$ref": "#/components/schemas/ConcessionPage"
                 }
               }
             }
@@ -7713,11 +7778,11 @@
         }
       },
       "post": {
-        "operationId": "createCombo",
-        "summary": "Create a combo catalog item (admin)",
-        "description": "Normalizes `code` to upper case. `price` is a non-negative VND integer and `status` defaults to `active`. Returns 409 COMBO.CODE_TAKEN when the code already exists.",
+        "operationId": "createConcession",
+        "summary": "Create a concession catalog item (admin)",
+        "description": "Normalizes `code` to upper case. `type` defaults to `combo`. `price` is a non-negative VND integer and `status` defaults to `active`. Returns 409 CONCESSION.CODE_TAKEN when the code already exists.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -7729,7 +7794,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateComboRequest"
+                "$ref": "#/components/schemas/CreateConcessionRequest"
               }
             }
           }
@@ -7740,7 +7805,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ComboResponse"
+                  "$ref": "#/components/schemas/ConcessionResponse"
                 }
               }
             }
@@ -7818,13 +7883,13 @@
         }
       }
     },
-    "/combos/{id}": {
+    "/concessions/{id}": {
       "get": {
-        "operationId": "getCombo",
-        "summary": "Read a combo catalog item (staff)",
-        "description": "Returns 404 COMBO.NOT_FOUND when the combo does not exist.",
+        "operationId": "getConcession",
+        "summary": "Read a concession catalog item (staff)",
+        "description": "Returns 404 CONCESSION.NOT_FOUND when the concession does not exist.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -7848,7 +7913,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ComboResponse"
+                  "$ref": "#/components/schemas/ConcessionResponse"
                 }
               }
             }
@@ -7916,11 +7981,11 @@
         }
       },
       "patch": {
-        "operationId": "updateCombo",
-        "summary": "Update combo catalog details or status (admin)",
-        "description": "Missing fields are kept and null clears description or imageUrl. Setting `status` to `inactive` stops new sales without removing cinema offerings. Returns 404 COMBO.NOT_FOUND or 409 COMBO.CODE_TAKEN.",
+        "operationId": "updateConcession",
+        "summary": "Update concession catalog details or status (admin)",
+        "description": "Missing fields are kept and null clears description or imageUrl. Setting `status` to `inactive` stops new sales without removing cinema offerings. Returns 404 CONCESSION.NOT_FOUND or 409 CONCESSION.CODE_TAKEN.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -7943,7 +8008,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateComboRequest"
+                "$ref": "#/components/schemas/UpdateConcessionRequest"
               }
             }
           }
@@ -7954,7 +8019,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ComboResponse"
+                  "$ref": "#/components/schemas/ConcessionResponse"
                 }
               }
             }
@@ -8042,11 +8107,11 @@
         }
       },
       "delete": {
-        "operationId": "deleteCombo",
-        "summary": "Delete an unreferenced combo catalog item (admin)",
-        "description": "Returns 404 COMBO.NOT_FOUND when missing, or 409 COMBO.IN_USE when referenced by cinema combo offerings or historical records.",
+        "operationId": "deleteConcession",
+        "summary": "Delete an unreferenced concession catalog item (admin)",
+        "description": "Returns 404 CONCESSION.NOT_FOUND when missing, or 409 CONCESSION.IN_USE when referenced by cinema concession offerings or historical records.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -8141,13 +8206,13 @@
         }
       }
     },
-    "/cinemas/{id}/combos": {
+    "/cinemas/{id}/concessions": {
       "get": {
-        "operationId": "listCinemaCombos",
-        "summary": "List combo offerings of a cinema within caller scope (staff)",
-        "description": "Lists configured combo offerings for the cinema with `priceOverride` and server-computed `effectivePrice`. Returns 404 COMBO.NOT_FOUND when the cinema does not exist or is outside the caller cinema scope.",
+        "operationId": "listCinemaConcessions",
+        "summary": "List concession offerings of a cinema within caller scope (staff)",
+        "description": "Lists configured concession offerings for the cinema with `priceOverride` and server-computed `effectivePrice`. Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is outside the caller cinema scope.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -8192,7 +8257,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CinemaComboPage"
+                  "$ref": "#/components/schemas/CinemaConcessionPage"
                 }
               }
             }
@@ -8260,13 +8325,13 @@
         }
       }
     },
-    "/cinemas/{id}/combos/{comboId}": {
+    "/cinemas/{id}/concessions/{concessionId}": {
       "get": {
-        "operationId": "getCinemaCombo",
-        "summary": "Read a cinema combo offering within caller scope (staff)",
-        "description": "Returns 404 COMBO.NOT_FOUND when the cinema is missing or outside caller scope, or when the offering does not exist.",
+        "operationId": "getCinemaConcession",
+        "summary": "Read a cinema concession offering within caller scope (staff)",
+        "description": "Returns 404 CONCESSION.NOT_FOUND when the cinema is missing or outside caller scope, or when the offering does not exist.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -8289,7 +8354,7 @@
               "format": "uuid"
             },
             "required": true,
-            "name": "comboId",
+            "name": "concessionId",
             "in": "path"
           }
         ],
@@ -8299,7 +8364,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CinemaComboResponse"
+                  "$ref": "#/components/schemas/CinemaConcessionResponse"
                 }
               }
             }
@@ -8367,11 +8432,11 @@
         }
       },
       "put": {
-        "operationId": "upsertCinemaCombo",
-        "summary": "Configure a combo offering at a cinema (admin)",
-        "description": "Idempotently creates or updates the `(cinema, combo)` offering. `priceOverride: null` inherits the catalog price; `0` sets a valid zero price. Returns 404 COMBO.NOT_FOUND when the cinema or combo is missing or outside caller scope, or 422 COMBO.CINEMA_CLOSED when the cinema is closed.",
+        "operationId": "upsertCinemaConcession",
+        "summary": "Configure a concession offering at a cinema (admin)",
+        "description": "Idempotently creates or updates the `(cinema, concession)` offering. `priceOverride: null` inherits the catalog price; `0` sets a valid zero price. Returns 404 CONCESSION.NOT_FOUND when the cinema or concession is missing or outside caller scope, or 422 CONCESSION.CINEMA_CLOSED when the cinema is closed.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -8394,7 +8459,7 @@
               "format": "uuid"
             },
             "required": true,
-            "name": "comboId",
+            "name": "concessionId",
             "in": "path"
           }
         ],
@@ -8403,7 +8468,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpsertCinemaComboRequest"
+                "$ref": "#/components/schemas/UpsertCinemaConcessionRequest"
               }
             }
           }
@@ -8414,7 +8479,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CinemaComboResponse"
+                  "$ref": "#/components/schemas/CinemaConcessionResponse"
                 }
               }
             }
@@ -8502,11 +8567,11 @@
         }
       },
       "delete": {
-        "operationId": "deleteCinemaCombo",
-        "summary": "Remove a combo offering from a cinema (admin)",
-        "description": "Removes only the cinema offering link without deleting the catalog combo. Returns 404 COMBO.NOT_FOUND when missing or outside scope, or 422 COMBO.CINEMA_CLOSED when the cinema is closed.",
+        "operationId": "deleteCinemaConcession",
+        "summary": "Remove a concession offering from a cinema (admin)",
+        "description": "Removes only the cinema offering link without deleting the catalog concession. Returns 404 CONCESSION.NOT_FOUND when missing or outside scope, or 422 CONCESSION.CINEMA_CLOSED when the cinema is closed.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [
           {
@@ -8529,7 +8594,7 @@
               "format": "uuid"
             },
             "required": true,
-            "name": "comboId",
+            "name": "concessionId",
             "in": "path"
           }
         ],
@@ -8610,13 +8675,13 @@
         }
       }
     },
-    "/catalog/cinemas/{id}/combos": {
+    "/catalog/cinemas/{id}/concessions": {
       "get": {
-        "operationId": "listCatalogCinemaCombos",
-        "summary": "List public combo offerings for an active cinema",
-        "description": "Returns active catalog combos with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). Returns 404 COMBO.NOT_FOUND when the cinema does not exist or is not active.",
+        "operationId": "listCatalogCinemaConcessions",
+        "summary": "List public concession offerings for an active cinema",
+        "description": "Optionally filter by type (food, drink or combo). Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is not active.",
         "tags": [
-          "Combos"
+          "Concessions"
         ],
         "security": [],
         "parameters": [
@@ -8649,6 +8714,19 @@
             "required": false,
             "name": "limit",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "food",
+                "drink",
+                "combo"
+              ]
+            },
+            "required": false,
+            "name": "type",
+            "in": "query"
           }
         ],
         "responses": {
@@ -8657,7 +8735,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicCinemaComboPage"
+                  "$ref": "#/components/schemas/PublicCinemaConcessionPage"
                 }
               }
             }
@@ -15022,6 +15100,13 @@
                 "cinema_combo.create",
                 "cinema_combo.update",
                 "cinema_combo.delete",
+                "concession.create",
+                "concession.update",
+                "concession.delete",
+                "concession.status_change",
+                "cinema_concession.create",
+                "cinema_concession.update",
+                "cinema_concession.delete",
                 "user.cinema_change",
                 "user.create",
                 "user.update",
@@ -15050,7 +15135,9 @@
                 "showtime",
                 "price_list",
                 "combo",
-                "cinema_combo"
+                "cinema_combo",
+                "concession",
+                "cinema_concession"
               ]
             },
             "required": false,
