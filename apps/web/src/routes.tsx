@@ -86,8 +86,8 @@ export const routes: RouteObject[] = [
           {
             path: 'movies/:slug',
             lazy: () =>
-              import('@/features/movies/movie-detail-page').then((m) => ({
-                Component: m.MovieDetailPage,
+              import('@/features/movies/public-movie-detail-page').then((m) => ({
+                Component: m.PublicMovieDetailPage,
               })),
           },
           { path: '403', Component: Forbidden },

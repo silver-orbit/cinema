@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MovieDetail } from '@/api/generated/model';
-import { MovieDetailPage } from '@/features/movies/movie-detail-page';
+import { PublicMovieDetailPage } from '@/features/movies/public-movie-detail-page';
 import { renderWithProviders } from '../../render';
 
 // Fixed "today": 2026-06-15 10:00 Vietnam.
@@ -90,7 +90,7 @@ function stubDetail(detail: MovieDetail | { error: { status: number; body: objec
 const renderPage = (slug = 'stellar-odyssey') =>
   renderWithProviders(
     <Routes>
-      <Route path="/movies/:slug" element={<MovieDetailPage />} />
+      <Route path="/movies/:slug" element={<PublicMovieDetailPage />} />
     </Routes>,
     { path: `/movies/${slug}` },
   );
@@ -106,7 +106,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('MovieDetailPage', () => {
+describe('PublicMovieDetailPage', () => {
   it('renders metadata, genres links and formats', async () => {
     stubDetail(makeDetail());
     renderPage();

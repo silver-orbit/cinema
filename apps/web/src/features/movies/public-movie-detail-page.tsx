@@ -62,7 +62,7 @@ function DetailSkeleton() {
   );
 }
 
-export function MovieDetailPage() {
+export function PublicMovieDetailPage() {
   const { slug = '' } = useParams();
   const query = useGetCatalogMovie(slug);
   const [trailerOpen, setTrailerOpen] = useState(false);
