@@ -104,6 +104,7 @@ export class ConcessionsRepository {
     const filtered = db('concessions as c')
       .join('cinema_concessions as cc', 'cc.concession_id', 'c.id')
       .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' });
+    if (query.type) filtered.where('c.type', query.type);
     const { limit, offset } = toOffset(query);
 
     const [items, total] = await Promise.all([

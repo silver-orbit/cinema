@@ -9,6 +9,8 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const MAX_ORDER_SEATS = 8;
+export const MAX_ORDER_CONCESSIONS = 20;
+export const MAX_CONCESSION_QUANTITY = 20;
 const amount = z.int().nonnegative().max(2_147_483_647);
 const id = z.uuid().toLowerCase();
 const name = z
@@ -25,12 +27,18 @@ export const orderSelectionSchema = z.strictObject({
     .max(MAX_ORDER_SEATS)
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate seat'),
   concessions: z
-    .array(z.strictObject({ concessionId: id, quantity: z.int().min(1).max(2_147_483_647) }))
+    .array(
+      z.strictObject({ concessionId: id, quantity: z.int().min(1).max(MAX_CONCESSION_QUANTITY) }),
+    )
+    .max(MAX_ORDER_CONCESSIONS)
     .refine(
       (items) => new Set(items.map((item) => item.concessionId)).size === items.length,
       'Duplicate concession',
     ),
-  contact: z.strictObject({ name, email: z.email().max(254) }),
+  contact: z.strictObject({
+    name,
+    email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  }),
 });
 export const createOrderSchema = orderSelectionSchema.extend({ showtimeId: id });
 export const editOrderSchema = orderSelectionSchema

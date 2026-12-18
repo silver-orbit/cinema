@@ -16,7 +16,7 @@ export function catalogCinemaConcessionsRoutes(controller: CatalogCinemaConcessi
       operationId: 'listCatalogCinemaConcessions',
       summary: 'List public concession offerings for an active cinema',
       description:
-        'Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). ' +
+        'Optionally filter by type (food, drink or combo). Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). ' +
         'Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is not active.',
       access: 'public',
       request: { params, query: listPublicCinemaConcessionsQuerySchema },

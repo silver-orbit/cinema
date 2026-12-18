@@ -92,3 +92,38 @@ it('keeps only a stable session digest for guest ownership', () => {
   expect(guestOwner(token)).not.toEqual(guestOwner(newGuestSession()));
   expect(() => guestOwner('')).toThrow();
 });
+
+it('cannot start a bill at or after sales close', () => {
+  expect(billDeadline(now, now)).toBeNull();
+  expect(billDeadline(now, later(-1))).toBeNull();
+});
+
+it('normalizes contact email before hashing a retry', () => {
+  const contact = { ...input.contact, email: '  Guest@Example.COM  ' };
+  const parsed = createOrderSchema.parse({ ...input, contact });
+  expect(parsed.contact.email).toBe(input.contact.email);
+  expect(orderRequestHash(parsed)).toBe(orderRequestHash(input));
+  expect(
+    editOrderSchema.parse({ version: 1, seatIds: input.seatIds, concessions: [], contact }).contact,
+  ).toEqual(input.contact);
+});
+
+it('limits distinct products and quantity per product on create and edit', () => {
+  const item = () => ({ concessionId: randomUUID(), quantity: 20 });
+  const concessions = Array.from({ length: 20 }, item);
+  const selection = { seatIds: input.seatIds, concessions };
+  expect(createOrderSchema.safeParse({ ...input, ...selection }).success).toBe(true);
+  expect(editOrderSchema.safeParse({ version: 1, ...selection }).success).toBe(true);
+  for (const invalid of [[...concessions, item()], [{ ...item(), quantity: 21 }]]) {
+    expect(createOrderSchema.safeParse({ ...input, concessions: invalid }).success).toBe(false);
+    expect(
+      editOrderSchema.safeParse({ ...selection, version: 1, concessions: invalid }).success,
+    ).toBe(false);
+    expect(() =>
+      orderTotal({
+        seats: [seat],
+        concessions: invalid.map((row) => ({ ...row, concessionName: 'Cola', unitAmount: 1 })),
+      }),
+    ).toThrow(RangeError);
+  }
+});

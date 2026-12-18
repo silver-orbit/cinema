@@ -4,6 +4,7 @@ import type { Order, OrderDetail } from '../model/orders.model';
 const MINUTE = 60_000;
 
 export function billDeadline(now: Date, salesCloseAt: Date) {
+  if (now >= salesCloseAt) return null;
   return new Date(Math.min(now.getTime() + 5 * MINUTE, salesCloseAt.getTime()));
 }
 

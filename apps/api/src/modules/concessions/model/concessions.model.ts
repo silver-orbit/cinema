@@ -65,6 +65,7 @@ export type ListCinemaConcessionsParams = {
 };
 
 export type ListPublicCinemaConcessionsParams = {
+  type?: ConcessionType;
   page: number;
   limit: number;
 };

@@ -8460,7 +8460,7 @@
       "get": {
         "operationId": "listCatalogCinemaConcessions",
         "summary": "List public concession offerings for an active cinema",
-        "description": "Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is not active.",
+        "description": "Optionally filter by type (food, drink or combo). Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is not active.",
         "tags": [
           "Concessions"
         ],
@@ -8494,6 +8494,19 @@
             },
             "required": false,
             "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "food",
+                "drink",
+                "combo"
+              ]
+            },
+            "required": false,
+            "name": "type",
             "in": "query"
           }
         ],

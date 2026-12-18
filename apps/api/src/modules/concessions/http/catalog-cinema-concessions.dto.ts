@@ -4,7 +4,9 @@ import { paginatedResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
 import type { PublicCinemaConcession } from '../model/concessions.model';
 
-export const listPublicCinemaConcessionsQuerySchema = pageQuerySchema;
+export const listPublicCinemaConcessionsQuerySchema = pageQuerySchema.extend({
+  type: z.enum(CONCESSION_TYPES).optional(),
+});
 export type ListPublicCinemaConcessionsQuery = z.infer<
   typeof listPublicCinemaConcessionsQuerySchema
 >;
