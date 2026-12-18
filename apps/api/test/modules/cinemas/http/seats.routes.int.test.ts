@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Role } from '@repo/contracts';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -9,6 +9,11 @@ import { createScreeningSeatGridFixture } from '@test/support/factories/seats';
 import { makeUserRow } from '@test/support/factories/users';
 import { adminBearer, createTestApp, testConfig } from '@test/support/helpers';
 import { OrdersRepository } from '@/modules/orders/model/orders.repository';
+import {
+  guestOwner,
+  newBookingCode,
+  newGuestSession,
+} from '@/modules/orders/services/order-identity';
 
 async function userBearer(
   db: ReturnType<typeof useTestDb>['db'],
@@ -44,18 +49,25 @@ async function insertOrderForSeat(
   seatId: string,
   options: {
     status: 'pending' | 'pending_payment' | 'paid' | 'expired' | 'cancelled';
+    createdAt?: Date;
     expiresAt: Date;
+    confirmedAt?: Date | null;
     paymentExpiresAt?: Date | null;
+    paidAt?: Date | null;
     releasedAt?: Date | null;
   },
 ) {
   const orderId = randomUUID();
+  const createdAt = options.createdAt ?? new Date(options.expiresAt.getTime() - 300_000);
+  const { guestSessionHash } = guestOwner(newGuestSession());
+  const requestHash = createHash('sha256').update(orderId).digest('hex');
+
   await db('orders').insert({
     id: orderId,
-    booking_code: `BK-${orderId.slice(0, 8)}`,
+    booking_code: newBookingCode(),
     showtime_id: showtimeId,
     user_id: null,
-    guest_session_hash: randomUUID(),
+    guest_session_hash: guestSessionHash,
     contact_name: 'Private Guest',
     contact_email: 'private@example.com',
     cinema_name: 'Cinema',
@@ -65,10 +77,13 @@ async function insertOrderForSeat(
     status: options.status,
     total_amount: 100000,
     idempotency_key: randomUUID(),
-    request_hash: randomUUID(),
+    request_hash: requestHash,
+    created_at: createdAt,
+    updated_at: createdAt,
     expires_at: options.expiresAt,
+    confirmed_at: options.confirmedAt ?? null,
     payment_expires_at: options.paymentExpiresAt ?? null,
-    paid_at: options.status === 'paid' ? new Date() : null,
+    paid_at: options.paidAt ?? null,
   });
   await db('order_seats').insert({
     order_id: orderId,
@@ -104,6 +119,7 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       fixture.seats.singleSeatId,
       {
         status: 'pending',
+        createdAt: new Date(now - 300_000),
         expiresAt: new Date(now - 1_000),
       },
     );
@@ -115,8 +131,10 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       fixture.seats.coupleSeatId,
       {
         status: 'pending_payment',
-        expiresAt: new Date(now + 120_000),
+        createdAt: new Date(now - 300_000),
+        confirmedAt: new Date(now - 240_000),
         paymentExpiresAt: new Date(now - 30_000),
+        expiresAt: new Date(now + 120_000),
       },
     );
 
@@ -127,7 +145,11 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       fixture.seats.tripleSeatId,
       {
         status: 'paid',
+        createdAt: new Date(now - 600_000),
+        confirmedAt: new Date(now - 540_000),
+        paymentExpiresAt: new Date(now - 120_000),
         expiresAt: new Date(now - 60_000),
+        paidAt: new Date(now - 500_000),
       },
     );
 
@@ -171,6 +193,14 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
 
   it('GET /catalog/showtimes/:id/seats returns 404 for hidden screenings and works with #147 order fixture', async () => {
     const { order } = await createOrderFixture(db);
+    await db('rooms').update({ status: 'active' });
+    await db('movies').update({
+      status: 'published',
+      duration_minutes: 90,
+      release_date: '2026-01-01',
+      age_rating: 'T13',
+      poster_url: 'https://img.example/p.jpg',
+    });
     await db.transaction((trx) => new OrdersRepository(db).create(trx, order));
 
     const res = await request(app)
@@ -181,7 +211,9 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       availability: 'held',
     });
 
-    await db('showtimes').where({ id: order.showtimeId }).update({ status: 'draft' });
+    await db('showtimes')
+      .where({ id: order.showtimeId })
+      .update({ status: 'draft', published_at: null });
     const hidden = await request(app)
       .get(`/api/v1/catalog/showtimes/${order.showtimeId}/seats`)
       .expect(404);
@@ -215,12 +247,12 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       .expect(404);
     expect(missing.body.code).toBe('SEAT.NOT_FOUND');
 
-    // 422 rejects structural edits
+    // 400 rejects structural edits via strict body schema
     await request(app)
       .patch(`/api/v1/seats/${fixture.seats.singleSeatId}/status`)
       .set('authorization', adminToken)
       .send({ status: 'inactive', x: 5 })
-      .expect(422);
+      .expect(400);
 
     // Active hold blocks deactivation with 409
     await insertOrderForSeat(
