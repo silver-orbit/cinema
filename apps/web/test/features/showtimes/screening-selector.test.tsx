@@ -50,7 +50,7 @@ const cinemasPage = () =>
 
 type Handler = (url: URL) => Response | Promise<Response>;
 
-function stubFetch(handler: Handler) {
+function stubFetch(handler: Handler, cinemasHandler: Handler = () => cinemasPage()) {
   const calls: URL[] = [];
   vi.stubGlobal(
     'fetch',
@@ -61,13 +61,15 @@ function stubFetch(handler: Handler) {
       );
       calls.push(url);
       if (url.pathname === '/api/v1/catalog/cinemas') {
-        return Promise.resolve(cinemasPage());
+        return Promise.resolve(cinemasHandler(url));
       }
       return Promise.resolve(handler(url));
     }),
   );
   return calls;
 }
+
+const cinemaCalls = (calls: URL[]) => calls.filter((u) => u.pathname === '/api/v1/catalog/cinemas');
 
 const showtimeCalls = (calls: URL[]) =>
   calls.filter((u) => u.pathname === '/api/v1/catalog/showtimes');
@@ -226,5 +228,123 @@ describe('ScreeningSelector — cinema context', () => {
     const first = showtimeCalls(calls)[0];
     expect(first.searchParams.get('cinemaId')).toBe(CINEMA_A.id);
     expect(first.searchParams.get('movieId')).toBeNull();
+    expect(cinemaCalls(calls)).toHaveLength(0);
+  });
+});
+
+describe('ScreeningSelector — sale window refresh', () => {
+  const A = makeShowtime({
+    id: 'st-open',
+    isOnSale: false,
+    salesOpenAt: '2026-06-15T03:01:00Z', // NOW + 60s
+    salesCloseAt: '2026-06-15T10:00:00Z',
+  });
+  const B = makeShowtime({
+    id: 'st-close',
+    isOnSale: true,
+    salesOpenAt: '2026-06-01T00:00:00Z',
+    salesCloseAt: '2026-06-15T03:02:00Z', // NOW + 120s
+    startAt: '2026-06-15T20:30:00+07:00',
+  });
+
+  it('refreshes across open and close boundaries without reload', async () => {
+    let first = true;
+    const calls = stubFetch(() => {
+      if (first) {
+        first = false;
+        return showtimePage([A, B]);
+      }
+      // A confirmed on sale; B still reported on sale to prove the client-side guard
+      return showtimePage([makeShowtime({ ...A, isOnSale: true }), B]);
+    });
+    renderSelector(<ScreeningSelector movieId="m-1" />);
+
+    expect(await screen.findByText(/Opens 15\/06\/2026 10:01/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Book.*19:45/ })).not.toBeInTheDocument();
+    const before = showtimeCalls(calls).length;
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    await waitFor(() => expect(showtimeCalls(calls).length).toBeGreaterThan(before));
+    expect(await screen.findByRole('link', { name: /Book 19:45.*CTS Central/ })).toHaveAttribute(
+      'href',
+      '/showtimes/st-open/seats',
+    );
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    // B's closeAt passed: no longer a link even though BE still says isOnSale
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /^Book / })).toHaveLength(1));
+    expect(screen.getByText('Sales closed')).toBeInTheDocument();
+  });
+
+  it('shows "Opening…" and stays non-interactive when the refetch fails', async () => {
+    let first = true;
+    stubFetch(() => {
+      if (first) {
+        first = false;
+        return showtimePage([A]);
+      }
+      return new Response(JSON.stringify({ success: false, code: 'X', message: 'err' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    renderSelector(<ScreeningSelector movieId="m-1" />);
+
+    await screen.findByText(/Opens 15\/06\/2026 10:01/);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(await screen.findByText('Opening…')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Book / })).not.toBeInTheDocument();
+  });
+
+  it('refetches when the tab becomes visible after >30s', async () => {
+    const calls = stubFetch(() => showtimePage(movieContextShowtimes));
+    renderSelector(<ScreeningSelector movieId="m-1" />);
+    await screen.findByText('CTS Central');
+    const before = showtimeCalls(calls).length;
+
+    vi.setSystemTime(new Date(NOW.getTime() + 31_000));
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(showtimeCalls(calls).length).toBeGreaterThan(before));
+  });
+
+  it('clears the boundary timer on unmount', async () => {
+    const calls = stubFetch(() => showtimePage([A]));
+    const { unmount } = renderSelector(<ScreeningSelector movieId="m-1" />);
+    await screen.findByText(/Opens 15\/06\/2026 10:01/);
+    const before = showtimeCalls(calls).length;
+
+    unmount();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(showtimeCalls(calls).length).toBe(before);
+  });
+});
+
+describe('ScreeningSelector — cinema list error', () => {
+  it('shows an inline error with retry while showtimes keep working', async () => {
+    let fail = true;
+    stubFetch(
+      () => showtimePage(movieContextShowtimes),
+      () =>
+        fail
+          ? new Response(JSON.stringify({ success: false, code: 'X', message: 'err' }), {
+              status: 500,
+              headers: { 'content-type': 'application/json' },
+            })
+          : cinemasPage(),
+    );
+    renderSelector(<ScreeningSelector movieId="m-1" />);
+
+    // showtimes still render
+    expect(await screen.findByText('CTS Central')).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load cinemas.")).toBeInTheDocument();
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.queryByText("Couldn't load cinemas.")).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
+    expect(await screen.findByRole('option', { name: 'CTS Riverside' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'CTS Central' })).toBeInTheDocument();
   });
 });

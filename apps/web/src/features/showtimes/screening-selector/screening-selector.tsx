@@ -1,6 +1,6 @@
 import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { CalendarDays, Loader2 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useListCatalogCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
 import type { ShowtimePublic } from '@/api/generated/model';
@@ -26,6 +26,7 @@ import {
   type ScreeningFilters,
 } from './screening-selector.search';
 import { useScreeningShowtimes } from './screening-selector.query';
+import { nextSaleBoundary, saleState } from './screening-selector.sale';
 
 export type ScreeningSelectorProps = {
   /** Movie context (movie detail page). Shows a cinema filter and groups by cinema. */
@@ -79,10 +80,21 @@ function groupShowtimes(items: ShowtimePublic[], byCinema: boolean): Group[] {
   return [...groups.values()];
 }
 
-function TimeButton({ showtime, context }: { showtime: ShowtimePublic; context: string }) {
+function TimeButton({
+  showtime,
+  context,
+  now,
+  fetchedAt,
+}: {
+  showtime: ShowtimePublic;
+  context: string;
+  now: number;
+  fetchedAt: number;
+}) {
   const time = formatTime(showtime.startAt);
   const label = formatScreeningVersion(showtime.version);
-  if (showtime.isOnSale) {
+  const state = saleState(showtime, now, fetchedAt);
+  if (state === 'on-sale') {
     return (
       <Link
         to={`/showtimes/${showtime.id}/seats`}
@@ -94,7 +106,6 @@ function TimeButton({ showtime, context }: { showtime: ShowtimePublic; context: 
       </Link>
     );
   }
-  const opensLater = showtime.salesOpenAt && new Date(showtime.salesOpenAt) > new Date();
   return (
     <span
       aria-disabled="true"
@@ -102,9 +113,11 @@ function TimeButton({ showtime, context }: { showtime: ShowtimePublic; context: 
     >
       <span className="text-base font-bold">{time}</span>
       <span className="text-[11px] text-muted-foreground">
-        {opensLater
+        {state === 'opens-later'
           ? `Opens ${formatDate(showtime.salesOpenAt!)} ${formatTime(showtime.salesOpenAt!)}`
-          : 'Sales closed'}
+          : state === 'opening'
+            ? 'Opening…'
+            : 'Sales closed'}
       </span>
     </span>
   );
@@ -139,6 +152,37 @@ export function ScreeningSelector({
     () => showtimes.data?.pages.flatMap((page) => page.data) ?? [],
     [showtimes.data],
   );
+  const [now, setNow] = useState(() => Date.now());
+  const fetchedAt = showtimes.dataUpdatedAt;
+  const boundary = nextSaleBoundary(items, now);
+
+  // Refetch (and re-render) just after the nearest sale window boundary.
+  useEffect(() => {
+    if (boundary === undefined) return;
+    const timer = setTimeout(
+      () => {
+        setNow(Date.now());
+        void showtimes.refetch();
+      },
+      Math.min(Math.max(0, boundary - Date.now()) + 1000, 86_400_000),
+    );
+    return () => clearTimeout(timer);
+  }, [boundary, now, showtimes]);
+
+  // Revalidate when the tab becomes visible again (focus refetch is off globally).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      setNow(Date.now());
+      const missed = nextSaleBoundary(items, fetchedAt);
+      if (Date.now() - fetchedAt > 30_000 || (missed !== undefined && missed <= Date.now())) {
+        void showtimes.refetch();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [items, fetchedAt, showtimes]);
+
   const groups = useMemo(() => groupShowtimes(items, !cinemaId), [items, cinemaId]);
   const hasFilters = Boolean(
     (!cinemaId && filters.cinema) || filters.dimension || filters.experience,
@@ -230,13 +274,30 @@ export function ScreeningSelector({
         </Select>
       </div>
 
+      {!cinemaId && cinemas.isError && (
+        <div className="flex items-center gap-3">
+          <Alert variant="error">
+            <AlertDescription className="text-error">Couldn&apos;t load cinemas.</AlertDescription>
+          </Alert>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => cinemas.refetch()}
+            disabled={cinemas.isFetching}
+          >
+            {cinemas.isFetching && <Loader2 className="animate-spin" aria-hidden />}
+            Retry
+          </Button>
+        </div>
+      )}
+
       {showtimes.isPending ? (
         <div className="flex flex-col gap-4" aria-busy="true">
           {Array.from({ length: 2 }).map((_, i) => (
             <Skeleton key={i} className="h-36 w-full rounded-xl" />
           ))}
         </div>
-      ) : showtimes.isError ? (
+      ) : showtimes.isError && items.length === 0 ? (
         <div className="flex flex-col items-center gap-3">
           <Alert variant="error">
             <AlertDescription className="text-error">
@@ -307,7 +368,13 @@ export function ScreeningSelector({
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {version.times.map((s) => (
-                      <TimeButton key={s.id} showtime={s} context={group.title} />
+                      <TimeButton
+                        key={s.id}
+                        showtime={s}
+                        context={group.title}
+                        now={now}
+                        fetchedAt={fetchedAt}
+                      />
                     ))}
                   </div>
                 </div>
