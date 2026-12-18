@@ -63,6 +63,8 @@ Cách repository chuyển Row sang entity xem [kiến trúc backend](../architec
 - Dữ liệu cố định mà mọi môi trường cần đưa vào data migration vì container staging và production chỉ tự chạy migrate.
 - Tạo admin đầu tiên bằng [seed của API](../../apps/api/src/db/seeds/01_admin.ts) đọc env theo [`.env.example`](../../apps/api/.env.example). Điền tài khoản và secret ở env khi seed.
 
+[Seed giá vé](../../apps/api/src/db/seeds/03_ticket_prices.ts) tạo bảng giá toàn chuỗi từ 01/01/2026 cho các mã có sẵn gồm STANDARD 75.000, VIP 90.000 và COUPLE 150.000 đồng. Seed chỉ bổ sung dòng thiếu, giữ giá đã chỉnh kể cả 0 và bỏ qua nếu đã có bảng toàn chuỗi khác. Cấu hình giá cho loại ghế mới trước khi công bố suất.
+
 ## Triển khai catalog
 
 ### Migration và dữ liệu nền
@@ -125,3 +127,14 @@ const usable = (layout?.seatCount ?? 0) > 0;
 Khi lấy danh sách, gom ID trên cả trang vào một lần gọi cho mỗi reader. Các reader trả Map có khóa UUID chuẩn chữ thường như PostgreSQL trả về. Chuẩn hóa UUID đầu vào trước khi đối chiếu. Reader chỉ đọc, caller chịu trách nhiệm khóa. Luồng lập suất cũng phải khóa cùng các dòng cha rồi kiểm lại trạng thái để tránh xếp lịch đồng thời với thao tác ngừng hoạt động.
 
 Chạy `npm run test:int -- test/db/migrations/catalog.int.test.ts` trong `apps/api` để kiểm tra trên schema riêng với `TEST_DATABASE_URL`. Bộ này kiểm tra migration lên/xuống, FK ghép, tranh lịch, biên giờ và quy tắc giá. Chạy `npm run test:int -- test/modules/cinemas/model test/modules/movies/model test/modules/pricing/model test/modules/concessions/model showtime-usage.reader` để kiểm tra các repository và reader.
+
+## Thêm trang quản trị
+
+1. Xem [trang loại ghế](../../apps/web/src/features/seat-types) làm mẫu. Khai báo path, label, icon, permission và lazy import trong file module của tính năng. Thêm vào `adminModules` trong [admin-modules.ts](../../apps/web/src/features/admin/admin-modules.ts) để tạo route, sidebar và mục trên trang tổng quan.
+2. Trang chi tiết ẩn như [editor ghế](../../apps/web/src/features/room-layouts) dùng `AdminRoute` và `adminRoutes`. Guard kiểm quyền từng trang. Kiểm tra thêm quyền manage cho nút ghi và kiểm quyền ở server.
+3. Giữ bộ lọc, sort và phân trang trong URL. DataTable lấy tổng số dòng từ PaginationMeta. Đặt invalidate query trong `mutation.onSuccess` của hook để danh sách được cập nhật kể cả khi dialog đã đóng. Dùng query key danh sách không tham số để bao phủ các trang.
+4. Dùng [helpers xử lý lỗi](../../apps/web/src/api/errors.ts) để đưa lỗi trường vào form, xử lý riêng conflict và 404 rồi tải lại dữ liệu khi cần.
+
+### Thêm component shadcn/ui
+
+Chạy `npx shadcn@latest add <tên>` trong `apps/web`. Xem [component hiện có](../../apps/web/src/components/ui) làm mẫu, dùng `cn()` hoặc `cva` và token trong [index.css](../../apps/web/src/index.css). Kiểm tra diff để tránh ghi đè token hoặc style dùng chung. Xem kết quả tại [demo UI](http://localhost:5173/dev/ui) khi chạy dev.

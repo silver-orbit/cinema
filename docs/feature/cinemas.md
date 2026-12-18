@@ -121,6 +121,8 @@ Ví dụ này có **3 đơn vị bán, 6 chỗ ngồi và 7 ô lưới**. Chọn
 
 Phục vụ #125, #126, #146 và #155. Tạo sản phẩm chung một lần. Mỗi rạp chọn bán, tạm ngừng hoặc đặt giá riêng. Catalog của rạp chỉ trả sản phẩm có cả danh mục và cấu hình rạp đang bật.
 
+Khách có thể lọc danh mục theo loại qua `GET /api/v1/catalog/cinemas/:id/concessions?type=drink`. Bộ lọc áp dụng trước khi đếm và phân trang. Bỏ `type` để lấy tất cả sản phẩm đang bán.
+
 Mỗi sản phẩm có `type` là `food`, `drink` hoặc `combo`. Các bản ghi cũ giữ nguyên ID và giá, nhận loại `combo`. Chưa quản lý tồn kho hay thành phần bên trong combo.
 
 ```mermaid

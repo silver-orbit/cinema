@@ -27,7 +27,7 @@ stateDiagram-v2
 | Hết hạn hoặc hủy | Cập nhật trạng thái đơn và nhả tất cả ghế trong cùng transaction. Giữ các dòng cũ để tra cứu |
 | Đã thanh toán | Ghế tiếp tục thuộc đơn kể cả khi thời điểm hết hạn đã qua. Không tự động nhả |
 
-Ví dụ tạo lúc 10:00, đổi A1 sang B1 lúc 10:02 và xác nhận lúc 10:04. Hạn xem hóa đơn vẫn là 10:05. Link hết hạn lúc 10:09, hết thời gian đối soát lúc 10:10. [Quy tắc thời gian](../../apps/api/src/modules/orders/services/order.policy.ts) giới hạn cả bước xem hóa đơn và hạn link theo `salesCloseAt`. Phút đối soát có thể vượt giờ đóng bán, trong thời gian đó không nhận thanh toán mới.
+Ví dụ tạo lúc 10:00, đổi A1 sang B1 lúc 10:02 và xác nhận lúc 10:04. Hạn xem hóa đơn vẫn là 10:05. Link hết hạn lúc 10:09, hết thời gian đối soát lúc 10:10. [Quy tắc thời gian](../../apps/api/src/modules/orders/services/order.policy.ts) giới hạn cả bước xem hóa đơn và hạn link theo `salesCloseAt`. Khi đã đến giờ đóng bán, `billDeadline` trả `null` để service từ chối tạo đơn trước khi ghi DB. Phút đối soát có thể vượt giờ đóng bán, trong thời gian đó không nhận thanh toán mới.
 
 Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên một suất. Đã có đơn thì tiếp tục chỉnh sửa hoặc chủ động hủy khi còn pending. Khi đã xác nhận thì chỉ tiếp tục thanh toán. Không tự hủy đơn cũ khi khách mở tab mới.
 
@@ -104,7 +104,7 @@ erDiagram
 - FK ghép kiểm tra cùng lúc ba cặp `(order_id, showtime_id)`, `(showtime_id, layout_id)`, `(seat_id, layout_id)`. Ghế phải thuộc đúng layout của suất ngay cả khi phòng đã công bố sơ đồ mới.
 - Unique index `order_seats_occupied_key` giới hạn mỗi cặp suất và ghế ở một dòng có `released_at IS NULL`. Khi sửa đơn pending, xóa trực tiếp ghế bỏ và thêm ghế mới trong cùng transaction. Nếu có xung đột, rollback để khách vẫn giữ ghế ban đầu.
 - Thời gian trôi qua không tự loại dòng khỏi index. Khi đọc sơ đồ ghế, chỉ tính các đơn paid hoặc đang mở còn hạn và dòng chưa nhả. Trước khi cấp ghế, dùng `expireForShowtime` dưới khóa suất để xử lý cả đơn cũ của owner ở lô khác. Worker có thể dùng chung thao tác này. Hai lần dọn liên tiếp không được ảnh hưởng đơn mới.
-- Tối đa 8 ghế, mỗi ghế đôi hoặc ba tính một đơn vị. Giá từ [Pricing](movies.md), bắp nước lấy giá theo [rạp](cinemas.md), kể cả giá 0. Tổng VND bằng tổng giá trọn ghế cộng số lượng nhân đơn giá từng sản phẩm. Repository tính từ dữ liệu server và từ chối tràn integer. Đọc hóa đơn từ các dòng đã lưu.
+- Tối đa 20 sản phẩm bắp nước khác nhau, mỗi sản phẩm tối đa 20 phần. Email liên hệ được bỏ khoảng trắng hai đầu và chuyển thành chữ thường trước khi tính hash. Tối đa 8 ghế, mỗi ghế đôi hoặc ba tính một đơn vị. Giá từ [Pricing](movies.md), bắp nước lấy giá theo [rạp](cinemas.md), kể cả giá 0. Tổng VND bằng tổng giá trọn ghế cộng số lượng nhân đơn giá từng sản phẩm. Repository tính từ dữ liệu server và từ chối tràn integer. Đọc hóa đơn từ các dòng đã lưu.
 
 ### Giao dịch đồng thời
 

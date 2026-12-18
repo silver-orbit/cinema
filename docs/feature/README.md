@@ -14,6 +14,7 @@ Bảng trên mô tả phạm vi dự án, gồm cả module dự kiến. Xem [ra
 
 - [Auth, vai trò và quyền](auth.md), gồm đăng nhập, phiên, nhân viên và [phạm vi của customer, staff, manager, admin](auth.md#vai-trò-và-quyền).
 - [Phim, suất chiếu và giá vé](movies.md)
+- [Thanh toán PayOS](payment.md) và [gửi email](notification.md)
 - [Đơn hàng, giữ ghế và thanh toán](orders.md)
 - [Rạp, phòng, sơ đồ ghế và sản phẩm](cinemas.md)
 
