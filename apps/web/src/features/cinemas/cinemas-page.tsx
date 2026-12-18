@@ -50,8 +50,10 @@ import { CinemaFormDialog } from '@/features/cinemas/cinema-form-dialog';
 import { CinemaStatusBadge } from '@/features/cinemas/cinema-status-badge';
 import {
   DEFAULT_CINEMA_SORT,
+  extractAdminProvinces,
   PAGE_SIZE,
   parseCinemasParams,
+  PROVINCE_LOOKUP_LIMIT,
   serializeCinemasParams,
   toListCinemasParams,
   type CinemaSortField,
@@ -76,7 +78,6 @@ export function CinemasPage() {
   const canManage = !!user && can(user.role, 'cinemas:manage');
 
   const [searchInput, setSearchInput] = useState(query.q ?? '');
-  const [provinceInput, setProvinceInput] = useState(query.province ?? '');
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -85,17 +86,15 @@ export function CinemasPage() {
 
   const update = (patch: Partial<typeof query>, replace = false) => {
     const draftQ = searchInput.trim() || undefined;
-    const draftProvince = provinceInput.trim() || undefined;
     const merged = {
       ...query,
       q: 'q' in patch ? patch.q : draftQ,
-      province: 'province' in patch ? patch.province : draftProvince,
       ...patch,
     };
     setSearchParams(serializeCinemasParams(merged), { replace });
   };
 
-  // Always keep a ref to the latest URL params so debounced inputs merge safely.
+  // Always keep a ref to the latest URL params so debounced search merges safely.
   const searchParamsRef = useRef(searchParams);
   useEffect(() => {
     searchParamsRef.current = searchParams;
@@ -104,14 +103,12 @@ export function CinemasPage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       const trimmedQ = searchInput.trim();
-      const trimmedProvince = provinceInput.trim();
       const latest = parseCinemasParams(searchParamsRef.current);
-      if (trimmedQ === (latest.q ?? '') && trimmedProvince === (latest.province ?? '')) return;
+      if (trimmedQ === (latest.q ?? '')) return;
       setSearchParams(
         serializeCinemasParams({
           ...latest,
           q: trimmedQ || undefined,
-          province: trimmedProvince || undefined,
           page: 1,
         }),
         { replace: true },
@@ -119,24 +116,29 @@ export function CinemasPage() {
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchInput, provinceInput]);
+  }, [searchInput]);
 
-  // Sync external URL changes (Back/Forward, Clear filters) back into inputs.
+  // Sync external URL changes (Back/Forward, Clear filters) back into search input.
   const [lastQ, setLastQ] = useState(query.q ?? '');
   if ((query.q ?? '') !== lastQ) {
     setLastQ(query.q ?? '');
     if (searchInput.trim() !== (query.q ?? '')) setSearchInput(query.q ?? '');
-  }
-  const [lastProvince, setLastProvince] = useState(query.province ?? '');
-  if ((query.province ?? '') !== lastProvince) {
-    setLastProvince(query.province ?? '');
-    if (provinceInput.trim() !== (query.province ?? '')) setProvinceInput(query.province ?? '');
   }
 
   const listQuery = useListCinemas(apiParams, {
     query: { placeholderData: keepPreviousData },
   });
   const page = listQuery.data;
+
+  // Separate cached lookup to populate exact province names for the Select filter.
+  const provincesQuery = useListCinemas(
+    { page: 1, limit: PROVINCE_LOOKUP_LIMIT },
+    { query: { staleTime: 5 * 60_000 } },
+  );
+  const provinces = useMemo(
+    () => extractAdminProvinces(provincesQuery.data?.data ?? page?.data ?? [], query.province),
+    [provincesQuery.data?.data, page?.data, query.province],
+  );
 
   const invalidateCinemas = () => {
     void queryClient.invalidateQueries({ queryKey: getListCinemasQueryKey() });
@@ -428,13 +430,22 @@ export function CinemasPage() {
           <Label htmlFor="cinemas-province" className="text-xs">
             Province / City
           </Label>
-          <Input
-            id="cinemas-province"
-            placeholder="Exact province…"
-            value={provinceInput}
-            onChange={(e) => setProvinceInput(e.target.value)}
-            className="w-48"
-          />
+          <Select
+            value={query.province ?? ALL}
+            onValueChange={(v) => update({ province: v === ALL ? undefined : v, page: 1 }, true)}
+          >
+            <SelectTrigger id="cinemas-province" className="w-48">
+              <SelectValue placeholder="All provinces" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All provinces</SelectItem>
+              {provinces.map((province) => (
+                <SelectItem key={province} value={province}>
+                  {province}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {hasFilters ? (
@@ -443,7 +454,6 @@ export function CinemasPage() {
             size="sm"
             onClick={() => {
               setSearchInput('');
-              setProvinceInput('');
               update({ q: undefined, status: undefined, province: undefined, page: 1 }, true);
             }}
           >

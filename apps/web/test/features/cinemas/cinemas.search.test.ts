@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ListCinemasStatus } from '@/api/generated/model';
 import {
   DEFAULT_CINEMA_SORT,
+  extractAdminProvinces,
   PAGE_SIZE,
   parseCinemasParams,
   sanitizeCinemasReturnTo,
@@ -54,5 +55,14 @@ describe('cinemas.search', () => {
     expect(sanitizeCinemasReturnTo('/admin/cinemas')).toBe('/admin/cinemas');
     expect(sanitizeCinemasReturnTo('https://evil.example/admin/cinemas')).toBe('/admin/cinemas');
     expect(sanitizeCinemasReturnTo('/admin/movies')).toBe('/admin/cinemas');
+  });
+
+  it('extracts sorted unique provinces and preserves the selected URL province', () => {
+    expect(
+      extractAdminProvinces(
+        [{ province: 'TP Hồ Chí Minh' }, { province: ' Hà Nội ' }, { province: 'TP Hồ Chí Minh' }],
+        'Đà Nẵng',
+      ),
+    ).toEqual(['Đà Nẵng', 'Hà Nội', 'TP Hồ Chí Minh'].sort((a, b) => a.localeCompare(b)));
   });
 });

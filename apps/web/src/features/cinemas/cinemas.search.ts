@@ -1,10 +1,12 @@
 import {
   ListCinemasStatus,
+  type CinemaAdmin,
   type ListCinemasParams,
   type ListCinemasSortItem,
 } from '@/api/generated/model';
 
 export const PAGE_SIZE = 20;
+export const PROVINCE_LOOKUP_LIMIT = 100;
 
 export const SORT_FIELDS = ['createdAt', 'name', 'province'] as const;
 export type CinemaSortField = (typeof SORT_FIELDS)[number];
@@ -77,4 +79,20 @@ export function sanitizeCinemasReturnTo(value: unknown): string {
   if (typeof value !== 'string') return '/admin/cinemas';
   if (value === '/admin/cinemas' || value.startsWith('/admin/cinemas?')) return value;
   return '/admin/cinemas';
+}
+
+/** Returns sorted unique province names, preserving the currently selected URL filter if present. */
+export function extractAdminProvinces(
+  cinemas: readonly Pick<CinemaAdmin, 'province'>[],
+  selectedProvince?: string,
+): string[] {
+  const provinces = new Set<string>();
+  for (const cinema of cinemas) {
+    const trimmed = cinema.province.trim();
+    if (trimmed) provinces.add(trimmed);
+  }
+  const selected = selectedProvince?.trim();
+  if (selected) provinces.add(selected);
+
+  return Array.from(provinces).sort((a, b) => a.localeCompare(b));
 }

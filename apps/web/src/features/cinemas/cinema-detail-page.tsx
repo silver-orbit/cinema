@@ -180,8 +180,6 @@ function CinemaDetailEditor({
       onSuccess: (response) => {
         queryClient.setQueryData(getGetCinemaQueryKey(response.data.id), response);
         invalidateCinemas();
-        form.reset(cinemaToFormValues(response.data));
-        setFormError(null);
         setActionError(null);
       },
     },
@@ -225,7 +223,9 @@ function CinemaDetailEditor({
     updateMutation.mutate(
       { id: cinema.id, data: body },
       {
-        onSuccess: () => {
+        onSuccess: (response) => {
+          form.reset(cinemaToFormValues(response.data));
+          setFormError(null);
           toast.success('Cinema saved');
         },
         onError: (error) => {
@@ -275,7 +275,15 @@ function CinemaDetailEditor({
           : action === 'deactivate'
             ? CinemaAdminStatus.inactive
             : CinemaAdminStatus.closed;
-      await updateMutation.mutateAsync({ id: cinema.id, data: { status: nextStatus } });
+      const response = await updateMutation.mutateAsync({
+        id: cinema.id,
+        data: { status: nextStatus },
+      });
+      if (action === 'close') {
+        // Closing permanently locks the form to read-only, so show the persisted record.
+        form.reset(cinemaToFormValues(response.data));
+        setFormError(null);
+      }
       toast.success(
         action === 'activate'
           ? 'Cinema is now active'
@@ -602,7 +610,9 @@ function CinemaDetailEditor({
               : pendingAction === 'deactivate'
                 ? 'Deactivating removes the cinema from the public catalog. Cinemas with running or upcoming screenings cannot be deactivated.'
                 : pendingAction === 'close'
-                  ? 'Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.'
+                  ? hasChanges
+                    ? 'Unsaved form changes will be discarded. Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.'
+                    : 'Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.'
                   : 'This cannot be undone. Draft cinemas with rooms, assigned employees or screenings cannot be deleted.'
           }
           confirmLabel={

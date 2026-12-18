@@ -198,6 +198,83 @@ describe('CinemaDetailPage', () => {
     expect(toastMock.success).toHaveBeenCalledWith('Cinema permanently closed');
   });
 
+  it('preserves unsaved form edits when changing status and saves them cleanly afterwards', async () => {
+    const patchPayloads: Array<Record<string, unknown>> = [];
+    let currentCinema: CinemaAdmin = { ...activeCinema };
+
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        patchPayloads.push(body);
+        currentCinema = {
+          ...currentCinema,
+          ...(typeof body.name === 'string' ? { name: body.name } : {}),
+          ...(typeof body.status === 'string'
+            ? { status: body.status as CinemaAdmin['status'] }
+            : {}),
+        };
+        return Promise.resolve(jsonResponse({ success: true, data: currentCinema }));
+      }
+      return Promise.resolve(jsonResponse({ success: true, data: currentCinema }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderDetail(`/admin/cinemas/${activeCinema.id}`);
+    expect(await screen.findByRole('heading', { name: 'CTS Landmark 81' })).toBeInTheDocument();
+
+    // Edit cinema name without saving yet.
+    const nameInput = screen.getByLabelText(/^Cinema name/i);
+    fireEvent.change(nameInput, { target: { value: 'CTS Landmark 81 Renovated' } });
+    expect(nameInput).toHaveValue('CTS Landmark 81 Renovated');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+
+    // Change lifecycle status (active -> inactive).
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate cinema' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+
+    expect(await screen.findByRole('button', { name: 'Reactivate cinema' })).toBeInTheDocument();
+    expect(patchPayloads[0]).toEqual({ status: CinemaAdminStatus.inactive });
+
+    // Unsaved form edit must NOT be lost after status change.
+    expect(screen.getByLabelText(/^Cinema name/i)).toHaveValue('CTS Landmark 81 Renovated');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+
+    // Saving afterwards sends only the edited field and resets cleanly.
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(patchPayloads[1]).toEqual({ name: 'CTS Landmark 81 Renovated' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled(),
+    );
+    expect(toastMock.success).toHaveBeenCalledWith('Cinema saved');
+  });
+
+  it('warns about unsaved edits before closing and resets to persisted closed data', async () => {
+    const closedCinema: CinemaAdmin = { ...inactiveCinema, status: CinemaAdminStatus.closed };
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'PATCH') {
+        return Promise.resolve(jsonResponse({ success: true, data: closedCinema }));
+      }
+      return Promise.resolve(jsonResponse({ success: true, data: inactiveCinema }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderDetail(`/admin/cinemas/${inactiveCinema.id}`);
+    expect(await screen.findByRole('heading', { name: 'CTS Old Branch' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^Cinema name/i), {
+      target: { value: 'Unsaved Draft Name' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close cinema' }));
+    expect(await screen.findByText(/Unsaved form changes will be discarded/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close permanently' }));
+    await waitFor(() => expect(screen.getByLabelText(/^Cinema name/i)).toBeDisabled());
+    expect(screen.getByLabelText(/^Cinema name/i)).toHaveValue('CTS Old Branch');
+  });
+
   it('opens in read-only mode for staff without write controls', async () => {
     vi.stubGlobal(
       'fetch',

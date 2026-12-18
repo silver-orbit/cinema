@@ -135,6 +135,25 @@ describe('CinemasPage', () => {
     );
   });
 
+  it('populates the Province select from cinemas and filters by exact province while preserving typed search', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(pageResponse()));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { router } = renderCinemas('/admin/cinemas?page=2', 'admin');
+    expect(await screen.findByText('CTS Landmark 81')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Draft' } });
+    fireEvent.keyDown(screen.getByLabelText('Province / City'), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Hà Nội' }));
+
+    await waitFor(() => {
+      const search = router.state.location.search;
+      expect(search).toContain('q=Draft');
+      expect(search).toContain('province=H%C3%A0+N%E1%BB%99i');
+      expect(search).not.toContain('page=2');
+    });
+  });
+
   it('shows inline slug error on CINEMA.SLUG_TAKEN in create dialog and preserves inputs', async () => {
     const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
       const method = (init?.method ?? 'GET').toUpperCase();
