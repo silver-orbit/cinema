@@ -2,6 +2,7 @@ export * from './email-templates';
 export * from './errors';
 export * from './logger';
 export * from './middlewares';
+export * from './payments';
 export * from './http/service-client';
 export * from './http/service-token';
 export { readBearerToken } from './http/bearer';

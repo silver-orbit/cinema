@@ -5,6 +5,10 @@ import {
   publicPricesResponse,
   previewPricesResponse,
   createShowtimeBody,
+  listShowtimesQuery,
+  showtimeSchedulePageResponse,
+  showtimeScheduleResponse,
+  updateShowtimeBody,
   salesWindowBody,
   showtimeResponse,
 } from './showtimes.dto';
@@ -30,6 +34,59 @@ export function catalogPriceRoutes(controller: ShowtimesController) {
 
 export function showtimesRoutes(controller: ShowtimesController) {
   return defineRoutes('/showtimes', 'Showtimes', [
+    route({
+      method: 'get',
+      path: '/',
+      operationId: 'listShowtimes',
+      summary: 'List screenings of every status (staff)',
+      description:
+        'from and to are inclusive business dates at most 31 days apart. Filters by cinemaId, roomId, movieId and status; ordered by start time. ' +
+        'Staff and managers only see their own cinema. Each item names its cinema, room, movie, version and layout version.',
+      access: 'showtimes:read',
+      request: { query: listShowtimesQuery },
+      response: showtimeSchedulePageResponse,
+      handler: ({ query, auth }) => controller.list(query, auth),
+    }),
+    route({
+      method: 'get',
+      path: '/:id',
+      operationId: 'getShowtime',
+      summary: 'Read a screening of any status (staff)',
+      description:
+        'Returns 404 SHOWTIME.NOT_FOUND for a missing screening or one outside your cinema.',
+      access: 'showtimes:read',
+      request: { params },
+      response: showtimeScheduleResponse,
+      errors: [404],
+      handler: ({ params, auth }) => controller.get(params.id, auth),
+    }),
+    route({
+      method: 'patch',
+      path: '/:id',
+      operationId: 'updateShowtime',
+      summary: 'Edit a draft screening',
+      description:
+        'Missing fields are kept; salesOpenAt null clears it. The room, version and times are checked again as when scheduling, and end, cleanup, sales close and business date are recalculated from the current movie duration. ' +
+        'Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS for a published or cancelled screening (cancel it instead), 409 SHOWTIME.SCHEDULE_CONFLICT for overlap and 422 for invalid time, room, version or format.',
+      access: 'showtimes:manage',
+      request: { params, body: updateShowtimeBody },
+      response: showtimeResponse,
+      errors: [404, 409, 422],
+      handler: ({ params, body, auth, req }) => controller.update(params.id, body, auth, req),
+    }),
+    route({
+      method: 'delete',
+      path: '/:id',
+      operationId: 'deleteShowtime',
+      summary: 'Delete a draft screening',
+      description:
+        'Returns 404 outside scope and 409 SHOWTIME.INVALID_STATUS for a published or cancelled screening; cancel a published one instead.',
+      access: 'showtimes:manage',
+      request: { params },
+      status: 204,
+      errors: [404, 409],
+      handler: ({ params, auth, req }) => controller.delete(params.id, auth, req),
+    }),
     route({
       method: 'get',
       path: '/:id/prices',

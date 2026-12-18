@@ -1,6 +1,8 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import type { Showtime } from './showtimes.model';
+import type { Page } from '@repo/contracts';
+import { toOffset } from '@/common/requests';
+import type { ListShowtimesParams, Showtime } from './showtimes.model';
 import { ShowtimeException } from '../showtimes.errors';
 
 const columns = [
@@ -102,11 +104,79 @@ export class ShowtimesRepository {
       .returning<Showtime[]>(columns);
     return row!;
   }
+  /** Only a published row; the caller has locked it and checked the time. */
+  async cancel(trx: Knex.Transaction, id: string, reason: string, note: string | null, now: Date) {
+    const [row] = await trx('showtimes')
+      .where({ id, status: 'published' })
+      .update({
+        status: 'cancelled',
+        cancel_reason: reason,
+        cancel_note: note,
+        cancelled_at: now,
+        updated_at: now,
+      })
+      .returning<Showtime[]>(columns);
+    return row!;
+  }
   async changeSalesWindow(trx: Knex.Transaction, id: string, salesOpenAt: Date | null, now: Date) {
     const [row] = await trx('showtimes')
       .where({ id })
       .update({ sales_open_at: salesOpenAt, updated_at: now })
       .returning<Showtime[]>(columns);
     return row!;
+  }
+  /** `cinemaScope` narrows a manager to one cinema on top of the requested filters. */
+  async list(
+    query: ListShowtimesParams,
+    cinemaScope?: string,
+    db: Db = this.db,
+  ): Promise<Page<Showtime>> {
+    // showtimes_cinema_date_idx and showtimes_movie_date_idx serve the date range.
+    const filtered = db('showtimes').whereBetween('show_date', [query.from, query.to]);
+    if (cinemaScope) filtered.where('cinema_id', cinemaScope);
+    if (query.cinemaId) filtered.where('cinema_id', query.cinemaId);
+    if (query.roomId) filtered.where('room_id', query.roomId);
+    if (query.movieId) filtered.where('movie_id', query.movieId);
+    if (query.status) filtered.where('status', query.status);
+    const { limit, offset } = toOffset(query);
+    const [items, total] = await Promise.all([
+      filtered
+        .clone()
+        .select<Showtime[]>(columns)
+        .orderBy([
+          { column: 'start_at', order: 'asc' },
+          { column: 'id', order: 'asc' },
+        ])
+        .limit(limit)
+        .offset(offset),
+      filtered.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+    return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
+  }
+  /** Rewrites every derived column of a draft; the exclusion constraint still arbitrates overlap. */
+  async updateDraft(trx: Knex.Transaction, id: string, draft: Draft) {
+    const [row] = await trx('showtimes')
+      .where({ id, status: 'draft' })
+      .update({
+        cinema_id: draft.cinemaId,
+        room_id: draft.roomId,
+        layout_id: draft.layoutId,
+        movie_id: draft.movieId,
+        movie_version_id: draft.movieVersionId,
+        start_at: draft.startAt,
+        duration_minutes: draft.durationMinutes,
+        preroll_minutes: draft.prerollMinutes,
+        end_at: draft.endAt,
+        blocked_until: draft.blockedUntil,
+        sales_open_at: draft.salesOpenAt,
+        sales_close_at: draft.salesCloseAt,
+        updated_at: trx.fn.now(),
+      })
+      .returning<Showtime[]>(columns)
+      .catch(scheduleConflict);
+    return row!;
+  }
+  async deleteDraft(trx: Knex.Transaction, id: string) {
+    await trx('showtimes').where({ id, status: 'draft' }).delete();
   }
 }

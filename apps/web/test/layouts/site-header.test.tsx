@@ -143,6 +143,33 @@ describe('SiteHeader', () => {
     },
   );
 
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'shows an Admin menu link for %s accounts',
+    async (role) => {
+      mockSession('authenticated', { ...user, role });
+      renderAt('/');
+
+      const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+      expect(await screen.findByRole('menuitem', { name: 'Admin' })).toHaveAttribute(
+        'href',
+        '/admin',
+      );
+    },
+  );
+
+  it('hides the Admin menu link for customers', async () => {
+    mockSession('authenticated', user);
+    renderAt('/');
+
+    const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
   it('shows an error toast and stays put when sign-out fails', async () => {
     mockSession('authenticated', user);
     signOutMock.mockRejectedValueOnce(new Error('Network request failed'));

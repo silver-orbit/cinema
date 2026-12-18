@@ -1,0 +1,20 @@
+{
+  "request": {
+    "orderId": "0194f0c2-7e3a-7b8a-9c1d-1234567890ab",
+    "amount": 150000,
+    "expiresAt": "2026-12-17T03:15:00.000Z"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "data": {
+        "paymentId": "0194f0c2-8a11-7000-8000-abcdef123456",
+        "status": "pending",
+        "checkoutUrl": "https://pay.payos.vn/web/fake_1000000000001"
+      },
+      "message": "OK",
+      "timestamp": "2026-12-17T03:00:00.000Z"
+    }
+  }
+}
