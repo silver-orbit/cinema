@@ -19,7 +19,7 @@ Tài liệu mô tả xác thực và phân quyền theo rạp. API hỗ trợ đ
 ### Đăng nhập và phiên
 
 - Email không tồn tại, thiếu password identity hoặc sai mật khẩu trả `401 AUTH.INVALID_CREDENTIALS`. Với mật khẩu đúng, tài khoản bị ban trả `403 AUTH.ACCOUNT_BANNED` và email chưa xác thực trả `403 AUTH.EMAIL_NOT_VERIFIED`. Đăng nhập giới hạn theo IP (`login-ip`) và theo hash email chuẩn hóa kết hợp IP (`login-email`).
-- Web giữ access token trong bộ nhớ. JWT ký bằng jose với HS256, có hạn 15 phút. API chỉ chấp nhận HS256, kiểm issuer, audience, thời điểm phát và thời hạn. Token có `iss`, `aud`, `exp`, `iat`, `sub` (user), `sid` (phiên) và `role`. Thiết kế phân quyền theo rạp sẽ bổ sung claim `cid` (rạp hoặc `null`) sau khi có dữ liệu gán rạp. Middleware không tra DB mỗi request nên token đã phát có thể còn dùng được tối đa 15 phút sau khi phiên bị thu hồi. Quyền suy từ vai trò theo [bảng quyền](#vai-trò-và-quyền).
+- Web giữ access token trong bộ nhớ. JWT ký bằng jose với HS256, có hạn 15 phút. API chỉ chấp nhận HS256, kiểm issuer, audience, thời điểm phát và thời hạn. Token có `iss`, `aud`, `exp`, `iat`, `sub` (user), `sid` (phiên) và `role`. Token của staff và manager có thêm claim `cid` chứa ID rạp. Route yêu cầu permission kiểm tra lại phiên, vai trò và rạp trong DB. Quyền suy từ vai trò theo [bảng quyền](#vai-trò-và-quyền).
 - Refresh token là chuỗi ngẫu nhiên từ 32 byte. Web nhận qua cookie `HttpOnly`, `Secure`, `SameSite=Strict`, giới hạn trong `Path=/api/v1/auth`. Refresh và logout chỉ đọc token từ cookie và yêu cầu `Origin` có trong `CORS_ORIGINS`.
 - Mỗi lần đăng nhập tạo một phiên. Phiên hết hạn theo thời gian không refresh (idle) hoặc giới hạn từ lúc đăng nhập (absolute), tùy mốc nào đến trước. Refresh chỉ gia hạn idle và luôn chặn ở mốc absolute.
 
@@ -241,3 +241,11 @@ Token sai trên route `optional` trả 401 để web refresh rồi gọi lại v
 
 - Tra `operationId` trong Swagger UI tại `/docs` hoặc [spec OpenAPI](../../apps/api/openapi.json). Các operation xác thực và quản lý phiên gồm `register`, `verifyEmail`, `resendVerificationEmail`, `login`, `refreshToken`, `logout`, `logoutAll`, `listMySessions`, `revokeMySession`, `changePassword`, `getPasswordOptions`, `forgotPassword`, `resetPassword`, `requestEmailChange` và `confirmEmailChange`. Quản trị đọc người dùng dùng `listUsers`, `getUser`.
 - Cấu hình xem [API](../../apps/api/.env.example), [web](../../apps/web/.env.example) và [notification](../../apps/notification/.env.example).
+
+## Phiên đăng nhập trên web
+
+- [Module auth](../../apps/web/src/features/auth) cung cấp `useSession()`. Khi mở web, `initSession` thử refresh và gọi `/me`. Nếu không khôi phục được phiên, trang công khai vẫn mở bình thường.
+- `RequireAuth` bảo vệ route theo role hoặc permission. Chưa đăng nhập thì chuyển tới login, thiếu quyền thì về `/403`. Luôn kiểm tra `returnTo` bằng `safeReturnTo` để chặn chuyển hướng ra ngoài ứng dụng.
+- [Client HTTP](../../apps/web/src/api/client.ts) chỉ giữ access token trong bộ nhớ. Khi request Bearer gặp 401, client có thể refresh rồi gửi lại một lần. Các tab phối hợp bằng Web Locks và BroadcastChannel để tránh dùng lại refresh token đã rotate.
+- `signIn` tải hồ sơ và báo cho các tab khác. `signOut` chỉ xóa phiên local khi đăng xuất thành công hoặc server trả 401. Nếu lỗi khác, giữ phiên và báo lỗi cho người dùng.
+- Login và đăng ký dùng chung AuthPage. Sau khi đăng ký, người dùng xác minh mã 6 số tại `/verify-email`. Nút gửi lại dựa trên Retry-After hoặc thời điểm gửi mã.

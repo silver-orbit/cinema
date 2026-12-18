@@ -1,3 +1,4 @@
+import { OrderClaimsReader } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
@@ -25,7 +26,7 @@ import {
   CatalogVenuesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
-import { createCombosModule } from '@/modules/combos';
+import { createConcessionsModule } from '@/modules/concessions';
 import { CatalogFilmsReader, createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
 import { SchedulePricingReader } from '@/modules/pricing';
@@ -70,7 +71,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const versions = new ScheduleVersionsReader();
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
-  const combos = createCombosModule(db, cinemas, auditLogs.auditLogs);
+  const concessions = createConcessionsModule(db, cinemas, auditLogs.auditLogs);
   const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
@@ -92,6 +93,7 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
       venues: catalogVenues,
       films: catalogFilms,
     },
+    new OrderClaimsReader(),
   );
   const users = createUsersModule(db, {
     cinemas,
@@ -109,9 +111,9 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     layouts.routes,
     layouts.versionRoutes,
     seatTypes.routes,
-    combos.routes,
-    combos.cinemaRoutes,
-    combos.catalogRoutes,
+    concessions.routes,
+    concessions.cinemaRoutes,
+    concessions.catalogRoutes,
     ...movies.routes,
     showtimes.routes,
     showtimes.cancelRoutes,

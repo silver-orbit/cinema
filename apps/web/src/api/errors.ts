@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.AUTHINVALID_CREDENTIALS]: 'Incorrect email or password.',
   [ErrorCode.AUTHACCOUNT_BANNED]: 'This account has been locked. Contact support for help.',
   [ErrorCode.AUTHEMAIL_NOT_VERIFIED]: 'Verify your email to continue.',
+  [ErrorCode.USERNOT_FOUND]: 'This user could not be found.',
   [ErrorCode.USEREMAIL_TAKEN]: 'This email is already registered. Sign in instead.',
   [ErrorCode.USEREMAIL_UNCHANGED]: 'New email must be different from your current email.',
   [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
@@ -55,6 +56,17 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.CINEMAINVALID_STATUS_TRANSITION]:
     'This status change is not allowed from the current cinema status.',
   [ErrorCode.CINEMANOT_DRAFT]: 'Only draft cinemas can be deleted.',
+  [ErrorCode.MOVIENOT_FOUND]: 'This movie no longer exists.',
+  [ErrorCode.MOVIESLUG_TAKEN]: 'This slug is already in use by another movie.',
+  [ErrorCode.MOVIETMDB_TAKEN]: 'A movie with this TMDB ID already exists.',
+  [ErrorCode.MOVIEINCOMPLETE]:
+    'Complete the required publishing fields and keep an active version before publishing.',
+  [ErrorCode.MOVIENOT_DRAFT]: 'Only draft movies can be deleted. Archive published movies instead.',
+  [ErrorCode.MOVIENOT_PUBLISHED]: 'Only published movies can be archived.',
+  [ErrorCode.MOVIEIN_USE]:
+    'This movie cannot be deleted while versions or screenings still reference it.',
+  [ErrorCode.MOVIESCHEDULED]:
+    'Cancel or finish running and upcoming screenings before completing this action.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
