@@ -9,6 +9,14 @@ import { createCatalogFixture } from './catalog';
  */
 export async function createScreeningSeatGridFixture(db: Db) {
   const catalog = await createCatalogFixture(db);
+  await db('rooms').where({ id: catalog.roomId }).update({ status: 'active' });
+  await db('movies').where({ id: catalog.movieId }).update({
+    status: 'published',
+    duration_minutes: 90,
+    release_date: '2026-01-01',
+    age_rating: 'T13',
+    poster_url: 'https://img.example/p.jpg',
+  });
   await db('seat_types')
     .insert([
       { code: 'STANDARD', name: 'Standard', width: 1, max_occupancy: 1 },

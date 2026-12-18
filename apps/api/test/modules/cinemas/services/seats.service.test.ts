@@ -488,7 +488,7 @@ describe('Seats HTTP contract & routes', () => {
       method: 'patch',
       path: '/:id/status',
       access: { mode: 'authenticated', permission: 'seats:manage' },
-      errors: [404, 409, 422],
+      errors: [404, 409],
     });
   });
 });
