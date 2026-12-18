@@ -369,7 +369,7 @@ export function MovieVersionsPage() {
             {movie && <MovieStatusBadge status={movie.status} />}
           </div>
         </div>
-        {canManage && !isNotFound && (
+        {canManage && movieQuery.isSuccess && movie && (
           <Button
             onClick={() => {
               setEditing(undefined);
@@ -441,7 +441,7 @@ export function MovieVersionsPage() {
         </>
       )}
 
-      {validId && (
+      {canManage && movieQuery.isSuccess && movie && (
         <>
           <MovieVersionFormDialog
             open={dialogOpen}

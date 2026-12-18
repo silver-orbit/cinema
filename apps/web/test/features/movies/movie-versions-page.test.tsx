@@ -144,6 +144,25 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('MovieVersionsPage', () => {
+  it('only allows adding versions after the parent movie loads successfully', async () => {
+    let fail!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      fail = resolve;
+    });
+    let retry = false;
+    mockApi((url) => (!retry && url.endsWith(`/movies/${MOVIE_ID}`) ? pending : undefined));
+    renderPage(`/admin/movies/${MOVIE_ID}/versions`);
+    const add = () => screen.queryByRole('button', { name: 'Add version' });
+    expect(await screen.findByLabelText('Loading movie')).toBeInTheDocument();
+    expect(add()).not.toBeInTheDocument();
+    fail(errorBody('INTERNAL_ERROR', 500));
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    expect(add()).not.toBeInTheDocument();
+    retry = true;
+    fireEvent.click(button);
+    expect(await screen.findByRole('button', { name: 'Add version' })).toBeInTheDocument();
+  });
+
   it('loads the parent movie and lists versions on a direct URL', async () => {
     mockApi(() => undefined);
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
