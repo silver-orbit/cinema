@@ -12,6 +12,7 @@ import {
   type PriceListDetail,
   type PriceListFieldChanges,
 } from '../model/price-lists.model';
+import { lockPriceCoverage } from '../model/price-coverage.lock';
 import type { PriceListsRepository } from '../model/price-lists.repository';
 import { PriceListException, type PriceListErrorCode } from '../pricing.errors';
 import type { OnSaleScreenings, PriceListReferences } from './price-list-ports';
@@ -67,6 +68,7 @@ export class PriceListsService {
     checkDates(input.validFrom, input.validTo);
     return this.write(async (trx) => {
       await this.checkReferences(trx, input.cinemaId, input);
+      await lockPriceCoverage(trx);
       const {
         seatPrices,
         dimensionSurcharges,
@@ -99,6 +101,8 @@ export class PriceListsService {
       checkDates(next.validFrom, next.validTo);
       const cinemaChanged = fields.cinemaId !== undefined && fields.cinemaId !== locked.cinemaId;
       await this.checkReferences(trx, cinemaChanged ? next.cinemaId : null, changes);
+      // Before writing: a concurrent writer or publish must commit first, so the check below sees it.
+      await lockPriceCoverage(trx);
 
       if (Object.keys(fields).length) await this.priceLists.update(trx, id, fields);
       await this.priceLists.replaceComponents(trx, id, changes);
@@ -118,6 +122,7 @@ export class PriceListsService {
       const locked = await this.priceLists.lockById(trx, id);
       if (!locked) throw notFound();
       const before = (await this.priceLists.findDetailById(id, trx))!;
+      await lockPriceCoverage(trx);
       await this.priceLists.delete(trx, id);
       if (locked.active) await this.assertOnSalePriced(trx, [locked]);
       await this.record(trx, actor, 'price_list.delete', before, {});
