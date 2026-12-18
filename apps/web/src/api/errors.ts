@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.AUTHINVALID_CREDENTIALS]: 'Incorrect email or password.',
   [ErrorCode.AUTHACCOUNT_BANNED]: 'This account has been locked. Contact support for help.',
   [ErrorCode.AUTHEMAIL_NOT_VERIFIED]: 'Verify your email to continue.',
+  [ErrorCode.USERNOT_FOUND]: 'This user could not be found.',
   [ErrorCode.USEREMAIL_TAKEN]: 'This email is already registered. Sign in instead.',
   [ErrorCode.USEREMAIL_UNCHANGED]: 'New email must be different from your current email.',
   [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
@@ -45,6 +46,33 @@ const MESSAGES: Record<string, string> = {
     'This account does not have a password yet. Use Forgot password to set one.',
   [ErrorCode.AUTHSESSION_NOT_FOUND]: 'This device session was already signed out.',
   [ErrorCode.AUTHCANNOT_REVOKE_CURRENT_SESSION]: 'Use Sign out to end your current session.',
+  [ErrorCode.CINEMANOT_FOUND]: 'This cinema no longer exists or is outside your assigned scope.',
+  [ErrorCode.CINEMASLUG_TAKEN]: 'This slug is already in use by another cinema.',
+  [ErrorCode.CINEMAIN_USE]:
+    'This cinema cannot be closed or deleted while rooms, assigned employees, screenings or related records still reference it.',
+  [ErrorCode.CINEMASCHEDULED]:
+    'Cancel or finish running and upcoming screenings before deactivating or closing this cinema.',
+  [ErrorCode.CINEMACLOSED]: 'Closed cinemas are read-only and cannot be modified.',
+  [ErrorCode.CINEMAINVALID_STATUS_TRANSITION]:
+    'This status change is not allowed from the current cinema status.',
+  [ErrorCode.CINEMANOT_DRAFT]: 'Only draft cinemas can be deleted.',
+  [ErrorCode.CONCESSIONNOT_FOUND]: 'This concession no longer exists.',
+  [ErrorCode.CONCESSIONCODE_TAKEN]: 'This concession code is already in use.',
+  [ErrorCode.CONCESSIONIN_USE]:
+    'This concession is referenced by cinema offerings or orders and cannot be deleted.',
+  [ErrorCode.CONCESSIONCINEMA_CLOSED]:
+    'This cinema is closed and its concession offerings cannot be modified.',
+  [ErrorCode.MOVIENOT_FOUND]: 'This movie no longer exists.',
+  [ErrorCode.MOVIESLUG_TAKEN]: 'This slug is already in use by another movie.',
+  [ErrorCode.MOVIETMDB_TAKEN]: 'A movie with this TMDB ID already exists.',
+  [ErrorCode.MOVIEINCOMPLETE]:
+    'Complete the required publishing fields and keep an active version before publishing.',
+  [ErrorCode.MOVIENOT_DRAFT]: 'Only draft movies can be deleted. Archive published movies instead.',
+  [ErrorCode.MOVIENOT_PUBLISHED]: 'Only published movies can be archived.',
+  [ErrorCode.MOVIEIN_USE]:
+    'This movie cannot be deleted while versions or screenings still reference it.',
+  [ErrorCode.MOVIESCHEDULED]:
+    'Cancel or finish running and upcoming screenings before completing this action.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
