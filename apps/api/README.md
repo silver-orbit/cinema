@@ -40,6 +40,10 @@ Server yêu cầu `SERVICE_PRIVATE_KEY` để cấu hình khóa ký token dịch
 
 API chỉ cần Client ID. Không chép client secret vào `.env`, code hay chat; nếu secret bị lộ, vào client đó tạo secret mới rồi xóa secret cũ. Client cho domain thật do lead tạo và đặt trên Render.
 
+### Tra cứu TMDB trên máy
+
+`GET /movie-imports/tmdb` và `GET /movie-imports/tmdb/:tmdbId` cần `TMDB_ACCESS_TOKEN`. Thiếu biến này thì hai route trả `503 MOVIE_IMPORT.NOT_CONFIGURED`, các route khác vẫn chạy. Tạo tài khoản ở themoviedb.org, vào **Settings > API**, chép **API Read Access Token** vào `apps/api/.env`. Token chỉ nằm ở API, không đặt trong web. Token cho staging do lead đặt trên Render. Xem [API tra cứu TMDB](../../docs/feature/movies.md#api-tra-cứu-tmdb-114).
+
 ## Cấu trúc
 
 - `src/server.ts`, `src/app.ts`, `src/app.module.ts`: khởi động server, dựng app và nối module.

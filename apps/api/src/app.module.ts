@@ -26,7 +26,12 @@ import {
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
 import { createCombosModule } from '@/modules/combos';
-import { CatalogFilmsReader, createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
+import {
+  CatalogFilmsReader,
+  createMoviesModule,
+  ScheduleVersionsReader,
+  TmdbClient,
+} from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
 import { SchedulePricingReader } from '@/modules/pricing';
 import { createShowtimesModule, ShowtimeUsageReader } from '@/modules/showtimes';
@@ -46,9 +51,17 @@ export type RouteGroupsDeps = {
   otp: AuthOtp & EmailChangeOtp;
   mailer: AuthMailer & EmailChangeMailer;
   authOptions: Omit<AuthModuleOptions, 'otp' | 'mailer'>;
+  tmdb: TmdbClient;
 };
 
-export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
+export function createRouteGroups({
+  db,
+  accessTokens,
+  otp,
+  mailer,
+  authOptions,
+  tmdb,
+}: RouteGroupsDeps) {
   // The readers need only the database, so creating them first avoids cycles between modules.
   const signInMethods = new SignInMethodsReader(db);
   const auditLogs = createAuditLogsModule(db, new AuditActorsReader(db));
@@ -71,7 +84,10 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
   const combos = createCombosModule(db, cinemas, auditLogs.auditLogs);
-  const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
+  const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs, {
+    tmdb,
+    rateLimitStore: authOptions.rateLimitStore,
+  });
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
@@ -148,6 +164,7 @@ export function createAppModule(
         googleClientId: config.auth.google.clientId,
         rateLimitStore,
       },
+      tmdb: new TmdbClient(config.tmdb),
     }),
     authenticate: createAuthenticate(accessTokens),
     checkAccess: createCheckAccess(db, new AccessScopesReader(db)),
