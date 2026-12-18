@@ -391,7 +391,6 @@ export function RoomsPage() {
       },
     });
     return cols;
-     
   }, [canManage, canReadLayouts]);
 
   const filtersRow = (
@@ -578,6 +577,7 @@ export function RoomsPage() {
             </Alert>
           )}
           <DataTable
+            className="overflow-x-auto"
             columns={columns}
             data={page?.data}
             label="Rooms"
