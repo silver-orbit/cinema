@@ -5,16 +5,18 @@ import { renderWithProviders } from '../render';
 
 const baseMovie: MovieSummary = {
   id: 'movie-1',
+  slug: 'a-very-long-movie-slug',
   title:
     'A Very Long Movie Title That Definitely Spans More Than Two Lines Inside A Narrow Cinema Card',
   synopsis: 'Synopsis text',
   genres: ['Action', 'Sci-Fi'],
   ageRating: 'T13',
-  status: 'now-showing',
+  status: 'now_showing',
   durationMinutes: 145,
-  releaseYear: 2026,
+  releaseDate: '2026-06-15',
   posterUrl: 'https://example.com/poster.jpg',
   backdropUrl: 'https://example.com/backdrop.jpg',
+  isFeatured: false,
 };
 
 describe('AgeBadge', () => {
@@ -44,24 +46,46 @@ describe('MovieCard', () => {
     expect(screen.getByText('145 min · 2026')).toBeInTheDocument();
   });
 
-  it('uses a single link per card so keyboard navigation stops once', () => {
+  it('uses a single link per card pointing to /movies/:slug', () => {
     renderWithProviders(<MovieCard movie={baseMovie} />);
 
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(1);
-    expect(links[0]).toHaveAttribute('href', `/movies/${baseMovie.id}`);
+    expect(links[0]).toHaveAttribute('href', `/movies/${baseMovie.slug}`);
   });
 
-  it('lazy-loads the poster, shows a skeleton while loading, and falls back on error', () => {
+  it('lazy-loads the poster with explicit dimensions, shows a skeleton while loading, and falls back on error', () => {
     const { container } = renderWithProviders(<MovieCard movie={baseMovie} />);
 
     const img = screen.getByAltText(`${baseMovie.title} poster`);
     expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img).toHaveAttribute('width', '240');
+    expect(img).toHaveAttribute('height', '360');
     expect(container.querySelector('[data-slot="poster-skeleton"]')).toBeInTheDocument();
 
     fireEvent.error(img);
 
     expect(screen.getByText('Poster unavailable')).toBeInTheDocument();
     expect(container.querySelector('[data-slot="poster-skeleton"]')).not.toBeInTheDocument();
+  });
+
+  it('renders cleanly when nullable fields from the catalog are null', () => {
+    renderWithProviders(
+      <MovieCard
+        movie={{
+          ...baseMovie,
+          slug: 'minimal-movie',
+          posterUrl: null,
+          ageRating: null,
+          durationMinutes: null,
+          status: 'coming_soon',
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Poster unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Coming Soon')).toBeInTheDocument();
+    expect(screen.getByText('2026')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/movies/minimal-movie');
   });
 });

@@ -75,11 +75,11 @@ describe('SiteHeader', () => {
 
   it('shows a sign-in link pointing back to the current page when unauthenticated', () => {
     mockSession('unauthenticated');
-    renderAt('/movies?status=now-showing');
+    renderAt('/movies?status=now_showing');
 
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
-      '/login?returnTo=%2Fmovies%3Fstatus%3Dnow-showing',
+      '/login?returnTo=%2Fmovies%3Fstatus%3Dnow_showing',
     );
   });
 
@@ -95,7 +95,7 @@ describe('SiteHeader', () => {
 
   it('marks only the nav item matching path and search as current', () => {
     mockSession('unauthenticated');
-    renderAt('/movies?status=now-showing');
+    renderAt('/movies?status=now_showing');
 
     expect(screen.getByRole('link', { name: 'Now Showing' })).toHaveAttribute(
       'aria-current',
@@ -214,6 +214,6 @@ describe('SiteHeader', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Now Showing' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByTestId('location')).toHaveTextContent('/movies?status=now-showing');
+    expect(screen.getByTestId('location')).toHaveTextContent('/movies?status=now_showing');
   });
 });

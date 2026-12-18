@@ -26,7 +26,9 @@
 - [Bản đồ nghiệp vụ](feature/README.md)
 - [Auth, vai trò và quyền](feature/auth.md)
 - [Phim, suất chiếu và giá vé](feature/movies.md)
-- [Rạp, phòng, sơ đồ ghế và combo](feature/cinemas.md)
+- [Thanh toán PayOS](feature/payment.md) và [gửi email](feature/notification.md)
+- [Đơn hàng, giữ ghế và thanh toán](feature/orders.md)
+- [Rạp, phòng, sơ đồ ghế và sản phẩm](feature/cinemas.md)
 - [Hướng dẫn phát triển tính năng](feature/guide.md)
 
 ## Quy ước

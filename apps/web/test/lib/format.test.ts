@@ -5,6 +5,7 @@ import {
   formatDateTime,
   formatMovieMeta,
   formatTime,
+  parseReleaseYear,
 } from '@/lib/format';
 
 // Intl puts a non-breaking space before the currency symbol.
@@ -27,8 +28,17 @@ describe('format', () => {
     expect(formatDateTime('2026-12-19T18:05:09.000Z')).toBe('20/12/2026 01:05:09');
   });
 
-  it('formats movie duration and release year', () => {
+  it('formats movie duration and release year and handles missing parts', () => {
     expect(formatMovieMeta(145, 2026)).toBe('145 min · 2026');
     expect(formatMovieMeta(92, 2025)).toBe('92 min · 2025');
+    expect(formatMovieMeta(null, 2026)).toBe('2026');
+    expect(formatMovieMeta(120, null)).toBe('120 min');
+    expect(formatMovieMeta(null, null)).toBe('');
+  });
+
+  it('parses the 4-digit release year from ISO date strings', () => {
+    expect(parseReleaseYear('2026-06-15')).toBe(2026);
+    expect(parseReleaseYear('')).toBeNull();
+    expect(parseReleaseYear(null)).toBeNull();
   });
 });

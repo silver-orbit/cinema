@@ -36,6 +36,20 @@ export const formatDateTime = (value: string | Date) => {
   return `${date.format(parsed)} ${timeWithSeconds.format(parsed)}`;
 };
 
-/** (145, 2026) → "145 min · 2026" */
-export const formatMovieMeta = (durationMinutes: number, releaseYear: number) =>
-  `${durationMinutes} min · ${releaseYear}`;
+/** Extracts the 4-digit release year from an ISO date (`"2026-06-15"` → `2026`). */
+export function parseReleaseYear(releaseDate: string | null | undefined): number | null {
+  if (!releaseDate) return null;
+  const match = /^(\d{4})/.exec(releaseDate);
+  return match ? Number(match[1]) : null;
+}
+
+/** (145, 2026) → "145 min · 2026"; omits missing parts cleanly. */
+export const formatMovieMeta = (
+  durationMinutes: number | null | undefined,
+  releaseYear: number | null | undefined,
+) => {
+  const parts: string[] = [];
+  if (durationMinutes != null && durationMinutes > 0) parts.push(`${durationMinutes} min`);
+  if (releaseYear != null && !Number.isNaN(releaseYear)) parts.push(String(releaseYear));
+  return parts.join(' · ');
+};
