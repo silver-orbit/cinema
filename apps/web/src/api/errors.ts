@@ -71,6 +71,14 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.MOVIENOT_PUBLISHED]: 'Only published movies can be archived.',
   [ErrorCode.MOVIEIN_USE]:
     'This movie cannot be deleted while versions or screenings still reference it.',
+  [ErrorCode.MOVIE_VERSIONNOT_FOUND]: 'This movie version no longer exists.',
+  [ErrorCode.MOVIE_VERSIONDUPLICATE]:
+    'This movie already has a version with the same format and languages.',
+  [ErrorCode.MOVIE_VERSIONIN_USE]:
+    'This version is used by screenings, so it cannot be changed or removed.',
+  [ErrorCode.MOVIE_VERSIONSCHEDULED]:
+    "This version has running or upcoming screenings, so it can't be deactivated.",
+  [ErrorCode.MOVIE_VERSIONLAST_ACTIVE]: 'A published movie must keep at least one active version.',
   [ErrorCode.MOVIESCHEDULED]:
     'Cancel or finish running and upcoming screenings before completing this action.',
 };

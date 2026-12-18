@@ -32,3 +32,13 @@ export const movieDetailRoute: AdminRoute = {
       Component: m.MovieDetailPage,
     })),
 };
+
+export const movieVersionsRoute: AdminRoute = {
+  path: 'movies/:id/versions',
+  label: 'Movie versions',
+  permission: 'movie-versions:read',
+  lazy: () =>
+    import('@/features/movies/movie-versions-page').then((m) => ({
+      Component: m.MovieVersionsPage,
+    })),
+};
