@@ -77,6 +77,13 @@ export const routes: RouteObject[] = [
             ],
           },
           {
+            path: 'movies',
+            lazy: () =>
+              import('@/features/movies/movies-page').then((m) => ({
+                Component: m.MoviesPage,
+              })),
+          },
+          {
             path: 'movies/:slug',
             lazy: () =>
               import('@/features/movies/movie-detail-page').then((m) => ({

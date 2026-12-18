@@ -21,7 +21,7 @@ cp apps/web/.env.example apps/web/.env
 
 Compose dùng `docker/.env`. Khi chạy trực tiếp trên máy, mỗi ứng dụng đọc file `.env` trong thư mục riêng. Backend mặc định dùng chế độ `development` khi chưa đặt `NODE_ENV`. Khi chạy API trên máy, điền `JWT_SECRET` và `AUTH_OTP_SECRET` trong `apps/api/.env` theo [file mẫu](../../apps/api/.env.example). Khi chạy API trong Compose, điền `API_JWT_SECRET` và `API_AUTH_OTP_SECRET` theo [file mẫu của Compose](../../docker/.env.example).
 
-Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi notification. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi Payment và Notification. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env` và `apps/payment/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
 
 ## Chạy app trên máy
 
@@ -58,3 +58,10 @@ Khi muốn thử image dùng để publish, dừng các app đang chạy trực 
 - `npm run check` chạy lint, typecheck, unit test và build cho các workspace. Lefthook dùng lệnh này trước khi push, còn CI chạy các bước tương ứng trong các job riêng.
 
 Xem thêm [Docker](docker.md) và [CI](../workflow/ci.md).
+
+## Tài khoản demo và Google sign-in
+
+- Seed admin đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME`. Tài khoản trùng email được giữ nguyên.
+- Đặt `SEED_DEMO_PASSWORD` để tạo bốn tài khoản `demo-<role>@cinema.local` với role là customer, staff, manager hoặc admin. Seed bắp nước cũng dùng biến này. Staging phải dùng mật khẩu riêng. **Không đặt biến này ở production.**
+- Để thử đăng nhập Google, tạo OAuth client loại Web application trong Google Cloud Console. Khi ứng dụng ở trạng thái Testing, thêm email thử vào Test users. Khai báo JavaScript origins `http://localhost:5173` và `http://localhost:8080` nếu chạy Docker. Nút đăng nhập dùng ID token, không cần redirect URI.
+- Dùng cùng Client ID cho `GOOGLE_CLIENT_ID` phía API và `VITE_GOOGLE_CLIENT_ID` phía web. Không đưa client secret vào web. Thiếu Client ID thì nút Google bị vô hiệu hóa và API Google trả 503.

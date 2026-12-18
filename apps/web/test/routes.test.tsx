@@ -195,6 +195,15 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
+  it('lazy loads the movies page at /movies', async () => {
+    renderAt('/movies');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Movies' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Search movies' })).toBeInTheDocument();
+  });
+
   it.each([
     ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],

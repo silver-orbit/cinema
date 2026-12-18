@@ -18,8 +18,7 @@ export function createShowtimesModule(
   db: Db,
   deps: ScheduleDependencies,
   catalog: CatalogDependencies,
-  /** Wired by booking (#148, #149); without it nothing holds seats yet. */
-  bookings?: ShowtimeBookings,
+  bookings: ShowtimeBookings,
 ) {
   const repository = new ShowtimesRepository(db);
   const showtimes = new ShowtimesService(db, repository, deps);
