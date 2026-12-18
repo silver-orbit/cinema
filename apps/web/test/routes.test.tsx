@@ -208,15 +208,41 @@ describe('routes', () => {
     expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
   });
 
-  it.each(['/admin', '/admin/seat-types', '/admin/rooms/r1/layout'])(
-    'redirects a customer at %s to /403',
-    async (path) => {
-      useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
-      renderAt(path);
+  it.each([
+    '/admin',
+    '/admin/seat-types',
+    '/admin/movies',
+    '/admin/movies/new',
+    '/admin/movies/11111111-1111-4111-8111-111111111111',
+    '/admin/rooms/r1/layout',
+  ])('redirects a customer at %s to /403', async (path) => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    renderAt(path);
+
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager'] as const)(
+    'redirects %s navigating directly to /admin/movies/new to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role },
+        status: 'authenticated',
+      });
+      renderAt('/admin/movies/new');
 
       expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
     },
   );
+
+  it('allows an admin to open /admin/movies/new directly', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    renderAt('/admin/movies/new');
+
+    expect(
+      await screen.findByRole('heading', { name: 'New movie' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
 
   it('lets staff read seat types without manage actions', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });

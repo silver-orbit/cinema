@@ -2,18 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { adminModules, canEnterAdmin, visibleAdminModules } from '@/features/admin/admin-modules';
 
 describe('visibleAdminModules', () => {
-  it('admin sees seat types, audit logs and users', () => {
+  it('admin sees seat types, audit logs, users and movies', () => {
     expect(visibleAdminModules('admin').map((m) => m.path)).toEqual([
       'seat-types',
       'audit-logs',
       'users',
+      'movies',
     ]);
   });
 
   it.each(['manager', 'staff'] as const)(
-    '%s sees only seat types, not audit logs or users',
+    '%s sees seat types and movies, not audit logs or users',
     (role) => {
-      expect(visibleAdminModules(role).map((m) => m.path)).toEqual(['seat-types']);
+      expect(visibleAdminModules(role).map((m) => m.path)).toEqual(['seat-types', 'movies']);
     },
   );
 
