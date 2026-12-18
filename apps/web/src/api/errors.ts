@@ -46,6 +46,16 @@ const MESSAGES: Record<string, string> = {
     'This account does not have a password yet. Use Forgot password to set one.',
   [ErrorCode.AUTHSESSION_NOT_FOUND]: 'This device session was already signed out.',
   [ErrorCode.AUTHCANNOT_REVOKE_CURRENT_SESSION]: 'Use Sign out to end your current session.',
+  [ErrorCode.CINEMANOT_FOUND]: 'This cinema no longer exists or is outside your assigned scope.',
+  [ErrorCode.CINEMASLUG_TAKEN]: 'This slug is already in use by another cinema.',
+  [ErrorCode.CINEMAIN_USE]:
+    'This cinema cannot be closed or deleted while rooms, assigned employees, screenings or related records still reference it.',
+  [ErrorCode.CINEMASCHEDULED]:
+    'Cancel or finish running and upcoming screenings before deactivating or closing this cinema.',
+  [ErrorCode.CINEMACLOSED]: 'Closed cinemas are read-only and cannot be modified.',
+  [ErrorCode.CINEMAINVALID_STATUS_TRANSITION]:
+    'This status change is not allowed from the current cinema status.',
+  [ErrorCode.CINEMANOT_DRAFT]: 'Only draft cinemas can be deleted.',
   [ErrorCode.MOVIENOT_FOUND]: 'This movie no longer exists.',
   [ErrorCode.MOVIESLUG_TAKEN]: 'This slug is already in use by another movie.',
   [ErrorCode.MOVIETMDB_TAKEN]: 'A movie with this TMDB ID already exists.',
