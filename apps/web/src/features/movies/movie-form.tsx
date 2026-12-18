@@ -380,10 +380,23 @@ export function MovieForm({
             </Button>
 
             {!readOnly && movie.status !== MovieAdminStatus.published ? (
-              <Button type="button" size="sm" disabled={busy} onClick={() => setPublishOpen(true)}>
-                <RocketIcon className="size-4" aria-hidden="true" />
-                Publish movie
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {hasChanges ? (
+                  <span className="text-xs text-muted-foreground">
+                    Save changes before publishing
+                  </span>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy || hasChanges}
+                  title={hasChanges ? 'Save changes before publishing' : undefined}
+                  onClick={() => setPublishOpen(true)}
+                >
+                  <RocketIcon className="size-4" aria-hidden="true" />
+                  Publish movie
+                </Button>
+              </div>
             ) : null}
 
             {!readOnly && movie.status === MovieAdminStatus.published ? (
@@ -1011,11 +1024,7 @@ export function MovieForm({
             open={publishOpen}
             onOpenChange={setPublishOpen}
             title={`Publish "${movie.title}"?`}
-            description={
-              hasChanges
-                ? 'This movie will appear in the public catalog. Note: you have unsaved edits in the form that will not be published until saved.'
-                : 'This movie will appear in the public catalog once all required fields and an active movie version are present.'
-            }
+            description="This movie will appear in the public catalog once all required fields and an active movie version are present."
             confirmLabel="Publish"
             onConfirm={handlePublish}
           />

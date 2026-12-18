@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MovieAdminStatus, type MovieAdmin } from '@/api/generated/model';
@@ -127,5 +127,44 @@ describe('MovieDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Crimson Horizon' })).toBeInTheDocument();
     expect(screen.getByLabelText(/^Title/i)).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
+  it('disables Publish while the form has unsaved edits and re-enables it once saved', async () => {
+    let currentMovie: MovieAdmin = {
+      ...sampleMovie,
+      status: MovieAdminStatus.draft,
+      durationMinutes: null,
+    };
+
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Partial<MovieAdmin>;
+        currentMovie = { ...currentMovie, ...body };
+        return Promise.resolve(jsonResponse({ success: true, data: currentMovie }));
+      }
+      return Promise.resolve(jsonResponse({ success: true, data: currentMovie }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderDetail(`/admin/movies/${sampleMovie.id}`, 'admin');
+
+    expect(await screen.findByRole('heading', { name: 'Crimson Horizon' })).toBeInTheDocument();
+
+    const publishBtn = screen.getByRole('button', { name: 'Publish movie' });
+    expect(publishBtn).toBeEnabled();
+    expect(screen.queryByText('Save changes before publishing')).not.toBeInTheDocument();
+
+    // Editing a field locks Publish and shows the save-before-publishing hint.
+    fireEvent.change(screen.getByLabelText(/^Duration/i), { target: { value: '126' } });
+    expect(publishBtn).toBeDisabled();
+    expect(publishBtn).toHaveAttribute('title', 'Save changes before publishing');
+    expect(screen.getByText('Save changes before publishing')).toBeInTheDocument();
+
+    // Saving updates the cached movie and unlocks Publish again.
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(publishBtn).toBeEnabled());
+    expect(screen.queryByText('Save changes before publishing')).not.toBeInTheDocument();
+    expect(publishBtn).not.toHaveAttribute('title');
   });
 });
