@@ -1,5 +1,5 @@
 import { UsersIcon } from 'lucide-react';
-import type { AdminModule } from '@/features/admin/admin-module';
+import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
 
 export const usersModule: AdminModule = {
   path: 'users',
@@ -20,4 +20,14 @@ export const usersModule: AdminModule = {
         })),
     },
   ],
+};
+
+export const userNewRoute: AdminRoute = {
+  path: 'users/new',
+  label: 'New employee',
+  permission: 'users:create',
+  lazy: () =>
+    import('@/features/users/user-new-page').then((m) => ({
+      Component: m.UserNewPage,
+    })),
 };

@@ -12,7 +12,7 @@ import {
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { cinemaRoomsRoute } from '@/features/rooms/rooms.route';
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
-import { usersModule } from '@/features/users/users.module';
+import { userNewRoute, usersModule } from '@/features/users/users.module';
 
 /** The only list a new admin page appends to — routes and nav are built from it. */
 export const adminModules: AdminModule[] = [
@@ -27,6 +27,7 @@ export const adminModules: AdminModule[] = [
 /** Hidden admin pages (no sidebar/overview entry); their permission guards the URL only. */
 export const adminRoutes: AdminRoute[] = [
   roomLayoutRoute,
+  userNewRoute,
   movieNewRoute,
   movieDetailRoute,
   movieVersionsRoute,
