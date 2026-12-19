@@ -91,6 +91,13 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'showtimes',
+            lazy: () =>
+              import('@/features/showtimes/showtimes-page').then((m) => ({
+                Component: m.ShowtimesPage,
+              })),
+          },
+          {
             path: 'movies/:slug',
             lazy: () =>
               import('@/features/movies/public-movie-detail-page').then((m) => ({
