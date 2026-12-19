@@ -2,10 +2,12 @@ import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { orderTotal } from './order-total';
 import type {
+  ConfirmOrderPaymentWindow,
   NewOrder,
   Order,
   OrderOwner,
   OrderDetail,
+  OrderLines,
   OrderSeat,
   OrderConcession,
 } from './orders.model';
@@ -44,39 +46,146 @@ function owned(db: Db, owner: OrderOwner) {
   return db('orders').where({ user_id: owner.userId, guest_session_hash: owner.guestSessionHash });
 }
 
+async function readLines(trx: Knex.Transaction, id: string): Promise<OrderLines> {
+  const seats = await trx('order_seats')
+    .where({ order_id: id })
+    .orderBy('seat_label')
+    .select<OrderSeat[]>(
+      'seat_id as seatId',
+      'layout_id as layoutId',
+      'seat_label as seatLabel',
+      'seat_type_code as seatTypeCode',
+      'max_occupancy as maxOccupancy',
+      'unit_amount as unitAmount',
+    );
+  const concessions = await trx('order_concessions')
+    .where({ order_id: id })
+    .orderBy('concession_id')
+    .select<OrderConcession[]>(
+      'concession_id as concessionId',
+      'concession_name as concessionName',
+      'quantity',
+      'unit_amount as unitAmount',
+    );
+  return { seats, concessions };
+}
+
+/** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
+async function readOwned(
+  trx: Knex.Transaction,
+  id: string,
+  owner: OrderOwner,
+): Promise<OrderDetail | undefined> {
+  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+  if (!order) return undefined;
+  return { ...order, ...(await readLines(trx, id)) };
+}
+
 export class OrdersRepository {
   constructor(private readonly db: Db) {}
+
+  // Serialize retries even when two requests with the same key target different screenings.
+  async lockRetry(trx: Knex.Transaction, owner: OrderOwner, key: string) {
+    await trx.raw(
+      "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':orders:' || ?::text),hashtext(?::text))",
+      [owner.userId ?? owner.guestSessionHash, key],
+    );
+  }
+
+  async now(trx: Knex.Transaction) {
+    const { rows } = await trx.raw<{ rows: { now: Date }[] }>('SELECT clock_timestamp() AS now');
+    return rows[0]!.now;
+  }
+
+  findOpen(trx: Knex.Transaction, owner: OrderOwner, showtimeId: string) {
+    return owned(trx, owner)
+      .where({ showtime_id: showtimeId })
+      .whereIn('status', ['pending', 'pending_payment'])
+      .first<{ id: string } | undefined>('id');
+  }
+
+  occupiedSeats(
+    trx: Knex.Transaction,
+    showtimeId: string,
+    ids: readonly string[],
+    excludeOrderId?: string,
+  ) {
+    const query = trx('order_seats')
+      .where({ showtime_id: showtimeId })
+      .whereNull('released_at')
+      .whereIn('seat_id', ids);
+    if (excludeOrderId) query.whereNot('order_id', excludeOrderId);
+    return query.orderBy('seat_id').pluck<string[]>('seat_id');
+  }
 
   findRetry(trx: Knex.Transaction, owner: OrderOwner, key: string) {
     return owned(trx, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
   }
 
   findOwned(id: string, owner: OrderOwner): Promise<OrderDetail | undefined> {
+    return this.db.transaction((trx) => readOwned(trx, id, owner), {
+      isolationLevel: 'repeatable read',
+      readOnly: true,
+    });
+  }
+
+  findOwnedInTrx(
+    trx: Knex.Transaction,
+    id: string,
+    owner: OrderOwner,
+  ): Promise<OrderDetail | undefined> {
+    return readOwned(trx, id, owner);
+  }
+
+  /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
+  async lockOwnedDetail(
+    trx: Knex.Transaction,
+    id: string,
+    owner: OrderOwner,
+  ): Promise<OrderDetail | undefined> {
+    const order = await owned(trx, owner)
+      .where({ id })
+      .forUpdate()
+      .first<Order | undefined>(columns);
+    if (!order) return undefined;
+    return { ...order, ...(await readLines(trx, id)) };
+  }
+
+  /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
+  async confirmPending(
+    trx: Knex.Transaction,
+    id: string,
+    owner: OrderOwner,
+    version: number,
+    window: ConfirmOrderPaymentWindow,
+  ): Promise<Order | undefined> {
+    const [order] = await owned(trx, owner)
+      .where({ id, version, status: 'pending' })
+      .update({
+        status: 'pending_payment',
+        version: trx.raw('version + 1'),
+        confirmed_at: window.confirmedAt,
+        payment_expires_at: window.paymentExpiresAt,
+        expires_at: window.expiresAt,
+        updated_at: trx.raw('clock_timestamp()'),
+      })
+      .returning<Order[]>(columns);
+    return order;
+  }
+
+  /**
+   * The bill and the database clock from one read-only snapshot, so the effective status
+   * matches the lines even before cleanup has expired the order. Writes nothing.
+   */
+  findCheckout(
+    id: string,
+    owner: OrderOwner,
+  ): Promise<{ order: OrderDetail; now: Date } | undefined> {
     return this.db.transaction(
       async (trx) => {
-        const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+        const order = await readOwned(trx, id, owner);
         if (!order) return undefined;
-        const seats = await trx('order_seats')
-          .where({ order_id: id })
-          .orderBy('seat_label')
-          .select<OrderSeat[]>(
-            'seat_id as seatId',
-            'layout_id as layoutId',
-            'seat_label as seatLabel',
-            'seat_type_code as seatTypeCode',
-            'max_occupancy as maxOccupancy',
-            'unit_amount as unitAmount',
-          );
-        const concessions = await trx('order_concessions')
-          .where({ order_id: id })
-          .orderBy('concession_id')
-          .select<OrderConcession[]>(
-            'concession_id as concessionId',
-            'concession_name as concessionName',
-            'quantity',
-            'unit_amount as unitAmount',
-          );
-        return { ...order, seats, concessions };
+        return { order, now: await this.now(trx) };
       },
       { isolationLevel: 'repeatable read', readOnly: true },
     );

@@ -34,7 +34,7 @@ function errorStatusesOf(route: Route): DocumentedErrorStatus[] {
 
 export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
   for (const route of group.routes) {
-    const { body, query, params, cookies } = route.request ?? {};
+    const { body, query, params, cookies, headers } = route.request ?? {};
     // The security scheme already documents the credential cookie.
     const cookieParams = route.cookieAuth ? cookies?.omit({ [REFRESH_COOKIE]: true }) : cookies;
 
@@ -50,6 +50,7 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
         params,
         query,
         cookies: cookieParams,
+        headers,
         body: body && {
           required: !body.safeParse(undefined).success,
           content: { 'application/json': { schema: body } },

@@ -6,7 +6,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 export function newGuestSession() {
   return randomBytes(32).toString('base64url');
 }
-export function guestOwner(token: string): OrderOwner {
+export function guestOwner(token: string): Extract<OrderOwner, { userId: null }> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Invalid guest session');
   return { userId: null, guestSessionHash: digest(token) };
 }

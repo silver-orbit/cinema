@@ -242,6 +242,30 @@ describe('routes', () => {
     expect(screen.getByRole('combobox', { name: 'Search movies' })).toBeInTheDocument();
   });
 
+  it('lazy loads the showtimes page at /showtimes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-06-15T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt('/showtimes');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Showtimes' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Show dates' })).toBeInTheDocument();
+  });
+
   it.each([
     ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],
@@ -271,6 +295,7 @@ describe('routes', () => {
     '/admin/movies',
     '/admin/movies/new',
     '/admin/movies/11111111-1111-4111-8111-111111111111',
+    '/admin/movies/11111111-1111-4111-8111-111111111111/versions',
     '/admin/cinemas',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111/rooms',

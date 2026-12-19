@@ -82,6 +82,11 @@ export class LayoutRepository<T extends Db = Db> {
     return db('room_layouts').where({ id }).first<RoomLayout | undefined>(columns);
   }
 
+  async findLayoutById(id: string, db: Db = this.db): Promise<Layout | undefined> {
+    const header = await this.findHeaderById(id, db);
+    return header && this.detail(header, db);
+  }
+
   private summaries(db: Db) {
     return db('room_layouts as layout')
       .leftJoin('seats as seat', 'seat.layout_id', 'layout.id')

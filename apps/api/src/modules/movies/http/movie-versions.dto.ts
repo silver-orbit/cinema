@@ -12,11 +12,19 @@ const languageCode = z
   .regex(/^[a-z]{2}$/, 'Use a two-letter ISO 639-1 code such as vi or en')
   .openapi({ type: 'string', pattern: '^[a-z]{2}$', example: 'vi' });
 
+/** `.openapi()` on `languageCode` would swallow `.nullable()`, so give it its own override. */
+const nullableLanguageCode = languageCode.nullable().openapi({
+  type: ['string', 'null'],
+  pattern: '^[a-z]{2}$',
+  example: 'vi',
+  description: 'null for no subtitles.',
+});
+
 const versionFields = {
   dimension: z.enum(DIMENSIONS),
   experience: z.enum(EXPERIENCES),
   audioLanguageCode: languageCode,
-  subtitleLanguageCode: languageCode.nullable().describe('null for no subtitles.'),
+  subtitleLanguageCode: nullableLanguageCode,
   status: z.enum(MOVIE_VERSION_STATUSES),
 };
 const versionFieldsSchema = z.object(versionFields);

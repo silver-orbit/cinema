@@ -73,6 +73,30 @@ describe('getErrorMessage', () => {
       getErrorMessage(new ApiError(422, 'AUTH.CANNOT_REVOKE_CURRENT_SESSION', 'Current')),
     ).toBe('Use Sign out to end your current session.');
   });
+
+  it('maps admin user management error codes', () => {
+    expect(getErrorMessage(new ApiError(422, 'USER.INVALID_CINEMA', 'Invalid'))).toBe(
+      'Staff and manager accounts must be assigned to a cinema; admin and customer accounts cannot have one.',
+    );
+    expect(getErrorMessage(new ApiError(404, 'USER.CINEMA_NOT_FOUND', 'Missing'))).toBe(
+      'The selected cinema does not exist or is closed.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.CANNOT_CHANGE_OWN_ROLE', 'Self role'))).toBe(
+      'You cannot change your own role.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.CANNOT_BAN_SELF', 'Self ban'))).toBe(
+      'You cannot ban your own account.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'USER.ALREADY_BANNED', 'Already banned'))).toBe(
+      'This user is already banned.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'USER.ALREADY_ACTIVE', 'Already active'))).toBe(
+      'This user is already active.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.LAST_ADMIN', 'Last admin'))).toBe(
+      'At least one active admin account must remain.',
+    );
+  });
 });
 
 describe('toFieldErrors', () => {

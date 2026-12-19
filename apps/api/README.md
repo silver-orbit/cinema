@@ -4,7 +4,7 @@ Dịch vụ chính quản lý tài khoản, rạp, phim, suất chiếu, giá v�
 
 ## Chạy local
 
-Làm theo [hướng dẫn local](../../docs/infra/local-development.md) để bật PostgreSQL, Redis và tạo khóa dịch vụ. Điền `.env` theo [file mẫu](.env.example), đặc biệt là `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `AUTH_OTP_SECRET` và `SERVICE_PRIVATE_KEY`. Bật [Notification](../notification/README.md) khi thử OTP.
+Làm theo [hướng dẫn local](../../docs/infra/local-development.md) để bật PostgreSQL, Redis và tạo khóa dịch vụ. Điền `.env` theo [file mẫu](.env.example), đặc biệt là `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `AUTH_OTP_SECRET` và `SERVICE_PRIVATE_KEY`. Bật [Notification](../notification/README.md) khi thử OTP và [Payment](../payment/README.md) (`PAYMENT_URL`) khi xác nhận đơn mở PayOS checkout.
 
 Chạy trong `apps/api`:
 
@@ -16,11 +16,17 @@ npm run dev
 - Kiểm tra [health](http://localhost:3000/health). Xem [tài khoản demo và Google sign-in](../../docs/infra/local-development.md#tài-khoản-demo-và-google-sign-in).
 - Với DB có dữ liệu, đọc [preflight catalog](../../docs/feature/guide.md#migration-và-dữ-liệu-nền), [phân rạp nhân viên](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp) và [migration đơn hàng](../../docs/feature/orders.md#migration-và-kiểm-thử) trước khi chạy `npm run db:migrate`.
 
+### Tra cứu TMDB trên máy
+
+`GET /movie-imports/tmdb` và `GET /movie-imports/tmdb/:tmdbId` cần `TMDB_ACCESS_TOKEN`. Thiếu biến này thì hai route trả `503 MOVIE_IMPORT.NOT_CONFIGURED`, các route khác vẫn chạy. Tạo tài khoản ở themoviedb.org, vào **Settings > API**, chép **API Read Access Token** vào `apps/api/.env`. Token chỉ nằm ở API, không đặt trong web. Token cho staging do lead đặt trên Render. Xem [API tra cứu TMDB](../../docs/feature/movies.md#api-tra-cứu-tmdb-114).
+
+**Phiên guest khi chạy local.** Cookie `guest_session` có cờ `Secure`. Hãy mở web qua `http://localhost:5173` với proxy Vite hoặc dùng HTTPS. Khi thử từ điện thoại qua IP LAN bằng HTTP, trình duyệt có thể bỏ cookie dù bước khởi tạo trả 204, khiến `POST /orders` trả `401 ORDER.GUEST_SESSION_REQUIRED`. Giữ nguyên cờ `Secure`.
+
 ## Cấu trúc
 
 - [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - [src/db](src/db) chứa CLI, migration và seed. [test](test) tổ chức theo `src`, dùng chung [fixture](test/support/factories).
-- [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hiện có schema và repository, chưa có route HTTP.
+- [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hỗ trợ tạo phiên guest, tạo đơn, đọc hóa đơn và xác nhận đơn mở link PayOS (`POST /orders/:id/payment`). Chạy `npm run test:int -- test/modules/orders` với PostgreSQL và Redis để kiểm tra.
 
 ## Kiểm tra
 

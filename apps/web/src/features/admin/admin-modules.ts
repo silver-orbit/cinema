@@ -3,7 +3,12 @@ import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
 import { auditLogsModule } from '@/features/audit-logs/audit-logs.module';
 import { cinemaDetailRoute, cinemasModule } from '@/features/cinemas/cinemas.module';
 import { concessionsModule } from '@/features/concessions/concessions.module';
-import { movieDetailRoute, movieNewRoute, moviesModule } from '@/features/movies/movies.module';
+import {
+  movieDetailRoute,
+  movieNewRoute,
+  moviesModule,
+  movieVersionsRoute,
+} from '@/features/movies/movies.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { cinemaRoomsRoute } from '@/features/rooms/rooms.route';
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
@@ -24,6 +29,7 @@ export const adminRoutes: AdminRoute[] = [
   roomLayoutRoute,
   movieNewRoute,
   movieDetailRoute,
+  movieVersionsRoute,
   cinemaDetailRoute,
   cinemaRoomsRoute,
 ];

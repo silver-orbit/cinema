@@ -119,6 +119,11 @@
           "SEAT_TYPE.NOT_FOUND",
           "SEAT_TYPE.CODE_TAKEN",
           "SEAT_TYPE.IN_USE",
+          "SEAT.NOT_FOUND",
+          "SEAT.SHOWTIME_NOT_FOUND",
+          "SEAT.CLOSED",
+          "SEAT.IN_USE",
+          "SEAT.MISSING_PRICE",
           "CONCESSION.NOT_FOUND",
           "CONCESSION.CODE_TAKEN",
           "CONCESSION.IN_USE",
@@ -136,6 +141,11 @@
           "MOVIE_VERSION.IN_USE",
           "MOVIE_VERSION.LAST_ACTIVE",
           "MOVIE_VERSION.SCHEDULED",
+          "MOVIE_IMPORT.NOT_FOUND",
+          "MOVIE_IMPORT.NOT_CONFIGURED",
+          "MOVIE_IMPORT.UNAVAILABLE",
+          "MOVIE_IMPORT.BAD_GATEWAY",
+          "MOVIE_IMPORT.TIMEOUT",
           "PRICING.NO_MATCH",
           "PRICE_LIST.NOT_FOUND",
           "PRICE_LIST.CINEMA_NOT_FOUND",
@@ -156,6 +166,20 @@
           "SHOWTIME.INVALID_VERSION",
           "SHOWTIME.FORMAT_MISMATCH",
           "SHOWTIME.MISSING_PRICE",
+          "ORDER.NOT_FOUND",
+          "ORDER.GUEST_SESSION_REQUIRED",
+          "ORDER.SEAT_UNAVAILABLE",
+          "ORDER.ALREADY_OPEN",
+          "ORDER.IDEMPOTENCY_CONFLICT",
+          "ORDER.VERSION_CONFLICT",
+          "ORDER.INVALID_STATUS",
+          "ORDER.PRICE_CHANGED",
+          "ORDER.EXPIRED",
+          "ORDER.PAYMENT_EXPIRED",
+          "ORDER.SALES_CLOSED",
+          "ORDER.INVALID_SEAT",
+          "ORDER.CONCESSION_UNAVAILABLE",
+          "ORDER.INVALID_TOTAL",
           "AUTH.INVALID_CREDENTIALS",
           "AUTH.EMAIL_NOT_VERIFIED",
           "AUTH.ACCOUNT_BANNED",
@@ -177,6 +201,10 @@
         "properties": {
           "field": {
             "type": "string"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
           },
           "message": {
             "type": "string"
@@ -1181,6 +1209,245 @@
           "expectedDraftId",
           "expectedUpdatedAt"
         ]
+      },
+      "ScreeningSeatInventoryResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScreeningSeatInventory"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "ScreeningSeatInventory": {
+        "type": "object",
+        "properties": {
+          "showtimeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "layoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "gridRows": {
+            "type": "integer"
+          },
+          "gridCols": {
+            "type": "integer"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreeningSeat"
+            }
+          }
+        },
+        "required": [
+          "showtimeId",
+          "layoutId",
+          "version",
+          "gridRows",
+          "gridCols",
+          "capacity",
+          "seats"
+        ]
+      },
+      "ScreeningSeat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "maxOccupancy": {
+            "type": "integer"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "rowLabel": {
+            "type": "string"
+          },
+          "columnNumber": {
+            "type": "integer"
+          },
+          "seatCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "held",
+              "sold",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "maxOccupancy",
+          "seatTypeCode",
+          "rowLabel",
+          "columnNumber",
+          "seatCode",
+          "status",
+          "availability"
+        ]
+      },
+      "SeatResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/Seat"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "Seat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "maxOccupancy": {
+            "type": "integer"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "rowLabel": {
+            "type": "string"
+          },
+          "columnNumber": {
+            "type": "integer"
+          },
+          "seatCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "layoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "maxOccupancy",
+          "seatTypeCode",
+          "rowLabel",
+          "columnNumber",
+          "seatCode",
+          "status",
+          "layoutId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UpdateSeatStatusRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
       },
       "SeatTypePage": {
         "type": "object",
@@ -2439,7 +2706,10 @@
             "example": "vi"
           },
           "subtitleLanguageCode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[a-z]{2}$",
             "example": "vi",
             "description": "null for no subtitles."
@@ -2483,7 +2753,10 @@
             "example": "vi"
           },
           "subtitleLanguageCode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[a-z]{2}$",
             "example": "vi",
             "description": "null for no subtitles."
@@ -2496,6 +2769,220 @@
             ]
           }
         }
+      },
+      "TmdbMovieSummaryPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TmdbMovieSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "TmdbMovieSummary": {
+        "type": "object",
+        "properties": {
+          "tmdbId": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tmdbId",
+          "title",
+          "originalTitle",
+          "releaseDate",
+          "posterUrl"
+        ]
+      },
+      "TmdbMovieDraftResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/TmdbMovieDraft"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "TmdbMovieDraft": {
+        "type": "object",
+        "properties": {
+          "tmdbId": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "synopsis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "backdropUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trailerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Action",
+                "Adventure",
+                "Animation",
+                "Comedy",
+                "Crime",
+                "Documentary",
+                "Drama",
+                "Family",
+                "Fantasy",
+                "History",
+                "Horror",
+                "Music",
+                "Mystery",
+                "Romance",
+                "Sci-Fi",
+                "TV Movie",
+                "Thriller",
+                "War",
+                "Western"
+              ]
+            }
+          },
+          "unmatchedGenres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "TMDB genres with no MOVIE_GENRES match, shown for the admin to check."
+          },
+          "directorNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "castNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 20, in billing order."
+          }
+        },
+        "required": [
+          "tmdbId",
+          "title",
+          "originalTitle",
+          "releaseDate",
+          "posterUrl",
+          "synopsis",
+          "durationMinutes",
+          "backdropUrl",
+          "trailerUrl",
+          "genres",
+          "unmatchedGenres",
+          "directorNames",
+          "castNames"
+        ]
       },
       "MovieCardPage": {
         "type": "object",
@@ -3738,6 +4225,331 @@
           },
           "data": {
             "$ref": "#/components/schemas/ShowtimePublic"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "CheckoutResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bookingCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "pending_payment",
+                  "paid",
+                  "expired",
+                  "cancelled"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "paymentExpiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "VND"
+                ]
+              },
+              "totalAmount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "screening": {
+                "type": "object",
+                "properties": {
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "cinemaName": {
+                    "type": "string"
+                  },
+                  "roomName": {
+                    "type": "string"
+                  },
+                  "movieTitle": {
+                    "type": "string"
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "showtimeId",
+                  "cinemaName",
+                  "roomName",
+                  "movieTitle",
+                  "startAt"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "unitAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "lineAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "seat"
+                          ]
+                        },
+                        "seatId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "number",
+                          "enum": [
+                            1
+                          ]
+                        },
+                        "seatTypeCode": {
+                          "type": "string"
+                        },
+                        "maxOccupancy": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 4
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "unitAmount",
+                        "lineAmount",
+                        "kind",
+                        "seatId",
+                        "quantity",
+                        "seatTypeCode",
+                        "maxOccupancy"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "unitAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "lineAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "concession"
+                          ]
+                        },
+                        "concessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "unitAmount",
+                        "lineAmount",
+                        "kind",
+                        "concessionId",
+                        "quantity"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "orderId",
+              "bookingCode",
+              "status",
+              "version",
+              "expiresAt",
+              "paymentExpiresAt",
+              "currency",
+              "totalAmount",
+              "screening",
+              "items"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "OrderReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bookingCode": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "pending_payment",
+                  "paid",
+                  "expired",
+                  "cancelled"
+                ]
+              },
+              "totalAmount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "orderId",
+              "bookingCode",
+              "version",
+              "status",
+              "totalAmount",
+              "expiresAt"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "OrderPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "paymentId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "checkoutUrl": {
+                "type": "string",
+                "format": "uri"
+              },
+              "paymentExpiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "paymentId",
+              "checkoutUrl",
+              "paymentExpiresAt"
+            ]
           },
           "message": {
             "type": "string"
@@ -7443,6 +8255,208 @@
         }
       }
     },
+    "/catalog/showtimes/{id}/seats": {
+      "get": {
+        "operationId": "getCatalogShowtimeSeats",
+        "summary": "Get seat inventory and availability for a public screening",
+        "description": "Reads the layout version locked on the screening, including inactive seats as unavailable, paid unreleased seats as sold, and unexpired pending/pending_payment holds as held. Returns 404 SEAT.SHOWTIME_NOT_FOUND for hidden or unknown screenings.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningSeatInventoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seats/{id}/status": {
+      "patch": {
+        "operationId": "updateSeatStatus",
+        "summary": "Activate or deactivate a seat (admin)",
+        "description": "Accepts only status (active or inactive); structural edits are rejected with 400. Returns 404 SEAT.NOT_FOUND when missing or outside caller cinema scope, 409 SEAT.CLOSED when the cinema or room is closed, 409 SEAT.IN_USE when deactivating a seat with active holds or sold tickets, or 409 SEAT.MISSING_PRICE when activating a seat whose type lacks a base price on a published screening on sale.",
+        "tags": [
+          "Seats"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSeatStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seat-types": {
       "get": {
         "operationId": "listSeatTypes",
@@ -10462,6 +11476,297 @@
         }
       }
     },
+    "/movie-imports/tmdb": {
+      "get": {
+        "operationId": "searchTmdbMovies",
+        "summary": "Search TMDB movies to prefill the movie form (admin)",
+        "description": "Pages of 20 in TMDB relevance order. Adult titles are excluded. Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, 502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. Nothing is saved: review the values, then create the movie with POST /movies.",
+        "tags": [
+          "Movies"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Search text, sent to TMDB as a query parameter."
+            },
+            "required": true,
+            "description": "Search text, sent to TMDB as a query parameter.",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vi-VN",
+                "en-US"
+              ],
+              "default": "vi-VN",
+              "description": "Language of titles and the synopsis. TMDB falls back to the original when missing."
+            },
+            "required": false,
+            "description": "Language of titles and the synopsis. TMDB falls back to the original when missing.",
+            "name": "language",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbMovieSummaryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movie-imports/tmdb/{tmdbId}": {
+      "get": {
+        "operationId": "getTmdbMovie",
+        "summary": "Read one TMDB movie as movie form values (admin)",
+        "description": "Genres are mapped to MOVIE_GENRES (Science Fiction becomes Sci-Fi); the others come back in unmatchedGenres. ageRating is never filled because TMDB ratings are not Vietnamese ratings. Returns 404 MOVIE_IMPORT.NOT_FOUND for an unknown id. Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, 502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. Nothing is saved: review the values, then create the movie with POST /movies.",
+        "tags": [
+          "Movies"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "required": true,
+            "name": "tmdbId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vi-VN",
+                "en-US"
+              ],
+              "default": "vi-VN",
+              "description": "Language of titles and the synopsis. TMDB falls back to the original when missing."
+            },
+            "required": false,
+            "description": "Language of titles and the synopsis. TMDB falls back to the original when missing.",
+            "name": "language",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbMovieDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/movies": {
       "get": {
         "operationId": "listCatalogMovies",
@@ -12189,6 +13494,574 @@
           },
           "500": {
             "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "operationId": "getOrderCheckout",
+        "summary": "Read the current bill of my order (customer or guest)",
+        "description": "A signed-in customer reads with the Bearer token; a guest reads with the `guest_session` cookie set by POST /orders/guest-session. The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. Amounts and lines come from what the order saved, not current prices. status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. Always sent with Cache-Control: no-store. Reads only.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/guest-session": {
+      "post": {
+        "operationId": "startGuestSession",
+        "summary": "Initialize a guest checkout session before creating an order",
+        "description": "Requires an allowed Origin. Keeps an existing valid cookie. No seats are reserved.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string",
+                  "description": "guest_session, HttpOnly, Secure, SameSite=Lax, valid for 24 hours"
+                },
+                "required": false,
+                "description": "guest_session, HttpOnly, Secure, SameSite=Lax, valid for 24 hours"
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "post": {
+        "operationId": "createOrder",
+        "summary": "Create a pending bill and reserve its seats",
+        "description": "Requires an allowed Origin and a customer Bearer token or guest_session cookie. Select up to 8 seats and 20 portions in total. The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Reuse this UUID for retries of the same order."
+            },
+            "required": true,
+            "description": "Reuse this UUID for retries of the same order.",
+            "name": "idempotency-key",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "seatIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 8
+                  },
+                  "concessions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "concessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "concessionId",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "contact": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "email"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "seatIds",
+                  "concessions",
+                  "contact",
+                  "showtimeId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/payment": {
+      "post": {
+        "operationId": "confirmOrderPayment",
+        "summary": "Confirm a pending bill and open PayOS checkout (customer or guest)",
+        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. Retries return the existing payment link without extending paymentExpiresAt and are rejected once the reconciliation minute begins.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway timeout",
             "content": {
               "application/json": {
                 "schema": {

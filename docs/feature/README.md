@@ -90,4 +90,4 @@ Xem [hợp đồng gọi giữa các dịch vụ](../architecture/api-contract.m
 - Đơn gắn với tài khoản hoặc hash phiên guest. Lưu họ tên và email nhận vé. Mã đặt chỗ không cấp quyền truy cập đơn.
 - Mã đặt chỗ gồm 10 ký tự base32 ngẫu nhiên, bỏ các ký tự dễ nhầm (`0`/`O`, `1`/`I`).
 - Để tra cứu hoặc hủy vé, cần xác minh quyền truy cập email đặt vé. Mã có thể lộ qua vé hoặc ảnh chụp. Cả hai thao tác giới hạn lượt theo IP và theo mã.
-- Giữ ghế và tạo đơn giới hạn lượt theo IP để áp dụng được cả với khách chưa đăng nhập.
+- Trước khi gửi đơn, guest gọi `POST /api/v1/orders/guest-session` để nhận cookie. [Tạo đơn](orders.md#tạo-đơn-148) áp dụng giới hạn theo cả IP và chủ đơn.

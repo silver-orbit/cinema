@@ -15,6 +15,7 @@ export function mountRoutes(
       ...(route.before ?? []),
       ...accessMiddlewares(route.access, authenticate),
       ...(route.access.permission ? [checkAccess] : []),
+      ...(route.checkSessionIfPresent ? [checkSignedIn(checkAccess)] : []),
       ...(route.rateLimit ?? []),
       async (req, res) => {
         const result = await route.run(req, res);
@@ -27,4 +28,8 @@ export function mountRoutes(
     );
   }
   return router;
+}
+
+function checkSignedIn(checkAccess: RequestHandler): RequestHandler {
+  return (req, res, next) => (req.auth ? checkAccess(req, res, next) : next());
 }

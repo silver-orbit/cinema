@@ -24,6 +24,7 @@ export function createShowtimesModule(
   const showtimes = new ShowtimesService(db, repository, deps);
   const controller = new ShowtimesController(showtimes);
   return {
+    screenings: repository,
     showtimes,
     routes: showtimesRoutes(controller),
     cancelRoutes: cancelShowtimeRoutes(

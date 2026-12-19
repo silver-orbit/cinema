@@ -54,3 +54,9 @@ export type Order = Omit<NewOrder, 'seats' | 'concessions' | 'userId' | 'guestSe
     concessionsCollectedBy: string | null;
   };
 export type OrderDetail = Order & OrderLines;
+
+export type ConfirmOrderPaymentWindow = {
+  confirmedAt: Date;
+  paymentExpiresAt: Date;
+  expiresAt: Date;
+};

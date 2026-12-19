@@ -36,5 +36,7 @@ export const errorResponses = {
   422: { description: 'Unprocessable entity', content: errorContent },
   429: { description: 'Too many requests', content: errorContent },
   500: { description: 'Internal server error', content: errorContent },
+  502: { description: 'Bad gateway', content: errorContent },
   503: { description: 'Service unavailable', content: errorContent },
+  504: { description: 'Gateway timeout', content: errorContent },
 } satisfies Record<DocumentedErrorStatus, unknown>;

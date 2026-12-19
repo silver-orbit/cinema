@@ -29,8 +29,13 @@ const envSchema = databaseEnvSchema.extend({
   SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
   NOTIFICATION_URL: z.url().default('http://localhost:3002/api/v1'),
   NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  PAYMENT_URL: z.url().default('http://localhost:3001/api/v1'),
+  PAYMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+  /** TMDB API Read Access Token. Without it, the TMDB import routes answer 503. */
+  TMDB_ACCESS_TOKEN: z.string().trim().min(1).optional(),
+  TMDB_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
 });
 
 export type Env = z.infer<typeof envSchema>;

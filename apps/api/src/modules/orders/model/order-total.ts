@@ -1,22 +1,20 @@
-import { MAX_CONCESSION_QUANTITY, MAX_ORDER_CONCESSIONS, MAX_ORDER_SEATS } from '@repo/contracts';
+import { countPortions, MAX_ORDER_PORTIONS, MAX_ORDER_SEATS } from '@repo/contracts';
+import { MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
 import type { OrderLines } from './orders.model';
 
-const MAX_VND = 2_147_483_647;
+export class OrderTotalError extends RangeError {}
+
 export function orderTotal({ seats, concessions }: OrderLines) {
-  if (!seats.length || seats.length > MAX_ORDER_SEATS) throw new RangeError('Invalid seat count');
-  if (concessions.length > MAX_ORDER_CONCESSIONS) throw new RangeError('Too many concessions');
+  if (!seats.length || seats.length > MAX_ORDER_SEATS)
+    throw new OrderTotalError('Invalid seat count');
+  if (countPortions(concessions) > MAX_ORDER_PORTIONS)
+    throw new OrderTotalError('Too many concessions');
   let total = 0;
   function add(unit: number, quantity: number) {
-    if (
-      !Number.isInteger(unit) ||
-      unit < 0 ||
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > MAX_CONCESSION_QUANTITY
-    )
-      throw new RangeError('Invalid line amount or quantity');
+    if (!Number.isInteger(unit) || unit < 0 || !Number.isInteger(quantity) || quantity < 1)
+      throw new OrderTotalError('Invalid line amount or quantity');
     total += unit * quantity;
-    if (total > MAX_VND) throw new RangeError('Order total exceeds VND limit');
+    if (total > MAX_PAYMENT_AMOUNT_VND) throw new OrderTotalError('Order total exceeds VND limit');
   }
   for (const seat of seats) add(seat.unitAmount, 1);
   for (const product of concessions) add(product.unitAmount, product.quantity);

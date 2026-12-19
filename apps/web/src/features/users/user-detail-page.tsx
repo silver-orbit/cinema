@@ -1,15 +1,32 @@
-import { ArrowLeftIcon, RotateCwIcon } from 'lucide-react';
+import { can } from '@repo/contracts';
+import {
+  ArrowLeftIcon,
+  BanIcon,
+  KeyRoundIcon,
+  PencilIcon,
+  RotateCwIcon,
+  ShieldCheckIcon,
+  ShieldIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { useGetUser } from '@/api/generated/endpoints/users/users';
-import { ErrorCode } from '@/api/generated/model';
+import { ErrorCode, UserAdminRole, UserAdminStatus } from '@/api/generated/model';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useSession } from '@/features/auth/session';
+import { BanUserDialog, UnbanUserDialog } from '@/features/users/ban-user-dialog';
+import { ChangeUserRoleDialog } from '@/features/users/change-user-role-dialog';
+import { EditUserProfileDialog } from '@/features/users/edit-user-profile-dialog';
+import { ResetUserPasswordDialog } from '@/features/users/reset-user-password-dialog';
 import { UserDetailView } from '@/features/users/user-detail-view';
 import { userQueryKeys } from '@/features/users/users.queries';
 import { isUuid, resolveUsersReturnTo } from '@/features/users/users.search';
+
+type ActiveDialog = 'edit' | 'role' | 'password' | 'ban' | 'unban' | null;
 
 function UserDetailSkeleton() {
   return (
@@ -41,6 +58,8 @@ function UserDetailSkeleton() {
 export function UserDetailPage() {
   const { id } = useParams();
   const location = useLocation();
+  const { user: currentUser } = useSession();
+  const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const backTo = resolveUsersReturnTo(location.state);
   const validId = typeof id === 'string' && isUuid(id);
 
@@ -55,6 +74,66 @@ export function UserDetailPage() {
     !validId ||
     (detailQuery.error instanceof ApiError &&
       (detailQuery.error.code === ErrorCode.USERNOT_FOUND || detailQuery.error.status === 404));
+
+  const user = detailQuery.data?.data;
+  const canUpdate = currentUser !== null && can(currentUser.role, 'users:update');
+  const canChangeRole = currentUser !== null && can(currentUser.role, 'users:update-role');
+  const canBan = currentUser !== null && can(currentUser.role, 'users:ban');
+  const canResetPassword = Boolean(user && canUpdate && user.role !== UserAdminRole.customer);
+
+  const hasAnyAction = canUpdate || canChangeRole || canBan;
+
+  const actions =
+    user && hasAnyAction ? (
+      <>
+        {canUpdate ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setActiveDialog('edit')}>
+            <PencilIcon className="size-4" aria-hidden="true" />
+            Edit profile
+          </Button>
+        ) : null}
+        {canChangeRole ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setActiveDialog('role')}>
+            <ShieldIcon className="size-4" aria-hidden="true" />
+            Change role
+          </Button>
+        ) : null}
+        {canResetPassword ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setActiveDialog('password')}
+          >
+            <KeyRoundIcon className="size-4" aria-hidden="true" />
+            Reset password
+          </Button>
+        ) : null}
+        {canBan ? (
+          user.status === UserAdminStatus.banned ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveDialog('unban')}
+            >
+              <ShieldCheckIcon className="size-4" aria-hidden="true" />
+              Unban user
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setActiveDialog('ban')}
+            >
+              <BanIcon className="size-4" aria-hidden="true" />
+              Ban user
+            </Button>
+          )
+        ) : null}
+      </>
+    ) : undefined;
 
   return (
     <div className="space-y-5">
@@ -90,8 +169,59 @@ export function UserDetailPage() {
             </Button>
           </AlertDescription>
         </Alert>
-      ) : detailQuery.data ? (
-        <UserDetailView user={detailQuery.data.data} />
+      ) : user ? (
+        <>
+          <UserDetailView user={user} actions={actions} />
+
+          {canUpdate ? (
+            <EditUserProfileDialog
+              open={activeDialog === 'edit'}
+              onOpenChange={(next) => {
+                if (!next) setActiveDialog(null);
+              }}
+              user={user}
+            />
+          ) : null}
+
+          {canChangeRole ? (
+            <ChangeUserRoleDialog
+              open={activeDialog === 'role'}
+              onOpenChange={(next) => {
+                if (!next) setActiveDialog(null);
+              }}
+              user={user}
+            />
+          ) : null}
+
+          {canResetPassword ? (
+            <ResetUserPasswordDialog
+              open={activeDialog === 'password'}
+              onOpenChange={(next) => {
+                if (!next) setActiveDialog(null);
+              }}
+              user={user}
+            />
+          ) : null}
+
+          {canBan ? (
+            <>
+              <BanUserDialog
+                open={activeDialog === 'ban'}
+                onOpenChange={(next) => {
+                  if (!next) setActiveDialog(null);
+                }}
+                user={user}
+              />
+              <UnbanUserDialog
+                open={activeDialog === 'unban'}
+                onOpenChange={(next) => {
+                  if (!next) setActiveDialog(null);
+                }}
+                user={user}
+              />
+            </>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

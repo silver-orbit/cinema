@@ -446,3 +446,38 @@ Một suất được hiển thị khi thỏa tất cả điều kiện sau:
 Mỗi suất trả kèm `cinema` (id, name, slug, province), `room` (id, name), `movie` (id, title, slug, posterUrl, ageRating, durationMinutes) và `version` (dimension, experience, audioLanguageCode, subtitleLanguageCode). FE hiển thị tiếng thoại và phụ đề để phân biệt các suất cùng phim.
 
 Về module, `showtimes` khai báo hai port trong [catalog-ports.ts](../../apps/api/src/modules/showtimes/services/catalog-ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.
+
+### API tra cứu TMDB (#114)
+
+Admin (`movies:manage`) tìm phim trên TMDB để điền sẵn form tạo phim. API chỉ đọc TMDB và trả dữ liệu cho form, không ghi DB. Admin kiểm tra, sửa rồi lưu bằng `POST /movies` (#112). Không có endpoint import thẳng.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/movie-imports/tmdb` | Trang `TmdbMovieSummary` (`tmdbId`, `title`, `originalTitle`, `releaseDate`, `posterUrl`), 20 kết quả mỗi trang theo thứ tự liên quan của TMDB. Query `q` (1–100 ký tự), `page` (1–500), `language` (`vi-VN` mặc định hoặc `en-US`). Không trả phim người lớn. |
+| `/api/v1/movie-imports/tmdb/:tmdbId` | Một `TmdbMovieDraft`: các trường trên, thêm `synopsis`, `durationMinutes`, `backdropUrl`, `trailerUrl`, `genres`, `unmatchedGenres`, `directorNames`, `castNames`. Query `language` như trên. |
+
+Cách map dữ liệu:
+
+- Thể loại map theo id của TMDB nên đúng với mọi ngôn ngữ, ví dụ Science Fiction (878) thành `Sci-Fi`. Thể loại không có trong `MOVIE_GENRES` nằm ở `unmatchedGenres` để admin tự xem.
+- Thiếu poster, ngày, thời lượng, trailer hay credits thì trả `null` hoặc `[]`. Thời lượng ngoài 1–600 phút, ngày không hợp lệ và đường dẫn ảnh lạ cũng bị bỏ, nên dữ liệu luôn qua được validate của `POST /movies` (chỉ cần thêm `slug`).
+- `castNames` lấy tối đa 20 người theo thứ tự trên credits. `directorNames` lấy người có job `Director`. Tên trùng bị bỏ.
+- `trailerUrl` ưu tiên trailer YouTube chính thức, theo ngôn ngữ trang rồi tiếng Anh.
+- Không điền `ageRating`, vì phân loại của TMDB không tương đương phân loại ở Việt Nam.
+
+Lỗi:
+
+| Mã | HTTP | Khi nào |
+| --- | --- | --- |
+| `MOVIE_IMPORT.NOT_FOUND` | 404 | TMDB không có `tmdbId` này. |
+| `MOVIE_IMPORT.NOT_CONFIGURED` | 503 | Chưa đặt `TMDB_ACCESS_TOKEN`. |
+| `MOVIE_IMPORT.UNAVAILABLE` | 503 | TMDB giới hạn tần suất (429), bảo trì (503) hoặc không kết nối được. FE báo thử lại sau. |
+| `MOVIE_IMPORT.BAD_GATEWAY` | 502 | TMDB trả lỗi 5xx, từ chối token (401) hoặc trả dữ liệu sai dạng. |
+| `MOVIE_IMPORT.TIMEOUT` | 504 | TMDB không trả lời trong `TMDB_TIMEOUT_MS` (mặc định 5000). |
+
+An toàn:
+
+- [TmdbClient](../../apps/api/src/modules/movies/model/tmdb.client.ts) chỉ gọi `https://api.themoviedb.org/3` và không theo redirect. Caller chỉ truyền id số và chuỗi tìm kiếm, axios encode thành query parameter.
+- Token gửi qua header `Authorization`, không nằm trong URL. Lỗi không giữ lỗi axios gốc (có chứa header) và không chép nội dung lỗi của TMDB, chỉ giữ mã HTTP hoặc mã lỗi mạng, nên token không xuất hiện trong response hay log.
+- Hai route dùng chung giới hạn 60 lần mỗi phút cho mỗi admin, cộng với giới hạn chung theo IP.
+
+Test: `npx vitest run test/modules/movies/model/tmdb.client.test.ts test/modules/movies/services/movie-imports.service.test.ts` (client gọi server HTTP giả chạy local) và `npm run test:int -- test/modules/movies/http/movie-imports.routes.int.test.ts` (quyền, validate, mã lỗi, không ghi DB, rate limit).
