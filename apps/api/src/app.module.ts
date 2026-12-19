@@ -1,4 +1,4 @@
-import { createOrdersModule, OrderClaimsReader } from '@/modules/orders';
+import { createOrdersModule, OrderClaimsReader, OrderSeatClaimsReader } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
@@ -24,6 +24,7 @@ import {
   createLayoutModule,
   createRoomsModule,
   createSeatTypesModule,
+  createSeatsModule,
   CatalogVenuesReader,
   PriceListReferencesReader,
   ScheduleRoomsReader,
@@ -40,6 +41,7 @@ import { createPricingModule, SchedulePricingReader } from '@/modules/pricing';
 import {
   createShowtimesModule,
   OnSaleScreeningsReader,
+  PublicScreeningReader,
   ShowtimeUsageReader,
 } from '@/modules/showtimes';
 import {
@@ -99,6 +101,14 @@ export function createRouteGroups({
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
   const quotes = new SchedulePricingReader();
+  const seats = createSeatsModule(
+    db,
+    new PublicScreeningReader(catalogVenues, catalogFilms),
+    showtimeUsage,
+    new OrderSeatClaimsReader(),
+    quotes,
+    auditLogs.auditLogs,
+  );
   const showtimes = createShowtimesModule(
     db,
     {
@@ -151,6 +161,8 @@ export function createRouteGroups({
     ...rooms.routes,
     layouts.routes,
     layouts.versionRoutes,
+    seats.catalogRoutes,
+    seats.routes,
     seatTypes.routes,
     concessions.routes,
     concessions.cinemaRoutes,
