@@ -39,6 +39,16 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.SEAT_TYPEIN_USE]:
     'This seat type is used by room layouts or price lists and cannot be changed or deleted.',
   [ErrorCode.SEAT_TYPENOT_FOUND]: 'This seat type no longer exists. The list was refreshed.',
+  [ErrorCode.ROOMNOT_FOUND]: 'This room no longer exists or is outside your assigned scope.',
+  [ErrorCode.ROOMCODE_TAKEN]: 'This cinema already has a room with that code.',
+  [ErrorCode.ROOMIN_USE]: "Layouts or screenings reference this room, so it can't be deleted.",
+  [ErrorCode.ROOMSCHEDULED]:
+    "This room has running or upcoming screenings, so it can't be deactivated or closed.",
+  [ErrorCode.ROOMCLOSED]: 'This operation is not allowed because the room or its cinema is closed.',
+  [ErrorCode.ROOMINVALID_STATUS_TRANSITION]: 'That status change is not allowed for this room.',
+  [ErrorCode.ROOMNOT_DRAFT]: 'Only draft rooms can be deleted.',
+  [ErrorCode.ROOMNO_PUBLISHED_LAYOUT]: 'Publish a seat layout before activating this room.',
+  [ErrorCode.ROOMEMPTY_LAYOUT]: 'The published layout has no active seats.',
   [ErrorCode.LAYOUTROOM_NOT_FOUND]: 'This room no longer exists.',
   [ErrorCode.LAYOUTDRAFT_NOT_FOUND]: 'This layout draft no longer exists.',
   [ErrorCode.LAYOUTCHANGED]: 'This layout draft was changed elsewhere. Reload it to continue.',
