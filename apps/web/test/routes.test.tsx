@@ -143,6 +143,61 @@ describe('routes', () => {
     vi.unstubAllGlobals();
   });
 
+  it('lazy loads the public cinema detail page at /cinemas/:slug even when signed in as staff', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'staff' },
+      status: 'authenticated',
+    });
+    const fetchMock = vi.fn().mockImplementation((input: string) => {
+      const url = String(input);
+      if (url.includes('/catalog/cinemas/cts-central')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: '11111111-1111-1111-1111-111111111111',
+                slug: 'cts-central',
+                name: 'CTS Central',
+                streetAddress: '720A Dien Bien Phu',
+                ward: 'Ward 22',
+                province: 'Ho Chi Minh City',
+                phone: '028 3899 9999',
+                rooms: [],
+              },
+              message: 'OK',
+              timestamp: '2026-12-19T00:00:00Z',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/cinemas/cts-central');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'CTS Central' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith('/api/v1/catalog/'))).toBe(
+      true,
+    );
+    vi.unstubAllGlobals();
+  });
+
   it.each(['/login', '/register'])(
     'renders the auth page at %s inside the public layout',
     async (path) => {
