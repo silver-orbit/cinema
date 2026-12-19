@@ -81,11 +81,12 @@ export class OrderPaymentService {
   ) {}
 
   async confirm(
-    owner: OrderOwner,
+    owner: OrderOwner | undefined,
     orderId: string,
     version: number,
     requestId?: string,
   ): Promise<OrderPayment> {
+    if (!owner) throw new OrderNotFoundException();
     // Commit the state transition before calling the external payment service.
     const target = await this.preparePayment(owner, orderId, version);
     const paymentExpiresAt = target.paymentExpiresAt.toISOString();

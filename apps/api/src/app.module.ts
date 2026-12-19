@@ -1,5 +1,5 @@
-import { createOrdersModule, OrderClaimsReader } from '@/modules/orders';
-import type { RateLimitStore } from '@repo/backend';
+import { createOrdersModule, OrderClaimsReader, type OrderPayments } from '@/modules/orders';
+import { ServiceUnavailableException, type RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
 import type { Logger } from 'pino';
@@ -36,6 +36,7 @@ import {
   TmdbClient,
 } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
+import { PaymentClient } from '@/modules/payment';
 import { createPricingModule, SchedulePricingReader } from '@/modules/pricing';
 import {
   createShowtimesModule,
@@ -59,6 +60,13 @@ export type RouteGroupsDeps = {
   mailer: AuthMailer & EmailChangeMailer;
   authOptions: Omit<AuthModuleOptions, 'otp' | 'mailer'>;
   tmdb: TmdbClient;
+  payments?: OrderPayments;
+};
+
+const unavailablePayments: OrderPayments = {
+  createLink: async () => {
+    throw new ServiceUnavailableException();
+  },
 };
 
 export function createRouteGroups({
@@ -68,6 +76,7 @@ export function createRouteGroups({
   mailer,
   authOptions,
   tmdb,
+  payments = unavailablePayments,
 }: RouteGroupsDeps) {
   // The readers need only the database, so creating them first avoids cycles between modules.
   const signInMethods = new SignInMethodsReader(db);
@@ -142,6 +151,7 @@ export function createRouteGroups({
       versions,
       pricing: { quote: (trx, screening, seats) => quotes.quoteForOrder(trx, screening, seats) },
     },
+    payments,
     authOptions.allowedOrigins,
     authOptions.rateLimitStore,
   );
@@ -162,6 +172,7 @@ export function createRouteGroups({
     showtimes.catalogRoutes,
     orders.routes,
     orders.createRoutes,
+    orders.paymentRoutes,
     pricing.routes,
     users.adminRoutes,
     users.meRoutes,
@@ -183,12 +194,14 @@ export function createAppModule(
   const accessTokens = new AccessTokenService(config.auth.jwt);
   const otp = new OtpService(new RedisOtpStore(redis), config.auth.otp);
   const notification = new NotificationClient(config.notification, logger);
+  const payments = new PaymentClient(config.payment);
   return {
     routeGroups: createRouteGroups({
       db,
       accessTokens,
       otp,
       mailer: notification,
+      payments,
       authOptions: {
         allowedOrigins: config.app.corsOrigins,
         googleClientId: config.auth.google.clientId,
