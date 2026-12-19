@@ -159,6 +159,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const [submitting, setSubmitting] = useState(false);
   const guestSessionStarted = useRef(false);
   const guestRetried = useRef(false);
+  const inFlight = useRef(false);
 
   // One-time initialisation during render, like the seat page. In edit mode
   // wait until the order query has settled so items can prefill.
@@ -337,9 +338,14 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   };
 
   const submitCreate = async () => {
-    if (sessionStatus === 'unauthenticated' && !guestSessionStarted.current) {
-      await startGuestSession();
-      guestSessionStarted.current = true;
+    try {
+      if (sessionStatus === 'unauthenticated' && !guestSessionStarted.current) {
+        await startGuestSession();
+        guestSessionStarted.current = true;
+      }
+    } catch (error) {
+      setActionError({ message: getErrorMessage(error) });
+      return;
     }
     let payload;
     try {
@@ -424,13 +430,17 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   };
 
   const onSubmit = async () => {
-    if (!canSubmit) return;
+    // ref guard: `submitting` state lags one render, so two fast clicks could
+    // both enter before it flips.
+    if (!canSubmit || inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     setActionError(null);
     try {
       if (editMode) await submitEdit();
       else await submitCreate();
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };

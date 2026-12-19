@@ -736,4 +736,48 @@ describe('OrderWizardPage edit mode', () => {
     );
     expect(screen.getAllByRole('button', { name: 'Save changes' })[0]).toBeDisabled();
   });
+
+  it('shows the rate-limit error when guest-session fails and skips POST /orders', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [`POST ${GUEST_URL}`]: () =>
+          new Response(
+            JSON.stringify({ success: false, code: 'TOO_MANY_REQUESTS', message: 'Slow down' }),
+            {
+              status: 429,
+              headers: { 'content-type': 'application/json', 'Retry-After': '30' },
+            },
+          ),
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    const submit = screen.getAllByRole('button', { name: 'Create order' })[0];
+    fireEvent.click(submit);
+    expect(
+      await screen.findByText('Too many requests. Try again in 30 seconds.'),
+    ).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL)).toHaveLength(0);
+    await waitFor(() => expect(submit).toBeEnabled());
+
+    // next submit retries the guest session, then succeeds
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    fireEvent.click(submit);
+    await screen.findByText('checkout stub');
+    const guests = calls.filter((c) => c.path === GUEST_URL);
+    expect(guests.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('sends exactly one POST for two fast clicks on submit', async () => {
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    await renderLoaded();
+    fillContact();
+    const submit = screen.getAllByRole('button', { name: 'Create order' })[0];
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await screen.findByText('checkout stub');
+    expect(calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL)).toHaveLength(1);
+  });
 });

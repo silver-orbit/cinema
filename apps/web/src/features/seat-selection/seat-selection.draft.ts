@@ -49,6 +49,18 @@ export function updateSeatDraft(showtimeId: string, patch: SeatDraftPatch): void
     const current = readSeatDraft(showtimeId);
     const next: SeatDraft = current ?? { showtimeId, seatIds: [], savedAt: 0 };
     const merged = { ...next };
+    // Flow switch: a patch that sets a different orderId (or clears it for a
+    // fresh non-edit flow) must not inherit the previous flow's state.
+    if (
+      'orderId' in patch &&
+      current !== null &&
+      (patch.orderId ?? undefined) !== current.orderId
+    ) {
+      if (!('concessions' in patch)) delete merged.concessions;
+      if (!('contact' in patch)) delete merged.contact;
+      if (!('idempotency' in patch)) delete merged.idempotency;
+      if (!('version' in patch)) delete merged.version;
+    }
     for (const [field, value] of Object.entries(patch)) {
       if (value === null) {
         delete merged[field as keyof SeatDraft];
