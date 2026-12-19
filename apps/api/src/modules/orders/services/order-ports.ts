@@ -1,3 +1,4 @@
+import type { CreatePaymentBody, CreatePaymentDto } from '@repo/backend';
 import type { Knex } from 'knex';
 import type {
   CatalogFilms,
@@ -6,6 +7,11 @@ import type {
   Showtime,
 } from '@/modules/showtimes';
 import type { OrderSeat } from '../model/orders.model';
+
+export type OrderPaymentRequest = CreatePaymentBody & { requestId?: string };
+export interface OrderPayments {
+  createLink(input: OrderPaymentRequest): Promise<CreatePaymentDto>;
+}
 
 export type SelectedSeat = Omit<OrderSeat, 'unitAmount'>;
 export type VenueKeys = Pick<Showtime, 'cinemaId' | 'roomId' | 'layoutId'>;

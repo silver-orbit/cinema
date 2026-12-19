@@ -9,6 +9,7 @@ import { userQueryKeys } from '@/features/users/users.queries';
 const ADMIN_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const CINEMA_ID = '44444444-4444-4444-8444-444444444444';
+const CINEMA_2_ID = '66666666-6666-4666-8666-666666666666';
 const CLOSED_CINEMA_ID = '55555555-5555-4555-8555-555555555555';
 
 const adminSessionUser: Me = {
@@ -71,6 +72,14 @@ const openCinema = {
   status: 'active',
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
+};
+
+const openCinema2 = {
+  ...openCinema,
+  id: CINEMA_2_ID,
+  name: 'CTS Riverside Ha Noi',
+  slug: 'cts-riverside-ha-noi',
+  province: 'Ha Noi',
 };
 
 const closedCinema = {
@@ -178,6 +187,7 @@ describe('UserDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Edit profile' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change role' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ban user' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reassign cinema' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reset password' })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -733,5 +743,98 @@ describe('UserDetailPage', () => {
     expect(
       await within(dialog).findByText('Only employee passwords can be reset by an admin.'),
     ).toBeInTheDocument();
+  });
+
+  it('reassigns cinema for a staff/manager with confirmation, updates detail & list caches, and handles USER.CINEMA_NOT_FOUND', async () => {
+    let currentUserRecord: UserAdmin = { ...staffUser };
+    const putBodies: unknown[] = [];
+    let failFirstPut = true;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+          return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
+        }
+        if (url.includes(`/cinemas/${CINEMA_2_ID}`)) {
+          return Promise.resolve(jsonResponse({ success: true, data: openCinema2 }));
+        }
+        if (url.includes('/cinemas?')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: [openCinema, openCinema2, closedCinema],
+              meta: {
+                page: 1,
+                limit: 6,
+                total: 3,
+                totalPages: 1,
+                hasNextPage: false,
+                hasPreviousPage: false,
+              },
+            }),
+          );
+        }
+        if (init?.method === 'PUT' && url.endsWith(`/users/${USER_ID}/cinema`)) {
+          const parsed = JSON.parse(String(init.body)) as { cinemaId: string };
+          putBodies.push(parsed);
+          if (failFirstPut) {
+            failFirstPut = false;
+            return Promise.resolve(
+              jsonResponse(
+                { success: false, code: 'USER.CINEMA_NOT_FOUND', message: 'Cinema closed' },
+                404,
+              ),
+            );
+          }
+          currentUserRecord = { ...currentUserRecord, cinemaId: parsed.cinemaId };
+          return Promise.resolve(jsonResponse({ success: true, data: currentUserRecord }));
+        }
+        return Promise.resolve(jsonResponse({ success: true, data: currentUserRecord }));
+      }),
+    );
+
+    const { queryClient } = renderAt(`/admin/users/${USER_ID}`);
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    expect(await screen.findByRole('heading', { name: 'Linh Nguyen' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reassign cinema' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reassign cinema' });
+
+    // Closed cinema is disabled; picking current cinema keeps submit disabled.
+    expect(await within(dialog).findByRole('radio', { name: /CTS Closed Branch/ })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /CTS Landmark 81/ }));
+    expect(within(dialog).getByRole('button', { name: 'Reassign cinema' })).toBeDisabled();
+
+    // Select CTS Riverside Ha Noi -> submit opens confirmation dialog (no PUT yet).
+    fireEvent.click(within(dialog).getByRole('radio', { name: /CTS Riverside Ha Noi/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reassign cinema' }));
+
+    const confirmDialog = await screen.findByRole('dialog', {
+      name: 'Reassign cinema for Linh Nguyen?',
+    });
+    expect(putBodies).toHaveLength(0);
+
+    // First confirm returns 404 USER.CINEMA_NOT_FOUND -> clear error shown and selection kept.
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Confirm reassignment' }));
+    expect(
+      await within(dialog).findByText('The selected cinema does not exist or is closed.'),
+    ).toBeInTheDocument();
+
+    // Retry confirm -> 200 OK -> dialog closes, detail updates to CTS Riverside Ha Noi, list invalidated.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reassign cinema' }));
+    const confirmDialog2 = await screen.findByRole('dialog', {
+      name: 'Reassign cinema for Linh Nguyen?',
+    });
+    fireEvent.click(within(confirmDialog2).getByRole('button', { name: 'Confirm reassignment' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Reassign cinema' })).not.toBeInTheDocument();
+    });
+    expect(putBodies).toEqual([{ cinemaId: CINEMA_2_ID }, { cinemaId: CINEMA_2_ID }]);
+    expect(await screen.findByText(/CTS Riverside Ha Noi/)).toBeInTheDocument();
+    expect(screen.getByText(CINEMA_2_ID)).toBeInTheDocument();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: userQueryKeys.lists() });
+    expect(mockUpdateSessionUser).not.toHaveBeenCalled();
   });
 });

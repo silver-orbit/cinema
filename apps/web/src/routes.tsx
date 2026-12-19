@@ -32,6 +32,13 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'cinemas/:slug',
+            lazy: () =>
+              import('@/features/public/cinema-detail-page').then((m) => ({
+                Component: m.CinemaDetailPage,
+              })),
+          },
+          {
             path: 'login',
             lazy: () =>
               import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
@@ -88,6 +95,13 @@ export const routes: RouteObject[] = [
             lazy: () =>
               import('@/features/movies/movies-page').then((m) => ({
                 Component: m.MoviesPage,
+              })),
+          },
+          {
+            path: 'showtimes',
+            lazy: () =>
+              import('@/features/showtimes/showtimes-page').then((m) => ({
+                Component: m.ShowtimesPage,
               })),
           },
           {

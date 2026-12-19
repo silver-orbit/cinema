@@ -93,3 +93,21 @@ export const orderReceiptSchema = checkoutSchema.pick({
   expiresAt: true,
 });
 export type OrderReceipt = z.infer<typeof orderReceiptSchema>;
+
+export const confirmOrderPaymentSchema = z.strictObject({
+  version: z.int().positive(),
+});
+export type ConfirmOrderPayment = z.infer<typeof confirmOrderPaymentSchema>;
+
+export const orderPaymentSchema = z.object({
+  paymentId: z.uuid(),
+  checkoutUrl: z.url({ protocol: /^https?$/ }),
+  paymentExpiresAt: z.iso.datetime(),
+});
+export type OrderPayment = z.infer<typeof orderPaymentSchema>;
+
+export const ORDER_PAYMENT_FIXTURE: OrderPayment = {
+  paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
+  checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+  paymentExpiresAt: '2026-12-19T10:05:00.000Z',
+};

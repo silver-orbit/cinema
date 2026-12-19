@@ -118,7 +118,7 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 
 ## Hợp đồng API checkout
 
-**Trạng thái triển khai**. #147 có schema, repository, hàm nghiệp vụ và fixture. #148 cấp phiên guest và tạo đơn. #150 đọc hóa đơn. Sửa, hủy và thanh toán là hợp đồng dự kiến của #149 và #152. Chỉ các route đã đăng ký mới xuất hiện trong OpenAPI. Đường dẫn bỏ tiền tố `/api/v1`.
+**Trạng thái triển khai**. #147 có schema, repository, hàm nghiệp vụ và fixture. #148 cấp phiên guest và tạo đơn. #150 đọc hóa đơn. Sửa và hủy đơn thuộc #149. Xác nhận thanh toán thuộc #152. Chỉ các route đã đăng ký mới xuất hiện trong OpenAPI. Đường dẫn bỏ tiền tố `/api/v1`.
 
 | Method | Route | Hành vi dự kiến |
 | --- | --- | --- |
@@ -126,8 +126,17 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 | POST | `/orders` | Nhận `createOrderSchema` và Idempotency-Key. Tạo đơn cùng các dòng, giữ ghế một lần. 201 khi tạo mới |
 | GET | `/orders/:id` | **Đã có (#150).** Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
 | PATCH | `/orders/:id` | Nhận `editOrderSchema` gồm version, toàn bộ seatIds, concessions và contact tùy chọn. Bỏ contact để giữ thông tin cũ. Không cho đổi suất |
-| DELETE | `/orders/:id` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
+| DELETE | `/orders/:id?version=2` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
 | POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry |
+
+### Sửa và hủy đơn (#149)
+
+Hai route dùng cùng phiên customer hoặc guest với bước tạo đơn, bắt buộc Origin hợp lệ. PATCH và DELETE có bộ đếm độc lập trong 5 phút, mỗi thao tác tối đa 5 lần theo chủ đơn và 10 lần theo IP.
+
+- `PATCH /orders/:id` gửi version hiện tại cùng **toàn bộ** seatIds và concessions. Gửi [] để bỏ hết bắp nước. Bỏ contact nếu giữ thông tin cũ. Server tính lại giá dưới khóa và trả 200 theo checkoutSchema. Giữ nguyên ID, khóa retry và hạn đơn. Một thay đổi thực tế tăng version một lần. Đổi thứ tự danh sách không làm tăng version.
+- `DELETE /orders/:id?version=2` lấy version từ hóa đơn đang hiển thị. Hủy thành công trả 204, giữ lịch sử và nhả toàn bộ ghế. Chủ đơn gửi lại yêu cầu hủy đã thành công vẫn nhận 204.
+- Thiếu version trả 400. Sai chủ đơn trả 404. Nếu nhận 409 ORDER.VERSION_CONFLICT, tải lại hóa đơn và yêu cầu khách xác nhận thao tác mới. Không tự retry hủy với version mới. Đơn hết hạn hoặc đã chuyển thanh toán trả 409.
+- Nếu đổi A1 thành B1 mà B1 đã bị chiếm, toàn bộ thay đổi rollback. Chỉ sau commit thì khách khác mới đặt lại được A1.
 
 ### Tạo đơn (#148)
 
@@ -200,6 +209,10 @@ Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, ph
 - **Giới hạn:** 120 lần mỗi phút theo user hoặc IP.
 - **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/checkout.routes.int.test.ts).
 
+## Giá thay đổi khi xác nhận
+
+Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link PayOS trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
+
 ## Tích hợp Payment và nhận tại quầy
 
 Gọi Payment sau khi commit, dùng `paymentExpiresAt` cho hạn link. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
@@ -211,3 +224,11 @@ Sprint 3 dùng mã hóa đơn để tra cứu tại quầy. Hai thao tác giao t
 1. [Đổi danh mục](../../apps/api/src/db/migrations/20261218000000_rename_concessions.ts) giữ ID, giá riêng theo rạp, dữ liệu audit cũ và gán loại combo cho sản phẩm cũ. Không sửa migration đã chạy. Rollback bị chặn khi đã có sản phẩm lẻ hoặc audit mới.
 2. Tạo ba bảng đơn cùng khóa ghép, kiểm tra trùng tên và layout của suất đã công bố. Không sinh trước dòng ghế. Rollback bị chặn khi đã có đơn. Hai migration cần chạy theo thứ tự, trong transaction và có thời gian bảo trì khi đổi tên bảng.
 3. Chạy `npm run test:int -w apps/api -- test/modules/orders test/db/migrations/create_orders`. [Fixture](../../apps/api/test/support/factories/orders.ts) tạo catalog trên schema riêng. Dùng `seedCheckout` với cùng dữ liệu để tái sử dụng đơn pending hoặc expired. [Test repository](../../apps/api/test/modules/orders/model/orders.repository.int.test.ts) kiểm tra tranh ghế, nhả ghế, quyền đọc và rollback.
+
+## Dọn đơn hết hạn
+
+API bật `JOBS_ENABLED=true` ngoài test. `ORDER_EXPIRATION_INTERVAL_MS` mặc định 15000 (tối thiểu 1000), `ORDER_EXPIRATION_BATCH_SIZE` mặc định 50 (1–1000 suất). Khi dùng Compose thêm tiền tố `API_` cho ba biến này. Mỗi lượt tìm các suất có đơn đến hạn theo giờ DB, ưu tiên hạn cũ nhất. Mỗi suất dùng transaction riêng với FOR UPDATE SKIP LOCKED. Suất bận được thử lại ở lượt sau, lỗi một suất không dừng cả lô. Xem số suất ứng viên, số đơn đã nhả, suất bỏ qua, lỗi và thời gian trong log.
+
+Chỉ dọn pending và pending_payment theo expiresAt, bao gồm phút đối soát. Không gọi Payment trong transaction. Seat map và GET tính hiệu lực theo giờ DB. POST và PATCH dọn khi ghi nên vẫn hoạt động khi scheduler dừng. Nếu chuyển sang queue, tắt scheduler trong API và dùng lại runBatch hoặc expireScreening từ worker. Mỗi lần chạy đều khóa và kiểm lại hạn.
+
+Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm test -w packages/backend -- jobs`.

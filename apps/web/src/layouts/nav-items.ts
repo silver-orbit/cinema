@@ -8,7 +8,7 @@ export type NavItem =
 export const navItems: NavItem[] = [
   { label: 'Now Showing', to: '/movies?status=now_showing' },
   { label: 'Coming Soon', to: '/movies?status=coming_soon' },
-  { label: 'Showtimes', disabled: true },
+  { label: 'Showtimes', to: '/showtimes' },
   { label: 'Cinemas', to: '/cinemas' },
   { label: 'Genres', disabled: true },
   { label: 'My Tickets', disabled: true, badge: 'TICKET' },

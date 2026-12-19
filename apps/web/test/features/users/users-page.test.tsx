@@ -145,6 +145,30 @@ describe('UsersPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows New employee link to /admin/users/new when signed in as admin with users:create', async () => {
+    const sessionModule = await import('@/features/auth/session');
+    const spy = vi.spyOn(sessionModule, 'useSession').mockReturnValue({
+      status: 'authenticated',
+      user: {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        email: 'admin@cinema.local',
+        fullName: 'System Admin',
+        phone: null,
+        dateOfBirth: null,
+        role: 'admin',
+        cinemaId: null,
+        emailVerified: true,
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    });
+    mockApi();
+    renderAt('/admin/users?role=staff');
+
+    const newLink = await screen.findByRole('link', { name: 'New employee' });
+    expect(newLink).toHaveAttribute('href', '/admin/users/new');
+    spy.mockRestore();
+  });
+
   it('preserves role and status filters when navigating across pages', async () => {
     const fetchMock = mockApi((url) => {
       const parsed = new URL(url, 'http://localhost');
