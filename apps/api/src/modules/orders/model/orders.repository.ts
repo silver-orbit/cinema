@@ -2,10 +2,12 @@ import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { orderTotal } from './order-total';
 import type {
+  ConfirmOrderPaymentWindow,
   NewOrder,
   Order,
   OrderOwner,
   OrderDetail,
+  OrderLines,
   OrderSeat,
   OrderConcession,
 } from './orders.model';
@@ -44,14 +46,7 @@ function owned(db: Db, owner: OrderOwner) {
   return db('orders').where({ user_id: owner.userId, guest_session_hash: owner.guestSessionHash });
 }
 
-/** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
-async function readOwned(
-  trx: Knex.Transaction,
-  id: string,
-  owner: OrderOwner,
-): Promise<OrderDetail | undefined> {
-  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
-  if (!order) return undefined;
+async function readLines(trx: Knex.Transaction, id: string): Promise<OrderLines> {
   const seats = await trx('order_seats')
     .where({ order_id: id })
     .orderBy('seat_label')
@@ -72,7 +67,18 @@ async function readOwned(
       'quantity',
       'unit_amount as unitAmount',
     );
-  return { ...order, seats, concessions };
+  return { seats, concessions };
+}
+
+/** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
+async function readOwned(
+  trx: Knex.Transaction,
+  id: string,
+  owner: OrderOwner,
+): Promise<OrderDetail | undefined> {
+  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+  if (!order) return undefined;
+  return { ...order, ...(await readLines(trx, id)) };
 }
 
 export class OrdersRepository {
@@ -121,6 +127,50 @@ export class OrdersRepository {
       isolationLevel: 'repeatable read',
       readOnly: true,
     });
+  }
+
+  findOwnedInTrx(
+    trx: Knex.Transaction,
+    id: string,
+    owner: OrderOwner,
+  ): Promise<OrderDetail | undefined> {
+    return readOwned(trx, id, owner);
+  }
+
+  /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
+  async lockOwnedDetail(
+    trx: Knex.Transaction,
+    id: string,
+    owner: OrderOwner,
+  ): Promise<OrderDetail | undefined> {
+    const order = await owned(trx, owner)
+      .where({ id })
+      .forUpdate()
+      .first<Order | undefined>(columns);
+    if (!order) return undefined;
+    return { ...order, ...(await readLines(trx, id)) };
+  }
+
+  /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
+  async confirmPending(
+    trx: Knex.Transaction,
+    id: string,
+    owner: OrderOwner,
+    version: number,
+    window: ConfirmOrderPaymentWindow,
+  ): Promise<Order | undefined> {
+    const [order] = await owned(trx, owner)
+      .where({ id, version, status: 'pending' })
+      .update({
+        status: 'pending_payment',
+        version: trx.raw('version + 1'),
+        confirmed_at: window.confirmedAt,
+        payment_expires_at: window.paymentExpiresAt,
+        expires_at: window.expiresAt,
+        updated_at: trx.raw('clock_timestamp()'),
+      })
+      .returning<Order[]>(columns);
+    return order;
   }
 
   /**
