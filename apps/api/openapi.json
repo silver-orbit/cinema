@@ -162,6 +162,14 @@
           "SHOWTIME.FORMAT_MISMATCH",
           "SHOWTIME.MISSING_PRICE",
           "ORDER.NOT_FOUND",
+          "ORDER.GUEST_SESSION_REQUIRED",
+          "ORDER.SEAT_UNAVAILABLE",
+          "ORDER.ALREADY_OPEN",
+          "ORDER.IDEMPOTENCY_CONFLICT",
+          "ORDER.SALES_CLOSED",
+          "ORDER.INVALID_SEAT",
+          "ORDER.CONCESSION_UNAVAILABLE",
+          "ORDER.INVALID_TOTAL",
           "AUTH.INVALID_CREDENTIALS",
           "AUTH.EMAIL_NOT_VERIFIED",
           "AUTH.ACCOUNT_BANNED",
@@ -183,6 +191,10 @@
         "properties": {
           "field": {
             "type": "string"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
           },
           "message": {
             "type": "string"
@@ -4175,6 +4187,73 @@
               "totalAmount",
               "screening",
               "items"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "OrderReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bookingCode": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "pending_payment",
+                  "paid",
+                  "expired",
+                  "cancelled"
+                ]
+              },
+              "totalAmount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "orderId",
+              "bookingCode",
+              "version",
+              "status",
+              "totalAmount",
+              "expiresAt"
             ]
           },
           "message": {
@@ -12933,7 +13012,7 @@
       "get": {
         "operationId": "getOrderCheckout",
         "summary": "Read the current bill of my order (customer or guest)",
-        "description": "A signed-in customer reads with the Bearer token; a guest reads with the `guest_session` cookie set by POST /orders. The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. Amounts and lines come from what the order saved, not current prices. status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. Always sent with Cache-Control: no-store. Reads only.",
+        "description": "A signed-in customer reads with the Bearer token; a guest reads with the `guest_session` cookie set by POST /orders/guest-session. The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. Amounts and lines come from what the order saved, not current prices. status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. Always sent with Cache-Control: no-store. Reads only.",
         "tags": [
           "Orders"
         ],
@@ -12956,10 +13035,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Guest checkout session set by POST /orders"
+              "description": "Guest checkout session set by POST /orders/guest-session"
             },
             "required": false,
-            "description": "Guest checkout session set by POST /orders",
+            "description": "Guest checkout session set by POST /orders/guest-session",
             "name": "guest_session",
             "in": "cookie"
           }
@@ -12997,6 +13076,296 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/guest-session": {
+      "post": {
+        "operationId": "startGuestSession",
+        "summary": "Initialize a guest checkout session before creating an order",
+        "description": "Requires an allowed Origin. Keeps an existing valid cookie. No seats are reserved.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string",
+                  "description": "guest_session, HttpOnly, Secure, SameSite=Lax, valid for 24 hours"
+                },
+                "required": false,
+                "description": "guest_session, HttpOnly, Secure, SameSite=Lax, valid for 24 hours"
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "post": {
+        "operationId": "createOrder",
+        "summary": "Create a pending bill and reserve its seats",
+        "description": "Requires an allowed Origin and a customer Bearer token or guest_session cookie. Select up to 8 seats and 20 portions in total. The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Reuse this UUID for retries of the same order."
+            },
+            "required": true,
+            "description": "Reuse this UUID for retries of the same order.",
+            "name": "idempotency-key",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "seatIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 8
+                  },
+                  "concessions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "concessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "concessionId",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "contact": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "email"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "seatIds",
+                  "concessions",
+                  "contact",
+                  "showtimeId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
             "content": {
               "application/json": {
                 "schema": {

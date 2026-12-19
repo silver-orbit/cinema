@@ -108,21 +108,26 @@ it('normalizes contact email before hashing a retry', () => {
   ).toEqual(input.contact);
 });
 
-it('limits distinct products and quantity per product on create and edit', () => {
-  const item = () => ({ concessionId: randomUUID(), quantity: 20 });
-  const concessions = Array.from({ length: 20 }, item);
-  const selection = { seatIds: input.seatIds, concessions };
-  expect(createOrderSchema.safeParse({ ...input, ...selection }).success).toBe(true);
-  expect(editOrderSchema.safeParse({ version: 1, ...selection }).success).toBe(true);
-  for (const invalid of [[...concessions, item()], [{ ...item(), quantity: 21 }]]) {
-    expect(createOrderSchema.safeParse({ ...input, concessions: invalid }).success).toBe(false);
+it.each([[20], [10, 10], [1, 19], [], [7, 6, 7]].map((quantities) => ({ quantities })))(
+  'accepts up to 20 portions for one seat ($quantities)',
+  ({ quantities }) => {
+    const concessions = quantities.map((quantity) => ({ concessionId: randomUUID(), quantity }));
+    const selection = { seatIds: [seat.seatId], concessions };
+    expect(createOrderSchema.safeParse({ ...input, ...selection }).success).toBe(true);
+    expect(editOrderSchema.safeParse({ version: 1, ...selection }).success).toBe(true);
+  },
+);
+it('rejects more than 20 portions across different products on create, edit and write', () => {
+  for (const quantities of [[21], [10, 11], Array(21).fill(1) as number[]]) {
+    const concessions = quantities.map((quantity) => ({ concessionId: randomUUID(), quantity }));
+    expect(createOrderSchema.safeParse({ ...input, concessions }).success).toBe(false);
     expect(
-      editOrderSchema.safeParse({ ...selection, version: 1, concessions: invalid }).success,
+      editOrderSchema.safeParse({ version: 1, seatIds: input.seatIds, concessions }).success,
     ).toBe(false);
     expect(() =>
       orderTotal({
         seats: [seat],
-        concessions: invalid.map((row) => ({ ...row, concessionName: 'Cola', unitAmount: 1 })),
+        concessions: concessions.map((row) => ({ ...row, concessionName: 'Cola', unitAmount: 1 })),
       }),
     ).toThrow(RangeError);
   }

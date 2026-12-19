@@ -58,3 +58,7 @@ Hai request cùng gửi một mã đúng thì chỉ một request qua; hai reque
 - Tạo mã sau khi transaction tạo user đã commit, rồi gửi mail.
 - Redis không phản hồi khi gửi hoặc kiểm mã: trả `SERVICE_UNAVAILABLE` (503).
 - Gửi lại mã đặt `attempts` về 0. Thời gian chờ 60 giây và rate limit trên endpoint nhập mã giữ cho việc đoán mã không khả thi.
+
+### Giới hạn đặt vé
+
+Trong cửa sổ 5 phút, `orders-guest-ip` cho phép 10 lần cấp hoặc kiểm tra phiên guest mỗi IP. `orders-create-ip` giới hạn 10 lần gửi đơn mỗi IP, `orders-create-owner` giới hạn 5 lần theo ID customer hoặc hash phiên guest. Middleware chạy trước validation nên yêu cầu sai cũng có thể bị tính. Không dùng token thô làm khóa Redis. PostgreSQL chịu trách nhiệm chống trùng ghế kể cả khi bộ đếm không khả dụng. Xem [luồng đặt vé](../feature/orders.md#tạo-đơn-148).

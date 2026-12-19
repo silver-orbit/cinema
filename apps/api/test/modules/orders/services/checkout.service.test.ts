@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { resolveOwner } from '@/modules/orders/http/checkout.controller';
+import { resolveOwner } from '@/modules/orders/http/order-owner';
 import type { OrderDetail } from '@/modules/orders/model/orders.model';
 import { CheckoutService } from '@/modules/orders/services/checkout.service';
 import { newGuestSession } from '@/modules/orders/services/order-identity';

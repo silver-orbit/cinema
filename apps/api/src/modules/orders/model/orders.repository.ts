@@ -78,6 +78,40 @@ async function readOwned(
 export class OrdersRepository {
   constructor(private readonly db: Db) {}
 
+  // Serialize retries even when two requests with the same key target different screenings.
+  async lockRetry(trx: Knex.Transaction, owner: OrderOwner, key: string) {
+    await trx.raw(
+      "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':orders:' || ?::text),hashtext(?::text))",
+      [owner.userId ?? owner.guestSessionHash, key],
+    );
+  }
+
+  async now(trx: Knex.Transaction) {
+    const { rows } = await trx.raw<{ rows: { now: Date }[] }>('SELECT clock_timestamp() AS now');
+    return rows[0]!.now;
+  }
+
+  findOpen(trx: Knex.Transaction, owner: OrderOwner, showtimeId: string) {
+    return owned(trx, owner)
+      .where({ showtime_id: showtimeId })
+      .whereIn('status', ['pending', 'pending_payment'])
+      .first<{ id: string } | undefined>('id');
+  }
+
+  occupiedSeats(
+    trx: Knex.Transaction,
+    showtimeId: string,
+    ids: readonly string[],
+    excludeOrderId?: string,
+  ) {
+    const query = trx('order_seats')
+      .where({ showtime_id: showtimeId })
+      .whereNull('released_at')
+      .whereIn('seat_id', ids);
+    if (excludeOrderId) query.whereNot('order_id', excludeOrderId);
+    return query.orderBy('seat_id').pluck<string[]>('seat_id');
+  }
+
   findRetry(trx: Knex.Transaction, owner: OrderOwner, key: string) {
     return owned(trx, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
   }
@@ -101,11 +135,7 @@ export class OrdersRepository {
       async (trx) => {
         const order = await readOwned(trx, id, owner);
         if (!order) return undefined;
-        const clock = await trx
-          .select(trx.raw('clock_timestamp() as now'))
-          .first<{ now: Date } | undefined>();
-        if (!clock) throw new Error('Database clock query returned no row');
-        return { order, now: clock.now };
+        return { order, now: await this.now(trx) };
       },
       { isolationLevel: 'repeatable read', readOnly: true },
     );

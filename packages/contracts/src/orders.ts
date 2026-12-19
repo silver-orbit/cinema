@@ -9,8 +9,11 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const MAX_ORDER_SEATS = 8;
-export const MAX_ORDER_CONCESSIONS = 20;
-export const MAX_CONCESSION_QUANTITY = 20;
+export const MAX_ORDER_PORTIONS = 20;
+
+export function countPortions(items: readonly { quantity: number }[]) {
+  return items.reduce((sum, item) => sum + item.quantity, 0);
+}
 const amount = z.int().nonnegative().max(2_147_483_647);
 const id = z.uuid().toLowerCase();
 const name = z
@@ -27,10 +30,8 @@ export const orderSelectionSchema = z.strictObject({
     .max(MAX_ORDER_SEATS)
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate seat'),
   concessions: z
-    .array(
-      z.strictObject({ concessionId: id, quantity: z.int().min(1).max(MAX_CONCESSION_QUANTITY) }),
-    )
-    .max(MAX_ORDER_CONCESSIONS)
+    .array(z.strictObject({ concessionId: id, quantity: z.int().positive() }))
+    .refine((items) => countPortions(items) <= MAX_ORDER_PORTIONS, 'At most 20 portions per order')
     .refine(
       (items) => new Set(items.map((item) => item.concessionId)).size === items.length,
       'Duplicate concession',
@@ -82,3 +83,13 @@ export const checkoutSchema = z.object({
   ),
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
+
+export const orderReceiptSchema = checkoutSchema.pick({
+  orderId: true,
+  bookingCode: true,
+  version: true,
+  status: true,
+  totalAmount: true,
+  expiresAt: true,
+});
+export type OrderReceipt = z.infer<typeof orderReceiptSchema>;
