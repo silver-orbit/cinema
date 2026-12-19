@@ -111,6 +111,13 @@ export const routes: RouteObject[] = [
                 Component: m.PublicMovieDetailPage,
               })),
           },
+          {
+            path: 'showtimes/:id/seats',
+            lazy: () =>
+              import('@/features/seat-selection/seat-selection-page').then((m) => ({
+                Component: m.SeatSelectionPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
