@@ -1,0 +1,111 @@
+import { z } from 'zod';
+import type { CinemaConcession, UpsertCinemaConcessionRequest } from '@/api/generated/model';
+import { isUuid } from '@/features/cinemas/cinema.schema';
+import { CONCESSION_MAX_PRICE } from '@/features/concessions/concession.schema';
+
+export const CINEMA_CONCESSIONS_PAGE_SIZE = 20;
+
+export const PRICE_MODES = ['inherit', 'override'] as const;
+export type PriceMode = (typeof PRICE_MODES)[number];
+
+export const cinemaConcessionFormSchema = z
+  .object({
+    concessionId: z.string().refine((v) => isUuid(v), 'Select a concession item'),
+    priceMode: z.enum(PRICE_MODES),
+    priceOverride: z.string().trim(),
+    active: z.boolean(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.priceMode !== 'override') return;
+
+    const value = data.priceOverride;
+    if (value.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priceOverride'],
+        message: 'Enter a custom price in VND (0 is valid for free items)',
+      });
+      return;
+    }
+    if (value.startsWith('-')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priceOverride'],
+        message: 'Price override must be a non-negative whole number in VND',
+      });
+      return;
+    }
+    if (/[.,]/.test(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priceOverride'],
+        message: 'Price override must be a whole number in VND without decimals',
+      });
+      return;
+    }
+    if (!/^\d+$/.test(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priceOverride'],
+        message: 'Enter a whole number in VND (digits only)',
+      });
+      return;
+    }
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed > CONCESSION_MAX_PRICE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priceOverride'],
+        message: `Price override must be at most ${CONCESSION_MAX_PRICE.toLocaleString('en-US')} VND`,
+      });
+    }
+  });
+
+export type CinemaConcessionFormValues = z.infer<typeof cinemaConcessionFormSchema>;
+
+export const EMPTY_CINEMA_CONCESSION_VALUES: CinemaConcessionFormValues = {
+  concessionId: '',
+  priceMode: 'inherit',
+  priceOverride: '',
+  active: true,
+};
+
+export function offeringToFormValues(offering: CinemaConcession): CinemaConcessionFormValues {
+  return {
+    concessionId: offering.concessionId,
+    priceMode: offering.priceOverride === null ? 'inherit' : 'override',
+    priceOverride: offering.priceOverride === null ? '' : String(offering.priceOverride),
+    active: offering.active,
+  };
+}
+
+/**
+ * Builds the `PUT /cinemas/:id/concessions/:concessionId` payload:
+ * `priceOverride: null` inherits the catalog price; `0` is a valid free override.
+ */
+export function toUpsertCinemaConcessionRequest(
+  values: Pick<CinemaConcessionFormValues, 'priceMode' | 'priceOverride' | 'active'>,
+): UpsertCinemaConcessionRequest {
+  return {
+    active: values.active,
+    priceOverride: values.priceMode === 'inherit' ? null : Number(values.priceOverride.trim()),
+  };
+}
+
+export function hasCinemaConcessionChanges(
+  current: Pick<CinemaConcession, 'active' | 'priceOverride'>,
+  values: Pick<CinemaConcessionFormValues, 'priceMode' | 'priceOverride' | 'active'>,
+): boolean {
+  if (values.active !== current.active) return true;
+  if (values.priceMode === 'inherit') return current.priceOverride !== null;
+  const trimmed = values.priceOverride.trim();
+  if (!/^\d+$/.test(trimmed)) return true;
+  return Number(trimmed) !== current.priceOverride;
+}
+
+export function parseCinemaConcessionsPage(params: URLSearchParams): number {
+  const raw = params.get('page');
+  if (!raw || !/^\d+$/.test(raw)) return 1;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : 1;
+}

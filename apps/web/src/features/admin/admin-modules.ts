@@ -2,6 +2,7 @@ import { can, type Permission, type Role } from '@repo/contracts';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
 import { auditLogsModule } from '@/features/audit-logs/audit-logs.module';
 import { cinemaDetailRoute, cinemasModule } from '@/features/cinemas/cinemas.module';
+import { cinemaConcessionsRoute } from '@/features/concessions/cinema-concessions.route';
 import { concessionsModule } from '@/features/concessions/concessions.module';
 import {
   movieDetailRoute,
@@ -30,6 +31,7 @@ export const adminRoutes: AdminRoute[] = [
   movieDetailRoute,
   movieVersionsRoute,
   cinemaDetailRoute,
+  cinemaConcessionsRoute,
 ];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */
