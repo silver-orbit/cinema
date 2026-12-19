@@ -1,10 +1,19 @@
 import type { Knex } from 'knex';
 import type { SchedulePricing, ScheduleSeatType, ScreeningPriceInput } from '@/modules/showtimes';
+import { lockPriceCoverage, sharePriceCoverage } from '../model/price-coverage.lock';
 import { PriceListsRepository } from '../model/price-lists.repository';
 import { MissingPriceException } from '../pricing.errors';
 import { calculateSeatPrice } from './pricing.policy';
 
 export class SchedulePricingReader implements SchedulePricing {
+  async quoteForOrder(
+    trx: Knex.Transaction,
+    screening: ScreeningPriceInput,
+    seats: readonly ScheduleSeatType[],
+  ) {
+    await sharePriceCoverage(trx);
+    return this.quote(trx, screening, seats);
+  }
   async quote(
     trx: Knex.Transaction,
     screening: ScreeningPriceInput,
@@ -22,11 +31,16 @@ export class SchedulePricingReader implements SchedulePricing {
     });
   }
 
+  /**
+   * Publish calls this after locking the screening. The lock keeps a price list write from removing
+   * the price between this check and the commit, and makes such a write see the new screening.
+   */
   async covers(
     trx: Knex.Transaction,
     screening: ScreeningPriceInput,
     seats: readonly ScheduleSeatType[],
   ) {
+    await lockPriceCoverage(trx);
     const lists = await new PriceListsRepository(trx).findEffective(
       screening.cinemaId,
       screening.showDate,

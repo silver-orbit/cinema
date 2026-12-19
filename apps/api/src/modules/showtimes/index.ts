@@ -20,5 +20,7 @@ export type {
   CatalogVenues,
 } from './services/catalog-ports';
 export { isOnSale, isPublicShowtime, screeningPhase } from './services/schedule.policy';
+export { OnSaleScreeningsReader } from './model/on-sale-screenings.reader';
 export type { ShowtimeLabels } from './services/admin-ports';
 export type { ShowtimeBookingClaims, ShowtimeBookings } from './services/booking-ports';
+export { ShowtimeException } from './showtimes.errors';

@@ -13,6 +13,7 @@ describe('getErrorMessage', () => {
     ['AUTH.INVALID_CREDENTIALS', 'Incorrect email or password.'],
     ['AUTH.ACCOUNT_BANNED', 'This account has been locked. Contact support for help.'],
     ['AUTH.EMAIL_NOT_VERIFIED', 'Verify your email to continue.'],
+    ['USER.NOT_FOUND', 'This user could not be found.'],
     ['USER.EMAIL_TAKEN', 'This email is already registered. Sign in instead.'],
     ['AUTH.OTP_RESEND_TOO_SOON', 'A code was sent recently. Wait a moment and try again.'],
     ['AUTH.GOOGLE_TOKEN_INVALID', 'Google sign-in failed. Please try again.'],
@@ -71,6 +72,30 @@ describe('getErrorMessage', () => {
     expect(
       getErrorMessage(new ApiError(422, 'AUTH.CANNOT_REVOKE_CURRENT_SESSION', 'Current')),
     ).toBe('Use Sign out to end your current session.');
+  });
+
+  it('maps admin user management error codes', () => {
+    expect(getErrorMessage(new ApiError(422, 'USER.INVALID_CINEMA', 'Invalid'))).toBe(
+      'Staff and manager accounts must be assigned to a cinema; admin and customer accounts cannot have one.',
+    );
+    expect(getErrorMessage(new ApiError(404, 'USER.CINEMA_NOT_FOUND', 'Missing'))).toBe(
+      'The selected cinema does not exist or is closed.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.CANNOT_CHANGE_OWN_ROLE', 'Self role'))).toBe(
+      'You cannot change your own role.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.CANNOT_BAN_SELF', 'Self ban'))).toBe(
+      'You cannot ban your own account.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'USER.ALREADY_BANNED', 'Already banned'))).toBe(
+      'This user is already banned.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'USER.ALREADY_ACTIVE', 'Already active'))).toBe(
+      'This user is already active.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.LAST_ADMIN', 'Last admin'))).toBe(
+      'At least one active admin account must remain.',
+    );
   });
 });
 

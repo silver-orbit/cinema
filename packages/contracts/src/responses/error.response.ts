@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const errorDetailSchema = z.object({
   field: z.string().optional(),
+  resourceId: z.uuid().optional(),
   message: z.string(),
   code: z.string().optional(),
 });

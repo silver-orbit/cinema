@@ -19,3 +19,5 @@ export { createSeatTypesModule } from './seat-types.module';
 export { createSeatsModule } from './seats.module';
 export { ScheduleRoomsReader } from './model/schedule-rooms.reader';
 export { CatalogVenuesReader } from './model/catalog-venues.reader';
+export { PriceListReferencesReader } from './model/price-list-references.reader';
+export { OrderVenuesReader } from './model/order-venues.reader';

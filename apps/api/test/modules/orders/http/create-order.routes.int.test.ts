@@ -1,0 +1,297 @@
+import * as identity from '@/modules/orders/services/order-identity';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { orderReceiptSchema } from '@repo/contracts';
+import { AccessTokenService } from '@/common/auth';
+import { newGuestSession } from '@/modules/orders/services/order-identity';
+import { useTestDb } from '@test/support/database';
+import { createOrderFixture, guestCookie } from '@test/support/factories/orders';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { makeUserRow } from '@test/support/factories/users';
+import { adminBearer, createTestApp, testConfig } from '@test/support/helpers';
+
+const { db } = useTestDb();
+const origin = 'https://web.example';
+const path = '/api/v1/orders';
+let app: ReturnType<typeof createTestApp>;
+let fixture: Awaited<ReturnType<typeof createOrderFixture>>;
+
+beforeEach(async () => {
+  app = createTestApp({ db, env: { CORS_ORIGINS: origin } });
+  fixture = await createOrderFixture(db);
+  await db('rooms').update({ status: 'active' });
+  await db('movies').update({
+    status: 'published',
+    duration_minutes: 90,
+    release_date: '2026-01-01',
+    poster_url: 'https://example.com/a',
+    age_rating: 'P',
+  });
+  const id = randomUUID();
+  await db('price_lists').insert({ id, name: 'Chain', valid_from: '2026-01-01' });
+  await db('seat_prices').insert({ price_list_id: id, seat_type_code: 'COUPLE', amount: 150000 });
+});
+function post(key: string = randomUUID(), token = fixture.token) {
+  return request(app)
+    .post(path)
+    .set('Origin', origin)
+    .set('Idempotency-Key', key)
+    .set('Cookie', guestCookie(token));
+}
+function create(key?: string, token?: string) {
+  return post(key, token).send(fixture.input);
+}
+
+it('initializes an HttpOnly guest session before the first write and preserves it across reloads', async () => {
+  const url = path + '/guest-session';
+  await request(app).post(url).expect(403);
+  const session = await request(app).post(url).set('Origin', origin).expect(204);
+  const cookie = String(session.headers['set-cookie']);
+  expect(cookie).toMatch(/^guest_session=[\w-]{43};/);
+  for (const option of [
+    'HttpOnly',
+    'Secure',
+    'SameSite=Lax',
+    'Path=/api/v1/orders',
+    'Max-Age=86400',
+  ])
+    expect(cookie).toContain(option);
+  const token = cookie.split(';')[0]!.split('=')[1]!;
+  const second = await request(app)
+    .post(url)
+    .set('Origin', origin)
+    .set('cookie', guestCookie(token))
+    .expect(204);
+  expect(second.headers['set-cookie']).toBeUndefined();
+  expect(await db('orders')).toHaveLength(0);
+  const key = randomUUID();
+  const first = await create(key, token).expect(201);
+  expect(first.headers['cache-control']).toBe('no-store');
+  const receipt = orderReceiptSchema.parse(first.body.data);
+  expect(receipt).toMatchObject({ status: 'pending', version: 1, totalAmount: 210000 });
+  const retry = await create(key, token).expect(201);
+  expect(retry.body.data).toEqual(receipt);
+  const checkout = await request(app)
+    .get(path + '/' + receipt.orderId)
+    .set('Cookie', guestCookie(token))
+    .expect(200);
+  expect(checkout.body.data).toMatchObject({
+    ...receipt,
+    items: [
+      { label: 'A1', unitAmount: 150000 },
+      { label: 'Cola', quantity: 2 },
+    ],
+  });
+  expect(await db('orders').first('guest_session_hash')).not.toEqual({ guest_session_hash: token });
+});
+
+it('uses a live customer session over the cookie, rejects staff and revoked credentials', async () => {
+  const user = makeUserRow(),
+    admin = makeUserRow();
+  await db('users').insert([
+    { ...user, role: 'customer' },
+    { ...admin, role: 'admin' },
+  ]);
+  const sessionId = randomUUID(),
+    later = new Date(Date.now() + 600000);
+  await db('auth_sessions').insert({
+    id: sessionId,
+    user_id: user.id,
+    remember: false,
+    last_refreshed_at: new Date(),
+    idle_expires_at: later,
+    absolute_expires_at: later,
+  });
+  const token = await new AccessTokenService(testConfig().auth.jwt).issue({
+    userId: user.id,
+    sessionId,
+    role: 'customer',
+  });
+  await post()
+    .set('authorization', await adminBearer(db, admin.id))
+    .send(fixture.input)
+    .expect(403);
+  await post()
+    .set('authorization', 'Bearer ' + token)
+    .send(fixture.input)
+    .expect(201);
+  expect(await db('orders').first()).toMatchObject({ user_id: user.id, guest_session_hash: null });
+  await db('auth_sessions').where({ id: sessionId }).delete();
+  await post()
+    .set('authorization', 'Bearer ' + token)
+    .send(fixture.input)
+    .expect(401);
+});
+
+it('requires origin, identity and a valid key and rejects client price and 21 portions', async () => {
+  await post().unset('Origin').send(fixture.input).expect(403);
+  await post().unset('Cookie').send(fixture.input).expect(401);
+  await post().unset('Idempotency-Key').send(fixture.input).expect(400);
+  await post('bad').send(fixture.input).expect(400);
+  await post()
+    .send({ ...fixture.input, totalAmount: 1 })
+    .expect(400);
+  await post()
+    .send({ ...fixture.input, concessions: [{ ...fixture.input.concessions[0], quantity: 21 }] })
+    .expect(400);
+  expect(await db('orders')).toHaveLength(0);
+});
+
+it('serializes duplicate submits and distinguishes a changed payload and a new key', async () => {
+  const key = randomUUID();
+  const [a, b] = await Promise.all([create(key).expect(201), create(key).expect(201)]);
+  expect(a.body.data).toEqual(b.body.data);
+  const receipt = orderReceiptSchema.parse(a.body.data);
+  const conflict = await post(key)
+    .send({ ...fixture.input, concessions: [] })
+    .expect(409);
+  expect(conflict.body.code).toBe('ORDER.IDEMPOTENCY_CONFLICT');
+  const open = await create().expect(409);
+  expect(open.body).toMatchObject({
+    code: 'ORDER.ALREADY_OPEN',
+    errors: [{ resourceId: receipt.orderId }],
+  });
+  expect(await db('orders')).toHaveLength(1);
+});
+
+it('admits only one guest for the same seat, without leaking the winning order', async () => {
+  const responses = await Promise.all([create(), create(randomUUID(), newGuestSession())]);
+  expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
+  const rejected = responses.find((r) => r.status === 409)!;
+  expect(rejected.body).toMatchObject({
+    code: 'ORDER.SEAT_UNAVAILABLE',
+    errors: [{ resourceId: fixture.input.seatIds[0] }],
+  });
+  expect(await db('orders')).toHaveLength(1);
+});
+
+it('reclaims expired seats without waiting for cleanup and snapshots a zero override', async () => {
+  await create().expect(201);
+  await db('orders').update({
+    created_at: db.raw("now()-interval '10 minutes'"),
+    expires_at: db.raw("now()-interval '1 minute'"),
+  });
+  await db('cinema_concessions').update({ price_override: 0 });
+  const res = await create().expect(201);
+  expect(res.body.data.totalAmount).toBe(150000);
+  expect(await db('order_seats').whereNotNull('released_at')).toHaveLength(1);
+  expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
+});
+
+it('rejects the whole selection for wrong seats, disabled products or an unsupported total', async () => {
+  await post()
+    .send({ ...fixture.input, seatIds: [...fixture.input.seatIds, randomUUID()] })
+    .expect(422);
+  await db('cinema_concessions').update({ active: false });
+  expect((await create().expect(422)).body.code).toBe('ORDER.CONCESSION_UNAVAILABLE');
+  await db('cinema_concessions').update({ active: true, price_override: 1000000000 });
+  expect((await create().expect(422)).body.code).toBe('ORDER.INVALID_TOTAL');
+  expect(await db('orders')).toHaveLength(0);
+  await db('seats').update({ status: 'inactive' });
+  expect((await create().expect(422)).body.code).toBe('ORDER.INVALID_SEAT');
+});
+
+it('rechecks sales after waiting for the screening lock', async () => {
+  const trx = await db.transaction();
+  await trx('showtimes').forUpdate().first();
+  const response = Promise.resolve(create());
+  try {
+    await vi.waitFor(
+      async () => {
+        const waiting = await trx('pg_catalog.pg_locks')
+          .whereRaw(
+            "relation='showtimes'::regclass AND pg_backend_pid()=ANY(pg_blocking_pids(pid))",
+          )
+          .first<{ pid: number }>('pid');
+        expect(waiting).toBeDefined();
+      },
+      { timeout: 3000, interval: 20 },
+    );
+    await trx('showtimes').update({ sales_close_at: trx.fn.now() });
+    await trx.commit();
+  } finally {
+    if (!trx.isCompleted()) await trx.rollback();
+  }
+  expect((await response).body.code).toBe('ORDER.SALES_CLOSED');
+  expect(await db('orders')).toHaveLength(0);
+});
+
+it('uses the original layout after a replacement, and counts a group seat once', async () => {
+  const { layoutId } = fixture.order.seats[0]!;
+  const row = await db('room_layouts')
+    .where({ id: layoutId })
+    .first<{ room_id: string }>('room_id');
+  await db('room_layouts').where({ id: layoutId }).update({ status: 'retired' });
+  await db('room_layouts').insert({
+    room_id: row!.room_id,
+    version: 2,
+    status: 'published',
+    published_at: db.fn.now(),
+    grid_rows: 4,
+    grid_cols: 4,
+  });
+  const result = await post()
+    .send({ ...fixture.input, concessions: [] })
+    .expect(201);
+  expect(result.body.data.totalAmount).toBe(150000);
+  expect(await db('order_seats').first()).toMatchObject({ layout_id: layoutId, max_occupancy: 2 });
+});
+
+it('rejects a cancelled screening, a closed cinema and an offering from another cinema', async () => {
+  const other = makeCinemaRow();
+  await db('cinemas').insert(other);
+  await db('cinema_concessions').update({ cinema_id: other.id });
+  expect((await create().expect(422)).body.code).toBe('ORDER.CONCESSION_UNAVAILABLE');
+  await db('cinemas').whereNot('id', other.id).update({ status: 'closed' });
+  await create().expect(404);
+  await db('cinemas').update({ status: 'active' });
+  await db('showtimes').update({
+    status: 'cancelled',
+    cancel_reason: 'maintenance',
+    cancelled_at: db.fn.now(),
+  });
+  await create().expect(404);
+  expect(await db('orders')).toHaveLength(0);
+});
+
+it('retries a booking-code collision without duplicating order lines', async () => {
+  const first = orderReceiptSchema.parse((await create().expect(201)).body.data);
+  await db('orders').update({
+    created_at: db.raw("now()-interval '10 minutes'"),
+    expires_at: db.raw("now()-interval '1 minute'"),
+  });
+  const codes = vi.spyOn(identity, 'newBookingCode').mockReturnValueOnce(first.bookingCode);
+  try {
+    const next = orderReceiptSchema.parse((await create().expect(201)).body.data);
+    expect(next.bookingCode).not.toBe(first.bookingCode);
+    expect(codes).toHaveBeenCalledTimes(2);
+    expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
+  } finally {
+    codes.mockRestore();
+  }
+});
+
+it('fails a missing base price and rejects the same seat when an administrator disables it', async () => {
+  await db('seat_prices').del();
+  expect((await create().expect(422)).body.code).toBe('PRICING.NO_MATCH');
+  const trx = await db.transaction();
+  await trx('seats').update({ status: 'inactive' });
+  const response = Promise.resolve(create());
+  try {
+    await vi.waitFor(
+      async () => {
+        const waiting = await trx('pg_catalog.pg_locks')
+          .whereRaw("relation='seats'::regclass AND pg_backend_pid()=ANY(pg_blocking_pids(pid))")
+          .first<{ pid: number }>('pid');
+        expect(waiting).toBeDefined();
+      },
+      { timeout: 3000, interval: 20 },
+    );
+    await trx.commit();
+  } finally {
+    if (!trx.isCompleted()) await trx.rollback();
+  }
+  expect((await response).body.code).toBe('ORDER.INVALID_SEAT');
+  expect(await db('orders')).toHaveLength(0);
+});

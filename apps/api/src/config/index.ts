@@ -4,3 +4,4 @@ export { ConfigService } from './config.service';
 export { API_PREFIX, DB_SCHEMA, SERVICE_NAME } from './constants';
 export { loadDatabaseEnv, loadEnv, type Env } from './env';
 export type { NotificationConfig } from './notification.config';
+export type { TmdbConfig } from './tmdb.config';

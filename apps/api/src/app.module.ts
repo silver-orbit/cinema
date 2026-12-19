@@ -1,4 +1,4 @@
-import { OrderClaimsReader, OrderSeatClaimsReader } from '@/modules/orders';
+import { createOrdersModule, OrderClaimsReader, OrderSeatClaimsReader } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
@@ -19,20 +19,28 @@ import {
 } from '@/modules/auth';
 import {
   CinemasRepository,
+  OrderVenuesReader,
   createCinemasModule,
   createLayoutModule,
   createRoomsModule,
   createSeatTypesModule,
   createSeatsModule,
   CatalogVenuesReader,
+  PriceListReferencesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
-import { createConcessionsModule } from '@/modules/concessions';
-import { CatalogFilmsReader, createMoviesModule, ScheduleVersionsReader } from '@/modules/movies';
+import { createConcessionsModule, OrderProductsReader } from '@/modules/concessions';
+import {
+  CatalogFilmsReader,
+  createMoviesModule,
+  ScheduleVersionsReader,
+  TmdbClient,
+} from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
-import { SchedulePricingReader } from '@/modules/pricing';
+import { createPricingModule, SchedulePricingReader } from '@/modules/pricing';
 import {
   createShowtimesModule,
+  OnSaleScreeningsReader,
   PublicScreeningReader,
   ShowtimeUsageReader,
 } from '@/modules/showtimes';
@@ -52,9 +60,17 @@ export type RouteGroupsDeps = {
   otp: AuthOtp & EmailChangeOtp;
   mailer: AuthMailer & EmailChangeMailer;
   authOptions: Omit<AuthModuleOptions, 'otp' | 'mailer'>;
+  tmdb: TmdbClient;
 };
 
-export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
+export function createRouteGroups({
+  db,
+  accessTokens,
+  otp,
+  mailer,
+  authOptions,
+  tmdb,
+}: RouteGroupsDeps) {
   // The readers need only the database, so creating them first avoids cycles between modules.
   const signInMethods = new SignInMethodsReader(db);
   const auditLogs = createAuditLogsModule(db, new AuditActorsReader(db));
@@ -77,7 +93,10 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
   const rooms = createRoomsModule(db, cinemas, showtimeUsage, versions, auditLogs.auditLogs);
   const seatTypes = createSeatTypesModule(db, auditLogs.auditLogs);
   const concessions = createConcessionsModule(db, cinemas, auditLogs.auditLogs);
-  const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs);
+  const movies = createMoviesModule(db, showtimeUsage, auditLogs.auditLogs, {
+    tmdb,
+    rateLimitStore: authOptions.rateLimitStore,
+  });
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
@@ -88,12 +107,13 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     new OrderSeatClaimsReader(),
     auditLogs.auditLogs,
   );
+  const quotes = new SchedulePricingReader();
   const showtimes = createShowtimesModule(
     db,
     {
       rooms: scheduleRooms,
       versions,
-      pricing: new SchedulePricingReader(),
+      pricing: quotes,
       labels: {
         venues: (db, ids) => catalogVenues.venues(db, ids),
         films: (db, ids) => catalogFilms.films(db, ids),
@@ -107,6 +127,11 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     },
     new OrderClaimsReader(),
   );
+  const pricing = createPricingModule(db, {
+    references: new PriceListReferencesReader(),
+    screenings: new OnSaleScreeningsReader(new ScheduleRoomsReader(), versions),
+    audit: auditLogs.auditLogs,
+  });
   const users = createUsersModule(db, {
     cinemas,
     signInMethods,
@@ -116,6 +141,19 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     otp,
     mailer,
   });
+  const orders = createOrdersModule(
+    db,
+    {
+      screenings: showtimes.screenings,
+      venues: new OrderVenuesReader(),
+      products: new OrderProductsReader(),
+      films: catalogFilms,
+      versions,
+      pricing: { quote: (trx, screening, seats) => quotes.quoteForOrder(trx, screening, seats) },
+    },
+    authOptions.allowedOrigins,
+    authOptions.rateLimitStore,
+  );
   const routeGroups = [
     cinemasModule.routes,
     cinemasModule.catalogRoutes,
@@ -133,6 +171,9 @@ export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }
     showtimes.cancelRoutes,
     showtimes.catalogPriceRoutes,
     showtimes.catalogRoutes,
+    orders.routes,
+    orders.createRoutes,
+    pricing.routes,
     users.adminRoutes,
     users.meRoutes,
     auth.meRoutes,
@@ -164,6 +205,7 @@ export function createAppModule(
         googleClientId: config.auth.google.clientId,
         rateLimitStore,
       },
+      tmdb: new TmdbClient(config.tmdb),
     }),
     authenticate: createAuthenticate(accessTokens),
     checkAccess: createCheckAccess(db, new AccessScopesReader(db)),

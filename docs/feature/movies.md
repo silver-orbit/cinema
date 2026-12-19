@@ -370,7 +370,26 @@ Ghế COUPLE giá cơ bản 150.000 đồng, sức chứa 2, cùng suất sẽ c
 - [PriceListsRepository](../../apps/api/src/modules/pricing/model/price-lists.repository.ts) đọc chi tiết bằng `findDetailById(id)`, kể cả bảng đang tắt. `findEffective(cinemaId, showDate)` lấy tối đa hai bảng đang áp dụng. Một câu SQL đọc cả bốn nhóm giá trong cùng snapshot. Mỗi nhóm thiếu dòng trả mảng rỗng.
 - Khi tính giá, gọi `findEffective` một lần cho suất rồi dùng `calculateSeatPrice` cho từng loại ghế. Kết quả tách giá cơ bản, ba khoản phụ thu đã nhân theo quy tắc trên và tổng tiền.
 - #107 kiểm tra đủ giá cho layout khi publish. #149 tính lại lúc tạo đơn, lưu giá cuối cùng trên từng dòng ghế.
-- #118 khi sửa cần khóa bảng cha bằng `lockById`, lưu bảng giá và các dòng con trong cùng transaction. Kiểm tra các suất đang bán trước khi gỡ giá nền. #135 dùng bốn nhóm nhập liệu tương ứng bốn bảng con, phân biệt ô trống (kế thừa) và số 0.
+- #118 đã thêm `list`, `create`, `update`, `replaceComponents` và `delete`, xem [API quản lý bảng giá](#api-quản-lý-bảng-giá-118). #135 dùng bốn nhóm nhập liệu tương ứng bốn bảng con, phân biệt ô trống (kế thừa) và số 0.
+
+#### API quản lý bảng giá (#118)
+
+Tất cả endpoint chỉ dành cho admin (`price-lists:manage`). Staff và manager nhận 403.
+
+| Method | Path | Dữ liệu |
+| --- | --- | --- |
+| GET | `/api/v1/price-lists` | Trang `PriceList` (không có bốn nhóm). Lọc `cinemaId`, `scope` (`chain` hoặc `cinema`), `active`, `date` (ngày kinh doanh nằm trong khoảng). Khoảng mới nhất xếp trước. |
+| GET | `/api/v1/price-lists/:id` | `PriceListDetail` gồm `seatPrices`, `dimensionSurcharges`, `experienceSurcharges`, `weekdaySurcharges`. |
+| POST | `/api/v1/price-lists` | Tạo bảng. `cinemaId: null` áp dụng toàn chuỗi, bỏ `validTo` hoặc gửi `null` là vô thời hạn, `active` mặc định `true`, nhóm bỏ qua là rỗng. |
+| PATCH | `/api/v1/price-lists/:id` | Bỏ qua trường hoặc nhóm để giữ nguyên, gửi cả mảng để thay thế, gửi `[]` để xóa nhóm. |
+| DELETE | `/api/v1/price-lists/:id` | 204. Muốn giữ lịch sử thì tắt `active` thay vì xóa. |
+
+- Dòng con không nhận ID bảng cha. Khóa lạ trong body bị bỏ qua. Trong mỗi nhóm, một mã loại ghế, định dạng, trải nghiệm hoặc thứ chỉ xuất hiện một lần, nếu lặp thì trả 400. Số tiền là VND nguyên từ 0 trở lên. Mã loại ghế được chuẩn hóa thành chữ hoa.
+- Service khóa rạp và loại ghế bằng `FOR SHARE` qua port `PriceListReferences`. Rạp không tồn tại hoặc đã đóng trả `404 PRICE_LIST.CINEMA_NOT_FOUND`. Loại ghế lạ trả `404 PRICE_LIST.SEAT_TYPE_NOT_FOUND`, `errors` liệt kê từng vị trí như `seatPrices.0`.
+- Khi PATCH, service khóa bảng cha, ghép thay đổi rồi kiểm tra cả bảng. `validTo` trước `validFrom` trả `422 PRICE_LIST.INVALID_DATES`. GiST báo trùng ngày (`23P01`) trả `409 PRICE_LIST.OVERLAP`, kể cả khi hai request tạo hoặc bật bảng cùng lúc.
+- Sau khi ghi, nếu bảng **cũ** đang active, service đọc các suất published chưa đóng bán trong phạm vi cũ qua port `OnSaleScreenings` (module showtimes). Với mỗi suất, service tính lại giá bằng `findEffective` và `calculateSeatPrice`. Nếu một loại ghế active trên layout của suất mất giá nền thì rollback và trả `409 PRICE_LIST.IN_USE`. Áp dụng khi xóa nhóm giá, tắt bảng, thu hẹp ngày, đổi rạp và xóa bảng. Draft, suất đã hủy và suất đã đóng bán không chặn. Giá đã lưu trên đơn không bị đổi.
+- Mọi thao tác ghi bảng giá và bước kiểm tra giá khi publish suất (`SchedulePricingReader.covers`) dùng chung transaction advisory lock [lockPriceCoverage](../../apps/api/src/modules/pricing/model/price-coverage.lock.ts), giữ tới commit. Hai luồng đều lấy khóa này sau cùng, sau các row lock của mình, nên không chờ vòng. Vì vậy hai lần gỡ giá đồng thời, hoặc publish chạy cùng lúc với gỡ giá, không thể để một suất published đang bán thiếu giá nền: luồng sau luôn kiểm tra trên dữ liệu luồng trước đã commit.
+- Ghi bảng cha, các dòng con và audit `price_list.create`, `price_list.update` hoặc `price_list.delete` trong cùng transaction. Audit ghi các trường và bốn nhóm thay đổi. PATCH không đổi gì thì không ghi audit.
 
 ### API giá vé theo suất
 
@@ -427,3 +446,38 @@ Một suất được hiển thị khi thỏa tất cả điều kiện sau:
 Mỗi suất trả kèm `cinema` (id, name, slug, province), `room` (id, name), `movie` (id, title, slug, posterUrl, ageRating, durationMinutes) và `version` (dimension, experience, audioLanguageCode, subtitleLanguageCode). FE hiển thị tiếng thoại và phụ đề để phân biệt các suất cùng phim.
 
 Về module, `showtimes` khai báo hai port trong [catalog-ports.ts](../../apps/api/src/modules/showtimes/services/catalog-ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.
+
+### API tra cứu TMDB (#114)
+
+Admin (`movies:manage`) tìm phim trên TMDB để điền sẵn form tạo phim. API chỉ đọc TMDB và trả dữ liệu cho form, không ghi DB. Admin kiểm tra, sửa rồi lưu bằng `POST /movies` (#112). Không có endpoint import thẳng.
+
+| GET | Dữ liệu |
+| --- | --- |
+| `/api/v1/movie-imports/tmdb` | Trang `TmdbMovieSummary` (`tmdbId`, `title`, `originalTitle`, `releaseDate`, `posterUrl`), 20 kết quả mỗi trang theo thứ tự liên quan của TMDB. Query `q` (1–100 ký tự), `page` (1–500), `language` (`vi-VN` mặc định hoặc `en-US`). Không trả phim người lớn. |
+| `/api/v1/movie-imports/tmdb/:tmdbId` | Một `TmdbMovieDraft`: các trường trên, thêm `synopsis`, `durationMinutes`, `backdropUrl`, `trailerUrl`, `genres`, `unmatchedGenres`, `directorNames`, `castNames`. Query `language` như trên. |
+
+Cách map dữ liệu:
+
+- Thể loại map theo id của TMDB nên đúng với mọi ngôn ngữ, ví dụ Science Fiction (878) thành `Sci-Fi`. Thể loại không có trong `MOVIE_GENRES` nằm ở `unmatchedGenres` để admin tự xem.
+- Thiếu poster, ngày, thời lượng, trailer hay credits thì trả `null` hoặc `[]`. Thời lượng ngoài 1–600 phút, ngày không hợp lệ và đường dẫn ảnh lạ cũng bị bỏ, nên dữ liệu luôn qua được validate của `POST /movies` (chỉ cần thêm `slug`).
+- `castNames` lấy tối đa 20 người theo thứ tự trên credits. `directorNames` lấy người có job `Director`. Tên trùng bị bỏ.
+- `trailerUrl` ưu tiên trailer YouTube chính thức, theo ngôn ngữ trang rồi tiếng Anh.
+- Không điền `ageRating`, vì phân loại của TMDB không tương đương phân loại ở Việt Nam.
+
+Lỗi:
+
+| Mã | HTTP | Khi nào |
+| --- | --- | --- |
+| `MOVIE_IMPORT.NOT_FOUND` | 404 | TMDB không có `tmdbId` này. |
+| `MOVIE_IMPORT.NOT_CONFIGURED` | 503 | Chưa đặt `TMDB_ACCESS_TOKEN`. |
+| `MOVIE_IMPORT.UNAVAILABLE` | 503 | TMDB giới hạn tần suất (429), bảo trì (503) hoặc không kết nối được. FE báo thử lại sau. |
+| `MOVIE_IMPORT.BAD_GATEWAY` | 502 | TMDB trả lỗi 5xx, từ chối token (401) hoặc trả dữ liệu sai dạng. |
+| `MOVIE_IMPORT.TIMEOUT` | 504 | TMDB không trả lời trong `TMDB_TIMEOUT_MS` (mặc định 5000). |
+
+An toàn:
+
+- [TmdbClient](../../apps/api/src/modules/movies/model/tmdb.client.ts) chỉ gọi `https://api.themoviedb.org/3` và không theo redirect. Caller chỉ truyền id số và chuỗi tìm kiếm, axios encode thành query parameter.
+- Token gửi qua header `Authorization`, không nằm trong URL. Lỗi không giữ lỗi axios gốc (có chứa header) và không chép nội dung lỗi của TMDB, chỉ giữ mã HTTP hoặc mã lỗi mạng, nên token không xuất hiện trong response hay log.
+- Hai route dùng chung giới hạn 60 lần mỗi phút cho mỗi admin, cộng với giới hạn chung theo IP.
+
+Test: `npx vitest run test/modules/movies/model/tmdb.client.test.ts test/modules/movies/services/movie-imports.service.test.ts` (client gọi server HTTP giả chạy local) và `npm run test:int -- test/modules/movies/http/movie-imports.routes.int.test.ts` (quyền, validate, mã lỗi, không ghi DB, rate limit).
