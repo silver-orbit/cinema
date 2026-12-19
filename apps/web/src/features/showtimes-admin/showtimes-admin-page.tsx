@@ -1,0 +1,511 @@
+import { can } from '@repo/contracts';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
+import { EllipsisIcon, PlusIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
+import { getErrorMessage } from '@/api/errors';
+import { useListCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
+import { useListRooms } from '@/api/generated/endpoints/rooms/rooms';
+import {
+  getGetShowtimeQueryKey,
+  getListShowtimesQueryKey,
+  useDeleteShowtime,
+  useListShowtimes,
+  usePublishShowtime,
+} from '@/api/generated/endpoints/showtimes/showtimes';
+import {
+  ListShowtimesStatus,
+  ShowtimeAdminStatus,
+  type ShowtimeSchedule,
+} from '@/api/generated/model';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DataTable } from '@/components/data-table/data-table';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useSession } from '@/features/auth/session';
+import { CancelShowtimeDialog } from '@/features/showtimes-admin/cancel-showtime-dialog';
+import { ACTION_LABELS, availableActions } from '@/features/showtimes-admin/showtime-actions';
+import { ShowtimeFormDialog } from '@/features/showtimes-admin/showtime-form-dialog';
+import { SalesWindowDialog } from '@/features/showtimes-admin/sales-window-dialog';
+import {
+  PAGE_SIZE,
+  parseShowtimesParams,
+  serializeShowtimesParams,
+  toListShowtimesParams,
+} from '@/features/showtimes-admin/showtimes-admin.search';
+import { cn } from '@/lib/cn';
+import { formatDate, formatDateTime, formatScreeningVersion, formatTime } from '@/lib/format';
+
+const ALL = '__all__';
+
+const STATUS_STYLES: Record<ShowtimeSchedule['status'], { label: string; className: string }> = {
+  [ShowtimeAdminStatus.draft]: {
+    label: 'Draft',
+    className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+  },
+  [ShowtimeAdminStatus.published]: {
+    label: 'Published',
+    className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+  },
+  [ShowtimeAdminStatus.cancelled]: {
+    label: 'Cancelled',
+    className: 'border-border bg-white/5 text-muted-foreground',
+  },
+};
+
+const PHASE_LABELS: Record<string, string> = {
+  scheduled: 'Scheduled',
+  started: 'Started',
+  completed: 'Completed',
+};
+
+function StatusBadge({ showtime }: { showtime: ShowtimeSchedule }) {
+  const cfg = STATUS_STYLES[showtime.status];
+  return (
+    <div>
+      <span
+        className={cn(
+          'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+          cfg.className,
+        )}
+      >
+        {cfg.label}
+      </span>
+      {showtime.status === 'published' && PHASE_LABELS[showtime.phase] && (
+        <div className="mt-0.5 text-xs text-muted-foreground">{PHASE_LABELS[showtime.phase]}</div>
+      )}
+    </div>
+  );
+}
+
+function SalesCell({ showtime }: { showtime: ShowtimeSchedule }) {
+  const [now] = useState(() => Date.now());
+  if (showtime.status === 'draft') {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {showtime.salesOpenAt ? `Opens ${formatDateTime(showtime.salesOpenAt)}` : 'Opens: default'}
+      </span>
+    );
+  }
+  if (showtime.status === 'cancelled') {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  if (showtime.isOnSale) return <span className="text-sm text-emerald-300">On sale</span>;
+  if (showtime.salesOpenAt && new Date(showtime.salesOpenAt).getTime() > now) {
+    return <span className="text-sm">Opens {formatDateTime(showtime.salesOpenAt)}</span>;
+  }
+  return <span className="text-sm text-muted-foreground">Closed</span>;
+}
+
+type PendingAction =
+  | { kind: 'edit'; showtime: ShowtimeSchedule }
+  | { kind: 'salesWindow'; showtime: ShowtimeSchedule }
+  | { kind: 'cancel'; showtime: ShowtimeSchedule }
+  | { kind: 'publish'; showtime: ShowtimeSchedule }
+  | { kind: 'delete'; showtime: ShowtimeSchedule };
+
+export function ShowtimesAdminPage() {
+  const { user } = useSession();
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = useMemo(() => parseShowtimesParams(searchParams), [searchParams]);
+  const canManage = !!user && can(user.role, 'showtimes:manage');
+  // Staff/managers only ever see their own cinema.
+  const lockedCinemaId = user?.role !== 'admin' ? (user?.cinemaId ?? undefined) : undefined;
+  const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
+
+  const apiParams = useMemo(
+    () => ({ ...toListShowtimesParams(query), cinemaId: effectiveCinemaId }),
+    [query, effectiveCinemaId],
+  );
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [action, setAction] = useState<PendingAction | null>(null);
+
+  const update = (patch: Partial<typeof query>, replace = true) => {
+    setSearchParams(serializeShowtimesParams({ ...query, ...patch }), { replace });
+  };
+
+  const cinemasQuery = useListCinemas({ limit: 100 });
+  const cinemas = cinemasQuery.data?.data ?? [];
+  const roomsQuery = useListRooms(
+    effectiveCinemaId ?? '',
+    { status: 'active', limit: 100 },
+    { query: { enabled: !!effectiveCinemaId } },
+  );
+  const rooms = roomsQuery.data?.data ?? [];
+
+  const listQuery = useListShowtimes(apiParams, {
+    query: { placeholderData: keepPreviousData },
+  });
+  const page = listQuery.data;
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
+    if (action && 'showtime' in action) {
+      void queryClient.invalidateQueries({
+        queryKey: getGetShowtimeQueryKey(action.showtime.id),
+      });
+    }
+  };
+
+  const publishMutation = usePublishShowtime({
+    mutation: {
+      onSuccess: (res) => {
+        toast.success(
+          res.data.salesOpenAt
+            ? `Screening published — sales open at ${formatDateTime(res.data.salesOpenAt)}`
+            : 'Screening published',
+        );
+        invalidate();
+      },
+    },
+  });
+  const deleteMutation = useDeleteShowtime({
+    mutation: {
+      onSuccess: () => {
+        toast.success('Draft screening deleted');
+        invalidate();
+      },
+    },
+  });
+
+  const confirmPending = async () => {
+    if (!action) return;
+    try {
+      if (action.kind === 'publish') {
+        await publishMutation.mutateAsync({ id: action.showtime.id });
+      } else if (action.kind === 'delete') {
+        await deleteMutation.mutateAsync({ id: action.showtime.id });
+      }
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+      throw error;
+    }
+  };
+
+  const hasFilters = !!query.status || !!query.cinemaId || !!query.roomId || query.clamped;
+
+  const returnTo = `${location.pathname}${location.search}`;
+
+  const columns = useMemo<ColumnDef<ShowtimeSchedule>[]>(
+    () => [
+      {
+        id: 'start',
+        accessorKey: 'startAt',
+        header: 'Start',
+        cell: ({ row }) => (
+          <div className="min-w-24 whitespace-nowrap">
+            <div className="text-sm font-semibold">{formatDate(row.original.showDate)}</div>
+            <div className="text-xs text-muted-foreground">{formatTime(row.original.startAt)}</div>
+          </div>
+        ),
+      },
+      {
+        id: 'movie',
+        accessorFn: (s) => s.movie.title,
+        header: 'Movie',
+        cell: ({ row }) => (
+          <div className="min-w-36 max-w-64">
+            <div className="truncate text-sm font-medium">{row.original.movie.title}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {formatScreeningVersion(row.original.version)}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'room',
+        header: 'Cinema · Room',
+        cell: ({ row }) => (
+          <div className="min-w-32">
+            <div className="truncate text-sm">
+              {row.original.cinema.name} · {row.original.room.name}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              Layout v{row.original.layoutVersion}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => <StatusBadge showtime={row.original} />,
+      },
+      {
+        id: 'sales',
+        header: 'Sales',
+        cell: ({ row }) => <SalesCell showtime={row.original} />,
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const st = row.original;
+          const actions = canManage ? availableActions(st) : [];
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <Button asChild variant="ghost" size="sm">
+                <Link to={`/admin/showtimes/${st.id}`} state={{ returnTo }}>
+                  Details
+                </Link>
+              </Button>
+              {actions.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Actions for ${st.movie.title} ${formatTime(st.startAt)}`}
+                    >
+                      <EllipsisIcon className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    {actions.map((kind) => (
+                      <DropdownMenuItem
+                        key={kind}
+                        variant={kind === 'delete' || kind === 'cancel' ? 'destructive' : undefined}
+                        onSelect={() => setAction({ kind, showtime: st })}
+                      >
+                        {ACTION_LABELS[kind]}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [canManage, returnTo],
+  );
+
+  const filtersRow = (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="grid gap-1.5">
+        <Label htmlFor="st-from" className="text-xs">
+          From
+        </Label>
+        <Input
+          id="st-from"
+          type="date"
+          value={query.from}
+          onChange={(e) => e.target.value && update({ from: e.target.value, page: 1 })}
+          className="w-40"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="st-to" className="text-xs">
+          To
+        </Label>
+        <Input
+          id="st-to"
+          type="date"
+          value={query.to}
+          onChange={(e) => e.target.value && update({ to: e.target.value, page: 1 })}
+          className="w-40"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="st-cinema" className="text-xs">
+          Cinema
+        </Label>
+        <Select
+          value={effectiveCinemaId ?? ALL}
+          onValueChange={(v) =>
+            update({ cinemaId: v === ALL ? undefined : v, roomId: undefined, page: 1 })
+          }
+          disabled={!!lockedCinemaId}
+        >
+          <SelectTrigger id="st-cinema" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {!lockedCinemaId && <SelectItem value={ALL}>All cinemas</SelectItem>}
+            {cinemas.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="st-room" className="text-xs">
+          Room
+        </Label>
+        <Select
+          value={query.roomId ?? ALL}
+          onValueChange={(v) => update({ roomId: v === ALL ? undefined : v, page: 1 })}
+          disabled={!effectiveCinemaId}
+        >
+          <SelectTrigger id="st-room" className="w-40">
+            <SelectValue placeholder={effectiveCinemaId ? 'All rooms' : 'Pick a cinema'} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All rooms</SelectItem>
+            {rooms.map((r) => (
+              <SelectItem key={r.id} value={r.id}>
+                {r.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="st-status" className="text-xs">
+          Status
+        </Label>
+        <Select
+          value={query.status ?? ALL}
+          onValueChange={(v) =>
+            update({ status: v === ALL ? undefined : (v as ListShowtimesStatus), page: 1 })
+          }
+        >
+          <SelectTrigger id="st-status" className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All</SelectItem>
+            {Object.values(ListShowtimesStatus).map((s) => (
+              <SelectItem key={s} value={s}>
+                {STATUS_STYLES[s].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {hasFilters && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() =>
+            update({
+              cinemaId: undefined,
+              roomId: undefined,
+              status: undefined,
+              page: 1,
+            })
+          }
+        >
+          Clear filters
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-2xl font-extrabold tracking-tight">Showtimes</h1>
+        {canManage && (
+          <Button onClick={() => setCreateOpen(true)}>
+            <PlusIcon className="size-4" aria-hidden="true" />
+            New screening
+          </Button>
+        )}
+      </div>
+
+      {!canManage && (
+        <p className="text-sm text-muted-foreground">You have read-only access to showtimes.</p>
+      )}
+      {query.clamped && (
+        <p className="text-xs text-muted-foreground">
+          The date range was adjusted to at most 31 days.
+        </p>
+      )}
+      {filtersRow}
+
+      <DataTable
+        className="overflow-x-auto [&_td]:px-2 [&_th]:px-2"
+        columns={columns}
+        data={page?.data}
+        label="Showtimes"
+        isLoading={listQuery.isLoading}
+        error={listQuery.error}
+        onRetry={() => void listQuery.refetch()}
+        emptyMessage={
+          hasFilters ? 'No screenings match your filters.' : 'No screenings in this date range.'
+        }
+        pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
+        onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
+        rowCount={page?.meta.total ?? 0}
+        getRowId={(row) => row.id}
+      />
+
+      <ShowtimeFormDialog open={createOpen} onOpenChange={setCreateOpen} />
+
+      {action?.kind === 'edit' && (
+        <ShowtimeFormDialog
+          open
+          showtime={action.showtime}
+          movieTitle={action.showtime.movie.title}
+          onOpenChange={(o) => {
+            if (!o) setAction(null);
+          }}
+        />
+      )}
+      {action?.kind === 'salesWindow' && (
+        <SalesWindowDialog
+          open
+          showtime={action.showtime}
+          onOpenChange={(o) => {
+            if (!o) setAction(null);
+          }}
+        />
+      )}
+      {action?.kind === 'cancel' && (
+        <CancelShowtimeDialog
+          open
+          showtime={action.showtime}
+          onOpenChange={(o) => {
+            if (!o) setAction(null);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={action?.kind === 'publish' || action?.kind === 'delete'}
+        onOpenChange={(o) => {
+          if (!o) setAction(null);
+        }}
+        variant={action?.kind === 'delete' ? 'destructive' : 'default'}
+        title={
+          action?.kind === 'publish'
+            ? 'Publish this screening?'
+            : action?.kind === 'delete'
+              ? 'Delete this draft screening?'
+              : ''
+        }
+        description={
+          action?.kind === 'publish'
+            ? action.showtime.salesOpenAt
+              ? `Sales open at ${formatDateTime(action.showtime.salesOpenAt)}.`
+              : 'No sales opening is set — the server applies its default (05:00 three days before the business date).'
+            : 'This cannot be undone.'
+        }
+        confirmLabel={action?.kind === 'publish' ? 'Publish' : 'Delete'}
+        onConfirm={confirmPending}
+      />
+    </div>
+  );
+}

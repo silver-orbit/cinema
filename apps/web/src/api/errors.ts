@@ -99,6 +99,28 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.MOVIE_VERSIONLAST_ACTIVE]: 'A published movie must keep at least one active version.',
   [ErrorCode.MOVIESCHEDULED]:
     'Cancel or finish running and upcoming screenings before completing this action.',
+  [ErrorCode.SHOWTIMENOT_FOUND]: 'This screening does not exist or is outside your assigned scope.',
+  [ErrorCode.SHOWTIMEROOM_NOT_FOUND]: 'This room no longer exists or is outside your scope.',
+  [ErrorCode.SHOWTIMEVERSION_NOT_FOUND]: 'This movie version no longer exists.',
+  [ErrorCode.SHOWTIMESCHEDULE_CONFLICT]:
+    'This room is already booked at this time (including cleanup). Choose another time or room.',
+  [ErrorCode.SHOWTIMEINVALID_STATUS]:
+    'That action is not allowed while the screening has this status.',
+  [ErrorCode.SHOWTIMESALES_LOCKED]:
+    'Sales already opened — the opening time can no longer be changed.',
+  [ErrorCode.SHOWTIMEALREADY_STARTED]:
+    'The screening has already started and can no longer be cancelled.',
+  [ErrorCode.SHOWTIMEHAS_BOOKINGS]:
+    'This screening has sold or held seats and cannot be cancelled.',
+  [ErrorCode.SHOWTIMEINVALID_TIME]: 'Check the date, start time and sales opening.',
+  [ErrorCode.SHOWTIMEINVALID_ROOM]: 'Pick an active room with a published layout and active seats.',
+  [ErrorCode.SHOWTIMEINVALID_VERSION]: 'Pick an active version of a published movie.',
+  [ErrorCode.SHOWTIMEFORMAT_MISMATCH]:
+    'This room does not support the selected format (experience or 3D).',
+  [ErrorCode.SHOWTIMEMISSING_PRICE]:
+    'No base price covers this screening. Set up a price list before publishing.',
+  [ErrorCode.PRICINGNO_MATCH]:
+    'No base price matches this screening. Publishing will fail until a price list covers it.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
