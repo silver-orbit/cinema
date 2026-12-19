@@ -1,4 +1,5 @@
 export { OrderClaimsReader } from './model/order-claims.reader';
+export { OrderSeatClaimsReader } from './model/order-seat-claims.reader';
 export { createOrdersModule } from './orders.module';
 export { GUEST_SESSION_COOKIE } from './http/guest-session-cookie';
 export type {

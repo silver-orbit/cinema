@@ -119,6 +119,11 @@
           "SEAT_TYPE.NOT_FOUND",
           "SEAT_TYPE.CODE_TAKEN",
           "SEAT_TYPE.IN_USE",
+          "SEAT.NOT_FOUND",
+          "SEAT.SHOWTIME_NOT_FOUND",
+          "SEAT.CLOSED",
+          "SEAT.IN_USE",
+          "SEAT.MISSING_PRICE",
           "CONCESSION.NOT_FOUND",
           "CONCESSION.CODE_TAKEN",
           "CONCESSION.IN_USE",
@@ -1204,6 +1209,245 @@
           "expectedDraftId",
           "expectedUpdatedAt"
         ]
+      },
+      "ScreeningSeatInventoryResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScreeningSeatInventory"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "ScreeningSeatInventory": {
+        "type": "object",
+        "properties": {
+          "showtimeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "layoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "gridRows": {
+            "type": "integer"
+          },
+          "gridCols": {
+            "type": "integer"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreeningSeat"
+            }
+          }
+        },
+        "required": [
+          "showtimeId",
+          "layoutId",
+          "version",
+          "gridRows",
+          "gridCols",
+          "capacity",
+          "seats"
+        ]
+      },
+      "ScreeningSeat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "maxOccupancy": {
+            "type": "integer"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "rowLabel": {
+            "type": "string"
+          },
+          "columnNumber": {
+            "type": "integer"
+          },
+          "seatCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "held",
+              "sold",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "maxOccupancy",
+          "seatTypeCode",
+          "rowLabel",
+          "columnNumber",
+          "seatCode",
+          "status",
+          "availability"
+        ]
+      },
+      "SeatResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/Seat"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "Seat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "maxOccupancy": {
+            "type": "integer"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "rowLabel": {
+            "type": "string"
+          },
+          "columnNumber": {
+            "type": "integer"
+          },
+          "seatCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "layoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "maxOccupancy",
+          "seatTypeCode",
+          "rowLabel",
+          "columnNumber",
+          "seatCode",
+          "status",
+          "layoutId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UpdateSeatStatusRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
       },
       "SeatTypePage": {
         "type": "object",
@@ -7980,6 +8224,208 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/showtimes/{id}/seats": {
+      "get": {
+        "operationId": "getCatalogShowtimeSeats",
+        "summary": "Get seat inventory and availability for a public screening",
+        "description": "Reads the layout version locked on the screening, including inactive seats as unavailable, paid unreleased seats as sold, and unexpired pending/pending_payment holds as held. Returns 404 SEAT.SHOWTIME_NOT_FOUND for hidden or unknown screenings.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningSeatInventoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seats/{id}/status": {
+      "patch": {
+        "operationId": "updateSeatStatus",
+        "summary": "Activate or deactivate a seat (admin)",
+        "description": "Accepts only status (active or inactive); structural edits are rejected with 400. Returns 404 SEAT.NOT_FOUND when missing or outside caller cinema scope, 409 SEAT.CLOSED when the cinema or room is closed, 409 SEAT.IN_USE when deactivating a seat with active holds or sold tickets, or 409 SEAT.MISSING_PRICE when activating a seat whose type lacks a base price on a published screening on sale.",
+        "tags": [
+          "Seats"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSeatStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
             "content": {
               "application/json": {
                 "schema": {

@@ -93,4 +93,10 @@ export class CatalogShowtimesRepository {
   find(db: Db, id: string, now: Date, visible: Visible) {
     return this.visible(db, now, visible).where({ id }).first<PublicShowtime | undefined>(columns);
   }
+
+  findLayout(db: Db, id: string, now: Date, visible: Visible) {
+    return this.visible(db, now, visible)
+      .where({ id })
+      .first<{ id: string; layoutId: string } | undefined>('id', 'layout_id as layoutId');
+  }
 }

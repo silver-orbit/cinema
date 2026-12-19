@@ -1,5 +1,6 @@
 export type { ShowtimeUsage } from './model/showtime-usage';
 export { ShowtimeUsageReader } from './model/showtime-usage.reader';
+export { PublicScreeningReader } from './model/public-screening.reader';
 export type { Showtime } from './model/showtimes.model';
 export { createShowtimesModule } from './showtimes.module';
 export type {
