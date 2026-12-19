@@ -279,9 +279,11 @@ it('copies a retired layout into a new draft without mutating the source, and bl
   ).body.data as Revision;
   await publish(v2Draft).expect(200);
 
-  const v1HeaderBefore = await db('room_layouts').where({ id: v1Draft.id }).first();
+  const v1HeaderBefore = await db('room_layouts')
+    .where({ id: v1Draft.id })
+    .first<{ status: string }>();
   const v1SeatsBefore = await db('seats').where({ layout_id: v1Draft.id }).orderBy('id');
-  expect(v1HeaderBefore.status).toBe('retired');
+  expect(v1HeaderBefore?.status).toBe('retired');
 
   const copyRes = await request(app)
     .post(`${path}/copy`)
@@ -289,7 +291,8 @@ it('copies a retired layout into a new draft without mutating the source, and bl
     .send({ sourceLayoutId: v1Draft.id })
     .expect(201);
 
-  expect(copyRes.body.data).toMatchObject({
+  const copied = copyRes.body.data as Revision & { seats: { id: string }[] };
+  expect(copied).toMatchObject({
     roomId,
     version: 3,
     status: 'draft',
@@ -300,15 +303,15 @@ it('copies a retired layout into a new draft without mutating the source, and bl
     capacity: 2,
     seats: [{ x: 1, y: 1, seatTypeCode: 'COUPLE', seatCode: 'A01', width: 2, maxOccupancy: 2 }],
   });
-  expect(copyRes.body.data.id).not.toBe(v1Draft.id);
-  expect(copyRes.body.data.seats[0].id).not.toBe(v1SeatsBefore[0]?.id);
+  expect(copied.id).not.toBe(v1Draft.id);
+  expect(copied.seats[0].id).not.toBe(v1SeatsBefore[0]?.id);
 
   // Source retired layout and its seats remain unchanged in PostgreSQL
   expect(await db('room_layouts').where({ id: v1Draft.id }).first()).toEqual(v1HeaderBefore);
   expect(await db('seats').where({ layout_id: v1Draft.id }).orderBy('id')).toEqual(v1SeatsBefore);
 
   const copyAudit = await db('audit_logs')
-    .where({ action: 'room_layout.create', target_id: copyRes.body.data.id })
+    .where({ action: 'room_layout.create', target_id: copied.id })
     .first<{ changes: unknown }>('changes');
   expect(copyAudit?.changes).toEqual({
     seatCount: [null, 1],

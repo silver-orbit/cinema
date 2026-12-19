@@ -2,7 +2,7 @@ import { z } from '@/openapi/zod';
 
 /**
  * HttpOnly cookie holding the guest checkout token (32 random bytes, base64url).
- * POST /orders (#148) sets it; only its SHA-256 is stored, as `orders.guest_session_hash`.
+ * POST /orders/guest-session (#148) sets it; only its SHA-256 is stored, as `orders.guest_session_hash`.
  */
 export const GUEST_SESSION_COOKIE = 'guest_session';
 
@@ -13,6 +13,9 @@ export const guestSessionCookiesSchema = z.object({
     .regex(/^[A-Za-z0-9_-]{43}$/)
     .optional()
     .catch(undefined)
-    .openapi({ type: 'string', description: 'Guest checkout session set by POST /orders' }),
+    .openapi({
+      type: 'string',
+      description: 'Guest checkout session set by POST /orders/guest-session',
+    }),
 });
 export type GuestSessionCookies = z.infer<typeof guestSessionCookiesSchema>;

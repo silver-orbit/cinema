@@ -139,11 +139,7 @@ export class ShowtimesService {
         throw new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
       if (initial.status !== 'draft')
         throw new ShowtimeException('SHOWTIME.INVALID_STATUS', 'Only drafts can be published');
-      const { layoutId, seatTypes, dimension, experience } = await this.resolveSchedule(
-        trx,
-        initial,
-        auth,
-      );
+      const { layoutId, dimension, experience } = await this.resolveSchedule(trx, initial, auth);
       const show = await this.lockScoped(trx, id, auth);
       if (
         show.status !== 'draft' ||
@@ -160,7 +156,9 @@ export class ShowtimesService {
         !(await this.deps.pricing.covers(
           trx,
           { cinemaId, showDate, dimension, experience },
-          seatTypes,
+          // Re-read active seat types after acquiring the price-coverage lock so concurrent seat activation is seen.
+          async () =>
+            (await this.deps.rooms.seatTypesByLayout(trx, [layoutId], false)).get(layoutId) ?? [],
         ))
       )
         throw new ShowtimeException(

@@ -13,7 +13,7 @@ export function checkoutRoutes(controller: CheckoutController, store?: RateLimit
       operationId: 'getOrderCheckout',
       summary: 'Read the current bill of my order (customer or guest)',
       description:
-        `A signed-in customer reads with the Bearer token; a guest reads with the \`${GUEST_SESSION_COOKIE}\` cookie set by POST /orders. ` +
+        `A signed-in customer reads with the Bearer token; a guest reads with the \`${GUEST_SESSION_COOKIE}\` cookie set by POST /orders/guest-session. ` +
         'The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. ' +
         'Amounts and lines come from what the order saved, not current prices. ' +
         'status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. ' +

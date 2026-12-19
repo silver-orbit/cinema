@@ -98,6 +98,8 @@ Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../conv
 | `REDIS_URL` | URL Upstash của môi trường tương ứng, dùng TLS (`rediss://`) |
 | `JWT_SECRET` | Secret dùng để ký JWT, riêng cho từng môi trường |
 | `AUTH_OTP_SECRET` | Secret dùng cho OTP, tối thiểu 32 ký tự và riêng cho từng môi trường |
+| `JOBS_ENABLED` | Bật scheduler API, mặc định true. Khi chạy worker riêng, tắt trên API |
+| `ORDER_EXPIRATION_INTERVAL_MS`, `ORDER_EXPIRATION_BATCH_SIZE` | Chu kỳ mặc định 15000 ms và tối đa 50 suất mỗi lượt. Xem [dọn đơn](../feature/orders.md#dọn-đơn-hết-hạn) |
 | `SERVICE_PRIVATE_KEY` | Ed25519 private key. Dùng public key cùng cặp cho `notification` |
 | `TRUST_PROXY` | `1` |
 | `CORS_ORIGINS` | Staging: `https://staging.<domain>`. Production: `https://<domain>` |

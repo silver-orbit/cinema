@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assignUserCinemaSchema,
   BAN_REASON_MAX_LENGTH,
   banUserSchema,
   buildChangeUserRoleRequest,
+  buildCreateUserRequest,
   createAdminUserProfileSchema,
   createChangeUserRoleSchema,
+  createEmployeeSchema,
   diffAdminUserUpdate,
+  EMPLOYEE_ROLES,
   resetUserPasswordSchema,
   toBanUserRequest,
+  toChangeUserCinemaRequest,
   userToProfileFormValues,
 } from '@/features/users/user-actions.schema';
 
@@ -199,5 +204,89 @@ describe('resetUserPasswordSchema', () => {
     if (!mismatch.success) {
       expect(mismatch.error.issues[0]?.path).toEqual(['confirmPassword']);
     }
+  });
+});
+
+describe('createEmployeeSchema & buildCreateUserRequest', () => {
+  it('only permits employee roles and never permits customer', () => {
+    expect(EMPLOYEE_ROLES).toEqual(['staff', 'manager', 'admin']);
+    expect(
+      createEmployeeSchema.safeParse({
+        fullName: 'Customer Blocked',
+        email: 'cust@cinema.local',
+        role: 'customer',
+        cinemaId: '',
+        password: 'Password123',
+        confirmPassword: 'Password123',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('requires a cinema UUID for staff and manager and includes cinemaId in payload', () => {
+    const missingCinema = createEmployeeSchema.safeParse({
+      fullName: 'Minh Staff',
+      email: 'Minh@Cinema.Local',
+      role: 'staff',
+      cinemaId: '',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+    });
+    expect(missingCinema.success).toBe(false);
+    if (!missingCinema.success) {
+      expect(missingCinema.error.issues[0]?.path).toEqual(['cinemaId']);
+    }
+
+    const valid = createEmployeeSchema.parse({
+      fullName: '  Minh Manager  ',
+      email: '  Minh@Cinema.Local ',
+      role: 'manager',
+      cinemaId: CINEMA_ID,
+      password: 'Password123',
+      confirmPassword: 'Password123',
+    });
+    expect(buildCreateUserRequest(valid)).toEqual({
+      fullName: 'Minh Manager',
+      email: 'minh@cinema.local',
+      role: 'manager',
+      cinemaId: CINEMA_ID,
+      password: 'Password123',
+    });
+  });
+
+  it('rejects a cinemaId for admin and omits cinemaId in payload', () => {
+    expect(
+      createEmployeeSchema.safeParse({
+        fullName: 'Root Admin',
+        email: 'root@cinema.local',
+        role: 'admin',
+        cinemaId: CINEMA_ID,
+        password: 'Password123',
+        confirmPassword: 'Password123',
+      }).success,
+    ).toBe(false);
+
+    const validAdmin = createEmployeeSchema.parse({
+      fullName: 'Root Admin',
+      email: 'ROOT@CINEMA.LOCAL',
+      role: 'admin',
+      cinemaId: '',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+    });
+    expect(buildCreateUserRequest(validAdmin)).toEqual({
+      fullName: 'Root Admin',
+      email: 'root@cinema.local',
+      role: 'admin',
+      password: 'Password123',
+    });
+  });
+});
+
+describe('assignUserCinemaSchema & toChangeUserCinemaRequest', () => {
+  it('requires a valid cinema UUID', () => {
+    expect(assignUserCinemaSchema.safeParse({ cinemaId: '' }).success).toBe(false);
+    expect(assignUserCinemaSchema.safeParse({ cinemaId: 'invalid' }).success).toBe(false);
+    const parsed = assignUserCinemaSchema.parse({ cinemaId: CINEMA_ID });
+    expect(toChangeUserCinemaRequest(parsed)).toEqual({ cinemaId: CINEMA_ID });
   });
 });

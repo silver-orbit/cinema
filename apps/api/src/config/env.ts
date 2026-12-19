@@ -8,6 +8,9 @@ const databaseEnvSchema = z.object({
 
 const envSchema = databaseEnvSchema.extend({
   NODE_ENV: z.enum(NODE_ENVS).default('development'),
+  JOBS_ENABLED: z.stringbool().default(true),
+  ORDER_EXPIRATION_INTERVAL_MS: z.coerce.number().int().min(1000).max(2147483647).default(15000),
+  ORDER_EXPIRATION_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(50),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
@@ -29,6 +32,8 @@ const envSchema = databaseEnvSchema.extend({
   SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
   NOTIFICATION_URL: z.url().default('http://localhost:3002/api/v1'),
   NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  PAYMENT_URL: z.url().default('http://localhost:3001/api/v1'),
+  PAYMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
   /** TMDB API Read Access Token. Without it, the TMDB import routes answer 503. */

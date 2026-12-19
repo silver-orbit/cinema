@@ -4,7 +4,7 @@ import {
   listCatalogShowtimes,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import type { ListCatalogShowtimesParams } from '@/api/generated/model';
-import type { ScreeningFilters } from './screening-selector.search';
+import { TIME_PRESETS, type ScreeningFilters } from './screening-selector.search';
 
 export const SCREENING_PAGE_LIMIT = 100;
 
@@ -14,12 +14,15 @@ export function toListCatalogShowtimesParams(
   context: SelectorContext,
   filters: ScreeningFilters,
 ): ListCatalogShowtimesParams {
+  const preset = filters.time ? TIME_PRESETS[filters.time] : undefined;
   return {
     movieId: context.movieId,
-    cinemaId: context.cinemaId ?? (context.movieId ? filters.cinema : undefined),
+    cinemaId: context.cinemaId ?? filters.cinema,
     showDate: context.showDate,
     dimension: filters.dimension,
     experience: filters.experience,
+    timeFrom: preset?.timeFrom,
+    timeTo: preset?.timeTo,
   };
 }
 

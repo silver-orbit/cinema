@@ -143,6 +143,61 @@ describe('routes', () => {
     vi.unstubAllGlobals();
   });
 
+  it('lazy loads the public cinema detail page at /cinemas/:slug even when signed in as staff', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'staff' },
+      status: 'authenticated',
+    });
+    const fetchMock = vi.fn().mockImplementation((input: string) => {
+      const url = String(input);
+      if (url.includes('/catalog/cinemas/cts-central')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                id: '11111111-1111-1111-1111-111111111111',
+                slug: 'cts-central',
+                name: 'CTS Central',
+                streetAddress: '720A Dien Bien Phu',
+                ward: 'Ward 22',
+                province: 'Ho Chi Minh City',
+                phone: '028 3899 9999',
+                rooms: [],
+              },
+              message: 'OK',
+              timestamp: '2026-12-19T00:00:00Z',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/cinemas/cts-central');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'CTS Central' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith('/api/v1/catalog/'))).toBe(
+      true,
+    );
+    vi.unstubAllGlobals();
+  });
+
   it.each(['/login', '/register'])(
     'renders the auth page at %s inside the public layout',
     async (path) => {
@@ -242,6 +297,30 @@ describe('routes', () => {
     expect(screen.getByRole('combobox', { name: 'Search movies' })).toBeInTheDocument();
   });
 
+  it('lazy loads the showtimes page at /showtimes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-06-15T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt('/showtimes');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Showtimes' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Show dates' })).toBeInTheDocument();
+  });
+
   it.each([
     ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],
@@ -268,6 +347,8 @@ describe('routes', () => {
   it.each([
     '/admin',
     '/admin/seat-types',
+    '/admin/users',
+    '/admin/users/new',
     '/admin/movies',
     '/admin/movies/new',
     '/admin/movies/11111111-1111-4111-8111-111111111111',
@@ -275,6 +356,7 @@ describe('routes', () => {
     '/admin/cinemas',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111/concessions',
+    '/admin/cinemas/11111111-1111-4111-8111-111111111111/rooms',
     '/admin/concessions',
     '/admin/rooms/r1/layout',
   ])('redirects a customer at %s to /403', async (path) => {
@@ -360,6 +442,51 @@ describe('routes', () => {
       await screen.findByRole('heading', { name: 'CTS Demo · Concessions' }, { timeout: 3000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add offering' })).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['staff', 'manager'] as const)(
+    'redirects %s navigating directly to /admin/users/new to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role },
+        status: 'authenticated',
+      });
+      renderAt('/admin/users/new');
+
+      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+    },
+  );
+
+  it('allows an admin to open /admin/users/new directly', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: {
+              page: 1,
+              limit: 6,
+              total: 0,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00.000Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt('/admin/users/new');
+
+    expect(
+      await screen.findByRole('heading', { name: 'New employee' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 

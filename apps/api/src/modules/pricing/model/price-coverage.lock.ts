@@ -12,3 +12,10 @@ import type { Knex } from 'knex';
 export async function lockPriceCoverage(trx: Knex.Transaction): Promise<void> {
   await trx.raw(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':price-coverage'))`);
 }
+
+/** Orders can quote concurrently but price-list writers must wait for the snapshot to commit. */
+export async function sharePriceCoverage(trx: Knex.Transaction): Promise<void> {
+  await trx.raw(
+    `SELECT pg_advisory_xact_lock_shared(hashtext(current_schema() || ':price-coverage'))`,
+  );
+}

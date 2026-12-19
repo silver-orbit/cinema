@@ -1,5 +1,10 @@
-import { createOrdersModule, OrderClaimsReader } from '@/modules/orders';
-import type { RateLimitStore } from '@repo/backend';
+import {
+  createOrdersModule,
+  OrderClaimsReader,
+  OrderSeatClaimsReader,
+  type OrderPayments,
+} from '@/modules/orders';
+import { ServiceUnavailableException, type RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
 import type { Logger } from 'pino';
@@ -19,15 +24,17 @@ import {
 } from '@/modules/auth';
 import {
   CinemasRepository,
+  OrderVenuesReader,
   createCinemasModule,
   createLayoutModule,
   createRoomsModule,
   createSeatTypesModule,
+  createSeatsModule,
   CatalogVenuesReader,
   PriceListReferencesReader,
   ScheduleRoomsReader,
 } from '@/modules/cinemas';
-import { createConcessionsModule } from '@/modules/concessions';
+import { createConcessionsModule, OrderProductsReader } from '@/modules/concessions';
 import {
   CatalogFilmsReader,
   createMoviesModule,
@@ -35,10 +42,12 @@ import {
   TmdbClient,
 } from '@/modules/movies';
 import { NotificationClient } from '@/modules/notification';
+import { PaymentClient } from '@/modules/payment';
 import { createPricingModule, SchedulePricingReader } from '@/modules/pricing';
 import {
   createShowtimesModule,
   OnSaleScreeningsReader,
+  PublicScreeningReader,
   ShowtimeUsageReader,
 } from '@/modules/showtimes';
 import {
@@ -58,6 +67,13 @@ export type RouteGroupsDeps = {
   mailer: AuthMailer & EmailChangeMailer;
   authOptions: Omit<AuthModuleOptions, 'otp' | 'mailer'>;
   tmdb: TmdbClient;
+  payments?: OrderPayments;
+};
+
+const unavailablePayments: OrderPayments = {
+  createLink: async () => {
+    throw new ServiceUnavailableException();
+  },
 };
 
 export function createRouteGroups({
@@ -67,6 +83,7 @@ export function createRouteGroups({
   mailer,
   authOptions,
   tmdb,
+  payments = unavailablePayments,
 }: RouteGroupsDeps) {
   // The readers need only the database, so creating them first avoids cycles between modules.
   const signInMethods = new SignInMethodsReader(db);
@@ -97,12 +114,21 @@ export function createRouteGroups({
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
+  const quotes = new SchedulePricingReader();
+  const seats = createSeatsModule(
+    db,
+    new PublicScreeningReader(catalogVenues, catalogFilms),
+    showtimeUsage,
+    new OrderSeatClaimsReader(),
+    quotes,
+    auditLogs.auditLogs,
+  );
   const showtimes = createShowtimesModule(
     db,
     {
       rooms: scheduleRooms,
       versions,
-      pricing: new SchedulePricingReader(),
+      pricing: quotes,
       labels: {
         venues: (db, ids) => catalogVenues.venues(db, ids),
         films: (db, ids) => catalogFilms.films(db, ids),
@@ -130,13 +156,28 @@ export function createRouteGroups({
     otp,
     mailer,
   });
-  const orders = createOrdersModule(db, authOptions.rateLimitStore);
+  const orders = createOrdersModule(
+    db,
+    {
+      screenings: showtimes.screenings,
+      venues: new OrderVenuesReader(),
+      products: new OrderProductsReader(),
+      films: catalogFilms,
+      versions,
+      pricing: { quote: (trx, screening, seats) => quotes.quoteForOrder(trx, screening, seats) },
+    },
+    payments,
+    authOptions.allowedOrigins,
+    authOptions.rateLimitStore,
+  );
   const routeGroups = [
     cinemasModule.routes,
     cinemasModule.catalogRoutes,
     ...rooms.routes,
     layouts.routes,
     layouts.versionRoutes,
+    seats.catalogRoutes,
+    seats.routes,
     seatTypes.routes,
     concessions.routes,
     concessions.cinemaRoutes,
@@ -147,6 +188,9 @@ export function createRouteGroups({
     showtimes.catalogPriceRoutes,
     showtimes.catalogRoutes,
     orders.routes,
+    orders.createRoutes,
+    orders.editRoutes,
+    orders.paymentRoutes,
     pricing.routes,
     users.adminRoutes,
     users.meRoutes,
@@ -168,12 +212,14 @@ export function createAppModule(
   const accessTokens = new AccessTokenService(config.auth.jwt);
   const otp = new OtpService(new RedisOtpStore(redis), config.auth.otp);
   const notification = new NotificationClient(config.notification, logger);
+  const payments = new PaymentClient(config.payment);
   return {
     routeGroups: createRouteGroups({
       db,
       accessTokens,
       otp,
       mailer: notification,
+      payments,
       authOptions: {
         allowedOrigins: config.app.corsOrigins,
         googleClientId: config.auth.google.clientId,
