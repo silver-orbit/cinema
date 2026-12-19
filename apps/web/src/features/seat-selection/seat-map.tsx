@@ -74,6 +74,11 @@ export function SeatMap({
     return { rows, anchors };
   }, [seats, gridRows, gridCols]);
 
+  // Exactly one tab stop: the focused seat, falling back to the first seat in
+  // reading order when nothing (or a removed seat) is focused.
+  const firstSeatId = anchors[0]?.[0]?.id ?? null;
+  const focusableId = focusId && seats.some((s) => s.id === focusId) ? focusId : firstSeatId;
+
   const onKeyDown = (seat: SeatMapSeat) => (event: KeyboardEvent<HTMLButtonElement>) => {
     const move = (target: SeatMapSeat | null | undefined) => {
       const element = target ? refs.current.get(target.id) : null;
@@ -124,84 +129,78 @@ export function SeatMap({
         >
           {rows.map((row, y) => {
             const rowLabel = row.find((s) => s)?.rowLabel ?? '';
-            return [
-              <div
-                key={`l-${y}`}
-                aria-hidden
-                className="flex w-6 items-center justify-center text-xs text-subtle-foreground"
-              >
-                {rowLabel}
-              </div>,
-              ...row.map((seat, x) => {
-                const key = `c-${y}-${x}`;
-                if (!seat) {
-                  return <div key={key} role="gridcell" aria-hidden className="size-8" />;
-                }
-                if (seat.x !== x) return null; // tail cell of a wide seat
-                const state = seatState(seat, selectedIds, ownSeatIds, prices);
-                const selectable = isSelectable(seat, prices, ownSeatIds, readOnly);
-                const price = prices.get(seat.seatTypeCode);
-                const stateLabel =
-                  state === 'selected'
-                    ? 'selected'
-                    : state === 'own'
-                      ? 'your seat'
-                      : state === 'held'
-                        ? 'held'
-                        : state === 'sold'
-                          ? 'sold'
-                          : price === undefined
-                            ? 'not available for sale'
-                            : seat.availability === 'unavailable'
-                              ? 'unavailable'
-                              : 'available';
-                const priceLabel = price === undefined ? '' : `, ${formatCurrency(price)}`;
-                return (
-                  <div
-                    key={key}
-                    role="gridcell"
-                    style={{ gridColumn: `span ${seat.width} / span ${seat.width}` }}
-                  >
-                    <button
-                      ref={(el) => {
-                        refs.current.set(seat.id, el);
-                      }}
-                      type="button"
-                      tabIndex={
-                        focusId === null
-                          ? x === row.findIndex((s) => s)
-                            ? 0
-                            : -1
-                          : focusId === seat.id
-                            ? 0
-                            : -1
-                      }
-                      aria-pressed={selectedIds.has(seat.id)}
-                      aria-disabled={!selectable}
-                      aria-label={`Seat ${seat.seatCode}, ${seat.seatTypeCode}${priceLabel}, ${stateLabel}`}
-                      onFocus={() => setFocusId(seat.id)}
-                      onKeyDown={onKeyDown(seat)}
-                      onClick={() => selectable && onToggle(seat.id)}
-                      className={cn(
-                        'flex h-8 w-full min-w-8 items-center justify-center rounded-md border text-[10px] font-medium transition-colors',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                        selectable ? 'cursor-pointer hover:brightness-125' : 'cursor-not-allowed',
-                        seatStateClasses(state, seat.seatTypeCode),
-                      )}
+            return (
+              <div key={`row-${y}`} role="row" className="contents">
+                <div
+                  aria-hidden
+                  className="flex w-6 items-center justify-center text-xs text-subtle-foreground"
+                >
+                  {rowLabel}
+                </div>
+                {row.map((seat, x) => {
+                  const key = `c-${y}-${x}`;
+                  if (!seat) {
+                    return <div key={key} role="gridcell" aria-hidden className="size-8" />;
+                  }
+                  if (seat.x !== x) return null; // tail cell of a wide seat
+                  const state = seatState(seat, selectedIds, ownSeatIds, prices);
+                  const selectable = isSelectable(seat, prices, ownSeatIds, readOnly);
+                  const price = prices.get(seat.seatTypeCode);
+                  const stateLabel =
+                    state === 'selected'
+                      ? 'selected'
+                      : state === 'own'
+                        ? 'your seat'
+                        : state === 'held'
+                          ? 'held'
+                          : state === 'sold'
+                            ? 'sold'
+                            : price === undefined
+                              ? 'not available for sale'
+                              : seat.availability === 'unavailable'
+                                ? 'unavailable'
+                                : ownSeatIds.has(seat.id)
+                                  ? 'available, currently in your order'
+                                  : 'available';
+                  const priceLabel = price === undefined ? '' : `, ${formatCurrency(price)}`;
+                  return (
+                    <div
+                      key={key}
+                      role="gridcell"
+                      style={{ gridColumn: `span ${seat.width} / span ${seat.width}` }}
                     >
-                      {seat.seatCode}
-                    </button>
-                  </div>
-                );
-              }),
-              <div
-                key={`r-${y}`}
-                aria-hidden
-                className="flex w-6 items-center justify-center text-xs text-subtle-foreground"
-              >
-                {rowLabel}
-              </div>,
-            ];
+                      <button
+                        ref={(el) => {
+                          refs.current.set(seat.id, el);
+                        }}
+                        type="button"
+                        tabIndex={focusableId === seat.id ? 0 : -1}
+                        aria-pressed={selectedIds.has(seat.id)}
+                        aria-disabled={!selectable}
+                        aria-label={`Seat ${seat.seatCode}, ${seat.seatTypeCode}${priceLabel}, ${stateLabel}`}
+                        onFocus={() => setFocusId(seat.id)}
+                        onKeyDown={onKeyDown(seat)}
+                        onClick={() => selectable && onToggle(seat.id)}
+                        className={cn(
+                          'flex h-8 w-full min-w-8 items-center justify-center rounded-md border text-[10px] font-medium transition-colors',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          selectable ? 'cursor-pointer hover:brightness-125' : 'cursor-not-allowed',
+                          seatStateClasses(state, seat.seatTypeCode),
+                        )}
+                      >
+                        {seat.seatCode}
+                      </button>
+                    </div>
+                  );
+                })}
+                <div
+                  aria-hidden
+                  className="flex w-6 items-center justify-center text-xs text-subtle-foreground"
+                >
+                  {rowLabel}
+                </div>
+              </div>
+            );
           })}
         </div>
       </div>

@@ -25,7 +25,7 @@ export function seatState(
   ownSeatIds: ReadonlySet<string>,
   prices: PriceMap,
 ): SeatVisualState {
-  if (ownSeatIds.has(seat.id)) return 'own';
+  if (ownSeatIds.has(seat.id)) return selected.has(seat.id) ? 'own' : 'available';
   if (selected.has(seat.id)) return 'selected';
   if (seat.availability === 'held') return 'held';
   if (seat.availability === 'sold') return 'sold';

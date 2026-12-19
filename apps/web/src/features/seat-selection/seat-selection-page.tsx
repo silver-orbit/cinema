@@ -17,13 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
 import { seatTypeClasses } from '@/features/room-layouts/layout-grid';
-import {
-  formatCurrency,
-  formatDate,
-  formatDateTime,
-  formatScreeningVersion,
-  formatTime,
-} from '@/lib/format';
+import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { SeatMap } from './seat-map';
 import {
@@ -65,6 +59,12 @@ export function SeatSelectionPage() {
   const { id = '' } = useParams();
   const [searchParams] = useSearchParams();
   const orderId = searchParams.get('orderId');
+  // Remount when navigating between showtimes (or edit targets) so selection
+  // and UI state never leak across pages.
+  return <SeatSelectionContent key={`${id}:${orderId ?? ''}`} id={id} orderId={orderId} />;
+}
+
+function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | null }) {
   const editMode = Boolean(orderId);
   const navigate = useNavigate();
   const { status: sessionStatus } = useSession();
@@ -119,7 +119,9 @@ export function SeatSelectionPage() {
     } else if (editMode && orderQuery.isError) {
       setSelection(new Set());
     } else if (!editMode) {
-      setSelection(new Set(readSeatDraft(id)?.seatIds ?? []));
+      const draft = readSeatDraft(id);
+      // Drafts carrying an orderId belong to an edit flow — ignore them here.
+      setSelection(new Set(draft && !draft.orderId ? draft.seatIds : []));
     }
   }
 
@@ -368,7 +370,7 @@ export function SeatSelectionPage() {
           <Alert>
             <AlertDescription>
               {showtime!.salesOpenAt
-                ? `Ticket sales open at ${formatDateTime(showtime!.salesOpenAt)}.`
+                ? `Ticket sales open at ${formatDate(showtime!.salesOpenAt)} ${formatTime(showtime!.salesOpenAt)}.`
                 : 'Ticket sales are closed for this showtime.'}
             </AlertDescription>
           </Alert>

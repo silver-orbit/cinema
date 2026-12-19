@@ -204,6 +204,8 @@ describe('SeatSelectionPage', () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
     await renderLoaded();
     const a1 = seatButton('A1');
+    // Exactly one tab stop across the whole grid.
+    expect(document.querySelectorAll('[role="gridcell"] button[tabindex="0"]')).toHaveLength(1);
     a1.focus();
     fireEvent.keyDown(a1, { key: 'ArrowRight' });
     expect(seatButton('A2')).toHaveFocus();
@@ -342,6 +344,52 @@ describe('SeatSelectionPage', () => {
     expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('ignores a saved draft that belongs to an edit flow (has orderId)', async () => {
+    const seats = buildSeats();
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({
+        showtimeId: SHOWTIME_ID,
+        seatIds: [seats[0].id],
+        orderId: ORDER_ID,
+        version: 2,
+        savedAt: Date.now(),
+      }),
+    );
+    vi.stubGlobal('fetch', stubFetch(defaultMap(seats)));
+    await renderLoaded();
+    expect(screen.getByText('Select seats on the map to continue.')).toBeInTheDocument();
+    expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('clears the selection when navigating to a different showtime', async () => {
+    const OTHER_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const seats = buildSeats();
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
+        [SEATS_URL]: () => Promise.resolve(ok(inventory(seats))),
+        [PRICES_URL]: () => Promise.resolve(ok(pricesBody)),
+        [`/api/v1/catalog/showtimes/${OTHER_ID}`]: () =>
+          Promise.resolve(ok({ ...showtime, id: OTHER_ID })),
+        [`/api/v1/catalog/showtimes/${OTHER_ID}/seats`]: () =>
+          Promise.resolve(ok({ ...inventory(seats), showtimeId: OTHER_ID })),
+        [`/api/v1/catalog/showtimes/${OTHER_ID}/prices`]: () => Promise.resolve(ok(pricesBody)),
+      }),
+    );
+    const { router } = renderPage();
+    await screen.findByRole('grid', { name: 'Seat map' });
+    await screen.findByText(/STANDARD — 90.000 ₫/);
+    fireEvent.click(seatButton('A1'));
+    await screen.findByText('STANDARD × 1');
+    await act(async () => {
+      await router.navigate(`/showtimes/${OTHER_ID}/seats`);
+    });
+    await screen.findByRole('grid', { name: 'Seat map' });
+    expect(await screen.findByText('Select seats on the map to continue.')).toBeInTheDocument();
+  });
+
   it('edit mode preselects own held seats and lets them be toggled', async () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
@@ -382,19 +430,19 @@ describe('SeatSelectionPage', () => {
       }),
     );
     await renderLoaded(`/showtimes/${SHOWTIME_ID}/seats?orderId=${ORDER_ID}&version=2`);
-    await new Promise((r) => setTimeout(r, 200));
-    console.log(
-      'OWN5',
-      document.querySelector('[aria-label^="Seat C5"]')?.getAttribute('aria-label'),
-    );
-    console.log('ALERT', document.body.textContent?.includes('no longer be changed'));
     const c5 = await screen.findByRole('button', { name: /Seat C5, STANDARD.*your seat/ });
     expect(c5).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Your seat')).toBeInTheDocument();
     fireEvent.click(c5);
+    // Deselected own seat renders like an available seat but keeps its note.
     await waitFor(() => expect(c5).toHaveAttribute('aria-pressed', 'false'));
+    await waitFor(() =>
+      expect(c5).toHaveAccessibleName(/Seat C5, STANDARD.*currently in your order/),
+    );
+    expect(screen.queryByText('STANDARD × 1')).not.toBeInTheDocument();
     fireEvent.click(c5); // reselect
-    await waitFor(() => expect(c5).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(c5).toHaveAccessibleName(/Seat C5, STANDARD.*your seat/));
+    expect(c5).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('edit mode with a non-editable order is read-only with a checkout link', async () => {

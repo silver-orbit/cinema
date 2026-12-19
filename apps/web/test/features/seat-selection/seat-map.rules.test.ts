@@ -7,6 +7,7 @@ import {
   isSelectable,
   orphanViolations,
   rowSegments,
+  seatState,
   type SeatMapSeat,
 } from '@/features/seat-selection/seat-map.rules';
 
@@ -166,6 +167,18 @@ describe('orphanViolations', () => {
     const edgeB = seat(4, { availability: 'sold' });
     const v = orphanViolations([edgeA, a, mid, b, edgeB], PRICES, new Set([a.id, b.id]), NO_OWN);
     expect([...v]).toEqual([mid.id]);
+  });
+});
+
+describe('seatState', () => {
+  it('keeps the "own" style only while an own seat stays selected', () => {
+    const own = seat(0, { availability: 'held' });
+    const other = seat(1, { availability: 'held' });
+    const ownIds = new Set([own.id]);
+    expect(seatState(own, new Set([own.id]), ownIds, PRICES)).toBe('own');
+    expect(seatState(own, new Set(), ownIds, PRICES)).toBe('available');
+    expect(seatState(other, new Set([other.id]), ownIds, PRICES)).toBe('selected');
+    expect(seatState(other, new Set(), ownIds, PRICES)).toBe('held');
   });
 });
 
