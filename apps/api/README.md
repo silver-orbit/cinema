@@ -4,7 +4,7 @@ Dịch vụ chính quản lý tài khoản, rạp, phim, suất chiếu, giá v�
 
 ## Chạy local
 
-Làm theo [hướng dẫn local](../../docs/infra/local-development.md) để bật PostgreSQL, Redis và tạo khóa dịch vụ. Điền `.env` theo [file mẫu](.env.example), đặc biệt là `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `AUTH_OTP_SECRET` và `SERVICE_PRIVATE_KEY`. Bật [Notification](../notification/README.md) khi thử OTP.
+Làm theo [hướng dẫn local](../../docs/infra/local-development.md) để bật PostgreSQL, Redis và tạo khóa dịch vụ. Điền `.env` theo [file mẫu](.env.example), đặc biệt là `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `AUTH_OTP_SECRET` và `SERVICE_PRIVATE_KEY`. Bật [Notification](../notification/README.md) khi thử OTP và [Payment](../payment/README.md) (`PAYMENT_URL`) khi xác nhận đơn mở PayOS checkout.
 
 Chạy trong `apps/api`:
 
@@ -26,7 +26,7 @@ npm run dev
 
 - [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - [src/db](src/db) chứa CLI, migration và seed. [test](test) tổ chức theo `src`, dùng chung [fixture](test/support/factories).
-- [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hỗ trợ tạo phiên guest, tạo đơn và đọc hóa đơn. Chạy `npm run test:int -- test/modules/orders` với PostgreSQL và Redis để kiểm tra.
+- [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hỗ trợ tạo phiên guest, tạo đơn, đọc hóa đơn và xác nhận đơn mở link PayOS (`POST /orders/:id/payment`). Chạy `npm run test:int -- test/modules/orders` với PostgreSQL và Redis để kiểm tra.
 
 ## Kiểm tra
 

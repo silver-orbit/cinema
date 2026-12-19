@@ -9,4 +9,11 @@ export type {
   OrderSeat,
   OrderConcession,
 } from './model/orders.model';
-export type { OrderVenues, OrderProducts, SelectedSeat, VenueKeys } from './services/order-ports';
+export type {
+  OrderPaymentRequest,
+  OrderPayments,
+  OrderProducts,
+  OrderVenues,
+  SelectedSeat,
+  VenueKeys,
+} from './services/order-ports';

@@ -138,6 +138,7 @@ describe('app', () => {
       '/orders',
       '/orders/guest-session',
       '/orders/{id}',
+      '/orders/{id}/payment',
       '/price-lists',
       '/price-lists/{id}',
       '/room-layouts/{id}',
