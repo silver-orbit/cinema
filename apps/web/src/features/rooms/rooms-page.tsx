@@ -113,7 +113,7 @@ export function RoomsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parseRoomsParams(searchParams), [searchParams]);
   const apiParams = useMemo(() => toListRoomsParams(query), [query]);
-  const canManage = !!user && can(user.role, 'rooms:manage');
+  const hasManagePermission = !!user && can(user.role, 'rooms:manage');
   const canReadLayouts = !!user && can(user.role, 'layouts:read');
 
   const [searchInput, setSearchInput] = useState(query.q ?? '');
@@ -162,6 +162,7 @@ export function RoomsPage() {
   const cinemaQuery = useGetCinema(validId ? id! : '', { query: { enabled: validId } });
   const cinema = cinemaQuery.data?.data;
   const cinemaClosed = cinema?.status === CinemaAdminStatus.closed;
+  const canManage = hasManagePermission && cinemaQuery.isSuccess && !!cinema && !cinemaClosed;
 
   const isNotFound =
     !validId ||
@@ -224,7 +225,7 @@ export function RoomsPage() {
   }, []);
 
   const confirmAction = async () => {
-    if (!pendingAction) return;
+    if (!canManage || !pendingAction) return;
     setActionError(null);
     try {
       if (pendingAction.kind === 'delete') {
@@ -518,7 +519,7 @@ export function RoomsPage() {
             {cinema && <CinemaStatusBadge status={cinema.status} />}
           </div>
         </div>
-        {canManage && !isNotFound && !cinemaClosed && (
+        {canManage && (
           <Button
             onClick={() => {
               setEditing(undefined);
@@ -566,12 +567,10 @@ export function RoomsPage() {
         <>
           {cinemaClosed && (
             <Alert>
-              <AlertDescription>
-                This cinema is closed, so new rooms can&apos;t be added.
-              </AlertDescription>
+              <AlertDescription>This cinema is closed. Rooms are read-only.</AlertDescription>
             </Alert>
           )}
-          {!canManage && (
+          {!hasManagePermission && !cinemaClosed && (
             <p className="text-sm text-muted-foreground">You have read-only access to rooms.</p>
           )}
           {filtersRow}
@@ -604,7 +603,9 @@ export function RoomsPage() {
             emptyMessage={
               hasFilters
                 ? 'No rooms match your filters.'
-                : 'No rooms yet. Add the first room to set up screenings.'
+                : canManage
+                  ? 'No rooms yet. Add the first room to set up screenings.'
+                  : 'No rooms yet.'
             }
             pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
             onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
@@ -624,7 +625,7 @@ export function RoomsPage() {
       {validId && (
         <>
           <RoomFormDialog
-            open={dialogOpen}
+            open={canManage && dialogOpen}
             onOpenChange={setDialogOpen}
             cinemaId={id!}
             room={editing}
@@ -639,7 +640,7 @@ export function RoomsPage() {
             />
           )}
           <ConfirmDialog
-            open={pendingAction !== null}
+            open={canManage && pendingAction !== null}
             onOpenChange={(open) => {
               if (!open) setPendingAction(null);
             }}

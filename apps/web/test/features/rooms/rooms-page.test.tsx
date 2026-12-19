@@ -156,6 +156,30 @@ describe('RoomsPage', () => {
     expect(urls.some((u) => u.startsWith(ROOM_URL))).toBe(true);
   });
 
+  it('hides Add room while the cinema loads and after a server error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ success: false }, 500)));
+    renderPage();
+    expect(screen.queryByRole('button', { name: 'Add room' })).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByRole('button', { name: 'Add room' })).not.toBeInTheDocument();
+  });
+
+  it.each([RoomStatus.draft, RoomStatus.active, RoomStatus.inactive])(
+    'keeps %s rooms read-only in a closed cinema',
+    async (status) => {
+      const fetchMock = stubFetchForList([makeRoom({ status })]);
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { ...cinema, status: CinemaAdminStatus.closed } }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      renderPage();
+      await screen.findByText('Screen 1');
+      expect(screen.queryByRole('button', { name: 'Add room' })).not.toBeInTheDocument();
+      await openActions('S1');
+      expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    },
+  );
+
   it('shows not-found for an invalid cinema id without requesting rooms', async () => {
     const fetchMock = vi.fn().mockResolvedValue(pageResponse([]));
     vi.stubGlobal('fetch', fetchMock);
