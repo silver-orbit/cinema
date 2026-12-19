@@ -213,7 +213,12 @@ export class OrderPaymentService {
           );
         }
 
-        const window = paymentWindow(order, now, screening.show.salesCloseAt);
+        // Quoting can wait on seat and concession locks past either deadline.
+        const confirmedAt = await this.orders.now(trx);
+        if (confirmedAt >= order.expiresAt) {
+          throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+        }
+        const window = paymentWindow(order, confirmedAt, screening.show.salesCloseAt);
         if (!window) {
           throw new OrderException('ORDER.SALES_CLOSED', 'Sales have closed');
         }

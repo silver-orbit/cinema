@@ -217,6 +217,25 @@ function createHarness(options?: {
 }
 
 describe('OrderPaymentService', () => {
+  it.each([
+    [4, 'ORDER.EXPIRED'],
+    [2, 'ORDER.SALES_CLOSED'],
+  ] as const)('rejects %s minutes of lock wait during the quote with %s', async (minutes, code) => {
+    const show = makeShowtime({ salesCloseAt: minutesFromNow(minutes === 2 ? 2 : 60) });
+    const harness = createHarness({ show });
+    const order = harness.getStored();
+    vi.mocked(harness.selection.quote).mockImplementationOnce(async () => {
+      harness.setNow(minutesFromNow(minutes));
+      return { seats: order.seats, concessions: order.concessions };
+    });
+
+    await expect(harness.service.confirm(owner, order.id, order.version)).rejects.toMatchObject({
+      code,
+    });
+    expect(harness.confirmCalls).toHaveLength(0);
+    expect(harness.paymentCalls).toHaveLength(0);
+  });
+
   it('confirms a pending order once, commits before calling payment, and sends paymentExpiresAt (not seat hold expiresAt)', async () => {
     const show = makeShowtime({ salesCloseAt: minutesFromNow(3) });
     const harness = createHarness({ show });
