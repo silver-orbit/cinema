@@ -5,7 +5,7 @@ import { checkoutSchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createTestApp } from '@test/support/helpers';
 import { createOrderFixture, seedCheckout, guestCookie } from '@test/support/factories/orders';
-import { newGuestSession } from '@/modules/orders/services/order-identity';
+import { guestOwner, newGuestSession } from '@/modules/orders/services/order-identity';
 
 const { db } = useTestDb();
 const origin = 'https://web.example';
@@ -162,4 +162,62 @@ it('changes contact without extending the deadline and never releases a confirme
   await cancel(2).expect(409);
   await patch(2).expect(409);
   expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
+});
+
+it('applies separate limits for edits and cancellations', async () => {
+  for (let i = 0; i < 5; i++) await patch(99).expect(409);
+  await patch().expect(429);
+  await cancel().expect(204);
+});
+it('does not release a paid order after its deadline', async () => {
+  await db('orders').update({
+    status: 'paid',
+    created_at: db.raw("now()-interval '15 minutes'"),
+    confirmed_at: db.raw("now()-interval '10 minutes'"),
+    payment_expires_at: db.raw("now()-interval '5 minutes'"),
+    expires_at: db.raw("now()-interval '4 minutes'"),
+    paid_at: db.raw("now()-interval '6 minutes'"),
+  });
+  await cancel().expect(409);
+  await patch().expect(409);
+  expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
+});
+
+it('lets only one of two orders switch to the same seat and preserves the other selection', async () => {
+  const third = randomUUID();
+  await db('seats').insert({
+    id: third,
+    layout_id: fixture.order.seats[0]!.layoutId,
+    seat_type_code: 'COUPLE',
+    row_label: 'C',
+    column_number: 1,
+    x: 0,
+    y: 2,
+  });
+  const token = newGuestSession();
+  const other = await seedCheckout(
+    db,
+    {
+      ...fixture.order,
+      ...guestOwner(token),
+      bookingCode: 'OTHER',
+      idempotencyKey: randomUUID(),
+      seats: [{ ...fixture.order.seats[0]!, seatId: third, seatLabel: 'C1' }],
+    },
+    'pending',
+  );
+  const both = await Promise.all([
+    patch(),
+    request(app)
+      .patch('/api/v1/orders/' + other)
+      .set('Origin', origin)
+      .set('Cookie', guestCookie(token))
+      .send({ version: 1, seatIds: [second], concessions: [] }),
+  ]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  const loser = both[0].status === 409 ? id : other;
+  expect(await db('order_seats').where({ order_id: loser }).pluck('seat_id')).toEqual(
+    loser === id ? fixture.input.seatIds : [third],
+  );
+  expect(await db('order_seats').where({ seat_id: second })).toHaveLength(1);
 });

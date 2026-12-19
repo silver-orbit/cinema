@@ -209,6 +209,10 @@ Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, ph
 - **Giới hạn:** 120 lần mỗi phút theo user hoặc IP.
 - **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/checkout.routes.int.test.ts).
 
+## Giá thay đổi khi xác nhận
+
+Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link PayOS trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
+
 ## Tích hợp Payment và nhận tại quầy
 
 Gọi Payment sau khi commit, dùng `paymentExpiresAt` cho hạn link. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.

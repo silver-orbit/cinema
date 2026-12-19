@@ -322,6 +322,12 @@ describe('POST /orders/:id/payment', () => {
     await db('concessions').update({ price: 50_000 });
     const priceChanged = await postAsGuest(editedId, { version: 2 }).expect(409);
     expect(priceChanged.body.code).toBe('ORDER.PRICE_CHANGED');
+    expect(await db('orders').where({ id: editedId }).first()).toMatchObject({
+      version: 3,
+      status: 'pending',
+      total_amount: 250000,
+      expires_at: order.expiresAt,
+    });
     expect(recordedCalls).toHaveLength(0);
   });
 
@@ -390,4 +396,73 @@ describe('POST /orders/:id/payment', () => {
       .expect(200);
     expect(orderPaymentSchema.parse(ok.body.data)).toBeDefined();
   });
+});
+
+it('commits equal-total price changes and charges only after another confirmation', async () => {
+  const id = await seedCheckout(db, order, 'pending');
+  await db('seat_prices').update({ amount: 130000 });
+  await db('concessions').update({ price: 40000 });
+  expect((await postAsGuest(id).expect(409)).body.code).toBe('ORDER.PRICE_CHANGED');
+  const res = await request(app)
+    .get('/api/v1/orders/' + id)
+    .set('Cookie', guestCookie(token))
+    .expect(200);
+  expect(res.body.data).toMatchObject({
+    version: 2,
+    totalAmount: 210000,
+    status: 'pending',
+    items: [{ unitAmount: 130000 }, { unitAmount: 40000 }],
+  });
+  expect(recordedCalls).toHaveLength(0);
+  await postAsGuest(id, { version: 2 }).expect(200);
+  expect(recordedCalls).toHaveLength(1);
+});
+
+it.each(['patch', 'delete'] as const)('serializes %s with payment confirmation', async (method) => {
+  const id = await seedCheckout(db, order, 'pending');
+  const path = '/api/v1/orders/' + id;
+  const mutation =
+    method === 'delete'
+      ? request(app).delete(path).query({ version: 1 })
+      : request(app)
+          .patch(path)
+          .send({ version: 1, seatIds: [order.seats[0]!.seatId], concessions: [] });
+  const [change, pay] = await Promise.all([
+    mutation.set('Origin', origin).set('Cookie', guestCookie(token)),
+    postAsGuest(id),
+  ]);
+  const state = await db('orders').where({ id }).first<{ status: string }>('status');
+  if (pay.status === 200) {
+    expect(change.status).toBe(409);
+    expect(state?.status).toBe('pending_payment');
+  } else {
+    expect(pay.status).toBe(409);
+    expect(change.status).toBe(method === 'patch' ? 200 : 204);
+    expect(state?.status).toBe(method === 'patch' ? 'pending' : 'cancelled');
+    expect(recordedCalls).toHaveLength(0);
+  }
+});
+
+it('allows a customer to edit and cancel their own order only', async () => {
+  const { id, authorization } = await seedCustomerOrder();
+  const path = '/api/v1/orders/' + id;
+  const body = { version: 1, seatIds: [order.seats[0]!.seatId], concessions: [] };
+  await request(app)
+    .patch(path)
+    .set('Origin', origin)
+    .set('Cookie', guestCookie(token))
+    .send(body)
+    .expect(404);
+  await request(app)
+    .patch(path)
+    .set('Origin', origin)
+    .set('Authorization', authorization)
+    .send(body)
+    .expect(200);
+  await request(app)
+    .delete(path)
+    .query({ version: 2 })
+    .set('Origin', origin)
+    .set('Authorization', authorization)
+    .expect(204);
 });
