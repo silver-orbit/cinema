@@ -134,13 +134,13 @@ describe('GET /catalog/movies', () => {
 describe('GET /catalog/movies/suggestions', () => {
   it('puts title prefixes first and keeps hidden movies out', async () => {
     await movie('the-batman', { title: 'The Batman', release_date: '2022-03-04' });
-    await movie('batman-begins', { title: 'Batman Begins', release_date: '2005-06-15' });
+    const id = await movie('batman-begins', { title: 'Batman Begins', release_date: '2005-06-15' });
     await movie('batman-draft', { title: 'Batman Draft', status: 'draft' });
 
     const res = await suggest('q=bat').expect(200);
     expect(res.body.data).toEqual([
       {
-        id: expect.any(String),
+        id,
         slug: 'batman-begins',
         title: 'Batman Begins',
         posterUrl: 'https://img.example/batman-begins.jpg',

@@ -161,7 +161,7 @@ function createHarness(options: {
         updatedAt,
       } satisfies Seat;
     }),
-    updateStatus: vi.fn(async (_trx, _id, status) => {
+    updateStatus: vi.fn<SeatsRepository['updateStatus']>(async (_trx, _id, status) => {
       callOrder.push('seats.updateStatus');
       const base = options.scopedSeat!;
       return {
