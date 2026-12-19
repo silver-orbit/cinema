@@ -2,6 +2,7 @@ import {
   MAX_PAYMENT_AMOUNT_VND,
   PAYMENT_ERROR_CODE,
   ServiceCallException,
+  type CreatePaymentDto,
 } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { OrderPayment } from '@repo/contracts';
@@ -43,16 +44,15 @@ function pricesMatch(current: OrderLines, latest: OrderLines): boolean {
   return true;
 }
 
-function resolveNonPending(
-  order: OrderDetail,
-  version: number,
-  now: Date,
-): ConfirmedPaymentTarget {
+function resolveNonPending(order: OrderDetail, version: number, now: Date): ConfirmedPaymentTarget {
   if (order.status === 'pending_payment') {
     // Allow retries with either the current confirmed version or the immediately preceding
     // pending version (e.g. lost response after commit or concurrent double-confirm).
     if (version !== order.version && version !== order.version - 1) {
-      throw new OrderException('ORDER.VERSION_CONFLICT', 'Order was updated; review the bill again');
+      throw new OrderException(
+        'ORDER.VERSION_CONFLICT',
+        'Order was updated; review the bill again',
+      );
     }
     // Never open or extend a link once the payment window has ended (including the reconciliation minute).
     if (!order.paymentExpiresAt || now >= order.paymentExpiresAt) {
@@ -91,7 +91,7 @@ export class OrderPaymentService {
     const target = await this.preparePayment(owner, orderId, version);
     const paymentExpiresAt = target.paymentExpiresAt.toISOString();
 
-    let payment;
+    let payment: CreatePaymentDto;
     try {
       // Always send paymentExpiresAt (link deadline), never order.expiresAt (seat hold with reconciliation minute).
       payment = await this.payments.createLink({
@@ -143,7 +143,7 @@ export class OrderPaymentService {
           return resolveNonPending(initial, version, await this.orders.now(trx));
         }
 
-        let screening;
+        let screening: Awaited<ReturnType<OrderSelectionService['lockScreening']>>;
         try {
           screening = await this.selection.lockScreening(trx, initial.showtimeId);
         } catch (error) {
