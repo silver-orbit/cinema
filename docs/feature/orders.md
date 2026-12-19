@@ -220,3 +220,11 @@ Sprint 3 dùng mã hóa đơn để tra cứu tại quầy. Hai thao tác giao t
 1. [Đổi danh mục](../../apps/api/src/db/migrations/20261218000000_rename_concessions.ts) giữ ID, giá riêng theo rạp, dữ liệu audit cũ và gán loại combo cho sản phẩm cũ. Không sửa migration đã chạy. Rollback bị chặn khi đã có sản phẩm lẻ hoặc audit mới.
 2. Tạo ba bảng đơn cùng khóa ghép, kiểm tra trùng tên và layout của suất đã công bố. Không sinh trước dòng ghế. Rollback bị chặn khi đã có đơn. Hai migration cần chạy theo thứ tự, trong transaction và có thời gian bảo trì khi đổi tên bảng.
 3. Chạy `npm run test:int -w apps/api -- test/modules/orders test/db/migrations/create_orders`. [Fixture](../../apps/api/test/support/factories/orders.ts) tạo catalog trên schema riêng. Dùng `seedCheckout` với cùng dữ liệu để tái sử dụng đơn pending hoặc expired. [Test repository](../../apps/api/test/modules/orders/model/orders.repository.int.test.ts) kiểm tra tranh ghế, nhả ghế, quyền đọc và rollback.
+
+## Dọn đơn hết hạn
+
+API bật `JOBS_ENABLED=true` ngoài test. `ORDER_EXPIRATION_INTERVAL_MS` mặc định 15000 (tối thiểu 1000), `ORDER_EXPIRATION_BATCH_SIZE` mặc định 50 (1–1000 suất). Khi dùng Compose thêm tiền tố `API_` cho ba biến này. Mỗi lượt tìm các suất có đơn đến hạn theo giờ DB, ưu tiên hạn cũ nhất. Mỗi suất dùng transaction riêng với FOR UPDATE SKIP LOCKED. Suất bận được thử lại ở lượt sau, lỗi một suất không dừng cả lô. Xem số suất ứng viên, số đơn đã nhả, suất bỏ qua, lỗi và thời gian trong log.
+
+Chỉ dọn pending và pending_payment theo expiresAt, bao gồm phút đối soát. Không gọi Payment trong transaction. Seat map và GET tính hiệu lực theo giờ DB. POST và PATCH dọn khi ghi nên vẫn hoạt động khi scheduler dừng. Nếu chuyển sang queue, tắt scheduler trong API và dùng lại runBatch hoặc expireScreening từ worker. Mỗi lần chạy đều khóa và kiểm lại hạn.
+
+Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm test -w packages/backend -- jobs`.

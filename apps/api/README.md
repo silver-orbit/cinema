@@ -36,3 +36,7 @@ npm run dev
 | `npm run test:int` | Tích hợp với `TEST_DATABASE_URL` và `TEST_REDIS_URL`. Thêm `-- test/modules/orders` để chạy riêng module |
 | `npm run openapi:generate` | Cập nhật spec khi đổi route hoặc DTO, sau đó chạy `npm run openapi:lint` |
 | `npm run lint`, `npm run typecheck`, `npm run build` | Kiểm tra mã và build vào `dist/` |
+
+## Dọn đơn hết hạn
+
+Scheduler chạy trong API, mặc định mỗi 15 giây xử lý tối đa 50 suất. Xem [cấu hình và cách kiểm tra](../../docs/feature/orders.md#dọn-đơn-hết-hạn). Khi chạy test, scheduler tự tắt.

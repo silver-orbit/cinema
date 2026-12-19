@@ -1,5 +1,5 @@
 import { RETRY_INTERVAL_MS, type EmailsService } from '@/modules/emails';
-import type { JobDefinition } from './scheduler';
+import type { JobDefinition } from '@repo/backend/jobs';
 
 export function createRetryOutboxJob(
   emails: Pick<EmailsService, 'retryDue'>,

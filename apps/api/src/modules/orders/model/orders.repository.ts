@@ -320,6 +320,16 @@ export class OrdersRepository {
       .update({ released_at: trx.raw('clock_timestamp()') });
   }
 
+  dueScreenings(limit: number) {
+    return this.db('orders')
+      .whereIn('status', ['pending', 'pending_payment'])
+      .where('expires_at', '<=', this.db.raw('statement_timestamp()'))
+      .groupBy('showtime_id')
+      .orderByRaw('min(expires_at), showtime_id')
+      .limit(limit)
+      .pluck<string[]>('showtime_id');
+  }
+
   /** Call under the screening lock. A payment timeout includes the reconciliation window. */
   async expireForShowtime(trx: Knex.Transaction, showtimeId: string) {
     const expired = await trx('orders')

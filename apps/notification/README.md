@@ -21,3 +21,5 @@ Kiểm tra [health](http://localhost:3002/health). Để xem các mẫu email, c
 - [src/mail](src/mail) gửi SMTP. [src/jobs](src/jobs) chạy lại các lần gửi lỗi. Đặt `JOBS_ENABLED=false` để tắt scheduler.
 - [src/db](src/db) quản lý schema `notification`. `npm test` dùng repository và mailer giả, không cần PostgreSQL hoặc Mailpit.
 - Chạy `npm run lint`, `npm run typecheck` và `npm run build` trước khi push.
+
+Job retry dùng [scheduler chung](../../packages/backend/README.md#scheduler). Cấu hình riêng của API không ảnh hưởng đến lịch gửi email.

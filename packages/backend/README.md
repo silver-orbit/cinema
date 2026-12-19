@@ -320,3 +320,7 @@ await runDatabaseCommand(DB_SCHEMA, import.meta.dirname, () => createDb(DB_SCHEM
 ## Kiểm tra
 
 Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vitest). Unit test HTTP dùng cổng ngẫu nhiên. Chạy `npm run test:int` để kiểm tra store Redis qua `TEST_REDIS_URL` (mặc định `redis://localhost:6379`, có trong `npm run docker:infra`).
+
+## Scheduler
+
+`@repo/backend/jobs` xuất `startScheduler(jobs, logger)`, kiểu `JobDefinition` gồm name, intervalMs, run và kiểu `Scheduler` với stop(). Mỗi tên job phải duy nhất. Mỗi chu kỳ chỉ chạy nếu lượt trước đã kết thúc. Scheduler ghi log lỗi và tiếp tục ở chu kỳ sau. Gọi `await scheduler.stop()` trước khi đóng kết nối để chờ các lượt đang chạy. Cơ chế này chỉ ngăn chạy chồng trong cùng process. Từng ứng dụng tự xử lý đồng thời giữa nhiều instance bằng khóa DB.
