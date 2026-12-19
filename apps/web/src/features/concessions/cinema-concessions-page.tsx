@@ -46,6 +46,7 @@ import { CinemaStatusBadge } from '@/features/cinemas/cinema-status-badge';
 import { sanitizeCinemasReturnTo } from '@/features/cinemas/cinemas.search';
 import {
   CINEMA_CONCESSIONS_PAGE_SIZE,
+  CONCESSION_TYPE_BADGE_STYLES,
   parseCinemaConcessionsPage,
 } from '@/features/concessions/cinema-concession.schema';
 import { CinemaConcessionFormDialog } from '@/features/concessions/cinema-concession-form-dialog';
@@ -53,12 +54,6 @@ import { ConcessionThumbnail } from '@/features/concessions/concession-thumbnail
 import { CONCESSION_TYPE_LABELS } from '@/features/concessions/concessions.search';
 import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/format';
-
-const TYPE_BADGE_STYLES: Record<ConcessionType, string> = {
-  food: 'border-amber-500/30 bg-amber-500/15 text-amber-200',
-  drink: 'border-sky-500/30 bg-sky-500/15 text-sky-200',
-  combo: 'border-primary/30 bg-primary/15 text-primary',
-};
 
 type PendingAction =
   | { kind: 'pause'; offering: CinemaConcession }
@@ -280,7 +275,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
             <span
               className={cn(
                 'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
-                TYPE_BADGE_STYLES[type],
+                CONCESSION_TYPE_BADGE_STYLES[type],
               )}
             >
               {CONCESSION_TYPE_LABELS[type]}
@@ -548,6 +543,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
           concessionId={selectedConcessionId}
           configuredIds={configuredIds}
           readOnly={!canEditCinema}
+          onEditConcession={setSelectedConcessionId}
         />
       ) : null}
 

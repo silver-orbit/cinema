@@ -281,16 +281,18 @@ describe('CinemaConcessionsPage', () => {
           else offeringsState.push(updated);
           return Promise.resolve(jsonResponse({ success: true, data: updated }));
         }
-        if (
-          method === 'GET' &&
-          url.endsWith(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_2_ID}`)
-        ) {
-          return Promise.resolve(
-            jsonResponse({
-              success: true,
-              data: offeringsState.find((o) => o.concessionId === CONCESSION_2_ID),
-            }),
-          );
+        if (method === 'GET' && /\/cinemas\/[^/]+\/concessions\/[^/?]+$/.test(url)) {
+          const concessionId = url.split('/').pop()!;
+          const found = offeringsState.find((o) => o.concessionId === concessionId);
+          if (!found) {
+            return Promise.resolve(
+              jsonResponse(
+                { success: false, code: 'CONCESSION.NOT_FOUND', message: 'Offering not found' },
+                404,
+              ),
+            );
+          }
+          return Promise.resolve(jsonResponse({ success: true, data: found }));
         }
         if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
           return Promise.resolve(pageResponse([...offeringsState]));
@@ -311,10 +313,11 @@ describe('CinemaConcessionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add offering' }));
     const addDialog = await screen.findByRole('dialog', { name: 'Configure cinema offering' });
     fireEvent.click(await within(addDialog).findByRole('radio', { name: /Coca-Cola Large/ }));
-    selectOption(
-      within(addDialog).getByRole('combobox', { name: 'Pricing rule' }),
-      /Custom cinema price/,
-    );
+    const pricingTrigger = within(addDialog).getByRole('combobox', { name: 'Pricing rule' });
+    await waitFor(() => {
+      expect(pricingTrigger).not.toBeDisabled();
+    });
+    selectOption(pricingTrigger, /Custom cinema price/);
     fireEvent.change(within(addDialog).getByLabelText(/Custom cinema price/), {
       target: { value: '0' },
     });
@@ -523,5 +526,117 @@ describe('CinemaConcessionsPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add offering' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+  });
+
+  it('locks page-1 configured items and prevents silently overwriting an off-page configured item in Add mode', async () => {
+    const offPageOffering: CinemaConcession = {
+      ...offeringB1,
+      cinemaId: CINEMA_A_ID,
+      concessionId: CONCESSION_3_ID,
+      priceOverride: 0,
+      effectivePrice: 0,
+      active: false,
+    };
+    const putCalls: { url: string; body: unknown }[] = [];
+    const detailChecks: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+          return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
+        }
+        if (method === 'PUT' && url.includes(`/cinemas/${CINEMA_A_ID}/concessions/`)) {
+          const body = JSON.parse(String(init?.body)) as {
+            active: boolean;
+            priceOverride: number | null;
+          };
+          putCalls.push({ url, body });
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                ...offPageOffering,
+                active: body.active,
+                priceOverride: body.priceOverride,
+                effectivePrice: body.priceOverride ?? offPageOffering.catalogPrice,
+              },
+            }),
+          );
+        }
+        if (
+          method === 'GET' &&
+          url.endsWith(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_3_ID}`)
+        ) {
+          detailChecks.push(url);
+          return Promise.resolve(jsonResponse({ success: true, data: offPageOffering }));
+        }
+        if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
+          // Page 1 returns only offeringA1 out of 25 total offerings (offPageOffering is on page 2).
+          return Promise.resolve(pageResponse([offeringA1], 1, 20, 25));
+        }
+        if (url.includes('/concessions?')) {
+          return Promise.resolve(pageResponse(catalogItems, 1, 5));
+        }
+        return Promise.reject(new Error(`Unexpected URL: ${method} ${url}`));
+      }),
+    );
+
+    renderAt(`/admin/cinemas/${CINEMA_A_ID}/concessions`);
+    expect(await screen.findByText('Caramel Popcorn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add offering' }));
+    const addDialog = await screen.findByRole('dialog', { name: 'Configure cinema offering' });
+
+    // Page-1 configured item uses a disabled native radio input and offers an explicit Edit shortcut.
+    const page1Radio = await within(addDialog).findByRole('radio', { name: /Caramel Popcorn/ });
+    expect(page1Radio).toBeDisabled();
+    expect(
+      within(addDialog).getByRole('button', { name: 'Edit existing Caramel Popcorn' }),
+    ).toBeInTheDocument();
+
+    // Off-page configured item (not in current page's 20 rows) is checked via GET detail on selection.
+    const offPageRadio = within(addDialog).getByRole('radio', { name: /Coca-Cola Large/ });
+    expect(offPageRadio).not.toBeDisabled();
+    fireEvent.click(offPageRadio);
+
+    const warningAlert = await within(addDialog).findByRole('alert');
+    expect(warningAlert).toHaveTextContent('Already configured for CTS Landmark 81');
+    expect(detailChecks).toHaveLength(1);
+    expect(warningAlert).toHaveTextContent(/Override · Free/);
+    expect(warningAlert).toHaveTextContent(/Inactive/);
+
+    // Add submit button MUST stay disabled so defaults cannot silently overwrite the 0 VND paused offering.
+    const submitAddButton = within(addDialog).getByRole('button', { name: 'Add offering' });
+    expect(submitAddButton).toBeDisabled();
+    expect(putCalls).toHaveLength(0);
+
+    // Switching to Edit loads the real existing configuration (0 VND override, Inactive) intact.
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Edit existing configuration' }));
+    const editDialog = await screen.findByRole('dialog', { name: 'Edit offering DR-COKE-L' });
+    expect(within(editDialog).getByLabelText(/Custom cinema price/)).toHaveValue('0');
+    expect(
+      within(editDialog).getByRole('combobox', { name: 'Cinema availability' }),
+    ).toHaveTextContent(/Inactive/);
+    expect(within(editDialog).getByRole('button', { name: 'Save offering' })).toBeDisabled();
+
+    // Updating only the override price preserves active: false.
+    fireEvent.change(within(editDialog).getByLabelText(/Custom cinema price/), {
+      target: { value: '25000' },
+    });
+    fireEvent.click(within(editDialog).getByRole('button', { name: 'Save offering' }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Edit offering DR-COKE-L' }),
+      ).not.toBeInTheDocument();
+    });
+    expect(putCalls).toEqual([
+      {
+        url: expect.stringContaining(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_3_ID}`),
+        body: { active: false, priceOverride: 25000 },
+      },
+    ]);
   });
 });

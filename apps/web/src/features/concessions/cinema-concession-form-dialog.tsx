@@ -1,17 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CONCESSION_TYPES, type ConcessionType } from '@repo/contracts';
-import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { type ConcessionType } from '@repo/contracts';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
+  AlertTriangleIcon,
   InfoIcon,
   Loader2Icon,
   OctagonXIcon,
+  PencilIcon,
   RotateCwIcon,
-  SearchIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -22,17 +20,10 @@ import {
   getListCatalogCinemaConcessionsQueryKey,
   getListCinemaConcessionsQueryKey,
   useGetCinemaConcession,
-  useListConcessions,
   useUpsertCinemaConcession,
 } from '@/api/generated/endpoints/concessions/concessions';
-import {
-  ConcessionStatus,
-  ErrorCode,
-  type CinemaConcession,
-  type Concession,
-  type ListConcessionsType,
-} from '@/api/generated/model';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ConcessionStatus, ErrorCode, type CinemaConcession } from '@/api/generated/model';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -61,8 +52,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isUuid } from '@/features/cinemas/cinema.schema';
+import {
+  CatalogConcessionPicker,
+  type SelectedCatalogItem,
+} from '@/features/concessions/catalog-concession-picker';
 import {
   cinemaConcessionFormSchema,
+  CONCESSION_TYPE_BADGE_STYLES,
   EMPTY_CINEMA_CONCESSION_VALUES,
   hasCinemaConcessionChanges,
   offeringToFormValues,
@@ -76,20 +73,6 @@ import { CONCESSION_TYPE_LABELS } from '@/features/concessions/concessions.searc
 import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/format';
 
-const PICKER_PAGE_SIZE = 5;
-const ALL_TYPES = '__all__';
-
-const TYPE_BADGE_STYLES: Record<ConcessionType, string> = {
-  food: 'border-amber-500/30 bg-amber-500/15 text-amber-200',
-  drink: 'border-sky-500/30 bg-sky-500/15 text-sky-200',
-  combo: 'border-primary/30 bg-primary/15 text-primary',
-};
-
-type SelectedCatalogItem = Pick<
-  Concession,
-  'id' | 'code' | 'name' | 'type' | 'price' | 'status' | 'imageUrl'
->;
-
 type CinemaConcessionFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -99,7 +82,19 @@ type CinemaConcessionFormDialogProps = {
   concessionId?: string;
   configuredIds?: ReadonlySet<string>;
   readOnly?: boolean;
+  /** Switches the dialog from Add mode into Edit mode for an already-configured concession. */
+  onEditConcession?: (concessionId: string) => void;
 };
+
+function formatExistingPriceSummary(offering: CinemaConcession): string {
+  if (offering.priceOverride === null) {
+    return `Catalog default (${formatCurrency(offering.catalogPrice)})`;
+  }
+  if (offering.priceOverride === 0) {
+    return `${formatCurrency(0)} (Override · Free)`;
+  }
+  return `${formatCurrency(offering.priceOverride)} (Override)`;
+}
 
 export function CinemaConcessionFormDialog({
   open,
@@ -109,18 +104,35 @@ export function CinemaConcessionFormDialog({
   concessionId,
   configuredIds,
   readOnly = false,
+  onEditConcession,
 }: CinemaConcessionFormDialogProps) {
+  const [fallbackEditId, setFallbackEditId] = useState<string | undefined>(undefined);
+  const activeConcessionId = concessionId ?? fallbackEditId;
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) setFallbackEditId(undefined);
+    onOpenChange(next);
+  };
+
+  const handleSwitchToEdit = (id: string) => {
+    if (onEditConcession) {
+      onEditConcession(id);
+    } else {
+      setFallbackEditId(id);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {open ? (
-        concessionId ? (
+        activeConcessionId ? (
           <CinemaConcessionDetailLoader
-            key={`${cinemaId}:${concessionId}`}
+            key={`${cinemaId}:${activeConcessionId}`}
             cinemaId={cinemaId}
             cinemaName={cinemaName}
-            concessionId={concessionId}
+            concessionId={activeConcessionId}
             readOnly={readOnly}
-            onOpenChange={onOpenChange}
+            onOpenChange={handleOpenChange}
           />
         ) : (
           <CinemaConcessionFormContent
@@ -129,7 +141,8 @@ export function CinemaConcessionFormDialog({
             cinemaName={cinemaName}
             configuredIds={configuredIds}
             readOnly={readOnly}
-            onOpenChange={onOpenChange}
+            onOpenChange={handleOpenChange}
+            onSwitchToEdit={handleSwitchToEdit}
           />
         )
       ) : null}
@@ -222,266 +235,6 @@ function CinemaConcessionDetailLoader({
   );
 }
 
-function CatalogConcessionPicker({
-  value,
-  configuredIds,
-  disabled,
-  invalid,
-  onSelect,
-}: {
-  value: string;
-  configuredIds?: ReadonlySet<string>;
-  disabled: boolean;
-  invalid: boolean;
-  onSelect: (item: SelectedCatalogItem) => void;
-}) {
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
-  const [typeFilter, setTypeFilter] = useState<ListConcessionsType | undefined>(undefined);
-  const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = searchInput.trim().slice(0, 100);
-      setDebouncedQ((prev) => {
-        if (prev !== next) setPage(1);
-        return next;
-      });
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  const catalogQuery = useListConcessions(
-    {
-      page,
-      limit: PICKER_PAGE_SIZE,
-      ...(debouncedQ ? { q: debouncedQ } : {}),
-      ...(typeFilter ? { type: typeFilter } : {}),
-      sort: ['name:asc'],
-    },
-    { query: { placeholderData: keepPreviousData } },
-  );
-
-  const items = catalogQuery.data?.data ?? [];
-  const meta = catalogQuery.data?.meta;
-  const hasFilters = Boolean(debouncedQ || typeFilter);
-
-  return (
-    <div
-      className={cn(
-        'space-y-3 rounded-xl border bg-surface/60 p-3',
-        invalid ? 'border-error' : 'border-border',
-      )}
-    >
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
-          <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            aria-label="Search catalog concessions"
-            placeholder="Search by code or name…"
-            value={searchInput}
-            disabled={disabled}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.preventDefault();
-            }}
-            className="h-10 pl-9"
-          />
-        </div>
-
-        <Select
-          value={typeFilter ?? ALL_TYPES}
-          disabled={disabled}
-          onValueChange={(next) => {
-            setTypeFilter(next === ALL_TYPES ? undefined : (next as ListConcessionsType));
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filter catalog type" className="h-10 sm:w-32">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_TYPES}>All types</SelectItem>
-            {CONCESSION_TYPES.map((type) => (
-              <SelectItem key={type} value={type}>
-                {CONCESSION_TYPE_LABELS[type]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {catalogQuery.isLoading ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="Loading catalog concessions"
-          className="space-y-2 py-1"
-        >
-          <Skeleton className="h-14 w-full rounded-lg" />
-          <Skeleton className="h-14 w-full rounded-lg" />
-          <Skeleton className="h-14 w-full rounded-lg" />
-        </div>
-      ) : catalogQuery.isError ? (
-        <div className="space-y-2 py-1">
-          <Alert variant="error">
-            <OctagonXIcon aria-hidden="true" />
-            <AlertDescription className="text-error">
-              {getErrorMessage(catalogQuery.error)}
-            </AlertDescription>
-          </Alert>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={catalogQuery.isFetching}
-            onClick={() => void catalogQuery.refetch()}
-          >
-            <RotateCwIcon className="size-4" aria-hidden="true" />
-            Try again
-          </Button>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="space-y-2 py-5 text-center">
-          <p className="text-sm text-muted-foreground">
-            {hasFilters
-              ? 'No catalog concessions match your search.'
-              : 'No catalog concessions yet.'}
-          </p>
-          {hasFilters ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSearchInput('');
-                setDebouncedQ('');
-                setTypeFilter(undefined);
-                setPage(1);
-              }}
-            >
-              Clear search
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <div role="radiogroup" aria-label="Catalog concessions" className="grid gap-1.5">
-            {items.map((item) => {
-              const isSelected = value === item.id;
-              const isConfigured = configuredIds?.has(item.id) ?? false;
-              const type = item.type as ConcessionType;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  disabled={disabled}
-                  onClick={() => onSelect(item)}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors',
-                    isSelected
-                      ? 'border-primary bg-primary/10'
-                      : 'border-border bg-panel hover:border-primary/40 hover:bg-surface-2',
-                    disabled && 'cursor-not-allowed opacity-55',
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <ConcessionThumbnail src={item.imageUrl} alt={item.name} size="table" />
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold break-words text-foreground">
-                          {item.name}
-                        </span>
-                        <span
-                          className={cn(
-                            'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                            TYPE_BADGE_STYLES[type],
-                          )}
-                        >
-                          {CONCESSION_TYPE_LABELS[type]}
-                        </span>
-                        {isConfigured ? (
-                          <span className="inline-flex items-center rounded-sm bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-soft-foreground">
-                            Configured
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                        <span className="font-mono">{item.code}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">Default: {formatCurrency(item.price)}</span>
-                        {item.status === ConcessionStatus.inactive ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-warning">Catalog inactive</span>
-                          </>
-                        ) : null}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div
-                    className={cn(
-                      'flex size-5 shrink-0 items-center justify-center rounded-full border',
-                      isSelected
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border bg-surface-2',
-                    )}
-                    aria-hidden="true"
-                  >
-                    {isSelected ? <CheckIcon className="size-3.5" /> : null}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {meta ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">
-                Page {meta.page} of {Math.max(1, meta.totalPages)} ({meta.total}{' '}
-                {meta.total === 1 ? 'item' : 'items'})
-              </span>
-              {meta.totalPages > 1 ? (
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5"
-                    disabled={disabled || !meta.hasPreviousPage || catalogQuery.isFetching}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
-                    Previous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5"
-                    disabled={disabled || !meta.hasNextPage || catalogQuery.isFetching}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Next
-                    <ChevronRightIcon className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function CinemaConcessionFormContent({
   cinemaId,
   cinemaName,
@@ -489,6 +242,7 @@ function CinemaConcessionFormContent({
   configuredIds,
   readOnly = false,
   onOpenChange,
+  onSwitchToEdit,
 }: {
   cinemaId: string;
   cinemaName: string;
@@ -496,6 +250,7 @@ function CinemaConcessionFormContent({
   configuredIds?: ReadonlySet<string>;
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
+  onSwitchToEdit?: (concessionId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const isEdit = offering !== undefined;
@@ -520,6 +275,38 @@ function CinemaConcessionFormContent({
     defaultValues: isEdit ? offeringToFormValues(offering) : EMPTY_CINEMA_CONCESSION_VALUES,
   });
 
+  const watched = useWatch({ control: form.control });
+  const selectedConcessionId = watched.concessionId ?? '';
+  const priceMode: PriceMode = watched.priceMode ?? 'inherit';
+  const priceOverrideRaw = watched.priceOverride ?? '';
+  const activeValue = watched.active ?? true;
+
+  // Verify with the server on selection in Add mode so off-page (>20 items) existing offerings
+  // cannot be silently overwritten with default values. 200 = already configured; 404 = safe to add.
+  const hasSelectedId = !isEdit && isUuid(selectedConcessionId);
+  const existingCheckQuery = useGetCinemaConcession(cinemaId, selectedConcessionId, {
+    query: {
+      enabled: hasSelectedId,
+      retry: false,
+      staleTime: 0,
+    },
+  });
+
+  const isCheckingExisting = hasSelectedId && existingCheckQuery.isPending;
+  const existingOffering =
+    hasSelectedId && existingCheckQuery.isSuccess ? existingCheckQuery.data.data : undefined;
+  const isConfirmedNew =
+    hasSelectedId &&
+    existingCheckQuery.isError &&
+    existingCheckQuery.error instanceof ApiError &&
+    (existingCheckQuery.error.status === 404 ||
+      existingCheckQuery.error.code === ErrorCode.CONCESSIONNOT_FOUND);
+  const existingCheckError =
+    hasSelectedId && existingCheckQuery.isError && !isConfirmedNew
+      ? existingCheckQuery.error
+      : null;
+  const addBlockedByCheck = hasSelectedId && !isConfirmedNew;
+
   const upsertMutation = useUpsertCinemaConcession({
     mutation: {
       onSuccess: (response) => {
@@ -543,12 +330,13 @@ function CinemaConcessionFormContent({
   });
 
   const pending = upsertMutation.isPending;
-  const disabled = readOnly || pending;
-
-  const watched = useWatch({ control: form.control });
-  const priceMode: PriceMode = watched.priceMode ?? 'inherit';
-  const priceOverrideRaw = watched.priceOverride ?? '';
-  const activeValue = watched.active ?? true;
+  const pickerDisabled = readOnly || pending;
+  const fieldsDisabled =
+    readOnly ||
+    pending ||
+    isCheckingExisting ||
+    Boolean(existingOffering) ||
+    Boolean(existingCheckError);
 
   const parsedOverride = parseVndPrice(priceOverrideRaw);
   const noChanges =
@@ -600,7 +388,7 @@ function CinemaConcessionFormContent({
   };
 
   const onSubmit = form.handleSubmit((values) => {
-    if (readOnly) return;
+    if (readOnly || addBlockedByCheck) return;
     setFormError(null);
 
     upsertMutation.mutate(
@@ -670,7 +458,7 @@ function CinemaConcessionFormContent({
                   <span
                     className={cn(
                       'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold',
-                      TYPE_BADGE_STYLES[itemType],
+                      CONCESSION_TYPE_BADGE_STYLES[itemType],
                     )}
                   >
                     {CONCESSION_TYPE_LABELS[itemType]}
@@ -698,17 +486,19 @@ function CinemaConcessionFormContent({
                     <CatalogConcessionPicker
                       value={field.value}
                       configuredIds={configuredIds}
-                      disabled={disabled}
+                      disabled={pickerDisabled}
                       invalid={Boolean(fieldState.error)}
                       onSelect={(item) => {
                         field.onChange(item.id);
                         setSelectedCatalogItem(item);
+                        setFormError(null);
                         form.clearErrors('concessionId');
                       }}
+                      onEditConfigured={onSwitchToEdit}
                     />
                   </FormControl>
                   <FormDescription>
-                    Select an existing item from the chain catalog. Catalog prices are read-only
+                    Select an unconfigured item from the chain catalog. Catalog prices are read-only
                     here.
                   </FormDescription>
                   <FormMessage />
@@ -716,6 +506,62 @@ function CinemaConcessionFormContent({
               )}
             />
           )}
+
+          {isCheckingExisting ? (
+            <div
+              role="status"
+              aria-busy="true"
+              className="flex items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2 text-xs text-muted-foreground"
+            >
+              <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
+              Checking whether this concession is already configured for {cinemaName}…
+            </div>
+          ) : null}
+
+          {existingOffering ? (
+            <Alert variant="warning">
+              <AlertTriangleIcon aria-hidden="true" />
+              <AlertTitle>Already configured for {cinemaName}</AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>
+                  &ldquo;{existingOffering.name}&rdquo; is already configured at this cinema (
+                  {formatExistingPriceSummary(existingOffering)} ·{' '}
+                  {existingOffering.active ? 'Active' : 'Inactive'}). Switch to edit mode to update
+                  it without overwriting its current settings.
+                </p>
+                {onSwitchToEdit ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onSwitchToEdit(existingOffering.concessionId)}
+                  >
+                    <PencilIcon className="size-3.5" aria-hidden="true" />
+                    Edit existing configuration
+                  </Button>
+                ) : null}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {existingCheckError ? (
+            <Alert variant="error">
+              <OctagonXIcon aria-hidden="true" />
+              <AlertDescription className="flex flex-wrap items-center gap-3 text-error">
+                <span>{getErrorMessage(existingCheckError)}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={existingCheckQuery.isFetching}
+                  onClick={() => void existingCheckQuery.refetch()}
+                >
+                  <RotateCwIcon className="size-3.5" aria-hidden="true" />
+                  Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
           {selectedCatalogItem?.status === ConcessionStatus.inactive ? (
             <Alert variant="info">
@@ -736,7 +582,7 @@ function CinemaConcessionFormContent({
                   <FormLabel>Pricing rule</FormLabel>
                   <Select
                     value={field.value}
-                    disabled={disabled}
+                    disabled={fieldsDisabled}
                     onValueChange={(next) => {
                       const mode = next as PriceMode;
                       field.onChange(mode);
@@ -772,7 +618,7 @@ function CinemaConcessionFormContent({
                   <FormLabel>Cinema availability</FormLabel>
                   <Select
                     value={field.value ? 'active' : 'inactive'}
-                    disabled={disabled}
+                    disabled={fieldsDisabled}
                     onValueChange={(next) => field.onChange(next === 'active')}
                   >
                     <FormControl>
@@ -805,7 +651,7 @@ function CinemaConcessionFormContent({
                     <Input
                       inputMode="numeric"
                       placeholder="55000 (or 0 for free)"
-                      disabled={disabled}
+                      disabled={fieldsDisabled}
                       aria-required="true"
                       {...field}
                     />
@@ -823,7 +669,7 @@ function CinemaConcessionFormContent({
             />
           ) : null}
 
-          {effectivePreview !== null ? (
+          {effectivePreview !== null && !existingOffering ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface/60 px-3.5 py-2.5 text-xs">
               <span className="font-medium text-muted-foreground">Effective price at cinema</span>
               <span className="font-bold tabular-nums text-foreground">
@@ -846,7 +692,7 @@ function CinemaConcessionFormContent({
             {!readOnly ? (
               <Button
                 type="submit"
-                disabled={pending || noChanges}
+                disabled={pending || noChanges || addBlockedByCheck}
                 aria-busy={pending || undefined}
               >
                 {pending ? (

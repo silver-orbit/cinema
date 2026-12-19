@@ -1,9 +1,16 @@
+import type { ConcessionType } from '@repo/contracts';
 import { z } from 'zod';
 import type { CinemaConcession, UpsertCinemaConcessionRequest } from '@/api/generated/model';
 import { isUuid } from '@/features/cinemas/cinema.schema';
 import { CONCESSION_MAX_PRICE } from '@/features/concessions/concession.schema';
 
 export const CINEMA_CONCESSIONS_PAGE_SIZE = 20;
+
+export const CONCESSION_TYPE_BADGE_STYLES: Record<ConcessionType, string> = {
+  food: 'border-amber-500/30 bg-amber-500/15 text-amber-200',
+  drink: 'border-sky-500/30 bg-sky-500/15 text-sky-200',
+  combo: 'border-primary/30 bg-primary/15 text-primary',
+};
 
 export const PRICE_MODES = ['inherit', 'override'] as const;
 export type PriceMode = (typeof PRICE_MODES)[number];
