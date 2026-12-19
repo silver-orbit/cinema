@@ -102,11 +102,32 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage(new ApiError(404, 'ORDER.NOT_FOUND', 'Missing'))).toBe(
       'This order could not be found or belongs to another session.',
     );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.VERSION_CONFLICT', 'Conflict'))).toBe(
+      'This order was updated elsewhere. Reloading your latest bill.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.PRICE_CHANGED', 'Price changed'))).toBe(
+      'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.INVALID_STATUS', 'Invalid status'))).toBe(
+      'This order can no longer be changed or paid in its current status. Reloading your bill.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.EXPIRED', 'Expired'))).toBe(
+      'This reservation has expired. Reloading your order status.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.PAYMENT_EXPIRED', 'Payment expired'))).toBe(
+      'This payment link has expired. Reloading your order status.',
+    );
     expect(getErrorMessage(new ApiError(422, 'ORDER.SALES_CLOSED', 'Closed'))).toBe(
       'Ticket sales for this screening have closed.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.INVALID_TOTAL', 'Zero total'))).toBe(
       'Orders with a 0 ₫ total cannot proceed to online payment.',
+    );
+    expect(getErrorMessage(new ApiError(503, 'PAYMENT.PROVIDER_UNAVAILABLE', 'Down'))).toBe(
+      'The service is temporarily unavailable. Please try again later.',
+    );
+    expect(getErrorMessage(new ApiError(504, 'PAYMENT.PROVIDER_TIMEOUT', 'Timeout'))).toBe(
+      'The payment gateway timed out. Refresh your order status before trying again.',
     );
     expect(getErrorMessage(new ApiError(504, 'GATEWAY_TIMEOUT', 'Timeout'))).toBe(
       'The payment gateway timed out. Refresh your order status before trying again.',

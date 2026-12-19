@@ -1,25 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Clock,
-  Copy,
-  CreditCard,
-  ExternalLink,
-  Info,
-  Loader2,
-  Pencil,
-  RefreshCw,
-  Ticket,
-  Trash2,
-} from 'lucide-react';
+import { AlertCircle, Check, Copy, Loader2, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
-import { ErrorCode, type CheckoutResponseData } from '@/api/generated/model';
+import {
+  getGetOrderCheckoutQueryKey,
+  useCancelPendingOrder,
+  useConfirmOrderPayment,
+  useGetOrderCheckout,
+} from '@/api/generated/endpoints/orders/orders';
+import { ErrorCode } from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -27,33 +19,51 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { loginPath } from '@/features/auth/return-to';
 import { useSession } from '@/features/auth/session';
-import { formatCurrency, formatDate, formatTime } from '@/lib/format';
+import { CheckoutActionsPanel } from './checkout-actions-panel';
 import { CheckoutBillCard } from './checkout-bill-card';
 import { CheckoutStatusBadge } from './checkout-status-badge';
+import { CheckoutStatusNotice } from './checkout-status-notice';
 import {
-  getGetOrderCheckoutQueryKey,
-  isEndpointUnavailableError,
-  useCancelPendingOrder,
-  useConfirmOrderPayment,
-  useGetOrderCheckout,
-} from './checkout.api';
-import {
-  buildEditOrderPath,
-  buildReselectSeatsPath,
   isValidOrderId,
   parsePayosReturnHint,
   redirectToExternalCheckoutUrl,
-  type PayosReturnHint,
 } from './checkout.navigation';
 import {
   deriveCheckoutPhase,
-  formatRemainingDuration,
   getActiveDeadline,
+  getCheckoutHeading,
   getCrossedBoundaryMs,
-  type CheckoutPhase,
 } from './checkout.state';
 
 const RECONCILE_POLL_INTERVAL_MS = 5_000;
+
+const CONFIRM_CONFLICT_CODES = new Set<string>([
+  ErrorCode.ORDERPRICE_CHANGED,
+  ErrorCode.ORDERVERSION_CONFLICT,
+  ErrorCode.ORDERINVALID_STATUS,
+  ErrorCode.ORDEREXPIRED,
+  ErrorCode.ORDERPAYMENT_EXPIRED,
+  ErrorCode.CONFLICT,
+]);
+
+const CONFIRM_RELOAD_CODES = new Set<string>([
+  ...CONFIRM_CONFLICT_CODES,
+  ErrorCode.ORDERNOT_FOUND,
+  ErrorCode.ORDERSALES_CLOSED,
+  ErrorCode.ORDERINVALID_SEAT,
+  ErrorCode.ORDERCONCESSION_UNAVAILABLE,
+  ErrorCode.ORDERINVALID_TOTAL,
+  ErrorCode.SERVICE_UNAVAILABLE,
+  ErrorCode.GATEWAY_TIMEOUT,
+]);
+
+const CANCEL_RELOAD_CODES = new Set<string>([
+  ErrorCode.ORDERVERSION_CONFLICT,
+  ErrorCode.ORDERINVALID_STATUS,
+  ErrorCode.ORDEREXPIRED,
+  ErrorCode.ORDERNOT_FOUND,
+  ErrorCode.CONFLICT,
+]);
 
 function CheckoutSkeleton() {
   return (
@@ -79,152 +89,6 @@ function CheckoutSkeleton() {
   );
 }
 
-function pageHeading(phase: CheckoutPhase): { title: string; subtitle: string } {
-  switch (phase) {
-    case 'pending':
-      return {
-        title: 'Review your bill',
-        subtitle: 'Check your seats, concessions, and total before continuing to PayOS.',
-      };
-    case 'pending_payment_active':
-      return {
-        title: 'Complete your payment',
-        subtitle:
-          'Your order is locked for payment. Continue to PayOS before the payment link expires.',
-      };
-    case 'pending_payment_reconciling':
-      return {
-        title: 'Verifying your payment',
-        subtitle: 'The payment link has expired while we check for a completed PayOS transaction.',
-      };
-    case 'paid':
-      return {
-        title: 'Payment confirmed',
-        subtitle: 'Your booking is confirmed. Keep your booking code ready for cinema check-in.',
-      };
-    case 'expired':
-      return {
-        title: 'Order expired',
-        subtitle: 'This reservation has expired and your held seats have been released.',
-      };
-    case 'cancelled':
-      return {
-        title: 'Order cancelled',
-        subtitle: 'This order was cancelled and your reserved seats have been released.',
-      };
-  }
-}
-
-function StatusNotice({
-  phase,
-  checkout,
-  payosHint,
-}: {
-  phase: CheckoutPhase;
-  checkout: CheckoutResponseData;
-  payosHint: PayosReturnHint | null;
-}) {
-  if (phase === 'paid') {
-    return (
-      <Alert variant="info" className="border-success/35 bg-success/10 text-success">
-        <CheckCircle2 aria-hidden="true" />
-        <AlertTitle>Booking confirmed</AlertTitle>
-        <AlertDescription className="text-soft-foreground">
-          <p>
-            Payment has been verified by our server. Show booking code{' '}
-            <strong className="font-mono text-foreground">{checkout.bookingCode}</strong> at the
-            cinema counter to collect your tickets and concessions.
-          </p>
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (phase === 'expired') {
-    return (
-      <Alert variant="warning">
-        <AlertCircle aria-hidden="true" />
-        <AlertTitle>This order has expired</AlertTitle>
-        <AlertDescription>
-          The reservation window ended on {formatDate(checkout.expiresAt)} at{' '}
-          {formatTime(checkout.expiresAt)}. Actions are locked and no replacement order was created
-          automatically. Select seats again to start a new booking.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (phase === 'cancelled') {
-    return (
-      <Alert variant="info">
-        <Info aria-hidden="true" />
-        <AlertTitle>This order was cancelled</AlertTitle>
-        <AlertDescription>
-          Your seats were released back to the screening. You can choose seats again whenever you
-          are ready.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (phase === 'pending_payment_reconciling') {
-    return (
-      <Alert variant="warning">
-        <RefreshCw className="animate-spin" aria-hidden="true" />
-        <AlertTitle>Payment link expired — verifying status</AlertTitle>
-        <AlertDescription>
-          {payosHint === 'return'
-            ? 'We received your return from PayOS and are still waiting for server verification. '
-            : 'The PayOS payment link has expired. '}
-          We are reconciling any payment already submitted until {formatTime(checkout.expiresAt)}.
-          Do not start a new payment while verification is in progress.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (phase === 'pending_payment_active' && payosHint === 'return') {
-    return (
-      <Alert variant="info">
-        <Info aria-hidden="true" />
-        <AlertTitle>Returned from PayOS — awaiting server confirmation</AlertTitle>
-        <AlertDescription>
-          Your payment has not been confirmed by our server yet. Wait a moment or click Refresh
-          status to check again, or continue to PayOS if you have not finished paying.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (phase === 'pending_payment_active' && payosHint === 'cancel') {
-    return (
-      <Alert variant="warning">
-        <AlertCircle aria-hidden="true" />
-        <AlertTitle>Payment was not completed on PayOS</AlertTitle>
-        <AlertDescription>
-          Your order is still locked while awaiting payment. You can continue to PayOS before the
-          payment link expires, or refresh to check the latest server status.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (phase === 'pending' && payosHint !== null) {
-    return (
-      <Alert variant="info">
-        <Info aria-hidden="true" />
-        <AlertTitle>Server status loaded</AlertTitle>
-        <AlertDescription>
-          This order has not been paid yet. Review your bill and confirm when ready to continue to
-          PayOS.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  return null;
-}
-
 function CheckoutPageContent({ orderId }: { orderId: string }) {
   const session = useSession();
   const location = useLocation();
@@ -240,11 +104,12 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     },
   });
 
-  const confirmMutation = useConfirmOrderPayment(orderId);
-  const cancelMutation = useCancelPendingOrder(orderId);
+  const confirmMutation = useConfirmOrderPayment();
+  const cancelMutation = useCancelPendingOrder();
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [actionError, setActionError] = useState<string | null>(null);
+  const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -257,6 +122,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const activeDeadline = checkout && phase ? getActiveDeadline(checkout, phase) : null;
   const activeDeadlineTargetMs = activeDeadline?.targetMs ?? null;
   const isMutating = confirmMutation.isPending || cancelMutation.isPending;
+  const isConfirmLocked =
+    staleVersionLocked !== null &&
+    checkout !== undefined &&
+    checkout.version === staleVersionLocked;
 
   useEffect(() => {
     return () => {
@@ -338,7 +207,9 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   };
 
   const handleConfirmOrContinuePayment = async () => {
-    if (!checkout || confirmInFlightRef.current || confirmMutation.isPending) return;
+    if (!checkout || confirmInFlightRef.current || confirmMutation.isPending || isConfirmLocked) {
+      return;
+    }
 
     const currentNow = Date.now();
     const currentPhase = deriveCheckoutPhase(checkout, currentNow);
@@ -355,33 +226,41 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     setActionError(null);
     confirmInFlightRef.current = true;
     try {
-      const result = await confirmMutation.mutateAsync({ version: checkout.version });
+      const response = await confirmMutation.mutateAsync({
+        id: orderId,
+        data: { version: checkout.version },
+      });
       await queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
-      const redirected = redirectToExternalCheckoutUrl(result.checkoutUrl);
+      const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
       if (!redirected) {
         setActionError('Received an invalid payment link from the server. Please try again.');
       }
     } catch (error) {
-      if (isEndpointUnavailableError(error)) {
-        setActionError(
-          'Online payment confirmation is not enabled on this server yet. Please try again once payment checkout is available.',
-        );
-      } else if (error instanceof ApiError && error.status === 409) {
-        const message =
-          error.code === 'CONFLICT'
-            ? 'Your order or pricing changed before payment started. We reloaded your latest bill—please review and try again.'
-            : getErrorMessage(error);
-        setActionError(message);
-        toast.error(message);
-        void query.refetch();
-      } else if (
-        error instanceof ApiError &&
-        (error.status === 404 || error.status === 422 || error.code === ErrorCode.ORDERNOT_FOUND)
-      ) {
-        setActionError(getErrorMessage(error));
-        void query.refetch();
-      } else {
-        setActionError(getErrorMessage(error));
+      const message = getErrorMessage(error);
+      setActionError(message);
+
+      if (error instanceof ApiError) {
+        const isConflict = CONFIRM_CONFLICT_CODES.has(error.code) || error.status === 409;
+        if (isConflict) {
+          toast.error(message);
+        }
+        if (
+          error.code === ErrorCode.ORDERPRICE_CHANGED ||
+          error.code === ErrorCode.ORDERVERSION_CONFLICT
+        ) {
+          setStaleVersionLocked(checkout.version);
+        }
+        const shouldReload =
+          isConflict ||
+          CONFIRM_RELOAD_CODES.has(error.code) ||
+          error.code.startsWith('PAYMENT.') ||
+          error.status === 404 ||
+          error.status === 422 ||
+          error.status === 503 ||
+          error.status === 504;
+        if (shouldReload) {
+          void query.refetch();
+        }
       }
     } finally {
       confirmInFlightRef.current = false;
@@ -392,26 +271,24 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     if (!checkout || cancelMutation.isPending) return;
     setActionError(null);
     try {
-      await cancelMutation.mutateAsync();
+      await cancelMutation.mutateAsync({
+        id: orderId,
+        params: { version: checkout.version },
+      });
       await query.refetch();
       toast.success('Order cancelled. Your seats have been released.');
     } catch (error) {
-      if (isEndpointUnavailableError(error)) {
-        const message = 'Order cancellation is not enabled on this server yet.';
-        setActionError(message);
-        toast.error(message);
-      } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
-        const message =
-          error.status === 409 && error.code === 'CONFLICT'
-            ? 'This order can no longer be cancelled because its status changed. Reloading your bill.'
-            : getErrorMessage(error);
-        setActionError(message);
-        toast.error(message);
+      const message = getErrorMessage(error);
+      setActionError(message);
+      toast.error(message);
+
+      if (
+        error instanceof ApiError &&
+        (CANCEL_RELOAD_CODES.has(error.code) || error.status === 409 || error.status === 404)
+      ) {
+        // Reload the latest server state and let the dialog close so the updated bill is visible.
         void query.refetch();
-      } else {
-        const message = getErrorMessage(error);
-        setActionError(message);
-        toast.error(message);
+        return;
       }
       throw error;
     }
@@ -495,9 +372,8 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     );
   }
 
-  const heading = pageHeading(phase);
+  const heading = getCheckoutHeading(phase);
   const remainingMs = activeDeadline ? Math.max(0, activeDeadline.targetMs - nowMs) : 0;
-  const zeroTotalBlocked = phase === 'pending' && checkout.totalAmount <= 0;
 
   return (
     <Container className={`${headerOffset} flex flex-col gap-6 pb-16`}>
@@ -537,7 +413,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         </div>
       </header>
 
-      <StatusNotice phase={phase} checkout={checkout} payosHint={payosHint} />
+      <CheckoutStatusNotice phase={phase} checkout={checkout} payosHint={payosHint} />
 
       {query.isRefetchError && (
         <Alert variant="warning">
@@ -570,208 +446,23 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <CheckoutBillCard checkout={checkout} />
 
-        <aside
-          aria-labelledby="checkout-actions-heading"
-          className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6 lg:sticky lg:top-24"
-        >
-          <h2 id="checkout-actions-heading" className="text-base font-bold text-foreground">
-            Payment &amp; actions
-          </h2>
-
-          {activeDeadline ? (
-            <div
-              role="timer"
-              aria-label={`${activeDeadline.label} ${formatRemainingDuration(remainingMs)}`}
-              className="rounded-xl border border-primary/25 bg-panel/80 p-4"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="size-3.5 text-primary" aria-hidden="true" />
-                  {activeDeadline.label}
-                </span>
-                <span className="tabular-nums">Until {formatTime(activeDeadline.targetIso)}</span>
-              </div>
-              <p className="mt-2 font-mono text-3xl font-extrabold tracking-tight text-primary tabular-nums">
-                {formatRemainingDuration(remainingMs)}
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-white/10 bg-panel/60 p-4 text-sm text-muted-foreground">
-              {phase === 'paid' && (
-                <p className="font-medium text-success">
-                  Payment complete — seats and concessions are confirmed.
-                </p>
-              )}
-              {phase === 'expired' && (
-                <p>
-                  Reservation expired at {formatDate(checkout.expiresAt)}{' '}
-                  {formatTime(checkout.expiresAt)}.
-                </p>
-              )}
-              {phase === 'cancelled' && <p>Reservation cancelled — seats have been released.</p>}
-            </div>
-          )}
-
-          <div className="flex items-baseline justify-between gap-2 border-y border-white/10 py-4">
-            <span className="text-sm text-muted-foreground">Total ({checkout.currency})</span>
-            <span className="text-xl font-extrabold text-foreground tabular-nums">
-              {formatCurrency(checkout.totalAmount)}
-            </span>
-          </div>
-
-          {phase === 'pending' && (
-            <div className="flex flex-col gap-3">
-              <Button
-                type="button"
-                size="lg"
-                className="w-full"
-                disabled={isMutating || zeroTotalBlocked}
-                aria-busy={confirmMutation.isPending || undefined}
-                onClick={() => void handleConfirmOrContinuePayment()}
-              >
-                {confirmMutation.isPending ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <CreditCard className="size-4" aria-hidden="true" />
-                )}
-                {confirmMutation.isPending ? 'Opening PayOS…' : 'Confirm & pay with PayOS'}
-              </Button>
-
-              {zeroTotalBlocked && (
-                <p className="text-xs text-warning">
-                  Orders with a 0 ₫ total cannot proceed to online payment yet.
-                </p>
-              )}
-
-              {isMutating ? (
-                <Button type="button" variant="secondary" className="w-full" disabled>
-                  <Pencil className="size-4" aria-hidden="true" />
-                  Edit selection
-                </Button>
-              ) : (
-                <Button asChild variant="secondary" className="w-full">
-                  <Link
-                    to={buildEditOrderPath(checkout)}
-                    state={{ orderId: checkout.orderId, version: checkout.version }}
-                  >
-                    <Pencil className="size-4" aria-hidden="true" />
-                    Edit selection
-                  </Link>
-                </Button>
-              )}
-
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full border-error/30 text-error hover:bg-destructive/15"
-                disabled={isMutating}
-                onClick={() => setCancelOpen(true)}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                Cancel order
-              </Button>
-
-              <p className="text-xs leading-5 text-muted-foreground">
-                Confirming locks your seats and concessions and opens a PayOS checkout link for up
-                to 5 minutes.
-              </p>
-            </div>
-          )}
-
-          {phase === 'pending_payment_active' && (
-            <div className="flex flex-col gap-3">
-              <Button
-                type="button"
-                size="lg"
-                className="w-full"
-                disabled={isMutating}
-                aria-busy={confirmMutation.isPending || undefined}
-                onClick={() => void handleConfirmOrContinuePayment()}
-              >
-                {confirmMutation.isPending ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ExternalLink className="size-4" aria-hidden="true" />
-                )}
-                {confirmMutation.isPending ? 'Opening PayOS…' : 'Continue to PayOS'}
-              </Button>
-
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                disabled={query.isFetching || isMutating}
-                onClick={() => {
-                  setActionError(null);
-                  setNowMs(Date.now());
-                  void query.refetch();
-                }}
-              >
-                <RefreshCw
-                  className={query.isFetching ? 'size-4 animate-spin' : 'size-4'}
-                  aria-hidden="true"
-                />
-                Refresh status
-              </Button>
-
-              <p className="text-xs leading-5 text-muted-foreground">
-                Seats and concessions are locked while payment is in progress. Continuing reuses
-                your existing PayOS link without extending the deadline.
-              </p>
-            </div>
-          )}
-
-          {phase === 'pending_payment_reconciling' && (
-            <div className="flex flex-col gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                disabled={query.isFetching}
-                onClick={() => {
-                  setActionError(null);
-                  setNowMs(Date.now());
-                  void query.refetch();
-                }}
-              >
-                <RefreshCw
-                  className={query.isFetching ? 'size-4 animate-spin' : 'size-4'}
-                  aria-hidden="true"
-                />
-                Check status now
-              </Button>
-
-              <p className="text-xs leading-5 text-muted-foreground">
-                The payment link has closed. We are checking for a completed PayOS payment until{' '}
-                {formatTime(checkout.expiresAt)} and will not create a new payment link.
-              </p>
-            </div>
-          )}
-
-          {phase === 'paid' && (
-            <div className="flex flex-col gap-3">
-              <Button asChild className="w-full">
-                <Link to="/movies">Browse movies</Link>
-              </Button>
-              <Button asChild variant="outline" className="w-full">
-                <Link to="/">Back to home</Link>
-              </Button>
-            </div>
-          )}
-
-          {(phase === 'expired' || phase === 'cancelled') && (
-            <div className="flex flex-col gap-3">
-              <Button asChild size="lg" className="w-full">
-                <Link to={buildReselectSeatsPath(checkout.screening.showtimeId)}>
-                  Choose seats again
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="w-full">
-                <Link to="/movies">Browse movies</Link>
-              </Button>
-            </div>
-          )}
-        </aside>
+        <CheckoutActionsPanel
+          checkout={checkout}
+          phase={phase}
+          activeDeadline={activeDeadline}
+          remainingMs={remainingMs}
+          isConfirming={confirmMutation.isPending}
+          isMutating={isMutating}
+          isFetching={query.isFetching}
+          confirmLocked={isConfirmLocked}
+          onConfirmOrContinue={() => void handleConfirmOrContinuePayment()}
+          onRequestCancel={() => setCancelOpen(true)}
+          onRefreshStatus={() => {
+            setActionError(null);
+            setNowMs(Date.now());
+            void query.refetch();
+          }}
+        />
       </div>
 
       <ConfirmDialog

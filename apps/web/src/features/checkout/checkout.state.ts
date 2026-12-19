@@ -144,3 +144,39 @@ export function splitCheckoutItems(items: readonly CheckoutResponseDataItemsItem
     totalConcessionPortions,
   };
 }
+
+export function getCheckoutHeading(phase: CheckoutPhase): { title: string; subtitle: string } {
+  switch (phase) {
+    case 'pending':
+      return {
+        title: 'Review your bill',
+        subtitle: 'Check your seats, concessions, and total before continuing to PayOS.',
+      };
+    case 'pending_payment_active':
+      return {
+        title: 'Complete your payment',
+        subtitle:
+          'Your order is locked for payment. Continue to PayOS before the payment link expires.',
+      };
+    case 'pending_payment_reconciling':
+      return {
+        title: 'Verifying your payment',
+        subtitle: 'The payment link has expired while we check for a completed PayOS transaction.',
+      };
+    case 'paid':
+      return {
+        title: 'Payment confirmed',
+        subtitle: 'Your booking is confirmed. Keep your booking code ready for cinema check-in.',
+      };
+    case 'expired':
+      return {
+        title: 'Order expired',
+        subtitle: 'This reservation has expired and your held seats have been released.',
+      };
+    case 'cancelled':
+      return {
+        title: 'Order cancelled',
+        subtitle: 'This order was cancelled and your reserved seats have been released.',
+      };
+  }
+}

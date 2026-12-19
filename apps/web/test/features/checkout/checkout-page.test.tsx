@@ -169,7 +169,7 @@ describe('CheckoutPage', () => {
           resolveSecondPayment = resolve;
         });
       }
-      if (method === 'DELETE' && url === `/api/v1/orders/${ORDER_ID}`) {
+      if (method === 'DELETE' && url === `/api/v1/orders/${ORDER_ID}?version=2`) {
         deleteCalls.push(url);
         currentBill = cancelledV3;
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -231,8 +231,8 @@ describe('CheckoutPage', () => {
         success: true,
         data: {
           paymentId: '0194f0c2-8a11-7000-8000-abcdef123456',
-          status: 'pending',
           checkoutUrl: 'https://pay.payos.vn/web/fake_1000000000001',
+          paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
         },
         message: 'OK',
         timestamp: new Date().toISOString(),
@@ -243,14 +243,14 @@ describe('CheckoutPage', () => {
       expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/fake_1000000000001');
     });
 
-    // Cancel order requires explicit confirmation, sends DELETE, and reloads cancelled status.
+    // Cancel order requires explicit confirmation, sends DELETE with ?version=2, and reloads cancelled status.
     fireEvent.click(screen.getByRole('button', { name: /Cancel order/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Cancel this order?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
 
     expect(await screen.findByRole('heading', { name: 'Order cancelled' })).toBeInTheDocument();
-    expect(deleteCalls).toEqual([`/api/v1/orders/${ORDER_ID}`]);
+    expect(deleteCalls).toEqual([`/api/v1/orders/${ORDER_ID}?version=2`]);
     expect(screen.queryByRole('button', { name: /Confirm & pay/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Choose seats again' })).toHaveAttribute(
@@ -289,8 +289,8 @@ describe('CheckoutPage', () => {
               success: true,
               data: {
                 paymentId: 'pay-existing',
-                status: 'pending',
                 checkoutUrl: 'https://pay.payos.vn/web/reused_link',
+                paymentExpiresAt: pendingPayment.paymentExpiresAt!,
               },
               message: 'OK',
               timestamp: new Date().toISOString(),
@@ -548,5 +548,151 @@ describe('CheckoutPage', () => {
     renderCheckout(`/checkout/${ORDER_ID}?code=00&status=CANCELLED&cancel=true`);
     expect(await screen.findByText('Payment was not completed on PayOS')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continue to PayOS/ })).toBeEnabled();
+  });
+
+  it('reloads the updated bill on 409 ORDER.PRICE_CHANGED, shows the new total, and confirms with the new version', async () => {
+    const billV1 = makeCheckout({ status: 'pending', version: 1, totalAmount: 210000 });
+    const billV2 = makeCheckout({
+      status: 'pending',
+      version: 2,
+      totalAmount: 245000,
+      items: [
+        {
+          kind: 'seat',
+          seatId: 'c4651616-c596-427b-8837-623f9a476002',
+          label: 'A1',
+          seatTypeCode: 'COUPLE',
+          maxOccupancy: 2,
+          quantity: 1,
+          unitAmount: 185000,
+          lineAmount: 185000,
+        },
+        {
+          kind: 'concession',
+          concessionId: 'a1a99e69-b99a-4ae6-a63e-71d08f93a60f',
+          label: 'Cola',
+          quantity: 2,
+          unitAmount: 30000,
+          lineAmount: 60000,
+        },
+      ],
+    });
+
+    let currentBill = billV1;
+    let failFirstPriceReload = true;
+    const paymentBodies: Array<{ version: number }> = [];
+    const deleteUrls: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (method === 'GET' && url === `/api/v1/orders/${ORDER_ID}`) {
+          if (currentBill === billV2 && failFirstPriceReload) {
+            failFirstPriceReload = false;
+            return Promise.resolve(
+              jsonResponse(
+                {
+                  success: false,
+                  code: 'SERVICE_UNAVAILABLE',
+                  message: 'Temporary reload failure',
+                },
+                503,
+              ),
+            );
+          }
+          return Promise.resolve(checkoutSuccess(currentBill));
+        }
+        if (method === 'DELETE' && url.startsWith(`/api/v1/orders/${ORDER_ID}?`)) {
+          deleteUrls.push(url);
+          // Stale cancel with version=1 gets 409 ORDER.VERSION_CONFLICT.
+          return Promise.resolve(
+            jsonResponse(
+              {
+                success: false,
+                code: 'ORDER.VERSION_CONFLICT',
+                message: 'Version conflict',
+              },
+              409,
+            ),
+          );
+        }
+        if (method === 'POST' && url === `/api/v1/orders/${ORDER_ID}/payment`) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { version: number };
+          paymentBodies.push(body);
+          if (body.version === 1) {
+            // Server saved the updated bill (v2, 245.000 ₫) and returns 409 ORDER.PRICE_CHANGED.
+            currentBill = billV2;
+            return Promise.resolve(
+              jsonResponse(
+                {
+                  success: false,
+                  code: 'ORDER.PRICE_CHANGED',
+                  message: 'Prices have changed; review the updated bill before paying',
+                },
+                409,
+              ),
+            );
+          }
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                paymentId: '0194f0c2-8a11-7000-8000-abcdef999999',
+                checkoutUrl: 'https://pay.payos.vn/web/price_updated_v2',
+                paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+              },
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        }
+        return Promise.reject(new Error(`Unexpected ${method} ${url}`));
+      }),
+    );
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+
+    renderCheckout();
+
+    expect(await screen.findByText('Order v1')).toBeInTheDocument();
+    expect(screen.getAllByText(/210\.000\s*₫/).length).toBeGreaterThan(0);
+
+    // 1. Stale cancel sends ?version=1 and recovers cleanly on 409 ORDER.VERSION_CONFLICT.
+    fireEvent.click(screen.getByRole('button', { name: /Cancel order/ }));
+    const cancelDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(cancelDialog).getByRole('button', { name: 'Cancel order' }));
+    expect(
+      await screen.findByText(/This order was updated elsewhere\. Reloading your latest bill\./),
+    ).toBeInTheDocument();
+    expect(deleteUrls).toEqual([`/api/v1/orders/${ORDER_ID}?version=1`]);
+
+    // 2. Confirm with v1 hits 409 ORDER.PRICE_CHANGED. First reload fails with 503 -> confirm stays locked & Retry is offered.
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    expect(
+      await screen.findByText(/Prices changed since this bill was created/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Could not refresh order status')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Reload bill to continue/ })).toBeDisabled();
+    expect(paymentBodies).toEqual([{ version: 1 }]);
+
+    // 3. Customer clicks Retry -> loads v2 with updated line price 185.000 ₫ and total 245.000 ₫, without auto-retrying payment.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Order v2')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/185\.000\s*₫/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/245\.000\s*₫/).length).toBeGreaterThan(0);
+    expect(assignSpy).not.toHaveBeenCalled();
+    expect(paymentBodies).toEqual([{ version: 1 }]);
+
+    // 4. Customer reviews updated bill and explicitly confirms again -> sends version: 2 -> opens PayOS.
+    const unlockedConfirm = screen.getByRole('button', { name: /Confirm & pay with PayOS/ });
+    expect(unlockedConfirm).toBeEnabled();
+    fireEvent.click(unlockedConfirm);
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/price_updated_v2');
+    });
+    expect(paymentBodies).toEqual([{ version: 1 }, { version: 2 }]);
   });
 });
