@@ -38,13 +38,15 @@ export function ConcessionPicker({
   return (
     <div>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          {TYPE_TABS.map((t) => (
-            <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="overflow-x-auto">
+          <TabsList>
+            {TYPE_TABS.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} className="px-4 sm:px-8">
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
       </Tabs>
       {filtered.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
