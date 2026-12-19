@@ -17,3 +17,8 @@ export type {
   SelectedSeat,
   VenueKeys,
 } from './services/order-ports';
+export {
+  OrderExpirationService,
+  type ExpirationScreenings,
+} from './services/order-expiration.service';
+export { OrdersRepository } from './model/orders.repository';

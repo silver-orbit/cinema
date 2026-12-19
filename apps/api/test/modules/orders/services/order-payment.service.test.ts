@@ -149,6 +149,17 @@ function createHarness(options?: {
       stored = target;
       return stored;
     }),
+    updateBill: vi.fn(
+      async (
+        _trx: Knex.Transaction,
+        current: OrderDetail,
+        lines: Pick<OrderDetail, 'seats' | 'concessions'>,
+        totalAmount: number,
+      ) => {
+        stored = { ...current, ...lines, totalAmount, version: current.version + 1 };
+        return stored;
+      },
+    ),
     confirmPending: vi.fn(
       async (
         _trx: Knex.Transaction,

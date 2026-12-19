@@ -189,6 +189,7 @@ export function createRouteGroups({
     showtimes.catalogRoutes,
     orders.routes,
     orders.createRoutes,
+    orders.editRoutes,
     orders.paymentRoutes,
     pricing.routes,
     users.adminRoutes,

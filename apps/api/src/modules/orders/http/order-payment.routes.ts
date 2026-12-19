@@ -24,7 +24,7 @@ export function orderPaymentRoutes(
         `Requires an allowed Origin and either a customer Bearer token or the \`${GUEST_SESSION_COOKIE}\` cookie. ` +
         'Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. ' +
         'Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. ' +
-        'Retries return the existing payment link without extending paymentExpiresAt and are rejected once the reconciliation minute begins.',
+        'A price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries return the existing payment link without extending paymentExpiresAt and are rejected once the reconciliation minute begins.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: [noStore, requireAllowedOrigin(origins)],

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./database": "./src/database.ts",
+    "./jobs": "./src/jobs.ts",
     "./redis": "./src/redis.ts"
   },
   "scripts": {

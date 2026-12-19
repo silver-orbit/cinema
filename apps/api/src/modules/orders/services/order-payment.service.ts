@@ -8,8 +8,8 @@ import type { Db } from '@repo/backend/database';
 import type { OrderPayment } from '@repo/contracts';
 import { fromConstraint } from '@/common/errors';
 import { ShowtimeException } from '@/modules/showtimes';
-import { orderTotal, OrderTotalError } from '../model/order-total';
-import type { OrderDetail, OrderLines, OrderOwner } from '../model/orders.model';
+import { billChanged, checkedTotal } from './bill.policy';
+import type { OrderDetail, OrderOwner } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException, OrderNotFoundException } from '../orders.errors';
 import type { OrderPayments } from './order-ports';
@@ -21,28 +21,6 @@ type ConfirmedPaymentTarget = {
   amount: number;
   paymentExpiresAt: Date;
 };
-
-function pricesMatch(current: OrderLines, latest: OrderLines): boolean {
-  if (
-    current.seats.length !== latest.seats.length ||
-    current.concessions.length !== latest.concessions.length
-  )
-    return false;
-
-  const latestSeats = new Map(latest.seats.map((seat) => [seat.seatId, seat.unitAmount]));
-  for (const seat of current.seats) {
-    if (latestSeats.get(seat.seatId) !== seat.unitAmount) return false;
-  }
-
-  const latestConcessions = new Map(
-    latest.concessions.map((item) => [item.concessionId, item.unitAmount]),
-  );
-  for (const item of current.concessions) {
-    if (latestConcessions.get(item.concessionId) !== item.unitAmount) return false;
-  }
-
-  return true;
-}
 
 function resolveNonPending(order: OrderDetail, version: number, now: Date): ConfirmedPaymentTarget {
   if (order.status === 'pending_payment') {
@@ -89,6 +67,13 @@ export class OrderPaymentService {
     if (!owner) throw new OrderNotFoundException();
     // Commit the state transition before calling the external payment service.
     const target = await this.preparePayment(owner, orderId, version);
+    // Persist the new bill before returning the conflict to the customer.
+    if (target === 'price_changed') {
+      throw new OrderException(
+        'ORDER.PRICE_CHANGED',
+        'Prices have changed; review the updated bill before paying',
+      );
+    }
     const paymentExpiresAt = target.paymentExpiresAt.toISOString();
 
     let payment: CreatePaymentDto;
@@ -133,7 +118,7 @@ export class OrderPaymentService {
     owner: OrderOwner,
     orderId: string,
     version: number,
-  ): Promise<ConfirmedPaymentTarget> {
+  ): Promise<ConfirmedPaymentTarget | 'price_changed'> {
     try {
       return await this.db.transaction(async (trx) => {
         const initial = await this.orders.findOwnedInTrx(trx, orderId, owner);
@@ -186,37 +171,21 @@ export class OrderPaymentService {
           order.id,
         );
 
-        let latestTotal: number;
-        try {
-          latestTotal = orderTotal(latest);
-        } catch (error) {
-          if (error instanceof OrderTotalError) {
-            throw new OrderException(
-              'ORDER.INVALID_TOTAL',
-              'Order exceeds the supported payment amount',
-            );
-          }
-          throw error;
+        const latestTotal = checkedTotal(latest);
+        const confirmedAt = await this.orders.now(trx);
+        if (confirmedAt >= order.expiresAt)
+          throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+        requireSales(screening.show, confirmedAt);
+        if (billChanged(order, latest, latestTotal)) {
+          const saved = await this.orders.updateBill(trx, order, latest, latestTotal);
+          if (!saved) throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+          return 'price_changed' as const;
         }
-
-        if (!pricesMatch(order, latest) || latestTotal !== order.totalAmount) {
-          throw new OrderException(
-            'ORDER.PRICE_CHANGED',
-            'Prices have changed; review the updated bill before paying',
-          );
-        }
-
         if (latestTotal <= 0 || latestTotal > MAX_PAYMENT_AMOUNT_VND) {
           throw new OrderException(
             'ORDER.INVALID_TOTAL',
             'Order total must be between 1 and 2,000,000,000 VND',
           );
-        }
-
-        // Quoting can wait on seat and concession locks past either deadline.
-        const confirmedAt = await this.orders.now(trx);
-        if (confirmedAt >= order.expiresAt) {
-          throw new OrderException('ORDER.EXPIRED', 'Order has expired');
         }
         const window = paymentWindow(order, confirmedAt, screening.show.salesCloseAt);
         if (!window) {

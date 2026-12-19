@@ -1,3 +1,6 @@
+import { EditOrderController } from './http/edit-order.controller';
+import { editOrderRoutes } from './http/edit-order.routes';
+import { EditOrderService } from './services/edit-order.service';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import { CheckoutController } from './http/checkout.controller';
@@ -25,6 +28,11 @@ export function createOrdersModule(
   const create = new CreateOrderService(db, orders, selection);
   const payment = new OrderPaymentService(db, orders, selection, payments);
   return {
+    editRoutes: editOrderRoutes(
+      new EditOrderController(new EditOrderService(db, orders, selection, catalog.screenings)),
+      allowedOrigins,
+      rateLimitStore,
+    ),
     createRoutes: createOrderRoutes(
       new CreateOrderController(create),
       allowedOrigins,
