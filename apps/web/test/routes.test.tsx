@@ -355,6 +355,7 @@ describe('routes', () => {
     '/admin/movies/11111111-1111-4111-8111-111111111111/versions',
     '/admin/cinemas',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111',
+    '/admin/cinemas/11111111-1111-4111-8111-111111111111/concessions',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111/rooms',
     '/admin/concessions',
     '/admin/rooms/r1/layout',
@@ -385,6 +386,63 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'New movie' }, { timeout: 3000 }),
     ).toBeInTheDocument();
+  });
+
+  it('allows staff to open /admin/cinemas/:id/concessions in read-only mode', async () => {
+    const cinemaId = '11111111-1111-4111-8111-111111111111';
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith(`/cinemas/${cinemaId}`)) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                success: true,
+                data: {
+                  id: cinemaId,
+                  name: 'CTS Demo',
+                  slug: 'cts-demo',
+                  streetAddress: '1 Demo',
+                  ward: 'Ward 1',
+                  province: 'Ho Chi Minh City',
+                  phone: null,
+                  status: 'active',
+                  createdAt: '2026-12-01T00:00:00Z',
+                  updatedAt: '2026-12-01T00:00:00Z',
+                },
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: [],
+              meta: {
+                page: 1,
+                limit: 20,
+                total: 0,
+                totalPages: 1,
+                hasNextPage: false,
+                hasPreviousPage: false,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }),
+    );
+
+    renderAt(`/admin/cinemas/${cinemaId}/concessions`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'CTS Demo · Concessions' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add offering' })).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it.each(['staff', 'manager'] as const)(
