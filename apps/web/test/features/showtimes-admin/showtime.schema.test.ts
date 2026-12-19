@@ -89,6 +89,14 @@ describe('diffShowtime', () => {
     expect(diffShowtime(original, values)).toEqual({});
   });
 
+  it('treats an unchanged start as equal across offset formats', () => {
+    const withZ = { ...original, startAt: '2026-12-20T12:30:00.000Z' };
+    const values = showtimeFormSchema.parse(base);
+    expect(diffShowtime(withZ, values)).toEqual({});
+    const changed = showtimeFormSchema.parse({ ...base, time: '20:00' });
+    expect(diffShowtime(withZ, changed)).toEqual({ startAt: '2026-12-20T20:00:00+07:00' });
+  });
+
   it('only sends changed fields', () => {
     const values = showtimeFormSchema.parse({ ...base, time: '20:00', prerollMinutes: 15 });
     expect(diffShowtime(original, values)).toEqual({

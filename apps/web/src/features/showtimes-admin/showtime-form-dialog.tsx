@@ -130,7 +130,7 @@ function ShowtimeFormContent({
   const cinemaId = watched.cinemaId ?? '';
   const movieId = watched.movieId ?? '';
 
-  const cinemasQuery = useListCinemas({ limit: 100 });
+  const cinemasQuery = useListCinemas({ limit: 100, status: 'active' });
   const cinemas = cinemasQuery.data?.data ?? [];
   const roomsQuery = useListRooms(
     cinemaId,

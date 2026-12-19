@@ -30,17 +30,12 @@ import {
 import { useSession } from '@/features/auth/session';
 import { isUuid } from '@/features/cinemas/cinema.schema';
 import { CancelShowtimeDialog } from '@/features/showtimes-admin/cancel-showtime-dialog';
+import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 import { availableActions } from '@/features/showtimes-admin/showtime-actions';
 import { ShowtimeFormDialog } from '@/features/showtimes-admin/showtime-form-dialog';
 import { SalesWindowDialog } from '@/features/showtimes-admin/sales-window-dialog';
 import { cn } from '@/lib/cn';
-import {
-  formatCurrency,
-  formatDate,
-  formatDateTime,
-  formatScreeningVersion,
-  formatTime,
-} from '@/lib/format';
+import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 
 const STATUS_STYLES: Record<ShowtimeSchedule['status'], { label: string; className: string }> = {
   draft: {
@@ -164,7 +159,7 @@ export function ShowtimeDetailPage() {
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Screening published — sales open at ${formatDateTime(res.data.salesOpenAt)}`
+            ? `Screening published — sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
             : 'Screening published',
         );
         invalidate();
@@ -223,6 +218,11 @@ export function ShowtimeDetailPage() {
               )}
             >
               {STATUS_STYLES[showtime.status].label}
+            </span>
+          )}
+          {showtime && (
+            <span className="text-sm text-muted-foreground">
+              {PHASE_LABELS[showtime.phase] ?? showtime.phase}
             </span>
           )}
         </div>
@@ -309,7 +309,7 @@ export function ShowtimeDetailPage() {
               </Field>
               <Field label="Version">{formatScreeningVersion(showtime.version)}</Field>
               <Field label="Business date">{formatDate(showtime.showDate)}</Field>
-              <Field label="Start">{formatDateTime(showtime.startAt)}</Field>
+              <Field label="Start">{formatScreeningDateTime(showtime.startAt)}</Field>
               <Field label="End">{formatTime(showtime.endAt)}</Field>
               <Field label="Cleanup until">{formatTime(showtime.blockedUntil)}</Field>
               <Field label="Preroll">{showtime.prerollMinutes} min</Field>
@@ -317,18 +317,18 @@ export function ShowtimeDetailPage() {
               <Field label="Phase">{PHASE_LABELS[showtime.phase] ?? showtime.phase}</Field>
               <Field label="Sales open">
                 {showtime.salesOpenAt
-                  ? formatDateTime(showtime.salesOpenAt)
+                  ? formatScreeningDateTime(showtime.salesOpenAt)
                   : 'Default (05:00 three days before)'}
               </Field>
-              <Field label="Sales close">{formatDateTime(showtime.salesCloseAt)}</Field>
+              <Field label="Sales close">{formatScreeningDateTime(showtime.salesCloseAt)}</Field>
               <Field label="On sale">{showtime.isOnSale ? 'Yes' : 'No'}</Field>
               <Field label="Published at">
-                {showtime.publishedAt ? formatDateTime(showtime.publishedAt) : '—'}
+                {showtime.publishedAt ? formatScreeningDateTime(showtime.publishedAt) : '—'}
               </Field>
               {showtime.status === 'cancelled' && (
                 <>
                   <Field label="Cancelled at">
-                    {showtime.cancelledAt ? formatDateTime(showtime.cancelledAt) : '—'}
+                    {showtime.cancelledAt ? formatScreeningDateTime(showtime.cancelledAt) : '—'}
                   </Field>
                   <Field label="Cancel reason">{showtime.cancelReason ?? '—'}</Field>
                   {showtime.cancelNote && <Field label="Cancel note">{showtime.cancelNote}</Field>}
@@ -381,7 +381,7 @@ export function ShowtimeDetailPage() {
             description={
               action === 'publish'
                 ? showtime.salesOpenAt
-                  ? `Sales open at ${formatDateTime(showtime.salesOpenAt)}.`
+                  ? `Sales open at ${formatScreeningDateTime(showtime.salesOpenAt)}.`
                   : 'No sales opening is set — the server applies its default (05:00 three days before the business date).'
                 : 'This cannot be undone.'
             }

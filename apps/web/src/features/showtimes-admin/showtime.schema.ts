@@ -115,7 +115,7 @@ export function diffShowtime(
     patch.movieVersionId = values.movieVersionId;
   }
   const startAt = vnLocalToIso(values.date, values.time);
-  if (startAt !== original.startAt) patch.startAt = startAt;
+  if (Date.parse(startAt) !== Date.parse(original.startAt)) patch.startAt = startAt;
   if (values.prerollMinutes !== original.prerollMinutes) {
     patch.prerollMinutes = values.prerollMinutes;
   }

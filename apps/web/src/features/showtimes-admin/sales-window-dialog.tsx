@@ -24,7 +24,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toVnDate, toVnTime, vnLocalToIso } from '@/features/showtimes-admin/showtime.schema';
-import { formatDateTime } from '@/lib/format';
+import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 
 export function SalesWindowDialog({
   open,
@@ -64,7 +64,7 @@ function Content({
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Sales open at ${formatDateTime(res.data.salesOpenAt)}`
+            ? `Sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
             : 'Sales opening restored to the default',
         );
         void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });

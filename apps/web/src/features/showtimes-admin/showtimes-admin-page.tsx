@@ -49,8 +49,9 @@ import {
   serializeShowtimesParams,
   toListShowtimesParams,
 } from '@/features/showtimes-admin/showtimes-admin.search';
+import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatScreeningVersion, formatTime } from '@/lib/format';
+import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 
 const ALL = '__all__';
 
@@ -99,7 +100,9 @@ function SalesCell({ showtime }: { showtime: ShowtimeSchedule }) {
   if (showtime.status === 'draft') {
     return (
       <span className="text-sm text-muted-foreground">
-        {showtime.salesOpenAt ? `Opens ${formatDateTime(showtime.salesOpenAt)}` : 'Opens: default'}
+        {showtime.salesOpenAt
+          ? `Opens ${formatScreeningDateTime(showtime.salesOpenAt)}`
+          : 'Opens: default'}
       </span>
     );
   }
@@ -108,7 +111,7 @@ function SalesCell({ showtime }: { showtime: ShowtimeSchedule }) {
   }
   if (showtime.isOnSale) return <span className="text-sm text-emerald-300">On sale</span>;
   if (showtime.salesOpenAt && new Date(showtime.salesOpenAt).getTime() > now) {
-    return <span className="text-sm">Opens {formatDateTime(showtime.salesOpenAt)}</span>;
+    return <span className="text-sm">Opens {formatScreeningDateTime(showtime.salesOpenAt)}</span>;
   }
   return <span className="text-sm text-muted-foreground">Closed</span>;
 }
@@ -171,7 +174,7 @@ export function ShowtimesAdminPage() {
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Screening published — sales open at ${formatDateTime(res.data.salesOpenAt)}`
+            ? `Screening published — sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
             : 'Screening published',
         );
         invalidate();
@@ -499,7 +502,7 @@ export function ShowtimesAdminPage() {
         description={
           action?.kind === 'publish'
             ? action.showtime.salesOpenAt
-              ? `Sales open at ${formatDateTime(action.showtime.salesOpenAt)}.`
+              ? `Sales open at ${formatScreeningDateTime(action.showtime.salesOpenAt)}.`
               : 'No sales opening is set — the server applies its default (05:00 three days before the business date).'
             : 'This cannot be undone.'
         }
