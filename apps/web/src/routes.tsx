@@ -97,6 +97,13 @@ export const routes: RouteObject[] = [
                 Component: m.PublicMovieDetailPage,
               })),
           },
+          {
+            path: 'checkout/:orderId',
+            lazy: () =>
+              import('@/features/checkout/checkout-page').then((m) => ({
+                Component: m.CheckoutPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [

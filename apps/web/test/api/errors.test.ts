@@ -97,6 +97,21 @@ describe('getErrorMessage', () => {
       'At least one active admin account must remain.',
     );
   });
+
+  it('maps order and payment error codes', () => {
+    expect(getErrorMessage(new ApiError(404, 'ORDER.NOT_FOUND', 'Missing'))).toBe(
+      'This order could not be found or belongs to another session.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'ORDER.SALES_CLOSED', 'Closed'))).toBe(
+      'Ticket sales for this screening have closed.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'ORDER.INVALID_TOTAL', 'Zero total'))).toBe(
+      'Orders with a 0 ₫ total cannot proceed to online payment.',
+    );
+    expect(getErrorMessage(new ApiError(504, 'GATEWAY_TIMEOUT', 'Timeout'))).toBe(
+      'The payment gateway timed out. Refresh your order status before trying again.',
+    );
+  });
 });
 
 describe('toFieldErrors', () => {
