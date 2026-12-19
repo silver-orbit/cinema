@@ -188,7 +188,17 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
   it.each(['publish first', 'activate first'])(
     'never leaves a published on-sale screening with an active seat lacking a base price (%s)',
     async (order) => {
-      await db('seats').where({ id: fixture.seats.tripleSeatId }).update({ status: 'inactive' });
+      const tripleSeatId = randomUUID();
+      await db('seats').insert({
+        id: tripleSeatId,
+        layout_id: fixture.newerLayoutId,
+        seat_type_code: 'TRIPLE',
+        x: 0,
+        y: 1,
+        row_label: 'B',
+        column_number: 1,
+        status: 'inactive',
+      });
       await db('showtimes')
         .where({ id: fixture.showtimeId })
         .update({ status: 'draft', published_at: null, sales_open_at: null });
@@ -199,7 +209,7 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
 
       const publish = () => showtimesService.publish(fixture.showtimeId, { auth: admin, actor });
       const activate = () =>
-        seatsService.updateStatus(fixture.seats.tripleSeatId, { status: 'active' }, admin, actor);
+        seatsService.updateStatus(tripleSeatId, { status: 'active' }, admin, actor);
       const [first, second] = order === 'publish first' ? [publish, activate] : [activate, publish];
 
       const running = first();
@@ -214,7 +224,7 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
         .where({ id: fixture.showtimeId })
         .first<{ status: string }>('status');
       const triple = await db('seats')
-        .where({ id: fixture.seats.tripleSeatId })
+        .where({ id: tripleSeatId })
         .first<{ status: string }>('status');
       if (show?.status === 'published' && triple?.status === 'active') {
         const lists = await new PriceListsRepository(db).findEffective(fixture.cinemaId, SHOW_DATE);
