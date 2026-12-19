@@ -1,0 +1,698 @@
+import { checkoutSchema } from '@repo/contracts';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CheckoutResponseData } from '@/api/generated/model';
+import { useSession, type SessionUser } from '@/features/auth/session';
+import { CheckoutPage } from '@/features/checkout/checkout-page';
+import { checkoutRedirector } from '@/features/checkout/checkout.navigation';
+import { createTestQueryClient } from '../../render';
+
+vi.mock('@/features/auth/session', () => ({
+  useSession: vi.fn(),
+  signOut: vi.fn(),
+}));
+
+const useSessionMock = vi.mocked(useSession);
+
+const ORDER_ID = '4aade7a2-d45b-4a36-83df-f060bf1dbd5e';
+const SHOWTIME_ID = 'fdb02719-bdc6-4855-b25c-71889da36724';
+
+const customerUser: SessionUser = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'customer@example.com',
+  fullName: 'Customer Demo',
+  phone: null,
+  dateOfBirth: null,
+  role: 'customer',
+  cinemaId: null,
+  emailVerified: true,
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+function makeCheckout(overrides: Partial<CheckoutResponseData> = {}): CheckoutResponseData {
+  const now = Date.now();
+  const data: CheckoutResponseData = {
+    orderId: ORDER_ID,
+    bookingCode: 'C8A3B4J5X2',
+    status: 'pending',
+    version: 1,
+    expiresAt: new Date(now + 4 * 60_000).toISOString(),
+    paymentExpiresAt: null,
+    currency: 'VND',
+    totalAmount: 210000,
+    screening: {
+      showtimeId: SHOWTIME_ID,
+      cinemaName: 'CTS Demo Cinema',
+      roomName: 'Room 1',
+      movieTitle: 'Stellar Odyssey',
+      startAt: '2026-12-20T12:00:00.000Z',
+    },
+    items: [
+      {
+        kind: 'seat',
+        seatId: 'c4651616-c596-427b-8837-623f9a476002',
+        label: 'A1',
+        seatTypeCode: 'COUPLE',
+        maxOccupancy: 2,
+        quantity: 1,
+        unitAmount: 150000,
+        lineAmount: 150000,
+      },
+      {
+        kind: 'concession',
+        concessionId: 'a1a99e69-b99a-4ae6-a63e-71d08f93a60f',
+        label: 'Cola',
+        quantity: 2,
+        unitAmount: 30000,
+        lineAmount: 60000,
+      },
+      {
+        kind: 'concession',
+        concessionId: 'b2b99e69-b99a-4ae6-a63e-71d08f93a60f',
+        label: 'Welcome Water',
+        quantity: 1,
+        unitAmount: 0,
+        lineAmount: 0,
+      },
+    ],
+    ...overrides,
+  };
+  // Keep every test fixture strictly compliant with @repo/contracts checkoutSchema.
+  checkoutSchema.parse(data);
+  return data;
+}
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+  });
+}
+
+function checkoutSuccess(data: CheckoutResponseData) {
+  return jsonResponse({
+    success: true,
+    data,
+    message: 'OK',
+    timestamp: new Date().toISOString(),
+  });
+}
+
+function renderCheckout(initialUrl = `/checkout/${ORDER_ID}`) {
+  const queryClient = createTestQueryClient();
+  const router = createMemoryRouter(
+    [
+      { path: '/checkout/:orderId', Component: CheckoutPage },
+      { path: '/showtimes/:id/seats', element: <div>Seat Wizard Target</div> },
+      { path: '/movies', element: <div>Movies Target</div> },
+      { path: '/login', element: <div>Login Target</div> },
+      { path: '/', element: <div>Home Target</div> },
+    ],
+    { initialEntries: [initialUrl] },
+  );
+  const rendered = render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { ...rendered, router, queryClient };
+}
+
+beforeEach(() => {
+  useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('CheckoutPage', () => {
+  it('renders pending bill details, edit link, confirms payment once with version, handles 409 reload, and cancels with confirmation', async () => {
+    const pendingV1 = makeCheckout({ status: 'pending', version: 1, totalAmount: 210000 });
+    const pendingV2 = makeCheckout({ status: 'pending', version: 2, totalAmount: 230000 });
+    const cancelledV3 = makeCheckout({ status: 'cancelled', version: 3, totalAmount: 230000 });
+
+    let currentBill = pendingV1;
+    let paymentAttempt = 0;
+    let resolveSecondPayment!: (res: Response) => void;
+    const paymentRequests: Array<{ body: string }> = [];
+    const deleteCalls: string[] = [];
+
+    const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (method === 'GET' && url === `/api/v1/orders/${ORDER_ID}`) {
+        return Promise.resolve(checkoutSuccess(currentBill));
+      }
+      if (method === 'POST' && url === `/api/v1/orders/${ORDER_ID}/payment`) {
+        paymentAttempt += 1;
+        paymentRequests.push({ body: String(init?.body ?? '') });
+        if (paymentAttempt === 1) {
+          currentBill = pendingV2;
+          return Promise.resolve(
+            jsonResponse(
+              {
+                success: false,
+                code: 'ORDER.VERSION_CONFLICT',
+                message: 'Version conflict',
+              },
+              409,
+            ),
+          );
+        }
+        return new Promise<Response>((resolve) => {
+          resolveSecondPayment = resolve;
+        });
+      }
+      if (method === 'DELETE' && url === `/api/v1/orders/${ORDER_ID}?version=2`) {
+        deleteCalls.push(url);
+        currentBill = cancelledV3;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.reject(new Error(`Unexpected request: ${method} ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+
+    renderCheckout();
+
+    expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+    expect(screen.getByText('Stellar Odyssey')).toBeInTheDocument();
+    expect(screen.getByText('CTS Demo Cinema')).toBeInTheDocument();
+    expect(screen.getByText('Room 1')).toBeInTheDocument();
+    expect(screen.getByText('20/12/2026')).toBeInTheDocument();
+    expect(screen.getByText('19:00')).toBeInTheDocument();
+    expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
+    expect(screen.getByText('Seat A1')).toBeInTheDocument();
+    expect(screen.getByText('COUPLE')).toBeInTheDocument();
+    expect(screen.getByText('For 2')).toBeInTheDocument();
+    expect(screen.getByText('Cola')).toBeInTheDocument();
+    expect(screen.getByText('Welcome Water')).toBeInTheDocument();
+    expect(screen.getByText('Free')).toBeInTheDocument();
+    expect(screen.getAllByText(/210\.000\s*₫/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('timer')).toBeInTheDocument();
+
+    const editLink = screen.getByRole('link', { name: /Edit selection/ });
+    expect(editLink).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats?orderId=${ORDER_ID}&version=1`,
+    );
+
+    // First confirm hits 409 conflict → reloads latest bill (v2, 230.000 ₫).
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    expect(
+      await screen.findByText(/This order was updated elsewhere\. Reloading your latest bill\./),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Order v2')).toBeInTheDocument();
+    });
+    expect(paymentRequests[0]?.body).toBe(JSON.stringify({ version: 1 }));
+    expect(screen.getByRole('link', { name: /Edit selection/ })).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats?orderId=${ORDER_ID}&version=2`,
+    );
+
+    // Rapid double-click on Confirm sends only ONE POST /orders/:id/payment with version 2.
+    const confirmButton = screen.getByRole('button', { name: /Confirm & pay with PayOS/ });
+    fireEvent.click(confirmButton);
+    fireEvent.click(confirmButton);
+    await waitFor(() => {
+      expect(paymentRequests).toHaveLength(2);
+    });
+    expect(paymentRequests[1]?.body).toBe(JSON.stringify({ version: 2 }));
+
+    resolveSecondPayment(
+      jsonResponse({
+        success: true,
+        data: {
+          paymentId: '0194f0c2-8a11-7000-8000-abcdef123456',
+          checkoutUrl: 'https://pay.payos.vn/web/fake_1000000000001',
+          paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        },
+        message: 'OK',
+        timestamp: new Date().toISOString(),
+      }),
+    );
+
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/fake_1000000000001');
+    });
+
+    // Cancel order requires explicit confirmation, sends DELETE with ?version=2, and reloads cancelled status.
+    fireEvent.click(screen.getByRole('button', { name: /Cancel order/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Cancel this order?')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByRole('heading', { name: 'Order cancelled' })).toBeInTheDocument();
+    expect(deleteCalls).toEqual([`/api/v1/orders/${ORDER_ID}?version=2`]);
+    expect(screen.queryByRole('button', { name: /Confirm & pay/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Choose seats again' })).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats`,
+    );
+  });
+
+  it('handles pending_payment before and after paymentExpiresAt, locking edits and hiding pay link during reconciliation', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const baseNow = Date.parse('2026-12-20T03:00:00.000Z');
+    vi.setSystemTime(baseNow);
+
+    const pendingPayment = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(baseNow + 2_000).toISOString(),
+      expiresAt: new Date(baseNow + 62_000).toISOString(),
+    });
+
+    let getCalls = 0;
+    const postCalls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (method === 'GET' && url === `/api/v1/orders/${ORDER_ID}`) {
+          getCalls += 1;
+          return Promise.resolve(checkoutSuccess(pendingPayment));
+        }
+        if (method === 'POST' && url === `/api/v1/orders/${ORDER_ID}/payment`) {
+          postCalls.push(String(init?.body ?? ''));
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                paymentId: 'pay-existing',
+                checkoutUrl: 'https://pay.payos.vn/web/reused_link',
+                paymentExpiresAt: pendingPayment.paymentExpiresAt!,
+              },
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        }
+        return Promise.reject(new Error(`Unexpected ${method} ${url}`));
+      }),
+    );
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+
+    renderCheckout();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Complete your payment' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Payment link expires in')).toBeInTheDocument();
+
+    // Before paymentExpiresAt: Continue to PayOS reuses the active link.
+    fireEvent.click(screen.getByRole('button', { name: /Continue to PayOS/ }));
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/reused_link');
+    });
+    expect(postCalls).toEqual([JSON.stringify({ version: 2 })]);
+
+    const callsBeforeBoundary = getCalls;
+
+    // Cross paymentExpiresAt -> switches into reconciliation minute, removes Continue to PayOS, refetches once.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_100);
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Verifying your payment' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue to PayOS/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Verification ends in')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check status now/ })).toBeInTheDocument();
+    expect(getCalls).toBeGreaterThan(callsBeforeBoundary);
+    expect(postCalls).toHaveLength(1);
+
+    // Cross expiresAt -> switches into Expired and locks actions.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_500);
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Order expired' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check status now/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Choose seats again' })).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats`,
+    );
+  });
+
+  it('renders expired, cancelled, and paid fixtures with exact locked controls', async () => {
+    const expired = makeCheckout({
+      status: 'expired',
+      version: 2,
+      expiresAt: '2026-12-20T02:00:00.000Z',
+    });
+    const paidPastDeadline = makeCheckout({
+      status: 'paid',
+      version: 3,
+      paymentExpiresAt: '2026-12-20T01:59:00.000Z',
+      expiresAt: '2026-12-20T02:00:00.000Z',
+    });
+
+    let activeFixture = expired;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(activeFixture))),
+    );
+
+    const first = renderCheckout();
+    expect(await screen.findByRole('heading', { name: 'Order expired' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm & pay/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Choose seats again' })).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats`,
+    );
+    first.unmount();
+
+    // Paid stays paid even when expiresAt is in the past.
+    activeFixture = paidPastDeadline;
+    renderCheckout();
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    expect(screen.getByText('Paid')).toBeInTheDocument();
+    expect(screen.getByText('Booking confirmed')).toBeInTheDocument();
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm & pay/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
+  });
+
+  it('shows Order not found on 404 ORDER.NOT_FOUND and invalid order UUIDs', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        {
+          success: false,
+          code: 'ORDER.NOT_FOUND',
+          message: 'Order not found',
+        },
+        404,
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const missing = renderCheckout();
+    expect(await screen.findByRole('heading', { name: 'Order not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      `/login?returnTo=${encodeURIComponent(`/checkout/${ORDER_ID}`)}`,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    missing.unmount();
+
+    fetchMock.mockClear();
+    renderCheckout('/checkout/not-a-valid-uuid');
+    expect(await screen.findByRole('heading', { name: 'Order not found' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('waits for session bootstrap on reload and uses the original guest session cookie without tokens in URL', async () => {
+    const bill = makeCheckout({ status: 'pending' });
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(bill)));
+    vi.stubGlobal('fetch', fetchMock);
+
+    // 1. Session still bootstrapping on hard reload -> shows loading skeleton and does not call GET /orders yet.
+    useSessionMock.mockReturnValue({ user: null, status: 'loading' });
+    const first = renderCheckout();
+    expect(screen.getByRole('status', { name: 'Loading order checkout' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    first.unmount();
+
+    // 2. Guest session settled (unauthenticated) -> calls GET /orders/:id with credentials: 'include' and no Bearer header.
+    useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
+    const second = renderCheckout();
+    expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/api/v1/orders/${ORDER_ID}`);
+    expect(init.credentials).toBe('include');
+    const headers = new Headers(init.headers);
+    expect(headers.get('authorization')).toBeNull();
+    second.unmount();
+
+    // 3. Simulated guest browser reload -> fresh GET /orders/:id returns identical bill.
+    renderCheckout();
+    expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers from temporary errors (503/429) on bill read and temporary errors on payment confirmation', async () => {
+    const bill = makeCheckout({ status: 'pending' });
+    let readCount = 0;
+    const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET' && url === `/api/v1/orders/${ORDER_ID}`) {
+        readCount += 1;
+        if (readCount === 1) {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                success: false,
+                code: 'TOO_MANY_REQUESTS',
+                message: 'Rate limited',
+              },
+              429,
+              { 'Retry-After': '15' },
+            ),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(bill));
+      }
+      if (method === 'POST' && url === `/api/v1/orders/${ORDER_ID}/payment`) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              success: false,
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'Provider unavailable',
+            },
+            503,
+          ),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected ${method} ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderCheckout();
+
+    expect(
+      await screen.findByText('Too many requests. Try again in 15 seconds.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    expect(
+      await screen.findByText('The service is temporarily unavailable. Please try again later.'),
+    ).toBeInTheDocument();
+    // Button stays enabled for safe retry.
+    expect(screen.getByRole('button', { name: /Confirm & pay with PayOS/ })).toBeEnabled();
+  });
+
+  it('never marks an order paid from PayOS return/cancel URL params and only shows paid after server confirms', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    const now = Date.now();
+    const awaitingBill = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 3 * 60_000).toISOString(),
+      expiresAt: new Date(now + 4 * 60_000).toISOString(),
+    });
+    const paidBill = makeCheckout({
+      status: 'paid',
+      version: 3,
+      paymentExpiresAt: new Date(now + 3 * 60_000).toISOString(),
+      expiresAt: new Date(now + 4 * 60_000).toISOString(),
+    });
+
+    let serverBill = awaitingBill;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(serverBill))),
+    );
+
+    // 1. PayOS return URL says status=PAID, but server still returns pending_payment -> MUST NOT show Paid!
+    const ret = renderCheckout(`/checkout/${ORDER_ID}?code=00&status=PAID&cancel=false`);
+    expect(
+      await screen.findByRole('heading', { name: 'Complete your payment' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Returned from PayOS — awaiting server confirmation'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Payment confirmed' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Booking confirmed')).not.toBeInTheDocument();
+
+    // Server later confirms paid -> clicking Refresh status transitions to Payment confirmed.
+    serverBill = paidBill;
+    fireEvent.click(screen.getByRole('button', { name: /Refresh status/ }));
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    expect(screen.getByText('Booking confirmed')).toBeInTheDocument();
+    ret.unmount();
+
+    // 2. PayOS cancel URL while server still returns pending_payment -> shows cancel notice and allows continuing.
+    serverBill = awaitingBill;
+    renderCheckout(`/checkout/${ORDER_ID}?code=00&status=CANCELLED&cancel=true`);
+    expect(await screen.findByText('Payment was not completed on PayOS')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue to PayOS/ })).toBeEnabled();
+  });
+
+  it('reloads the updated bill on 409 ORDER.PRICE_CHANGED, shows the new total, and confirms with the new version', async () => {
+    const billV1 = makeCheckout({ status: 'pending', version: 1, totalAmount: 210000 });
+    const billV2 = makeCheckout({
+      status: 'pending',
+      version: 2,
+      totalAmount: 245000,
+      items: [
+        {
+          kind: 'seat',
+          seatId: 'c4651616-c596-427b-8837-623f9a476002',
+          label: 'A1',
+          seatTypeCode: 'COUPLE',
+          maxOccupancy: 2,
+          quantity: 1,
+          unitAmount: 185000,
+          lineAmount: 185000,
+        },
+        {
+          kind: 'concession',
+          concessionId: 'a1a99e69-b99a-4ae6-a63e-71d08f93a60f',
+          label: 'Cola',
+          quantity: 2,
+          unitAmount: 30000,
+          lineAmount: 60000,
+        },
+      ],
+    });
+
+    let currentBill = billV1;
+    let failFirstPriceReload = true;
+    const paymentBodies: Array<{ version: number }> = [];
+    const deleteUrls: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (method === 'GET' && url === `/api/v1/orders/${ORDER_ID}`) {
+          if (currentBill === billV2 && failFirstPriceReload) {
+            failFirstPriceReload = false;
+            return Promise.resolve(
+              jsonResponse(
+                {
+                  success: false,
+                  code: 'SERVICE_UNAVAILABLE',
+                  message: 'Temporary reload failure',
+                },
+                503,
+              ),
+            );
+          }
+          return Promise.resolve(checkoutSuccess(currentBill));
+        }
+        if (method === 'DELETE' && url.startsWith(`/api/v1/orders/${ORDER_ID}?`)) {
+          deleteUrls.push(url);
+          // Stale cancel with version=1 gets 409 ORDER.VERSION_CONFLICT.
+          return Promise.resolve(
+            jsonResponse(
+              {
+                success: false,
+                code: 'ORDER.VERSION_CONFLICT',
+                message: 'Version conflict',
+              },
+              409,
+            ),
+          );
+        }
+        if (method === 'POST' && url === `/api/v1/orders/${ORDER_ID}/payment`) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { version: number };
+          paymentBodies.push(body);
+          if (body.version === 1) {
+            // Server saved the updated bill (v2, 245.000 ₫) and returns 409 ORDER.PRICE_CHANGED.
+            currentBill = billV2;
+            return Promise.resolve(
+              jsonResponse(
+                {
+                  success: false,
+                  code: 'ORDER.PRICE_CHANGED',
+                  message: 'Prices have changed; review the updated bill before paying',
+                },
+                409,
+              ),
+            );
+          }
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                paymentId: '0194f0c2-8a11-7000-8000-abcdef999999',
+                checkoutUrl: 'https://pay.payos.vn/web/price_updated_v2',
+                paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+              },
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        }
+        return Promise.reject(new Error(`Unexpected ${method} ${url}`));
+      }),
+    );
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+
+    renderCheckout();
+
+    expect(await screen.findByText('Order v1')).toBeInTheDocument();
+    expect(screen.getAllByText(/210\.000\s*₫/).length).toBeGreaterThan(0);
+
+    // 1. Stale cancel sends ?version=1 and recovers cleanly on 409 ORDER.VERSION_CONFLICT.
+    fireEvent.click(screen.getByRole('button', { name: /Cancel order/ }));
+    const cancelDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(cancelDialog).getByRole('button', { name: 'Cancel order' }));
+    expect(
+      await screen.findByText(/This order was updated elsewhere\. Reloading your latest bill\./),
+    ).toBeInTheDocument();
+    expect(deleteUrls).toEqual([`/api/v1/orders/${ORDER_ID}?version=1`]);
+
+    // 2. Confirm with v1 hits 409 ORDER.PRICE_CHANGED. First reload fails with 503 -> confirm stays locked & Retry is offered.
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    expect(
+      await screen.findByText(/Prices changed since this bill was created/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Could not refresh order status')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Reload bill to continue/ })).toBeDisabled();
+    expect(paymentBodies).toEqual([{ version: 1 }]);
+
+    // 3. Customer clicks Retry -> loads v2 with updated line price 185.000 ₫ and total 245.000 ₫, without auto-retrying payment.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Order v2')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/185\.000\s*₫/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/245\.000\s*₫/).length).toBeGreaterThan(0);
+    expect(assignSpy).not.toHaveBeenCalled();
+    expect(paymentBodies).toEqual([{ version: 1 }]);
+
+    // 4. Customer reviews updated bill and explicitly confirms again -> sends version: 2 -> opens PayOS.
+    const unlockedConfirm = screen.getByRole('button', { name: /Confirm & pay with PayOS/ });
+    expect(unlockedConfirm).toBeEnabled();
+    fireEvent.click(unlockedConfirm);
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/price_updated_v2');
+    });
+    expect(paymentBodies).toEqual([{ version: 1 }, { version: 2 }]);
+  });
+});

@@ -288,6 +288,60 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
+  it('lazy loads the public checkout page at /checkout/:orderId for guests without login redirect', async () => {
+    const orderId = '4aade7a2-d45b-4a36-83df-f060bf1dbd5e';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              orderId,
+              bookingCode: 'C8A3B4J5X2',
+              status: 'pending',
+              version: 1,
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              paymentExpiresAt: null,
+              currency: 'VND',
+              totalAmount: 150000,
+              screening: {
+                showtimeId: 'fdb02719-bdc6-4855-b25c-71889da36724',
+                cinemaName: 'CTS Demo Cinema',
+                roomName: 'Room 1',
+                movieTitle: 'Stellar Odyssey',
+                startAt: '2026-12-20T12:00:00.000Z',
+              },
+              items: [
+                {
+                  kind: 'seat',
+                  seatId: 'c4651616-c596-427b-8837-623f9a476002',
+                  label: 'A1',
+                  seatTypeCode: 'STANDARD',
+                  maxOccupancy: 1,
+                  quantity: 1,
+                  unitAmount: 150000,
+                  lineAmount: 150000,
+                },
+              ],
+            },
+            message: 'OK',
+            timestamp: '2026-12-20T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    renderAt(`/checkout/${orderId}`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Review your bill' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+  });
+
   it('lazy loads the movies page at /movies', async () => {
     renderAt('/movies');
 
