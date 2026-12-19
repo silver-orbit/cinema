@@ -400,3 +400,164 @@ describe('ScreeningSelector — cinema list error', () => {
     expect(screen.getByRole('option', { name: 'CTS Central' })).toBeInTheDocument();
   });
 });
+
+describe('ScreeningSelector — chain-wide context', () => {
+  it('requests chain-wide showtimes, groups by movie and splits sub-rows by cinema', async () => {
+    const calls = stubFetch(() => showtimePage(movieContextShowtimes));
+    renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
+
+    expect(await screen.findByRole('link', { name: 'Stellar Odyssey' })).toHaveAttribute(
+      'href',
+      '/movies/stellar-odyssey',
+    );
+    // chain-wide request: neither movieId nor cinemaId
+    const first = showtimeCalls(calls)[0];
+    expect(first.searchParams.get('movieId')).toBeNull();
+    expect(first.searchParams.get('cinemaId')).toBeNull();
+    expect(first.searchParams.get('showDate')).toBe(TODAY);
+    // cinema filter is shown (catalog cinemas were fetched)
+    expect(cinemaCalls(calls).length).toBeGreaterThan(0);
+    // the same movie+version at two cinemas becomes two labelled sub-rows
+    expect(
+      screen.getByText(/CTS Central · 2D · STANDARD · English audio · Vietnamese subtitles/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/CTS Riverside · 2D · STANDARD · English audio · Vietnamese subtitles/),
+    ).toBeInTheDocument();
+    // aria-label context carries movie + cinema
+    expect(
+      screen.getByRole('link', { name: /Book 19:45, Room 5.*Stellar Odyssey, CTS Riverside/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('sends cinemaId when the cinema filter is set and keeps version-only labels', async () => {
+    const calls = stubFetch((url) =>
+      url.searchParams.get('cinemaId') === CINEMA_B.id
+        ? showtimePage([movieContextShowtimes[2]])
+        : showtimePage(movieContextShowtimes),
+    );
+    renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
+    await screen.findByText(/CTS Central · 2D · STANDARD · English audio · Vietnamese subtitles/);
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CTS Riverside' }));
+    await waitFor(() => {
+      const last = showtimeCalls(calls).at(-1)!;
+      expect(last.searchParams.get('cinemaId')).toBe(CINEMA_B.id);
+      expect(last.searchParams.get('movieId')).toBeNull();
+    });
+    // cinema already known from the filter: labels stay version-only
+    expect(
+      await screen.findByText(/2D · STANDARD · English audio · Vietnamese subtitles/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/CTS Riverside · 2D · STANDARD/)).not.toBeInTheDocument();
+  });
+
+  it('selecting Late night sends timeFrom=22:00&timeTo=05:00 and renders a 00:30 showtime', async () => {
+    const lateShowtime = makeShowtime({
+      id: 'st-0030',
+      showDate: TODAY,
+      startAt: '2026-06-16T00:30:00+07:00',
+      endAt: '2026-06-16T02:30:00+07:00',
+      salesCloseAt: '2026-06-16T00:20:00+07:00',
+    });
+    const calls = stubFetch((url) =>
+      url.searchParams.get('timeFrom') === '22:00'
+        ? showtimePage([lateShowtime])
+        : showtimePage(movieContextShowtimes),
+    );
+    renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
+    await screen.findByText(/CTS Central · 2D · STANDARD · English audio · Vietnamese subtitles/);
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Time' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Late night (after 22:00)' }));
+    await waitFor(() => {
+      const last = showtimeCalls(calls).at(-1)!;
+      expect(last.searchParams.get('timeFrom')).toBe('22:00');
+      expect(last.searchParams.get('timeTo')).toBe('05:00');
+    });
+    expect(await screen.findByText('00:30')).toBeInTheDocument();
+  });
+
+  it('hides the time filter in movie context even when the URL has time=', async () => {
+    const calls = stubFetch(() => showtimePage(movieContextShowtimes));
+    renderSelector(<ScreeningSelector movieId="m-1" />, '/movies/stellar-odyssey?time=late');
+    await screen.findByText('CTS Central');
+    expect(screen.queryByRole('combobox', { name: 'Time' })).not.toBeInTheDocument();
+    expect(showtimeCalls(calls)[0].searchParams.get('timeFrom')).toBeNull();
+  });
+
+  it('restores filters on history back navigation', async () => {
+    const calls = stubFetch(() => showtimePage(movieContextShowtimes));
+    const { router } = renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
+    await screen.findByText(/CTS Central · 2D · STANDARD · English audio · Vietnamese subtitles/);
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CTS Riverside' }));
+    await waitFor(() =>
+      expect(showtimeCalls(calls).at(-1)!.searchParams.get('cinemaId')).toBe(CINEMA_B.id),
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Time' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Late night (after 22:00)' }));
+    await waitFor(() =>
+      expect(showtimeCalls(calls).at(-1)!.searchParams.get('timeFrom')).toBe('22:00'),
+    );
+
+    // Back: cinema stays, time cleared
+    await router.navigate(-1);
+    await waitFor(() => {
+      const last = showtimeCalls(calls).at(-1)!;
+      expect(last.searchParams.get('cinemaId')).toBe(CINEMA_B.id);
+      expect(last.searchParams.get('timeFrom')).toBeNull();
+    });
+    expect(router.state.location.search).toContain(`cinema=${CINEMA_B.id}`);
+    expect(router.state.location.search).not.toContain('time=');
+
+    // Back again: no cinema either
+    await router.navigate(-1);
+    await waitFor(() =>
+      expect(showtimeCalls(calls).at(-1)!.searchParams.get('cinemaId')).toBeNull(),
+    );
+  });
+
+  it('does not keep stale showtimes when the cinema filter changes', async () => {
+    const calls = stubFetch((url) =>
+      url.searchParams.get('cinemaId') === CINEMA_B.id
+        ? showtimePage([movieContextShowtimes[2]])
+        : showtimePage(movieContextShowtimes.slice(0, 2)),
+    );
+    renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
+    expect(
+      await screen.findByRole('link', { name: /Book 19:45, Room 2.*CTS Central/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CTS Riverside' }));
+
+    // Old cinema's times disappear, only the new cinema's stay
+    expect(
+      await screen.findByRole('link', { name: /Book 19:45, Room 5.*CTS Riverside/ }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: /Book.*CTS Central/ })).not.toBeInTheDocument(),
+    );
+    const settled = showtimeCalls(calls).length;
+    // no request loop after settling
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(showtimeCalls(calls).length).toBe(settled);
+  });
+
+  it('passes an unknown cinema id to the API and shows the empty state with Clear filters', async () => {
+    const unknown = '99999999-9999-4999-8999-999999999999';
+    const calls = stubFetch(() => showtimePage([]));
+    const { router } = renderSelector(
+      <ScreeningSelector timeFilter />,
+      `/showtimes?cinema=${unknown}`,
+    );
+    expect(await screen.findByText('No showtimes on this date.')).toBeInTheDocument();
+    expect(showtimeCalls(calls)[0].searchParams.get('cinemaId')).toBe(unknown);
+    // URL is not rewritten
+    expect(router.state.location.search).toContain(`cinema=${unknown}`);
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+  });
+});

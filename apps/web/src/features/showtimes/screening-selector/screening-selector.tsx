@@ -23,7 +23,9 @@ import {
   dayTabs,
   parseScreeningParams,
   serializeScreeningParams,
+  TIME_PRESETS,
   type ScreeningFilters,
+  type TimePreset,
 } from './screening-selector.search';
 import { useScreeningShowtimes } from './screening-selector.query';
 import { nextSaleBoundary, saleState } from './screening-selector.sale';
@@ -33,6 +35,8 @@ export type ScreeningSelectorProps = {
   movieId?: string;
   /** Cinema context (cinema detail #139). Hides the cinema filter and groups by movie. */
   cinemaId?: string;
+  /** Show the time-of-day preset filter (chain-wide schedule page). */
+  timeFilter?: boolean;
   /** First selectable business date (YYYY-MM-DD); defaults to today's Vietnam business date. Clamped to >= today. */
   startDate?: string;
   /** Number of day tabs, default 7. */
@@ -56,10 +60,20 @@ type Group = {
   title: string;
   subtitle?: string;
   movie?: ShowtimePublic['movie'];
-  versions: { id: string; label: string; times: ShowtimePublic[] }[];
+  versions: { id: string; label: string; cinema?: string; times: ShowtimePublic[] }[];
 };
 
-function groupShowtimes(items: ShowtimePublic[], byCinema: boolean): Group[] {
+type Grouping = { by: 'cinema' } | { by: 'movie'; chain?: boolean; cinemaInLabel?: boolean };
+
+/**
+ * `by:'cinema'` — movie context: one section per cinema.
+ * `by:'movie'` — cinema context or chain-wide mode; in chain mode sub-rows are keyed by
+ * cinema+version so cinemas never mix and labels include the cinema unless a cinema
+ * filter is already applied (`cinemaInLabel` off).
+ */
+function groupShowtimes(items: ShowtimePublic[], grouping: Grouping): Group[] {
+  const byCinema = grouping.by === 'cinema';
+  const chain = grouping.by === 'movie' && grouping.chain === true;
   const groups = new Map<string, Group>();
   for (const item of items) {
     const key = byCinema ? item.cinema.id : item.movie.id;
@@ -70,9 +84,16 @@ function groupShowtimes(items: ShowtimePublic[], byCinema: boolean): Group[] {
         : { id: key, title: item.movie.title, movie: item.movie, versions: [] };
       groups.set(key, group);
     }
-    let version = group.versions.find((v) => v.id === item.version.id);
+    const versionId = chain ? `${item.cinema.id}:${item.version.id}` : item.version.id;
+    let version = group.versions.find((v) => v.id === versionId);
     if (!version) {
-      version = { id: item.version.id, label: formatScreeningVersion(item.version), times: [] };
+      const format = formatScreeningVersion(item.version);
+      version = {
+        id: versionId,
+        label: chain && grouping.cinemaInLabel ? `${item.cinema.name} · ${format}` : format,
+        cinema: chain ? item.cinema.name : undefined,
+        times: [],
+      };
       group.versions.push(version);
     }
     version.times.push(item);
@@ -130,6 +151,7 @@ function TimeButton({
 export function ScreeningSelector({
   movieId,
   cinemaId,
+  timeFilter = false,
   startDate,
   days = 7,
   className,
@@ -138,7 +160,10 @@ export function ScreeningSelector({
   const today = businessToday();
   const firstDate = startDate && startDate > today ? startDate : today;
   const tabs = useMemo(() => dayTabs(firstDate, days), [firstDate, days]);
-  const filters = parseScreeningParams(searchParams, tabs, { cinemaFilter: !cinemaId });
+  const filters = parseScreeningParams(searchParams, tabs, {
+    cinemaFilter: !cinemaId,
+    timeFilter,
+  });
   const date = filters.date ?? tabs[0];
 
   const update = (patch: Partial<ScreeningFilters>) => {
@@ -183,9 +208,18 @@ export function ScreeningSelector({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [items, fetchedAt, showtimes]);
 
-  const groups = useMemo(() => groupShowtimes(items, !cinemaId), [items, cinemaId]);
+  const chainMode = !movieId && !cinemaId;
+  const cinemaInLabel = !filters.cinema;
+  const groups = useMemo(
+    () =>
+      groupShowtimes(
+        items,
+        movieId ? { by: 'cinema' } : { by: 'movie', chain: chainMode, cinemaInLabel },
+      ),
+    [items, movieId, chainMode, cinemaInLabel],
+  );
   const hasFilters = Boolean(
-    (!cinemaId && filters.cinema) || filters.dimension || filters.experience,
+    (!cinemaId && filters.cinema) || filters.dimension || filters.experience || filters.time,
   );
   const clearFilters = () =>
     setSearchParams(serializeScreeningParams({ date: filters.date }, searchParams));
@@ -272,6 +306,24 @@ export function ScreeningSelector({
             ))}
           </SelectContent>
         </Select>
+        {timeFilter && (
+          <Select
+            value={filters.time ?? 'all'}
+            onValueChange={(v) => update({ time: v === 'all' ? undefined : (v as TimePreset) })}
+          >
+            <SelectTrigger aria-label="Time" className="w-56">
+              <SelectValue placeholder="Any time" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any time</SelectItem>
+              {Object.entries(TIME_PRESETS).map(([value, preset]) => (
+                <SelectItem key={value} value={value}>
+                  {preset.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {!cinemaId && cinemas.isError && (
@@ -393,7 +445,7 @@ export function ScreeningSelector({
                       <TimeButton
                         key={s.id}
                         showtime={s}
-                        context={group.title}
+                        context={version.cinema ? `${group.title}, ${version.cinema}` : group.title}
                         now={now}
                         fetchedAt={fetchedAt}
                       />
