@@ -268,6 +268,8 @@ describe('routes', () => {
   it.each([
     '/admin',
     '/admin/seat-types',
+    '/admin/users',
+    '/admin/users/new',
     '/admin/movies',
     '/admin/movies/new',
     '/admin/movies/11111111-1111-4111-8111-111111111111',
@@ -303,6 +305,51 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'New movie' }, { timeout: 3000 }),
     ).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager'] as const)(
+    'redirects %s navigating directly to /admin/users/new to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role },
+        status: 'authenticated',
+      });
+      renderAt('/admin/users/new');
+
+      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+    },
+  );
+
+  it('allows an admin to open /admin/users/new directly', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: {
+              page: 1,
+              limit: 6,
+              total: 0,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00.000Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt('/admin/users/new');
+
+    expect(
+      await screen.findByRole('heading', { name: 'New employee' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('lets staff read seat types without manage actions', async () => {

@@ -1,7 +1,8 @@
-import { can } from '@repo/contracts';
+import { can, isCinemaRole } from '@repo/contracts';
 import {
   ArrowLeftIcon,
   BanIcon,
+  Building2Icon,
   KeyRoundIcon,
   PencilIcon,
   RotateCwIcon,
@@ -18,6 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
+import { AssignCinemaDialog } from '@/features/users/assign-cinema-dialog';
 import { BanUserDialog, UnbanUserDialog } from '@/features/users/ban-user-dialog';
 import { ChangeUserRoleDialog } from '@/features/users/change-user-role-dialog';
 import { EditUserProfileDialog } from '@/features/users/edit-user-profile-dialog';
@@ -26,7 +28,7 @@ import { UserDetailView } from '@/features/users/user-detail-view';
 import { userQueryKeys } from '@/features/users/users.queries';
 import { isUuid, resolveUsersReturnTo } from '@/features/users/users.search';
 
-type ActiveDialog = 'edit' | 'role' | 'password' | 'ban' | 'unban' | null;
+type ActiveDialog = 'edit' | 'role' | 'cinema' | 'password' | 'ban' | 'unban' | null;
 
 function UserDetailSkeleton() {
   return (
@@ -78,10 +80,16 @@ export function UserDetailPage() {
   const user = detailQuery.data?.data;
   const canUpdate = currentUser !== null && can(currentUser.role, 'users:update');
   const canChangeRole = currentUser !== null && can(currentUser.role, 'users:update-role');
+  const canUpdateCinema = Boolean(
+    user &&
+    currentUser !== null &&
+    can(currentUser.role, 'users:update-cinema') &&
+    isCinemaRole(user.role),
+  );
   const canBan = currentUser !== null && can(currentUser.role, 'users:ban');
   const canResetPassword = Boolean(user && canUpdate && user.role !== UserAdminRole.customer);
 
-  const hasAnyAction = canUpdate || canChangeRole || canBan;
+  const hasAnyAction = canUpdate || canChangeRole || canUpdateCinema || canBan;
 
   const actions =
     user && hasAnyAction ? (
@@ -96,6 +104,17 @@ export function UserDetailPage() {
           <Button type="button" variant="outline" size="sm" onClick={() => setActiveDialog('role')}>
             <ShieldIcon className="size-4" aria-hidden="true" />
             Change role
+          </Button>
+        ) : null}
+        {canUpdateCinema ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setActiveDialog('cinema')}
+          >
+            <Building2Icon className="size-4" aria-hidden="true" />
+            Reassign cinema
           </Button>
         ) : null}
         {canResetPassword ? (
@@ -186,6 +205,16 @@ export function UserDetailPage() {
           {canChangeRole ? (
             <ChangeUserRoleDialog
               open={activeDialog === 'role'}
+              onOpenChange={(next) => {
+                if (!next) setActiveDialog(null);
+              }}
+              user={user}
+            />
+          ) : null}
+
+          {canUpdateCinema ? (
+            <AssignCinemaDialog
+              open={activeDialog === 'cinema'}
               onOpenChange={(next) => {
                 if (!next) setActiveDialog(null);
               }}

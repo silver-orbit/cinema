@@ -1,6 +1,7 @@
+import { can } from '@repo/contracts';
 import { keepPreviousData } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { EyeIcon, RotateCcwIcon } from 'lucide-react';
+import { EyeIcon, RotateCcwIcon, UserPlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useListUsers } from '@/api/generated/endpoints/users/users';
@@ -17,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useSession } from '@/features/auth/session';
 import { UserRoleBadge, UserStatusBadge } from '@/features/users/user-badges';
 import { userQueryKeys } from '@/features/users/users.queries';
 import {
@@ -37,6 +39,8 @@ const ALL = '__all__';
 
 export function UsersPage() {
   const location = useLocation();
+  const { user: currentUser } = useSession();
+  const canCreate = currentUser !== null && can(currentUser.role, 'users:create');
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parseUsersParams(searchParams), [searchParams]);
   const apiParams = useMemo(() => toListUsersParams(query), [query]);
@@ -167,12 +171,22 @@ export function UsersPage() {
     <div className="space-y-5">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold tracking-tight">Users</h1>
-          {totalCount !== undefined && !listQuery.error && (
-            <p className="rounded-lg border border-border bg-panel px-3 py-1.5 text-xs font-medium tabular-nums text-muted-foreground">
-              {totalCount} {totalCount === 1 ? 'user' : 'users'}
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-extrabold tracking-tight">Users</h1>
+            {totalCount !== undefined && !listQuery.error && (
+              <p className="rounded-lg border border-border bg-panel px-3 py-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                {totalCount} {totalCount === 1 ? 'user' : 'users'}
+              </p>
+            )}
+          </div>
+          {canCreate ? (
+            <Button asChild size="sm">
+              <Link to="/admin/users/new" state={{ returnTo }}>
+                <UserPlusIcon className="size-4" aria-hidden="true" />
+                New employee
+              </Link>
+            </Button>
+          ) : null}
         </div>
         <p className="text-sm text-muted-foreground">
           Browse customer and employee accounts, roles and account statuses.
