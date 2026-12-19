@@ -1,6 +1,11 @@
 import type { Knex } from 'knex';
 import type { Db } from '@repo/backend/database';
-import type { CinemaShowtimeUsage, RoomShowtimeUsage, SeatShowtimeUsage } from '@/modules/cinemas';
+import type {
+  CinemaShowtimeUsage,
+  OnSaleScreeningDate,
+  RoomShowtimeUsage,
+  SeatShowtimeUsage,
+} from '@/modules/cinemas';
 import type { MovieShowtimeUsage } from '@/modules/movies';
 import type { ShowtimeUsage } from './showtime-usage';
 
@@ -64,6 +69,17 @@ export class ShowtimeUsageReader
       .orderBy('id', 'asc')
       .forShare()
       .pluck<string[]>('id');
+  }
+
+  onSaleScreeningDatesByLayout(
+    trx: Knex.Transaction,
+    layoutId: string,
+    now: Date,
+  ): Promise<OnSaleScreeningDate[]> {
+    return trx('showtimes')
+      .where({ layout_id: layoutId, status: 'published' })
+      .where('sales_close_at', '>', now)
+      .distinct<OnSaleScreeningDate[]>('cinema_id as cinemaId', 'show_date as showDate');
   }
 
   private async byResource(column: ResourceColumn, ids: readonly string[]) {

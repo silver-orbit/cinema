@@ -163,7 +163,7 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       version: 1,
       gridRows: 5,
       gridCols: 8,
-      capacity: 6, // single(1) + couple(2) + triple(3); inactive excluded from active capacity
+      capacity: 7, // single(1) + couple(2) + triple(3) + inactive(1); physical capacity includes inactive seats
     });
 
     const byId = new Map(
@@ -288,5 +288,65 @@ describe('Screening seat inventory & seat status routes (integration)', () => {
       .where({ action: 'seat.status_change', target_id: fixture.seats.singleSeatId })
       .first<{ changes: unknown }>('changes');
     expect(audit?.changes).toEqual({ status: ['active', 'inactive'] });
+  });
+
+  it('PATCH /seats/:id/status rejects activation when an on-sale screening lacks a base price and allows chain fallback or 0 price', async () => {
+    const fixture = await createScreeningSeatGridFixture(db);
+    await db('seats').where({ id: fixture.seats.tripleSeatId }).update({ status: 'inactive' });
+
+    const cinemaListId = randomUUID();
+    await db('price_lists').insert({
+      id: cinemaListId,
+      name: 'Cinema List',
+      cinema_id: fixture.cinemaId,
+      valid_from: '2098-12-01',
+    });
+    await db('seat_prices').insert([
+      { price_list_id: cinemaListId, seat_type_code: 'STANDARD', amount: 70000 },
+      { price_list_id: cinemaListId, seat_type_code: 'COUPLE', amount: 150000 },
+    ]);
+
+    const rejected = await request(app)
+      .patch(`/api/v1/seats/${fixture.seats.tripleSeatId}/status`)
+      .set('authorization', adminToken)
+      .send({ status: 'active' })
+      .expect(409);
+    expect(rejected.body.code).toBe('SEAT.MISSING_PRICE');
+
+    const seatAfterReject = await db('seats')
+      .where({ id: fixture.seats.tripleSeatId })
+      .first<{ status: string }>('status');
+    expect(seatAfterReject?.status).toBe('inactive');
+    const auditsAfterReject = await db('audit_logs').where({
+      action: 'seat.status_change',
+      target_id: fixture.seats.tripleSeatId,
+    });
+    expect(auditsAfterReject).toHaveLength(0);
+
+    // Chain-wide fallback with 0 base price allows activation.
+    const chainListId = randomUUID();
+    await db('price_lists').insert({
+      id: chainListId,
+      name: 'Chain Fallback',
+      cinema_id: null,
+      valid_from: '2098-12-01',
+    });
+    await db('seat_prices').insert({
+      price_list_id: chainListId,
+      seat_type_code: 'TRIPLE',
+      amount: 0,
+    });
+
+    const ok = await request(app)
+      .patch(`/api/v1/seats/${fixture.seats.tripleSeatId}/status`)
+      .set('authorization', adminToken)
+      .send({ status: 'active' })
+      .expect(200);
+    expect(ok.body.data.status).toBe('active');
+
+    const audit = await db('audit_logs')
+      .where({ action: 'seat.status_change', target_id: fixture.seats.tripleSeatId })
+      .first<{ changes: unknown }>('changes');
+    expect(audit?.changes).toEqual({ status: ['inactive', 'active'] });
   });
 });

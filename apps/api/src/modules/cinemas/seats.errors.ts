@@ -5,6 +5,7 @@ export const SEAT_ERROR_HTTP_STATUS = {
   'SEAT.SHOWTIME_NOT_FOUND': 404,
   'SEAT.CLOSED': 409,
   'SEAT.IN_USE': 409,
+  'SEAT.MISSING_PRICE': 409,
 } as const;
 
 export type SeatErrorCode = keyof typeof SEAT_ERROR_HTTP_STATUS;

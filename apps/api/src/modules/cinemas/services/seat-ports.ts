@@ -14,6 +14,11 @@ export interface PublicScreeningReader {
   ): Promise<PublicScreening | undefined>;
 }
 
+export type OnSaleScreeningDate = {
+  cinemaId: string;
+  showDate: string;
+};
+
 export interface SeatShowtimeUsage {
   /** Locks non-cancelled screenings of the layout that have not ended yet, in `id` asc order. */
   lockActiveShowtimeIdsByLayout(
@@ -21,6 +26,26 @@ export interface SeatShowtimeUsage {
     layoutId: string,
     now: Date,
   ): Promise<string[]>;
+
+  /** Returns distinct (cinemaId, showDate) pairs for published screenings on sale using `layoutId`. */
+  onSaleScreeningDatesByLayout(
+    trx: Knex.Transaction,
+    layoutId: string,
+    now: Date,
+  ): Promise<OnSaleScreeningDate[]>;
+}
+
+/** Pricing-coverage port implemented by pricing to guard seat activation. */
+export interface SeatPricingCoverage {
+  /**
+   * Acquires the price-coverage lock and checks that `seatTypeCode` has an effective base price
+   * (including 0 and chain-wide fallback) for every screening returned by `readScreenings`.
+   */
+  ensureSeatTypePriced(
+    trx: Knex.Transaction,
+    seatTypeCode: string,
+    readScreenings: () => Promise<readonly OnSaleScreeningDate[]>,
+  ): Promise<boolean>;
 }
 
 export const SEAT_CLAIM_STATUSES = ['held', 'sold'] as const;

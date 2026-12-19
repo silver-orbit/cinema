@@ -16,9 +16,11 @@ import type { LayoutRepository } from '@/modules/cinemas/model/layout.repository
 import type { SeatsRepository } from '@/modules/cinemas/model/seats.repository';
 import { SeatException } from '@/modules/cinemas/seats.errors';
 import type {
+  OnSaleScreeningDate,
   OrderSeatClaims,
   PublicScreeningReader,
   SeatClaimStatus,
+  SeatPricingCoverage,
   SeatShowtimeUsage,
 } from '@/modules/cinemas/services/seat-ports';
 import { resolveSeatAvailability } from '@/modules/cinemas/services/seats.policy';
@@ -107,6 +109,10 @@ function createHarness(options: {
   scopedSeat?: SeatWithScope;
   activeShowtimeIds?: string[];
   claimedSeatIds?: Set<string>;
+  onSaleDates?: OnSaleScreeningDate[];
+  seatTypePriced?: boolean;
+  clock?: () => Date;
+  onLockShowtimes?: () => void;
 }) {
   const callOrder: string[] = [];
   const auditRecords: NewAuditLog[] = [];
@@ -184,7 +190,12 @@ function createHarness(options: {
   const showtimeUsage = {
     lockActiveShowtimeIdsByLayout: vi.fn(async () => {
       callOrder.push('showtimes.lock');
+      options.onLockShowtimes?.();
       return options.activeShowtimeIds ?? [];
+    }),
+    onSaleScreeningDatesByLayout: vi.fn(async () => {
+      callOrder.push('showtimes.onSaleDates');
+      return options.onSaleDates ?? [];
     }),
   } satisfies SeatShowtimeUsage;
 
@@ -192,6 +203,14 @@ function createHarness(options: {
     byShowtimeSeats,
     claimedSeatIdsInShowtimes,
   } satisfies OrderSeatClaims;
+
+  const pricingPort = {
+    ensureSeatTypePriced: vi.fn(async (_trx, _code, readScreenings) => {
+      callOrder.push('pricing.ensurePriced');
+      await readScreenings();
+      return options.seatTypePriced ?? true;
+    }),
+  } satisfies SeatPricingCoverage;
 
   const audit = {
     record: vi.fn(async (_trx, log: NewAuditLog) => {
@@ -207,7 +226,9 @@ function createHarness(options: {
     screeningsReader,
     showtimeUsage,
     claimsPort,
+    pricingPort,
     audit,
+    options.clock,
   );
 
   return {
@@ -218,6 +239,7 @@ function createHarness(options: {
     layoutsRepo,
     screeningsReader,
     showtimeUsage,
+    pricingPort,
     byShowtimeSeats,
     claimedSeatIdsInShowtimes,
   };
@@ -302,8 +324,8 @@ describe('SeatsService.getScreeningInventory', () => {
     expect(inventory.showtimeId).toBe(showtimeId);
     expect(inventory.layoutId).toBe(oldLayout.id);
     expect(inventory.version).toBe(1);
-    // Physical capacity counts only active seats (1 + 2 + 3 + 16 = 22), excluding brokenSeat.
-    expect(inventory.capacity).toBe(22);
+    // Physical screening capacity includes inactive seats (1 + 2 + 3 + 1 + 16 = 23).
+    expect(inventory.capacity).toBe(23);
     expect(inventory.seats).toHaveLength(20);
 
     expect(inventory.seats[0]).toMatchObject({ id: singleSeat.id, availability: 'available' });
@@ -456,6 +478,98 @@ describe('SeatsService.updateStatus', () => {
 
     expect(result.status).toBe('active');
     expect(h.auditRecords).toHaveLength(0);
+    expect(h.pricingPort.ensureSeatTypePriced).not.toHaveBeenCalled();
+  });
+
+  it('rejects activating a seat with 409 SEAT.MISSING_PRICE when an on-sale screening lacks a base price, without updating or auditing', async () => {
+    const seat = makeScopedSeat({
+      status: 'inactive',
+      seatTypeCode: 'TRIPLE',
+      layoutStatus: 'retired',
+      width: 3,
+      maxOccupancy: 3,
+    });
+    const h = createHarness({
+      scopedSeat: seat,
+      onSaleDates: [{ cinemaId: seat.cinemaId, showDate: '2099-01-01' }],
+      seatTypePriced: false,
+    });
+
+    await expect(
+      h.service.updateStatus(seat.id, { status: 'active' }, makeAuth('admin'), actor),
+    ).rejects.toMatchObject({ code: 'SEAT.MISSING_PRICE' });
+
+    expect(h.callOrder).toEqual([
+      'seats.lockParents',
+      'seats.lockById',
+      'pricing.ensurePriced',
+      'showtimes.onSaleDates',
+    ]);
+    expect(h.seatsRepo.updateStatus).not.toHaveBeenCalled();
+    expect(h.auditRecords).toHaveLength(0);
+  });
+
+  it('activates a seat and records audit when all on-sale screenings have a base price', async () => {
+    const seat = makeScopedSeat({
+      status: 'inactive',
+      seatTypeCode: 'TRIPLE',
+      layoutStatus: 'retired',
+      width: 3,
+      maxOccupancy: 3,
+    });
+    const h = createHarness({
+      scopedSeat: seat,
+      onSaleDates: [{ cinemaId: seat.cinemaId, showDate: '2099-01-01' }],
+      seatTypePriced: true,
+    });
+
+    const updated = await h.service.updateStatus(
+      seat.id,
+      { status: 'active' },
+      makeAuth('admin'),
+      actor,
+    );
+
+    expect(updated.status).toBe('active');
+    expect(h.callOrder).toEqual([
+      'seats.lockParents',
+      'seats.lockById',
+      'pricing.ensurePriced',
+      'showtimes.onSaleDates',
+      'seats.updateStatus',
+      'audit.record',
+    ]);
+    expect(h.auditRecords).toHaveLength(1);
+  });
+
+  it('re-reads the clock after acquiring locks so holds that expired during lock wait do not block deactivation', async () => {
+    let now = new Date('2026-12-18T10:00:00.000Z');
+    const afterLockWait = new Date('2026-12-18T10:05:00.000Z');
+    const seat = makeScopedSeat({ status: 'active' });
+    const showtimeId = randomUUID();
+    const h = createHarness({
+      scopedSeat: seat,
+      activeShowtimeIds: [showtimeId],
+      claimedSeatIds: new Set(),
+      clock: () => now,
+      onLockShowtimes: () => {
+        now = afterLockWait;
+      },
+    });
+
+    await h.service.updateStatus(seat.id, { status: 'inactive' }, makeAuth('admin'), actor);
+
+    expect(h.showtimeUsage.lockActiveShowtimeIdsByLayout).toHaveBeenCalledWith(
+      fakeTrx,
+      seat.layoutId,
+      new Date('2026-12-18T10:00:00.000Z'),
+    );
+    expect(h.claimedSeatIdsInShowtimes).toHaveBeenCalledWith(
+      fakeTrx,
+      [showtimeId],
+      [seat.id],
+      afterLockWait,
+    );
   });
 });
 

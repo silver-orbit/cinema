@@ -7,6 +7,7 @@ import { SeatsRepository } from './model/seats.repository';
 import type {
   OrderSeatClaims,
   PublicScreeningReader,
+  SeatPricingCoverage,
   SeatShowtimeUsage,
 } from './services/seat-ports';
 import { SeatsService } from './services/seats.service';
@@ -16,6 +17,7 @@ export function createSeatsModule(
   screenings: PublicScreeningReader,
   showtimes: SeatShowtimeUsage,
   claims: OrderSeatClaims,
+  pricing: SeatPricingCoverage,
   audit: Pick<AuditLogsService, 'record'>,
 ) {
   const service = new SeatsService(
@@ -25,6 +27,7 @@ export function createSeatsModule(
     screenings,
     showtimes,
     claims,
+    pricing,
     audit,
   );
   const controller = new SeatsController(service);

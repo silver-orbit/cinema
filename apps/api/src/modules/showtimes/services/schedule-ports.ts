@@ -65,6 +65,6 @@ export interface SchedulePricing {
   covers(
     trx: Knex.Transaction,
     screening: ScreeningPriceInput,
-    seats: readonly ScheduleSeatType[],
+    seats: readonly ScheduleSeatType[] | (() => Promise<readonly ScheduleSeatType[]>),
   ): Promise<boolean>;
 }

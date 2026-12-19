@@ -100,14 +100,15 @@ export function createRouteGroups({
   const scheduleRooms = new ScheduleRoomsReader();
   const catalogVenues = new CatalogVenuesReader();
   const catalogFilms = new CatalogFilmsReader();
+  const quotes = new SchedulePricingReader();
   const seats = createSeatsModule(
     db,
     new PublicScreeningReader(catalogVenues, catalogFilms),
     showtimeUsage,
     new OrderSeatClaimsReader(),
+    quotes,
     auditLogs.auditLogs,
   );
-  const quotes = new SchedulePricingReader();
   const showtimes = createShowtimesModule(
     db,
     {
