@@ -248,6 +248,78 @@ export class OrdersRepository {
       .first<Order | undefined>(columns);
   }
 
+  /** The caller owns the screening and order locks. A failed final guard rolls back line writes. */
+  async updateBill(
+    trx: Knex.Transaction,
+    order: OrderDetail,
+    lines: OrderLines,
+    total: number,
+    contact = { name: order.contactName, email: order.contactEmail },
+  ) {
+    const nextIds = lines.seats.map((s) => s.seatId);
+    await trx('order_seats').where({ order_id: order.id }).whereNotIn('seat_id', nextIds).delete();
+    await trx('order_seats')
+      .insert(
+        lines.seats.map((s) => ({
+          order_id: order.id,
+          showtime_id: order.showtimeId,
+          seat_id: s.seatId,
+          layout_id: s.layoutId,
+          seat_label: s.seatLabel,
+          seat_type_code: s.seatTypeCode,
+          max_occupancy: s.maxOccupancy,
+          unit_amount: s.unitAmount,
+        })),
+      )
+      .onConflict(['order_id', 'seat_id'])
+      .merge(['seat_label', 'seat_type_code', 'max_occupancy', 'unit_amount']);
+    await trx('order_concessions').where({ order_id: order.id }).delete();
+    if (lines.concessions.length)
+      await trx('order_concessions').insert(
+        lines.concessions.map((c) => ({
+          order_id: order.id,
+          concession_id: c.concessionId,
+          concession_name: c.concessionName,
+          quantity: c.quantity,
+          unit_amount: c.unitAmount,
+        })),
+      );
+    const [saved] = await this.pendingWrite(trx, order)
+      .update({
+        contact_name: contact.name,
+        contact_email: contact.email,
+        total_amount: total,
+        version: order.version + 1,
+        updated_at: trx.raw('clock_timestamp()'),
+      })
+      .returning<Order[]>(columns);
+    return saved ? { ...saved, ...(await readLines(trx, order.id)) } : undefined;
+  }
+
+  private pendingWrite(trx: Knex.Transaction, order: Order) {
+    return owned(trx, order)
+      .where({ id: order.id, status: 'pending', version: order.version })
+      .where('expires_at', '>', trx.raw('clock_timestamp()'));
+  }
+
+  async cancelPending(trx: Knex.Transaction, order: Order) {
+    const changed = await this.pendingWrite(trx, order).update({
+      status: 'cancelled',
+      cancelled_at: trx.raw('clock_timestamp()'),
+      updated_at: trx.raw('clock_timestamp()'),
+      version: order.version + 1,
+    });
+    if (changed) await this.releaseSeats(trx, [order.id]);
+    return changed;
+  }
+
+  private async releaseSeats(trx: Knex.Transaction, ids: readonly string[]) {
+    await trx('order_seats')
+      .whereIn('order_id', ids)
+      .whereNull('released_at')
+      .update({ released_at: trx.raw('clock_timestamp()') });
+  }
+
   /** Call under the screening lock. A payment timeout includes the reconciliation window. */
   async expireForShowtime(trx: Knex.Transaction, showtimeId: string) {
     const expired = await trx('orders')
@@ -261,13 +333,10 @@ export class OrdersRepository {
       })
       .returning<{ id: string }[]>('id');
     if (expired.length)
-      await trx('order_seats')
-        .whereIn(
-          'order_id',
-          expired.map((row) => row.id),
-        )
-        .whereNull('released_at')
-        .update({ released_at: trx.raw('clock_timestamp()') });
+      await this.releaseSeats(
+        trx,
+        expired.map((row) => row.id),
+      );
     return expired.length;
   }
 }

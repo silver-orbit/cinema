@@ -118,7 +118,7 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 
 ## Hợp đồng API checkout
 
-**Trạng thái triển khai**. #147 có schema, repository, hàm nghiệp vụ và fixture. #148 cấp phiên guest và tạo đơn. #150 đọc hóa đơn. Sửa, hủy và thanh toán là hợp đồng dự kiến của #149 và #152. Chỉ các route đã đăng ký mới xuất hiện trong OpenAPI. Đường dẫn bỏ tiền tố `/api/v1`.
+**Trạng thái triển khai**. #147 có schema, repository, hàm nghiệp vụ và fixture. #148 cấp phiên guest và tạo đơn. #150 đọc hóa đơn. Sửa và hủy đơn thuộc #149. Xác nhận thanh toán thuộc #152. Chỉ các route đã đăng ký mới xuất hiện trong OpenAPI. Đường dẫn bỏ tiền tố `/api/v1`.
 
 | Method | Route | Hành vi dự kiến |
 | --- | --- | --- |
@@ -126,8 +126,17 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 | POST | `/orders` | Nhận `createOrderSchema` và Idempotency-Key. Tạo đơn cùng các dòng, giữ ghế một lần. 201 khi tạo mới |
 | GET | `/orders/:id` | **Đã có (#150).** Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
 | PATCH | `/orders/:id` | Nhận `editOrderSchema` gồm version, toàn bộ seatIds, concessions và contact tùy chọn. Bỏ contact để giữ thông tin cũ. Không cho đổi suất |
-| DELETE | `/orders/:id` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
+| DELETE | `/orders/:id?version=2` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
 | POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry |
+
+### Sửa và hủy đơn (#149)
+
+Hai route dùng cùng phiên customer hoặc guest với bước tạo đơn, bắt buộc Origin hợp lệ. PATCH và DELETE có bộ đếm độc lập trong 5 phút, mỗi thao tác tối đa 5 lần theo chủ đơn và 10 lần theo IP.
+
+- `PATCH /orders/:id` gửi version hiện tại cùng **toàn bộ** seatIds và concessions. Gửi [] để bỏ hết bắp nước. Bỏ contact nếu giữ thông tin cũ. Server tính lại giá dưới khóa và trả 200 theo checkoutSchema. Giữ nguyên ID, khóa retry và hạn đơn. Một thay đổi thực tế tăng version một lần. Đổi thứ tự danh sách không làm tăng version.
+- `DELETE /orders/:id?version=2` lấy version từ hóa đơn đang hiển thị. Hủy thành công trả 204, giữ lịch sử và nhả toàn bộ ghế. Chủ đơn gửi lại yêu cầu hủy đã thành công vẫn nhận 204.
+- Thiếu version trả 400. Sai chủ đơn trả 404. Nếu nhận 409 ORDER.VERSION_CONFLICT, tải lại hóa đơn và yêu cầu khách xác nhận thao tác mới. Không tự retry hủy với version mới. Đơn hết hạn hoặc đã chuyển thanh toán trả 409.
+- Nếu đổi A1 thành B1 mà B1 đã bị chiếm, toàn bộ thay đổi rollback. Chỉ sau commit thì khách khác mới đặt lại được A1.
 
 ### Tạo đơn (#148)
 
