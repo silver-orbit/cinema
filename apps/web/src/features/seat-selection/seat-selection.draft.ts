@@ -2,9 +2,14 @@ import { z } from 'zod';
 
 const draftSchema = z.object({
   showtimeId: z.uuid(),
-  seatIds: z.array(z.uuid()).min(1),
+  seatIds: z.array(z.uuid()),
   orderId: z.uuid().optional(),
   version: z.number().int().nonnegative().optional(),
+  concessions: z
+    .array(z.strictObject({ concessionId: z.uuid(), quantity: z.number().int().positive() }))
+    .optional(),
+  contact: z.strictObject({ name: z.string(), email: z.string() }).optional(),
+  idempotency: z.strictObject({ key: z.uuid(), payloadHash: z.string() }).optional(),
   savedAt: z.number(),
 });
 
@@ -24,10 +29,53 @@ export function readSeatDraft(showtimeId: string): SeatDraft | null {
   }
 }
 
-export function writeSeatDraft(draft: SeatDraft): void {
+/** Draft fields that can be patched; pass null to remove a field. */
+export type SeatDraftPatch = {
+  seatIds?: string[];
+  orderId?: string | null;
+  version?: number | null;
+  concessions?: SeatDraft['concessions'] | null;
+  contact?: SeatDraft['contact'] | null;
+  idempotency?: SeatDraft['idempotency'] | null;
+};
+
+/**
+ * Merges a patch into the stored draft (or starts a new one). When `seatIds`
+ * are provided and differ from the stored ones, the stored idempotency key is
+ * dropped so a changed selection never reuses an old key.
+ */
+export function updateSeatDraft(showtimeId: string, patch: SeatDraftPatch): void {
   try {
-    sessionStorage.setItem(key(draft.showtimeId), JSON.stringify(draft));
+    const current = readSeatDraft(showtimeId);
+    const next: SeatDraft = current ?? { showtimeId, seatIds: [], savedAt: 0 };
+    const merged = { ...next };
+    for (const [field, value] of Object.entries(patch)) {
+      if (value === null) {
+        delete merged[field as keyof SeatDraft];
+      } else {
+        (merged as Record<string, unknown>)[field] = value;
+      }
+    }
+    if (
+      patch.seatIds &&
+      current &&
+      (patch.seatIds.length !== current.seatIds.length ||
+        patch.seatIds.some((sid) => !current.seatIds.includes(sid)))
+    ) {
+      delete merged.idempotency;
+    }
+    merged.showtimeId = showtimeId;
+    merged.savedAt = Date.now();
+    sessionStorage.setItem(key(showtimeId), JSON.stringify(merged));
   } catch {
     // storage unavailable (private mode/quota) — draft is best-effort
+  }
+}
+
+export function clearSeatDraft(showtimeId: string): void {
+  try {
+    sessionStorage.removeItem(key(showtimeId));
+  } catch {
+    // best-effort
   }
 }

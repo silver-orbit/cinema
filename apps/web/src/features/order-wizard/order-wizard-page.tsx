@@ -1,0 +1,768 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, X } from 'lucide-react';
+import { countPortions, editOrderSchema, MAX_ORDER_PORTIONS } from '@repo/contracts';
+import {
+  createOrder,
+  editPendingOrder,
+  getGetOrderCheckoutQueryKey,
+  startGuestSession,
+  useGetOrderCheckout,
+} from '@/api/generated/endpoints/orders/orders';
+import { listCatalogCinemaConcessions } from '@/api/generated/endpoints/concessions/concessions';
+import {
+  getGetCatalogShowtimeSeatsQueryKey,
+  useGetCatalogShowtime,
+  useGetCatalogShowtimeSeats,
+  useGetPublicShowtimePrices,
+} from '@/api/generated/endpoints/showtimes/showtimes';
+import type { CheckoutResponseData } from '@/api/generated/model';
+import { ApiError } from '@/api/client';
+import { getErrorMessage, toFieldErrors } from '@/api/errors';
+import { Container, headerOffset } from '@/components/layout/container';
+import { AgeBadge, isAgeRating } from '@/components/movie';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useSession } from '@/features/auth/session';
+import {
+  buildPriceMap,
+  effectiveSelection,
+  estimateTotal,
+} from '@/features/seat-selection/seat-map.rules';
+import {
+  clearSeatDraft,
+  readSeatDraft,
+  updateSeatDraft,
+} from '@/features/seat-selection/seat-selection.draft';
+import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
+import { ContactForm, type ContactValue } from './contact-form';
+import { ConcessionPicker } from './concession-picker';
+import {
+  buildCreatePayload,
+  errorResourceIds,
+  isOrderError,
+  payloadHash,
+  resolveIdempotencyKey,
+  type ConcessionSelection,
+} from './order-wizard.submit';
+
+const EMPTY_SET = new Set<string>();
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+function orderEditable(order: CheckoutResponseData | undefined, showtimeId: string) {
+  if (!order) return false;
+  return (
+    order.status === 'pending' &&
+    order.screening.showtimeId === showtimeId &&
+    new Date(order.expiresAt).getTime() > Date.now()
+  );
+}
+
+type PageInput = { seatIds: string[]; orderId?: string; version?: number };
+
+function readInput(showtimeId: string, state: unknown): PageInput | null {
+  const st = state as { seatIds?: unknown; orderId?: unknown; version?: unknown } | null;
+  if (st && Array.isArray(st.seatIds) && st.seatIds.length > 0) {
+    return {
+      seatIds: st.seatIds.filter((s): s is string => typeof s === 'string'),
+      orderId: typeof st.orderId === 'string' ? st.orderId : undefined,
+      version: typeof st.version === 'number' ? st.version : undefined,
+    };
+  }
+  const draft = readSeatDraft(showtimeId);
+  if (!draft || draft.seatIds.length === 0) return null;
+  return { seatIds: draft.seatIds, orderId: draft.orderId, version: draft.version };
+}
+
+export function OrderWizardPage() {
+  const { id = '' } = useParams();
+  const location = useLocation();
+  const input = readInput(id, location.state);
+  const orderId = input?.orderId;
+  // Remount per showtime/edit target so state never leaks across orders.
+  return <OrderWizardContent key={`${id}:${orderId ?? ''}`} id={id} input={input} />;
+}
+
+function OrderWizardContent({ id, input }: { id: string; input: PageInput | null }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { status: sessionStatus, user } = useSession();
+  const isStaffAccount =
+    sessionStatus === 'authenticated' && user !== null && user.role !== 'customer';
+  const editMode = Boolean(input?.orderId);
+
+  const showtimeQuery = useGetCatalogShowtime(id, {
+    query: { enabled: Boolean(id), retry: false },
+  });
+  const showtime = showtimeQuery.data?.data;
+
+  const orderQuery = useGetOrderCheckout(input?.orderId ?? '', {
+    query: {
+      enabled: editMode && sessionStatus !== 'loading' && Boolean(id),
+      retry: false,
+    },
+  });
+  const order = orderQuery.data?.data;
+  const editable = editMode && orderEditable(order, id);
+  const ownSeatIds = useMemo(() => {
+    if (!editable || !order) return EMPTY_SET;
+    return new Set(order.items.filter((i) => i.kind === 'seat').map((i) => i.seatId));
+  }, [editable, order]);
+
+  const pricesQuery = useGetPublicShowtimePrices(id, {
+    query: { enabled: Boolean(id) && showtimeQuery.isSuccess, retry: false },
+  });
+  const prices = useMemo(() => buildPriceMap(pricesQuery.data?.data.prices), [pricesQuery.data]);
+
+  const seatsQuery = useGetCatalogShowtimeSeats(id, {
+    query: { enabled: Boolean(id) && showtimeQuery.isSuccess, retry: false },
+  });
+  const seats = seatsQuery.data?.data;
+
+  const concessionsQuery = useQuery({
+    queryKey: ['cinema-concessions', showtime?.cinema.id],
+    enabled: Boolean(showtime?.cinema.id),
+    retry: false,
+    queryFn: async () => {
+      const cinemaId = showtime!.cinema.id;
+      const first = await listCatalogCinemaConcessions(cinemaId, { page: 1, limit: 100 });
+      const items = [...first.data];
+      const total = first.meta.total;
+      for (let page = 2; items.length < total; page += 1) {
+        const next = await listCatalogCinemaConcessions(cinemaId, { page, limit: 100 });
+        items.push(...next.data);
+      }
+      return items;
+    },
+  });
+  const catalog = concessionsQuery.data ?? [];
+
+  // ---- local state -------------------------------------------------------
+
+  const [seatIds, setSeatIds] = useState<string[] | null>(input?.seatIds ?? null);
+  const [quantities, setQuantities] = useState<Map<string, number> | null>(null);
+  const [contact, setContact] = useState<ContactValue | null>(null);
+  const [changeContact, setChangeContact] = useState(false);
+  const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
+  const [actionError, setActionError] = useState<{
+    message: string;
+    seats?: string[];
+    checkoutOrderId?: string;
+    changeSeats?: boolean;
+  } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string }>({});
+  const [submitting, setSubmitting] = useState(false);
+  const guestSessionStarted = useRef(false);
+  const guestRetried = useRef(false);
+
+  // One-time initialisation during render, like the seat page. In edit mode
+  // wait until the order query has settled so items can prefill.
+  if (quantities === null && (!editMode || !orderQuery.isPending)) {
+    const draft = readSeatDraft(id);
+    let initial: ConcessionSelection[] | undefined;
+    if (draft?.concessions && (!draft.orderId || draft.orderId === input?.orderId)) {
+      initial = draft.concessions;
+    } else if (editable && order) {
+      initial = order.items
+        .filter((i) => i.kind === 'concession')
+        .map((i) => ({ concessionId: i.concessionId, quantity: i.quantity }));
+    }
+    setQuantities(new Map((initial ?? []).map((c) => [c.concessionId, c.quantity])));
+  }
+  if (contact === null) {
+    const draft = readSeatDraft(id);
+    if (draft?.contact && (!draft.orderId || draft.orderId === input?.orderId)) {
+      setContact(draft.contact);
+    } else if (sessionStatus === 'authenticated' && user?.role === 'customer') {
+      setContact({ name: user.fullName, email: user.email });
+    } else if (sessionStatus !== 'loading') {
+      setContact({ name: '', email: '' });
+    }
+  }
+
+  const effective = useMemo(
+    () => effectiveSelection(new Set(seatIds ?? []), seats?.seats ?? [], prices, ownSeatIds),
+    [seatIds, seats, prices, ownSeatIds],
+  );
+  const lostSeatCodes = useMemo(() => {
+    if (!seatIds || !seats) return [] as string[];
+    const byId = new Map(seats.seats.map((s) => [s.id, s]));
+    return seatIds
+      .filter((sid) => !effective.has(sid))
+      .map((sid) => byId.get(sid)?.seatCode ?? sid);
+  }, [seatIds, effective, seats]);
+
+  const portionsUsed = countPortions(
+    [...(quantities ?? new Map()).entries()].map(([, quantity]) => ({ quantity })),
+  );
+  const seatTotal = estimateTotal(effective, seats?.seats ?? [], prices);
+  const concessionTotal = [...(quantities ?? new Map()).entries()].reduce(
+    (sum, [cid, qty]) => sum + (catalog.find((c) => c.id === cid)?.effectivePrice ?? 0) * qty,
+    0,
+  );
+  const total = seatTotal + concessionTotal;
+
+  const readOnly =
+    !showtime?.isOnSale || (editMode && orderQuery.isSuccess && !editable) || isStaffAccount;
+  const canSubmit =
+    !readOnly &&
+    !submitting &&
+    (seatIds?.length ?? 0) > 0 &&
+    effective.size > 0 &&
+    lostSeatCodes.length === 0 &&
+    contact !== null &&
+    (!editMode || editable);
+
+  const seatsPath = (withOrder: boolean) =>
+    `/showtimes/${id}/seats${withOrder && input?.orderId ? `?orderId=${input.orderId}` : ''}`;
+
+  const setConcession = (concessionId: string, quantity: number) => {
+    setQuantities((prev) => {
+      const next = new Map(prev ?? []);
+      if (quantity <= 0) next.delete(concessionId);
+      else next.set(concessionId, quantity);
+      updateSeatDraft(id, {
+        concessions: [...next].map(([cid, q]) => ({ concessionId: cid, quantity: q })),
+      });
+      return next;
+    });
+    setUnavailableIds((prev) => {
+      if (!prev.has(concessionId)) return prev;
+      const next = new Set(prev);
+      next.delete(concessionId);
+      return next;
+    });
+  };
+
+  const tryAddConcession = (concessionId: string, quantity: number) => {
+    const current = quantities?.get(concessionId) ?? 0;
+    if (quantity > current && portionsUsed + (quantity - current) > MAX_ORDER_PORTIONS) {
+      return; // the + button is disabled at the cap; the hint below explains why
+    }
+    setConcession(concessionId, quantity);
+  };
+
+  const onContactChange = (value: ContactValue) => {
+    setContact(value);
+    setFieldErrors({});
+    updateSeatDraft(id, { contact: value });
+  };
+
+  // ---- submit -------------------------------------------------------------
+
+  const seatCodeFor = (seatId: string) =>
+    seats?.seats.find((s) => s.id === seatId)?.seatCode ?? seatId;
+
+  const handleOrderError = (error: unknown): boolean => {
+    if (isOrderError(error, 'ORDER.SEAT_UNAVAILABLE')) {
+      const ids = errorResourceIds(error, 'seatIds');
+      const codes = ids.map(seatCodeFor);
+      const nextSeats = (seatIds ?? []).filter((sid) => !ids.includes(sid));
+      setSeatIds(nextSeats);
+      updateSeatDraft(id, { seatIds: nextSeats });
+      seatsQuery.refetch();
+      setActionError({
+        message: `Seat${codes.length === 1 ? '' : 's'} ${codes.join(', ') || 'you chose'} ${
+          codes.length === 1 ? 'is' : 'are'
+        } no longer available and ${codes.length === 1 ? 'was' : 'were'} removed from your order.`,
+        changeSeats: true,
+      });
+      return true;
+    }
+    if (isOrderError(error, 'ORDER.ALREADY_OPEN')) {
+      setActionError({
+        message: 'You already have an open order for this showtime.',
+        checkoutOrderId: errorResourceIds(error)[0],
+      });
+      return true;
+    }
+    if (isOrderError(error, 'ORDER.IDEMPOTENCY_CONFLICT')) {
+      updateSeatDraft(id, { idempotency: null });
+      setActionError({
+        message: 'This request was already handled differently. Please submit again.',
+      });
+      return true;
+    }
+    if (isOrderError(error, 'ORDER.CONCESSION_UNAVAILABLE')) {
+      const ids = errorResourceIds(error, 'concessions');
+      setUnavailableIds((prev) => new Set([...prev, ...ids]));
+      setQuantities((prev) => {
+        const next = new Map(prev ?? []);
+        ids.forEach((cid) => next.delete(cid));
+        updateSeatDraft(id, {
+          concessions: [...next].map(([cid, q]) => ({ concessionId: cid, quantity: q })),
+        });
+        return next;
+      });
+      concessionsQuery.refetch();
+      const names = ids.map((cid) => catalog.find((c) => c.id === cid)?.name ?? 'An item');
+      setActionError({
+        message: `${names.join(', ')} ${ids.length === 1 ? 'is' : 'are'} no longer available and ${
+          ids.length === 1 ? 'was' : 'were'
+        } removed from your order.`,
+      });
+      return true;
+    }
+    if (isOrderError(error, 'ORDER.VERSION_CONFLICT')) {
+      orderQuery.refetch();
+      setActionError({ message: 'Your order changed. Review it and confirm again.' });
+      return true;
+    }
+    if (isOrderError(error, 'ORDER.EXPIRED') || isOrderError(error, 'ORDER.INVALID_STATUS')) {
+      setActionError({
+        message: getErrorMessage(error),
+        checkoutOrderId: input?.orderId,
+      });
+      return true;
+    }
+    if (isOrderError(error, 'ORDER.INVALID_SEAT')) {
+      setActionError({ message: getErrorMessage(error), changeSeats: true });
+      return true;
+    }
+    const fields = toFieldErrors(error);
+    if (Object.keys(fields).length > 0) {
+      setFieldErrors({
+        name: fields['contact.name'] ?? fields.name,
+        email: fields['contact.email'] ?? fields.email,
+      });
+      setActionError({ message: getErrorMessage(error) });
+      return true;
+    }
+    return false;
+  };
+
+  const submitCreate = async () => {
+    if (sessionStatus === 'unauthenticated' && !guestSessionStarted.current) {
+      await startGuestSession();
+      guestSessionStarted.current = true;
+    }
+    let payload;
+    try {
+      payload = buildCreatePayload({
+        showtimeId: id,
+        seatIds: [...effective],
+        concessions: [...(quantities ?? new Map())].map(([cid, q]) => ({
+          concessionId: cid,
+          quantity: q,
+        })),
+        contact: contact!,
+      });
+    } catch (e) {
+      const issues =
+        (e as { issues?: { path: (string | number)[]; message: string }[] }).issues ?? [];
+      const fe: { name?: string; email?: string } = {};
+      for (const issue of issues) {
+        if (issue.path[0] === 'contact' && issue.path[1] === 'name') fe.name ??= issue.message;
+        if (issue.path[0] === 'contact' && issue.path[1] === 'email') fe.email ??= issue.message;
+      }
+      setFieldErrors(fe);
+      setActionError({
+        message:
+          Object.keys(fe).length > 0
+            ? 'Check the highlighted contact fields.'
+            : 'Your order details are invalid. Review them and try again.',
+      });
+      return;
+    }
+    const hash = payloadHash(payload);
+    const stored = readSeatDraft(id)?.idempotency;
+    const { key } = resolveIdempotencyKey(stored, hash);
+    updateSeatDraft(id, { idempotency: { key, payloadHash: hash } });
+    const send = () => createOrder(payload, { headers: { 'Idempotency-Key': key } });
+    try {
+      let receipt;
+      try {
+        receipt = await send();
+      } catch (error) {
+        if (isOrderError(error, 'ORDER.GUEST_SESSION_REQUIRED') && !guestRetried.current) {
+          guestRetried.current = true;
+          await startGuestSession();
+          guestSessionStarted.current = true;
+          receipt = await send();
+        } else {
+          throw error;
+        }
+      }
+      const orderId = receipt.data.orderId;
+      clearSeatDraft(id);
+      queryClient.invalidateQueries({ queryKey: getGetCatalogShowtimeSeatsQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
+      navigate(`/checkout/${orderId}`);
+    } catch (error) {
+      if (!handleOrderError(error)) {
+        setActionError({ message: getErrorMessage(error) });
+      }
+    }
+  };
+
+  const submitEdit = async () => {
+    if (!order || !input?.orderId) return;
+    try {
+      const body = editOrderSchema.parse({
+        version: order.version,
+        seatIds: [...effective].sort(),
+        concessions: [...(quantities ?? new Map())]
+          .map(([cid, q]) => ({ concessionId: cid, quantity: q }))
+          .sort((a, b) => a.concessionId.localeCompare(b.concessionId)),
+        ...(changeContact && contact ? { contact } : {}),
+      });
+      const response = await editPendingOrder(input.orderId, body);
+      clearSeatDraft(id);
+      queryClient.setQueryData(getGetOrderCheckoutQueryKey(input.orderId), response);
+      queryClient.invalidateQueries({ queryKey: getGetCatalogShowtimeSeatsQueryKey(id) });
+      navigate(`/checkout/${input.orderId}`);
+    } catch (error) {
+      if (!handleOrderError(error)) {
+        setActionError({ message: getErrorMessage(error) });
+      }
+    }
+  };
+
+  const onSubmit = async () => {
+    if (!canSubmit) return;
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      if (editMode) await submitEdit();
+      else await submitCreate();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ---- loading / error states ----------------------------------------------
+
+  if (!input) {
+    return (
+      <main className={headerOffset}>
+        <Container className="space-y-4 py-8">
+          <h1 className="font-display text-2xl">Select your seats first</h1>
+          <p className="text-sm text-muted-foreground">
+            Choose seats on the seat map before picking concessions.
+          </p>
+          <Button asChild variant="secondary">
+            <Link to={seatsPath(false)}>Select seats</Link>
+          </Button>
+        </Container>
+      </main>
+    );
+  }
+
+  if (showtimeQuery.isPending) {
+    return (
+      <main className={headerOffset}>
+        <Container className="space-y-6 py-8">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-8 w-72" />
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="h-40 w-full" />
+        </Container>
+      </main>
+    );
+  }
+
+  if (showtimeQuery.isError) {
+    return (
+      <main className={headerOffset}>
+        <Container className="space-y-4 py-8">
+          {isNotFound(showtimeQuery.error) ? (
+            <>
+              <h1 className="font-display text-2xl">This showtime is not available</h1>
+              <Button asChild variant="secondary">
+                <Link to="/showtimes">Browse showtimes</Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Alert variant="error">
+                <AlertDescription>{getErrorMessage(showtimeQuery.error)}</AlertDescription>
+              </Alert>
+              <Button variant="secondary" onClick={() => showtimeQuery.refetch()}>
+                Try again
+              </Button>
+            </>
+          )}
+        </Container>
+      </main>
+    );
+  }
+
+  if (isStaffAccount) {
+    return (
+      <main className={headerOffset}>
+        <Container className="space-y-4 py-8">
+          <Alert>
+            <AlertDescription>
+              Staff accounts can't book online. Sign out to book as a guest.
+            </AlertDescription>
+          </Alert>
+          <Button asChild variant="secondary">
+            <Link to={seatsPath(editMode)}>Change seats</Link>
+          </Button>
+        </Container>
+      </main>
+    );
+  }
+
+  const movie = showtime!.movie;
+  const effectiveCodes = [...effective]
+    .map((sid) => seats?.seats.find((s) => s.id === sid)?.seatCode ?? '')
+    .sort();
+
+  const summary = (
+    <aside className="rounded-2xl border border-border bg-panel p-5">
+      <h2 className="mb-3 font-medium">Your order</h2>
+      <ul className="space-y-1 text-sm">
+        {[
+          ...new Set(
+            [...effective].map((sid) => seats?.seats.find((s) => s.id === sid)?.seatTypeCode),
+          ),
+        ].map((code) => {
+          const count = [...effective].filter(
+            (sid) => seats?.seats.find((s) => s.id === sid)?.seatTypeCode === code,
+          ).length;
+          return (
+            <li key={code} className="flex justify-between gap-4">
+              <span>
+                {code} × {count}
+              </span>
+              <span>{formatCurrency((prices.get(code ?? '') ?? 0) * count)}</span>
+            </li>
+          );
+        })}
+        {[...(quantities ?? new Map())].map(([cid, qty]) => {
+          const item = catalog.find((c) => c.id === cid);
+          return (
+            <li key={cid} className="flex justify-between gap-4">
+              <span className="truncate">
+                {item?.name ?? 'Item'} × {qty}
+              </span>
+              <span>
+                {item && item.effectivePrice > 0
+                  ? formatCurrency(item.effectivePrice * qty)
+                  : 'Free'}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-3 flex justify-between border-t border-border pt-3 font-medium">
+        <span>Estimated total</span>
+        <span>{formatCurrency(total)}</span>
+      </div>
+      <p className="mt-2 text-xs text-subtle-foreground">
+        Estimated. The final amount is confirmed by the server.
+      </p>
+      <Button className="mt-4 w-full" disabled={!canSubmit} onClick={onSubmit}>
+        {submitting ? 'Submitting…' : editMode ? 'Save changes' : 'Create order'}
+      </Button>
+    </aside>
+  );
+
+  return (
+    <main className={headerOffset}>
+      <Container className="space-y-6 py-6 pb-24 md:pb-6">
+        <div>
+          <Link
+            to={seatsPath(editMode)}
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" /> Change seats
+          </Link>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl">{movie.title}</h1>
+            {isAgeRating(movie.ageRating) ? <AgeBadge rating={movie.ageRating} /> : null}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {showtime!.cinema.name} · {showtime!.room.name} · {formatDate(showtime!.startAt)}{' '}
+            {formatTime(showtime!.startAt)} · {formatScreeningVersion(showtime!.version)}
+          </p>
+        </div>
+
+        {!showtime!.isOnSale && (
+          <Alert>
+            <AlertDescription>
+              {showtime!.salesOpenAt
+                ? `Ticket sales open at ${formatDate(showtime!.salesOpenAt)} ${formatTime(showtime!.salesOpenAt)}.`
+                : 'Ticket sales are closed for this showtime.'}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {editMode && orderQuery.isSuccess && !editable && (
+          <Alert>
+            <AlertDescription>
+              This order can no longer be changed.{' '}
+              <Link to={`/checkout/${input.orderId}`} className="font-medium underline">
+                Go to checkout
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+        {editMode && orderQuery.isError && (
+          <Alert>
+            <AlertDescription>
+              This order can no longer be changed.{' '}
+              <Link to={`/checkout/${input.orderId}`} className="font-medium underline">
+                Go to checkout
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {lostSeatCodes.length > 0 && (
+          <Alert variant="error">
+            <AlertDescription>
+              Seat{lostSeatCodes.length === 1 ? '' : 's'} {lostSeatCodes.join(', ')}{' '}
+              {lostSeatCodes.length === 1 ? 'is' : 'are'} no longer available.{' '}
+              <Link to={seatsPath(editMode)} className="font-medium underline">
+                Change seats
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {actionError && (
+          <Alert variant="error">
+            <AlertDescription className="flex items-start justify-between gap-3">
+              <span>
+                {actionError.message}{' '}
+                {actionError.checkoutOrderId && (
+                  <Link
+                    to={`/checkout/${actionError.checkoutOrderId}`}
+                    className="font-medium underline"
+                  >
+                    Continue that order
+                  </Link>
+                )}
+                {actionError.changeSeats && (
+                  <Link to={seatsPath(editMode)} className="font-medium underline">
+                    Change seats
+                  </Link>
+                )}
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                className="shrink-0 rounded p-1 hover:bg-white/10"
+                onClick={() => setActionError(null)}
+              >
+                <X className="size-4" />
+              </button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="space-y-8">
+            <section>
+              <h2 className="mb-2 font-medium">Seats</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {effectiveCodes.map((code) => (
+                  <span
+                    key={code}
+                    className="rounded-md border border-seat-selected bg-seat-selected px-2 py-0.5 text-xs font-medium text-seat-selected-foreground"
+                  >
+                    {code}
+                  </span>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <h2 className="mb-1 font-medium">Concessions</h2>
+              <p className="mb-3 text-xs text-subtle-foreground">
+                Optional — you can skip this step.
+              </p>
+              {portionsUsed >= MAX_ORDER_PORTIONS && (
+                <Alert className="mb-3">
+                  <AlertDescription>
+                    Up to {MAX_ORDER_PORTIONS} concession items per order.
+                  </AlertDescription>
+                </Alert>
+              )}
+              {concessionsQuery.isPending ? (
+                <Skeleton className="h-32 w-full" />
+              ) : concessionsQuery.isError ? (
+                <div className="space-y-3">
+                  <Alert variant="error">
+                    <AlertDescription>{getErrorMessage(concessionsQuery.error)}</AlertDescription>
+                  </Alert>
+                  <Button variant="secondary" size="sm" onClick={() => concessionsQuery.refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <ConcessionPicker
+                  items={catalog}
+                  unavailableIds={unavailableIds}
+                  quantities={quantities ?? new Map()}
+                  portionsUsed={portionsUsed}
+                  maxPortions={MAX_ORDER_PORTIONS}
+                  readOnly={readOnly}
+                  onChange={tryAddConcession}
+                />
+              )}
+            </section>
+
+            <section>
+              <h2 className="mb-3 font-medium">Contact</h2>
+              {editMode && !changeContact ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Keep current contact details</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setChangeContact(true)}
+                  >
+                    Change contact details
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {editMode && (
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground underline"
+                      onClick={() => setChangeContact(false)}
+                    >
+                      Keep current contact details
+                    </button>
+                  )}
+                  <ContactForm
+                    value={contact ?? { name: '', email: '' }}
+                    errors={fieldErrors}
+                    disabled={readOnly}
+                    onChange={onContactChange}
+                  />
+                </div>
+              )}
+            </section>
+          </div>
+          {summary}
+        </div>
+      </Container>
+
+      {/* Sticky summary bar on small screens */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-panel/95 p-3 backdrop-blur md:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">
+              {effective.size} seat{effective.size === 1 ? '' : 's'} · {formatCurrency(total)}
+            </p>
+            <p className="truncate text-xs text-subtle-foreground">Estimated total</p>
+          </div>
+          <Button disabled={!canSubmit} onClick={onSubmit}>
+            {editMode ? 'Save changes' : 'Create order'}
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
+}
