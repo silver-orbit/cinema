@@ -21,7 +21,7 @@ export class OrderExpirationService {
     });
   }
 
-  async runBatch(limit: number) {
+  async runBatch(limit: number, onFailure?: (showtimeId: string, err: unknown) => void) {
     const ids = await this.orders.dueScreenings(limit);
     const result = { candidates: ids.length, expired: 0, skipped: 0, failed: 0 };
     for (const id of ids) {
@@ -29,7 +29,8 @@ export class OrderExpirationService {
         const count = await this.expireScreening(id);
         if (count === null) result.skipped++;
         else result.expired += count;
-      } catch {
+      } catch (err) {
+        onFailure?.(id, err);
         result.failed++;
       }
     }

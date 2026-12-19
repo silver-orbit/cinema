@@ -33,10 +33,11 @@ it('continues after a failed screening', async () => {
   const isolated = new OrderExpirationService(db, orders, new ExpirationScreeningsReader());
   const spy = vi.spyOn(orders, 'dueScreenings').mockResolvedValueOnce(['first', 'second']);
   try {
-    vi.spyOn(isolated, 'expireScreening')
-      .mockRejectedValueOnce(new Error('failed'))
-      .mockResolvedValueOnce(3);
-    expect(await isolated.runBatch(2)).toMatchObject({ expired: 3, failed: 1 });
+    const onFailure = vi.fn();
+    const error = new Error('failed');
+    vi.spyOn(isolated, 'expireScreening').mockRejectedValueOnce(error).mockResolvedValueOnce(3);
+    expect(await isolated.runBatch(2, onFailure)).toMatchObject({ expired: 3, failed: 1 });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith('first', error);
   } finally {
     spy.mockRestore();
   }

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { checkoutSchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createTestApp } from '@test/support/helpers';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { createOrderFixture, seedCheckout, guestCookie } from '@test/support/factories/orders';
 import { guestOwner, newGuestSession } from '@/modules/orders/services/order-identity';
 
@@ -14,12 +15,16 @@ let fixture: Awaited<ReturnType<typeof createOrderFixture>>;
 let id: string;
 let second: string;
 const url = () => '/api/v1/orders/' + id;
-const patch = (version = 1, seatIds = [second]) =>
+const patch = (
+  version = 1,
+  seatIds = [second],
+  concessions: typeof fixture.input.concessions = [],
+) =>
   request(app)
     .patch(url())
     .set('Origin', origin)
     .set('Cookie', guestCookie(fixture.token))
-    .send({ version, seatIds, concessions: [] });
+    .send({ version, seatIds, concessions });
 const cancel = (version = 1) =>
   request(app)
     .delete(url())
@@ -72,6 +77,42 @@ it('keeps shared seats, drops old ones and preserves the deadline, contact and r
     request_hash: fixture.order.requestHash,
   });
 });
+it('adds a concession and updates its quantity without duplicating the line', async () => {
+  const { seatIds, concessions } = fixture.input;
+  await patch(1, seatIds).expect(200);
+  const added = await patch(2, seatIds, concessions).expect(200);
+  expect(checkoutSchema.parse(added.body.data)).toMatchObject({ version: 3, totalAmount: 210000 });
+  const changed = await patch(3, seatIds, [{ ...concessions[0]!, quantity: 3 }]).expect(200);
+  expect(checkoutSchema.parse(changed.body.data)).toMatchObject({
+    version: 4,
+    totalAmount: 240000,
+  });
+  expect(await db('order_concessions').where({ order_id: id }).pluck('quantity')).toEqual([3]);
+});
+
+it('rejects a concession sold only at another cinema and preserves the original bill', async () => {
+  const other = makeCinemaRow();
+  await db('cinemas').insert(other);
+  const concessionId = randomUUID();
+  await db('concessions').insert({
+    id: concessionId,
+    type: 'drink',
+    code: 'TEA',
+    name: 'Tea',
+    price: 20000,
+  });
+  await db('cinema_concessions').insert({ cinema_id: other.id, concession_id: concessionId });
+  const res = await patch(1, [second], [{ concessionId, quantity: 1 }]).expect(422);
+  expect(res.body.code).toBe('ORDER.CONCESSION_UNAVAILABLE');
+  expect(await db('orders').where({ id }).first()).toMatchObject({ version: 1 });
+  expect(await db('order_seats').where({ order_id: id }).pluck('seat_id')).toEqual(
+    fixture.input.seatIds,
+  );
+  expect(await db('order_concessions').where({ order_id: id }).pluck('concession_id')).toEqual([
+    fixture.input.concessions[0]!.concessionId,
+  ]);
+});
+
 it('serializes two edits at version 1', async () => {
   const results = await Promise.all([patch(), patch()]);
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
