@@ -1,14 +1,25 @@
 import { isCinemaRole, passwordSchema } from '@repo/contracts';
 import { z } from 'zod';
-import type {
-  BanUserRequest,
-  ChangeUserRoleRequest,
-  UpdateUserRequest,
-  UserAdmin,
-  UserAdminRole,
+import {
+  CreateUserRequestRole,
+  type BanUserRequest,
+  type ChangeUserCinemaRequest,
+  type ChangeUserRoleRequest,
+  type CreateUserRequest,
+  type UpdateUserRequest,
+  type UserAdmin,
+  type UserAdminRole,
 } from '@/api/generated/model';
 import { MIN_DATE_OF_BIRTH, todayInVietnam } from '@/features/account/profile.schema';
 import { isUuid, USER_ROLES } from '@/features/users/users.search';
+
+export const EMPLOYEE_ROLES = [
+  CreateUserRequestRole.staff,
+  CreateUserRequestRole.manager,
+  CreateUserRequestRole.admin,
+] as const;
+
+export type EmployeeRole = (typeof EMPLOYEE_ROLES)[number];
 
 /** `0` or `+84`, then 9 digits (matches apps/api/src/modules/users/http/profile-fields.ts). */
 const VIETNAMESE_PHONE = /^(0|\+84)\d{9}$/;
@@ -179,3 +190,72 @@ export const resetUserPasswordSchema = z
   });
 
 export type ResetUserPasswordValues = z.infer<typeof resetUserPasswordSchema>;
+
+export const createEmployeeSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(1, 'Full name is required')
+      .max(100, 'Full name must be at most 100 characters'),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .pipe(
+        z.email('Enter a valid email address').max(254, 'Email must be at most 254 characters'),
+      ),
+    role: z.enum(EMPLOYEE_ROLES),
+    cinemaId: z.string(),
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Please confirm the password'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  })
+  .superRefine((data, ctx) => {
+    if (isCinemaRole(data.role) && !isUuid(data.cinemaId)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['cinemaId'],
+        message: 'Select a cinema for staff and manager roles',
+      });
+    }
+    if (!isCinemaRole(data.role) && data.cinemaId !== '') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['cinemaId'],
+        message: 'Admin accounts cannot be assigned to a cinema',
+      });
+    }
+  });
+
+export type CreateEmployeeValues = z.infer<typeof createEmployeeSchema>;
+
+/** Builds the `POST /users` payload per #56 and #105; always omits `cinemaId` for admins. */
+export function buildCreateUserRequest(values: CreateEmployeeValues): CreateUserRequest {
+  const base = {
+    fullName: values.fullName.trim(),
+    email: values.email.trim().toLowerCase(),
+    role: values.role,
+    password: values.password,
+  };
+  if (isCinemaRole(values.role)) {
+    return {
+      ...base,
+      cinemaId: values.cinemaId,
+    };
+  }
+  return base;
+}
+
+export const assignUserCinemaSchema = z.object({
+  cinemaId: z.string().refine(isUuid, 'Select a cinema to assign'),
+});
+
+export type AssignUserCinemaValues = z.infer<typeof assignUserCinemaSchema>;
+
+export function toChangeUserCinemaRequest(values: AssignUserCinemaValues): ChangeUserCinemaRequest {
+  return { cinemaId: values.cinemaId };
+}
