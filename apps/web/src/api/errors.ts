@@ -15,6 +15,9 @@ const MESSAGES: Record<string, string> = {
   [COMMON_ERROR_CODE.TOO_MANY_REQUESTS]: 'Too many requests. Wait a moment and try again.',
   [COMMON_ERROR_CODE.SERVICE_UNAVAILABLE]:
     'The service is temporarily unavailable. Please try again later.',
+  [COMMON_ERROR_CODE.GATEWAY_TIMEOUT]:
+    'The payment gateway timed out. Refresh your order status before trying again.',
+  [COMMON_ERROR_CODE.TIMEOUT]: 'The request timed out. Please try again.',
   [ErrorCode.AUTHOTP_INVALID]: 'The code is invalid or expired. Please try again.',
   [ErrorCode.AUTHOTP_ATTEMPTS_EXCEEDED]:
     'Too many incorrect attempts. Request a new code and try again.',
@@ -89,6 +92,26 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.MOVIE_VERSIONLAST_ACTIVE]: 'A published movie must keep at least one active version.',
   [ErrorCode.MOVIESCHEDULED]:
     'Cancel or finish running and upcoming screenings before completing this action.',
+  [ErrorCode.ORDERNOT_FOUND]: 'This order could not be found or belongs to another session.',
+  [ErrorCode.ORDERGUEST_SESSION_REQUIRED]:
+    'Your checkout session is missing or expired. Please start from seat selection again.',
+  [ErrorCode.ORDERSEAT_UNAVAILABLE]:
+    'One or more selected seats are no longer available. Reloading your bill.',
+  [ErrorCode.ORDERALREADY_OPEN]: 'You already have an open order for this screening.',
+  [ErrorCode.ORDERIDEMPOTENCY_CONFLICT]:
+    'This request conflicts with an earlier submission. Reloading your bill.',
+  [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
+  [ErrorCode.ORDERINVALID_SEAT]:
+    'One or more selected seats are no longer valid for this screening.',
+  [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
+    'One or more selected concessions are no longer available.',
+  [ErrorCode.ORDERINVALID_TOTAL]: 'Orders with a 0 ₫ total cannot proceed to online payment.',
+  'ORDER.VERSION_CONFLICT': 'This order was updated elsewhere. Reloading your latest bill.',
+  'ORDER.PRICE_CHANGED':
+    'Prices changed since this bill was created. Review the updated bill before paying.',
+  'PAYMENT.AMOUNT_MISMATCH':
+    'The order total changed before payment could start. Reloading your latest bill.',
+  'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
