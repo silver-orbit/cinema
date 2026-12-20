@@ -83,6 +83,21 @@ describe('isSelectable / effectiveSelection', () => {
     expect(isSelectable(ok, PRICES, NO_OWN, true)).toBe(false); // readOnly
   });
 
+  it('never lets an own seat override unavailable or sold state', () => {
+    const unavailableOwn = seat(0, { availability: 'unavailable' });
+    const soldOwn = seat(1, { availability: 'sold' });
+    const unpricedOwn = seat(2, { seatTypeCode: 'NO_PRICE' });
+    const ownIds = new Set([unavailableOwn.id, soldOwn.id, unpricedOwn.id]);
+    expect(isSelectable(unavailableOwn, PRICES, ownIds, false)).toBe(false);
+    expect(isSelectable(soldOwn, PRICES, ownIds, false)).toBe(false);
+    expect(isSelectable(unpricedOwn, PRICES, ownIds, false)).toBe(false);
+    expect(seatState(unavailableOwn, new Set([unavailableOwn.id]), ownIds, PRICES)).toBe(
+      'unavailable',
+    );
+    expect(seatState(soldOwn, new Set([soldOwn.id]), ownIds, PRICES)).toBe('sold');
+    expect(seatState(unpricedOwn, new Set([unpricedOwn.id]), ownIds, PRICES)).toBe('unavailable');
+  });
+
   it('effectiveSelection drops seats that are no longer selectable', () => {
     const gone = seat(0, { availability: 'held' });
     const kept = seat(1);
@@ -144,19 +159,29 @@ describe('orphanViolations', () => {
     expect(v.size).toBe(0);
   });
 
-  it('treats own held seats as free in BEFORE (edit mode)', () => {
+  it('flags releasing an own seat that would leave it isolated (edit mode)', () => {
     const a = seat(0);
     const own = seat(1, { availability: 'held' });
     const b = seat(2);
     const ownIds = new Set([own.id]);
-    // Deselecting own seat leaves it a free single in AFTER — but it was free
-    // in BEFORE too... no wait: with a and b selected, own is a free single.
+    // Deselecting own seat leaves it a free single between selected a and b.
     const v = orphanViolations([a, own, b], PRICES, new Set([a.id, b.id]), ownIds);
     expect([...v]).toEqual([own.id]);
     // And selecting all three clears it.
     expect(orphanViolations([a, own, b], PRICES, new Set([a.id, own.id, b.id]), ownIds).size).toBe(
       0,
     );
+  });
+
+  it('does not flag a pre-existing orphan next to unchanged own seats (edit baseline)', () => {
+    const a = seat(0);
+    const own = seat(1, { availability: 'held' });
+    const b = seat(2);
+    const ownIds = new Set([own.id]);
+    // Own seats count as occupied in the BEFORE baseline, so a and b were
+    // already isolated there — selecting a (and keeping own) adds nothing new.
+    const v = orphanViolations([a, own, b], PRICES, new Set([a.id, own.id]), ownIds);
+    expect(v.size).toBe(0);
   });
 
   it('flags the single middle seat when selecting both sides', () => {

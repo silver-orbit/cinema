@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,7 +116,7 @@ const jsonResponse = (body: unknown, status = 200) =>
 
 const ok = (data: unknown) => jsonResponse({ success: true, data, message: 'OK' });
 const err = (status: number, code: string, message: string) =>
-  jsonResponse({ success: false, error: { code, message } }, status);
+  jsonResponse({ success: false, code, message }, status);
 
 type FetchMap = Record<string, () => Promise<Response>>;
 
@@ -142,6 +143,7 @@ const defaultMap = (seats = buildSeats()): FetchMap => ({
 function renderPage(
   url = `/showtimes/${SHOWTIME_ID}/seats`,
   extra: React.ReactElement | null = null,
+  queryClient?: QueryClient,
 ) {
   useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
   return renderWithProviders(
@@ -149,7 +151,7 @@ function renderPage(
       <Route path="/showtimes/:id/seats" element={<SeatSelectionPage />} />
       {extra}
     </Routes>,
-    { path: url },
+    queryClient ? { path: url, queryClient } : { path: url },
   );
 }
 
@@ -183,7 +185,7 @@ describe('SeatSelectionPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Screen')).toBeInTheDocument();
     expect(screen.getByText(/COUPLE — 200.000 ₫/)).toBeInTheDocument();
-    expect(screen.getByText(/Available 11 \/ 15/)).toBeInTheDocument();
+    expect(screen.getByText(/Available 11 \/ 14/)).toBeInTheDocument();
   });
 
   it('selects and deselects seats, pricing a couple seat once', async () => {
@@ -255,20 +257,20 @@ describe('SeatSelectionPage', () => {
       stubFetch({
         [SHOWTIME_URL]: () =>
           Promise.resolve(
-            ok({ ...showtime, isOnSale: false, salesOpenAt: '2026-06-14T02:00:00Z' }),
+            ok({ ...showtime, isOnSale: false, salesOpenAt: '2027-06-14T02:00:00Z' }),
           ),
         [SEATS_URL]: () => Promise.resolve(ok(inventory(buildSeats()))),
         [PRICES_URL]: () => Promise.resolve(ok(pricesBody)),
       }),
     );
     await renderLoaded();
-    expect(screen.getByText(/Ticket sales open at 14\/06\/2026 09:00/)).toBeInTheDocument();
+    expect(screen.getByText(/Ticket sales open at 14\/06\/2027 09:00/)).toBeInTheDocument();
     fireEvent.click(seatButton('A1'));
     expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getAllByRole('button', { name: 'Continue' })[0]).toBeDisabled();
   });
 
-  it('removes a seat that becomes held after a refresh and alerts', async () => {
+  it('removes a seat lost on refresh, keeps the rest and never reselects it', async () => {
     let seats = buildSeats();
     const map: FetchMap = {
       [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
@@ -277,22 +279,37 @@ describe('SeatSelectionPage', () => {
     };
     vi.stubGlobal('fetch', stubFetch(map));
     const { queryClient } = await renderLoaded();
+    const invalidate = () =>
+      act(async () => {
+        await queryClient.invalidateQueries({
+          queryKey: [`/catalog/showtimes/${SHOWTIME_ID}/seats`],
+        });
+      });
     fireEvent.click(seatButton('A1'));
-    await screen.findByText('STANDARD × 1');
-    // The seat becomes held by someone else on the next poll.
+    fireEvent.click(seatButton('A2'));
+    await screen.findByText('STANDARD × 2');
+    // A1 becomes held by someone else on the next poll.
     seats = buildSeats().map((s) =>
       s.seatCode === 'A1' ? { ...s, availability: 'held' as const } : s,
     );
-    await act(async () => {
-      await queryClient.invalidateQueries({
-        queryKey: [`/catalog/showtimes/${SHOWTIME_ID}/seats`],
-      });
-    });
+    await invalidate();
     expect(
       await screen.findByText(/Seat A1 is no longer available and was removed/),
     ).toBeInTheDocument();
     expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
-    await waitFor(() => expect(screen.queryByText('STANDARD × 1')).not.toBeInTheDocument());
+    // The surviving seat stays selected.
+    expect(await screen.findByText('STANDARD × 1')).toBeInTheDocument();
+    expect(seatButton('A2')).toHaveAttribute('aria-pressed', 'true');
+    // A1 frees up again on a later poll — it is NOT reselected silently.
+    seats = buildSeats();
+    await invalidate();
+    await waitFor(() => expect(seatButton('A1')).toHaveAccessibleName(/available/));
+    expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('STANDARD × 1')).toBeInTheDocument();
+    // Dismiss only clears the banner.
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument());
+    expect(screen.getByText('STANDARD × 1')).toBeInTheDocument();
   });
 
   it('warns about an orphan seat and disables Continue until resolved', async () => {
@@ -522,5 +539,242 @@ describe('SeatSelectionPage', () => {
     ).toBeInTheDocument();
     fireEvent.click(seatButton('A1'));
     expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('refetches the inventory on window focus even with app cache defaults', async () => {
+    let seatCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
+        [SEATS_URL]: () => {
+          seatCalls += 1;
+          return Promise.resolve(ok(inventory(buildSeats())));
+        },
+        [PRICES_URL]: () => Promise.resolve(ok(pricesBody)),
+      }),
+    );
+    // App defaults (staleTime 30s, refetchOnWindowFocus off) — the page must override.
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: false },
+      },
+    });
+    renderPage(undefined, null, queryClient);
+    await screen.findByRole('grid', { name: 'Seat map' });
+    const before = seatCalls;
+    const visSpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(seatCalls).toBeGreaterThan(before));
+    visSpy.mockRestore();
+  });
+
+  it('polls the seat inventory every 15 seconds while on sale', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let seatCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
+        [SEATS_URL]: () => {
+          seatCalls += 1;
+          return Promise.resolve(ok(inventory(buildSeats())));
+        },
+        [PRICES_URL]: () => Promise.resolve(ok(pricesBody)),
+      }),
+    );
+    try {
+      renderPage();
+      await screen.findByRole('grid', { name: 'Seat map' });
+      const before = seatCalls;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_500);
+      });
+      expect(seatCalls).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('disables Continue when a background poll fails but keeps the map', async () => {
+    let failSeats = false;
+    const map: FetchMap = {
+      [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
+      [SEATS_URL]: () =>
+        failSeats
+          ? Promise.resolve(err(500, 'INTERNAL', 'boom'))
+          : Promise.resolve(ok(inventory(buildSeats()))),
+      [PRICES_URL]: () => Promise.resolve(ok(pricesBody)),
+    };
+    vi.stubGlobal('fetch', stubFetch(map));
+    const { queryClient } = await renderLoaded();
+    fireEvent.click(seatButton('A1'));
+    await screen.findByText('STANDARD × 1');
+    failSeats = true;
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: [`/catalog/showtimes/${SHOWTIME_ID}/seats`],
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Continue' })[0]).toBeDisabled(),
+    );
+    expect(screen.getByRole('grid', { name: 'Seat map' })).toBeInTheDocument();
+    await screen.findByText('Something went wrong. Please try again.');
+
+    failSeats = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Continue' })[0]).toBeEnabled(),
+    );
+    expect(screen.queryByText('Something went wrong. Please try again.')).not.toBeInTheDocument();
+  });
+
+  it('does not flash a lost-seat banner while prices are still loading', async () => {
+    const seats = buildSeats();
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({
+        showtimeId: SHOWTIME_ID,
+        seatIds: [seats[0].id, 'ffffffff-ffff-4fff-8fff-ffffffffffff'],
+        savedAt: Date.now(),
+      }),
+    );
+    let resolvePrices!: (r: Response) => void;
+    const pricesReady = new Promise<Response>((res) => {
+      resolvePrices = res;
+    });
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
+        [SEATS_URL]: () => Promise.resolve(ok(inventory(seats))),
+        [PRICES_URL]: () => pricesReady,
+      }),
+    );
+    renderPage();
+    await screen.findByText('Stellar Odyssey');
+    // Prices still pending: no banner, and no raw seat id leaks into the DOM.
+    expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ffffffff-ffff-4fff-8fff-ffffffffffff/)).not.toBeInTheDocument();
+    await act(async () => {
+      resolvePrices(ok(pricesBody));
+    });
+    await screen.findByRole('grid', { name: 'Seat map' });
+  });
+
+  it('does not show a lost-seat banner when prices fail', async () => {
+    const seats = buildSeats().map((s) =>
+      s.seatCode === 'A1' ? { ...s, availability: 'held' as const } : s,
+    );
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({
+        showtimeId: SHOWTIME_ID,
+        seatIds: [seats[0].id],
+        savedAt: Date.now(),
+      }),
+    );
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [SHOWTIME_URL]: () => Promise.resolve(ok(showtime)),
+        [SEATS_URL]: () => Promise.resolve(ok(inventory(seats))),
+        [PRICES_URL]: () => Promise.resolve(err(422, 'PRICING.NO_MATCH', 'No base price')),
+      }),
+    );
+    renderPage();
+    await screen.findByRole('grid', { name: 'Seat map' });
+    await screen.findByText(/Ticket prices are not available for this showtime/);
+    expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument();
+  });
+
+  it('shows the closed message when the sales window already passed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [SHOWTIME_URL]: () =>
+          Promise.resolve(
+            ok({ ...showtime, isOnSale: false, salesOpenAt: '2026-06-01T00:00:00Z' }),
+          ),
+        [SEATS_URL]: () => Promise.resolve(ok(inventory(buildSeats()))),
+        [PRICES_URL]: () => Promise.resolve(ok(pricesBody)),
+      }),
+    );
+    await renderLoaded();
+    expect(screen.getByText('Ticket sales are closed for this showtime.')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Continue' })[0]).toBeDisabled();
+  });
+
+  it('treats a malformed orderId as an invalid edit link and never fetches the order', async () => {
+    const fetchSpy = stubFetch(defaultMap());
+    vi.stubGlobal('fetch', fetchSpy);
+    await renderLoaded(`/showtimes/${SHOWTIME_ID}/seats?orderId=not-a-uuid`);
+    expect(await screen.findByText(/This edit link is invalid/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Browse showtimes' })).toHaveAttribute(
+      'href',
+      '/showtimes',
+    );
+    const calledUrls = fetchSpy.mock.calls.map((c) => String(c[0]));
+    expect(calledUrls.some((u) => u.includes('/api/v1/orders/'))).toBe(false);
+    fireEvent.click(seatButton('A1'));
+    expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('retries a failed order load and then allows editing', async () => {
+    const seats = buildSeats();
+    const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
+    const order: CheckoutResponseData = {
+      orderId: ORDER_ID,
+      bookingCode: 'ABC123',
+      status: 'pending',
+      version: 2,
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      paymentExpiresAt: null,
+      currency: 'VND' as CheckoutResponseData['currency'],
+      totalAmount: 90000,
+      screening: {
+        showtimeId: SHOWTIME_ID.toUpperCase(), // casing must not break editable check
+        cinemaName: 'Rap Demo',
+        roomName: 'Hall 1',
+        movieTitle: 'Stellar Odyssey',
+        startAt: showtime.startAt,
+      },
+      items: [
+        {
+          kind: 'seat',
+          label: 'Seat C5',
+          seatId: ownSeat.id,
+          seatTypeCode: 'STANDARD',
+          maxOccupancy: 1,
+          unitAmount: 90000,
+          lineAmount: 90000,
+          quantity: 1,
+        },
+      ],
+    };
+    let failOrder = true;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(seats),
+        [ORDER_URL]: () =>
+          failOrder ? Promise.resolve(err(500, 'INTERNAL', 'boom')) : Promise.resolve(ok(order)),
+      }),
+    );
+    await renderLoaded(`/showtimes/${SHOWTIME_ID}/seats?orderId=${ORDER_ID}&version=2`);
+    // Generic failure: error + retry, selection stays empty until success.
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText('Your seat')).not.toBeInTheDocument();
+    failOrder = false;
+    fireEvent.click(retry);
+    await screen.findByText('Your seat');
+    const c5 = await screen.findByRole('button', { name: /Seat C5, STANDARD.*your seat/ });
+    expect(c5).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(c5);
+    await waitFor(() => expect(c5).toHaveAttribute('aria-pressed', 'false'));
   });
 });

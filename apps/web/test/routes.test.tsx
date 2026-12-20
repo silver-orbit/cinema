@@ -382,7 +382,8 @@ describe('routes', () => {
         new Response(
           JSON.stringify({
             success: false,
-            error: { code: 'SHOWTIME.NOT_FOUND', message: 'Not found' },
+            code: 'SHOWTIME.NOT_FOUND',
+            message: 'Not found',
           }),
           { status: 404, headers: { 'content-type': 'application/json' } },
         ),
