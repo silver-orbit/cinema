@@ -11,6 +11,7 @@ describe('visibleAdminModules', () => {
       'cinemas',
       'concessions',
       'showtimes',
+      'pricing',
     ]);
   });
 
@@ -43,9 +44,9 @@ describe('canEnterAdmin', () => {
 });
 
 describe('adminModules', () => {
-  it('declares a read permission per module', () => {
+  it('declares a read or manage permission per module', () => {
     for (const m of adminModules) {
-      expect(m.permission).toMatch(/:read$/);
+      expect(m.permission).toMatch(/:(read|manage)$/);
       expect(m.path).toBeTruthy();
       expect(typeof m.lazy).toBe('function');
     }

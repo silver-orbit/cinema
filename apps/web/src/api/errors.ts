@@ -124,6 +124,14 @@ const MESSAGES: Record<string, string> = {
     'No base price covers this screening. Set up a price list before publishing.',
   [ErrorCode.PRICINGNO_MATCH]:
     'No base price matches this screening. Publishing will fail until a price list covers it.',
+  [ErrorCode.PRICE_LISTNOT_FOUND]: 'This price list no longer exists.',
+  [ErrorCode.PRICE_LISTCINEMA_NOT_FOUND]: 'This cinema no longer exists.',
+  [ErrorCode.PRICE_LISTSEAT_TYPE_NOT_FOUND]: 'One or more seat types are unknown.',
+  [ErrorCode.PRICE_LISTINVALID_DATES]: 'Check the start and end dates.',
+  [ErrorCode.PRICE_LISTOVERLAP]:
+    'Another active price list for this scope covers some of these dates.',
+  [ErrorCode.PRICE_LISTIN_USE]:
+    'An on-sale published screening would lose a base price. Keep the prices or change the dates instead.',
   [ErrorCode.ORDERNOT_FOUND]: 'This order could not be found or belongs to another session.',
   [ErrorCode.ORDERGUEST_SESSION_REQUIRED]:
     'Your checkout session is missing or expired. Please start from seat selection again.',

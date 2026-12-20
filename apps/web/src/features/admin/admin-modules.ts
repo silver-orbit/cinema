@@ -10,6 +10,11 @@ import {
   moviesModule,
   movieVersionsRoute,
 } from '@/features/movies/movies.module';
+import {
+  priceListDetailRoute,
+  priceListNewRoute,
+  pricingModule,
+} from '@/features/pricing/pricing.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { cinemaRoomsRoute } from '@/features/rooms/rooms.route';
 import {
@@ -28,6 +33,7 @@ export const adminModules: AdminModule[] = [
   cinemasModule,
   concessionsModule,
   showtimesAdminModule,
+  pricingModule,
 ];
 
 /** Hidden admin pages (no sidebar/overview entry); their permission guards the URL only. */
@@ -41,6 +47,8 @@ export const adminRoutes: AdminRoute[] = [
   cinemaConcessionsRoute,
   cinemaRoomsRoute,
   showtimeDetailRoute,
+  priceListNewRoute,
+  priceListDetailRoute,
 ];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */
