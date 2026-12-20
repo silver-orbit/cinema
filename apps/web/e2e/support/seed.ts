@@ -58,10 +58,10 @@ function businessDate(inDays: number): string {
   return businessDateOf(new Date(Date.now() + inDays * DAY));
 }
 
-/** VN business date for an instant; used so a nudged showtime keeps its real date. */
+/** VN business date for an instant; before 05:00 VN belongs to the previous day. */
 function businessDateOf(instant: Date | string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-    new Date(instant),
+    new Date(new Date(instant).getTime() - 5 * 60 * 60_000),
   );
 }
 
