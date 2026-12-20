@@ -8,7 +8,6 @@ import { toast } from 'sonner';
 import { DIMENSIONS, EXPERIENCES, WEEKDAYS } from '@repo/contracts';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
-import { useListCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
 import {
   getGetPriceListQueryKey,
   getListPriceListsQueryKey,
@@ -48,7 +47,11 @@ import {
   WEEKDAY_LABELS,
   type PriceListFormValues,
 } from '@/features/pricing/price-list.schema';
-import { invalidatePreviews, useAllSeatTypes } from '@/features/pricing/pricing.queries';
+import {
+  invalidatePreviews,
+  useAllCinemas,
+  useAllSeatTypes,
+} from '@/features/pricing/pricing.queries';
 import { cn } from '@/lib/cn';
 
 type GroupField =
@@ -133,13 +136,16 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const inFlight = useRef(false);
   const intentionalNav = useRef(false);
-  const [initialValues] = useState<PriceListFormValues>(() => priceListDefaults(detail));
-  // Updated only inside submit handlers — never read during render.
-  const saved = useRef<PriceListFormValues>(initialValues);
+  // The diff baseline is the detail the edit session started on; a refetch with
+  // newer data moves it only while the form is clean.
+  const [baseline, setBaseline] = useState<PriceListDetail | undefined>(detail);
+  const baselineValues = useMemo(() => priceListDefaults(baseline), [baseline]);
+  // Updated only inside effects and submit handlers — never read during render.
+  const saved = useRef<PriceListFormValues>(baselineValues);
 
   const form = useForm<PriceListFormValues>({
     resolver: zodResolver(priceListFormSchema),
-    defaultValues: initialValues,
+    defaultValues: baselineValues,
   });
   const watched = useWatch({ control: form.control });
   const { isDirty: dirty } = useFormState({ control: form.control });
@@ -153,11 +159,22 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
-  const cinemasQuery = useListCinemas({ limit: 100, status: 'active' });
+  useEffect(() => {
+    if (!detail || detail === baseline || dirty) return;
+    if (detail.updatedAt === baseline?.updatedAt) return;
+    const next = priceListDefaults(detail);
+    // Syncs the form store with refetched server data — cannot be derived in render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBaseline(detail);
+    saved.current = next;
+    form.reset(next);
+  }, [detail, baseline, dirty, form]);
+
+  const cinemasQuery = useAllCinemas({ status: 'active' });
   const detailCinemaId = detail?.cinemaId;
   const cinemaOptions = useMemo(() => {
     // Keep a saved cinema selectable even when it is no longer active.
-    const list = [...(cinemasQuery.data?.data ?? [])];
+    const list = [...(cinemasQuery.data ?? [])];
     if (detailCinemaId && !list.some((c) => c.id === detailCinemaId)) {
       list.push({
         id: detailCinemaId,
@@ -165,7 +182,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
       } as (typeof list)[number]);
     }
     return list;
-  }, [cinemasQuery.data?.data, detailCinemaId]);
+  }, [cinemasQuery.data, detailCinemaId]);
 
   const seatTypesQuery = useAllSeatTypes();
   const seatRows = useMemo(() => {
@@ -175,13 +192,13 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
       hint: `per seat · covers ${t.maxOccupancy} ${t.maxOccupancy === 1 ? 'person' : 'people'}`,
     }));
     // Codes saved on the list but gone from seat types must stay visible.
-    for (const code of Object.keys(initialValues.seatPrices)) {
+    for (const code of Object.keys(baselineValues.seatPrices)) {
       if (!rows.some((r) => r.code === code)) {
         rows.push({ code, label: `${code} (removed seat type)`, hint: 'per seat' });
       }
     }
     return rows;
-  }, [seatTypesQuery.data, initialValues.seatPrices]);
+  }, [seatTypesQuery.data, baselineValues.seatPrices]);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getListPriceListsQueryKey() });
@@ -289,8 +306,8 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
       await form.handleSubmit(async (values) => {
         setFormError(null);
         const payload = toCreatePayload(values);
-        if (isEdit && detail) {
-          const patch = diffPriceList(detail, values);
+        if (isEdit && detail && baseline) {
+          const patch = diffPriceList(baseline, values);
           if (Object.keys(patch).length === 0) return;
           try {
             await updateMutation.mutateAsync({ id: detail.id, data: patch });

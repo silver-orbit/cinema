@@ -144,7 +144,10 @@ export const detail = (data: unknown) => jsonResponse({ success: true, data, mes
 export type Call = { method: string; url: string; body?: unknown };
 export const calls: Call[] = [];
 
-export type FetchMap = Record<string, (init?: RequestInit) => Response | Promise<Response>>;
+export type FetchMap = Record<
+  string,
+  (init?: RequestInit, url?: string) => Response | Promise<Response>
+>;
 
 export function stubFetch(map: FetchMap) {
   return vi.fn().mockImplementation((input: string | URL | Request, init?: RequestInit) => {
@@ -156,7 +159,7 @@ export function stubFetch(map: FetchMap) {
     for (const [key, handler] of Object.entries(map).sort((a, b) => b[0].length - a[0].length)) {
       const [keyMethod, keyPath] = key.includes(' ') ? key.split(' ') : ['GET', key];
       if (method === keyMethod && (pathname === keyPath || pathname.startsWith(`${keyPath}/`))) {
-        return handler(init);
+        return handler(init, url);
       }
     }
     return Promise.resolve(err(404, 'NOT_FOUND', 'nf'));

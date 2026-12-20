@@ -2,11 +2,8 @@ import { useMemo, useState } from 'react';
 import { OctagonXIcon, TriangleAlertIcon } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
-import { useListCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
-import {
-  useListShowtimes,
-  usePreviewShowtimePrices,
-} from '@/api/generated/endpoints/showtimes/showtimes';
+import { usePreviewShowtimePrices } from '@/api/generated/endpoints/showtimes/showtimes';
+import { useAllCinemas, useAllShowtimes } from '@/features/pricing/pricing.queries';
 import { ErrorCode, type PriceListDetail, type ShowtimeSchedule } from '@/api/generated/model';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -42,18 +39,24 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
   const defaultDate = clampDate(businessToday(), detail.validFrom, detail.validTo);
   const [date, setDate] = useState(defaultDate);
   const [cinemaId, setCinemaId] = useState<string>(detail.cinemaId ?? '');
-  const [showtimeId, setShowtimeId] = useState('');
+  const [picked, setPicked] = useState<{ date: string; id: string } | null>(null);
 
-  const cinemasQuery = useListCinemas({ limit: 100 }, { query: { enabled: isChain } });
-  const cinemas = cinemasQuery.data?.data ?? [];
+  // Saved validity can move after a save; the picked date is clamped into it.
+  const effectiveDate = clampDate(date, detail.validFrom, detail.validTo);
+
+  const cinemasQuery = useAllCinemas({}, isChain);
+  const cinemas = cinemasQuery.data ?? [];
   const effectiveCinema = isChain ? cinemaId : detail.cinemaId;
 
-  const showtimesQuery = useListShowtimes(
-    { from: date, to: date, cinemaId: effectiveCinema ?? undefined, limit: 100 },
-    { query: { enabled: !!date && !!effectiveCinema } },
+  const showtimesQuery = useAllShowtimes(
+    { from: effectiveDate, to: effectiveDate, cinemaId: effectiveCinema ?? undefined },
+    !!effectiveDate && !!effectiveCinema,
   );
-  const screenings = showtimesQuery.data?.data ?? [];
-  const selectedId = screenings.some((s) => s.id === showtimeId) ? showtimeId : '';
+  const screenings = showtimesQuery.data ?? [];
+  const selectedId =
+    picked && picked.date === effectiveDate && screenings.some((s) => s.id === picked.id)
+      ? picked.id
+      : '';
   const selected = screenings.find((s) => s.id === selectedId);
 
   const pricesQuery = usePreviewShowtimePrices(selected?.id ?? '', {
@@ -93,12 +96,12 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
             id="preview-date"
             type="date"
             className="w-40"
-            value={date}
+            value={effectiveDate}
             min={detail.validFrom}
             max={detail.validTo ?? undefined}
             onChange={(e) => {
               setDate(e.target.value);
-              setShowtimeId('');
+              setPicked(null);
             }}
           />
         </div>
@@ -111,7 +114,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
               value={cinemaId}
               onValueChange={(v) => {
                 setCinemaId(v);
-                setShowtimeId('');
+                setPicked(null);
               }}
             >
               <SelectTrigger id="preview-cinema" className="w-48">
@@ -137,7 +140,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
             ) : (
               <Select
                 value={selectedId}
-                onValueChange={setShowtimeId}
+                onValueChange={(id) => setPicked({ date: effectiveDate, id })}
                 disabled={showtimesQuery.isError || screenings.length === 0}
               >
                 <SelectTrigger id="preview-showtime" className="w-64">

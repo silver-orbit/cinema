@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
+import { getGetPriceListQueryKey } from '@/api/generated/endpoints/pricing/pricing';
 import { PriceListEditorPage } from '@/features/pricing/price-list-editor-page';
 import { createTestQueryClient } from '../../render';
 import {
@@ -256,6 +257,77 @@ describe('PriceListEditorPage edit', () => {
     expect(name).toHaveValue('Renamed');
   });
 
+  it('moves the baseline to refetched data while the form is clean', async () => {
+    let remote = makeDetail({
+      seatPrices: [
+        { seatTypeCode: 'STD', amount: 80000 },
+        { seatTypeCode: 'VIP', amount: 100000 },
+      ],
+    });
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          [`/api/v1/price-lists/${LIST_ID}`]: () => detail(remote),
+          'PATCH /api/v1/price-lists': () => detail(remote),
+        }),
+      ),
+    );
+    const { queryClient } = renderDetail();
+    const vip = await screen.findByLabelText('VIP (VIP)');
+    expect(vip).toHaveValue('100000');
+
+    remote = makeDetail({
+      updatedAt: '2026-12-20T00:00:00Z',
+      seatPrices: [
+        { seatTypeCode: 'STD', amount: 80000 },
+        { seatTypeCode: 'VIP', amount: 120000 },
+      ],
+    });
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(vip).toHaveValue('120000'));
+
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0].body).toEqual({ name: 'Renamed' });
+  });
+
+  it('keeps the stale baseline for diffing while the form is dirty', async () => {
+    let remote = makeDetail({
+      seatPrices: [
+        { seatTypeCode: 'STD', amount: 80000 },
+        { seatTypeCode: 'VIP', amount: 100000 },
+      ],
+    });
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          [`/api/v1/price-lists/${LIST_ID}`]: () => detail(remote),
+          'PATCH /api/v1/price-lists': () => detail(remote),
+        }),
+      ),
+    );
+    const { queryClient } = renderDetail();
+    const name = await screen.findByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'Renamed' } });
+
+    remote = makeDetail({
+      updatedAt: '2026-12-20T00:00:00Z',
+      seatPrices: [
+        { seatTypeCode: 'STD', amount: 80000 },
+        { seatTypeCode: 'VIP', amount: 120000 },
+      ],
+    });
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.getByLabelText('VIP (VIP)')).toHaveValue('100000'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0].body).toEqual({ name: 'Renamed' });
+  });
+
   it('shows "Price list not found" for an unknown id', async () => {
     vi.stubGlobal(
       'fetch',
@@ -352,6 +424,76 @@ describe('PriceListEditorPage preview', () => {
     fireEvent.change(name, { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(priceCalls()).toHaveLength(2));
+  });
+
+  it('clamps the preview date when saved validity moves', async () => {
+    let remote = makeDetail({ validFrom: '2026-12-01', validTo: '2026-12-31' });
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...previewMap(() => detail({ showtimeId: SHOWTIME_ID, currency: 'VND', prices: [] })),
+        [`/api/v1/price-lists/${LIST_ID}`]: () => detail(remote),
+      }),
+    );
+    const { queryClient } = renderEditor(`/admin/pricing/${LIST_ID}`);
+    const dateInput = await screen.findByLabelText('Business date');
+    fireEvent.change(dateInput, { target: { value: '2026-12-20' } });
+    await selectScreening();
+    const priceCalls = () =>
+      calls.filter((c) => c.url.includes(`/showtimes/${SHOWTIME_ID}/prices`));
+    await waitFor(() => expect(priceCalls()).toHaveLength(1));
+
+    remote = makeDetail({ validFrom: '2026-12-25', validTo: '2026-12-31' });
+    await queryClient.invalidateQueries({ queryKey: getGetPriceListQueryKey(LIST_ID) });
+
+    await waitFor(() => expect(dateInput).toHaveValue('2026-12-25'));
+    expect(await screen.findByLabelText('Screening')).toHaveTextContent('Select a screening');
+    expect(priceCalls()).toHaveLength(1);
+    await waitFor(() =>
+      expect(
+        calls.some((c) => {
+          const u = new URL(c.url, 'http://localhost');
+          return (
+            u.pathname === '/api/v1/showtimes' &&
+            u.searchParams.get('from') === '2026-12-25' &&
+            u.searchParams.get('to') === '2026-12-25'
+          );
+        }),
+      ).toBe(true),
+    );
+  });
+
+  it('offers cinemas and screenings beyond the first page', async () => {
+    const manyCinemas = Array.from({ length: 100 }, (_, i) => ({
+      ...cinemaAdmin,
+      id: `cinema-${i}`,
+      name: `Cinema ${i}`,
+    }));
+    const manyShowtimes = Array.from({ length: 100 }, (_, i) =>
+      makeSchedule({ id: `st-${i}`, movie: { ...makeSchedule().movie, title: `Show ${i}` } }),
+    );
+    const pageParam = (url?: string) =>
+      Number(new URL(url ?? '', 'http://localhost').searchParams.get('page') ?? '1');
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          '/api/v1/cinemas': (_i, url) =>
+            pageParam(url) === 1
+              ? page(manyCinemas)
+              : page([{ ...cinemaAdmin, id: CINEMA_ID, name: 'Cinema 101' }]),
+          '/api/v1/showtimes': (_i, url) =>
+            pageParam(url) === 1
+              ? page(manyShowtimes)
+              : page([makeSchedule({ movie: { ...makeSchedule().movie, title: 'Show 101' } })]),
+        }),
+      ),
+    );
+    renderEditor(`/admin/pricing/${LIST_ID}`);
+    await screen.findByLabelText('Name');
+    await selectOption(screen.getByLabelText('Cinema'), 'Cinema 101');
+    await selectOption(await screen.findByLabelText('Screening'), /Show 101/);
+    expect(screen.getByLabelText('Screening')).toHaveTextContent(/Show 101/);
   });
 
   it('notes the preview reflects saved data while the form is dirty', async () => {

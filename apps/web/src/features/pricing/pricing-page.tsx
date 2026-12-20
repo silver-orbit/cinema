@@ -3,7 +3,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useListCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
+import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { useListPriceLists } from '@/api/generated/endpoints/pricing/pricing';
 import type { PriceList } from '@/api/generated/model';
 import { DataTable } from '@/components/data-table/data-table';
@@ -75,8 +75,8 @@ export function PricingPage() {
     setSearchParams(serializePricingParams({ ...query, ...patch }), { replace });
   };
 
-  const cinemasQuery = useListCinemas({ limit: 100 });
-  const cinemas = cinemasQuery.data?.data ?? [];
+  const cinemasQuery = useAllCinemas();
+  const cinemas = cinemasQuery.data ?? [];
   const cinemaName = (id: string) => cinemas.find((c) => c.id === id)?.name ?? `${id.slice(0, 8)}…`;
 
   const listQuery = useListPriceLists(apiParams, {
