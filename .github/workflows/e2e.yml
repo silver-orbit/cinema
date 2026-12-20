@@ -28,7 +28,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Generate throwaway secrets
         run: |
-          # Everything is generated per run; nothing real is needed for the fake PayOS adapter.
+          # Everything is generated per run; nothing real is needed for the local mock provider.
           {
             echo "API_JWT_SECRET=$(openssl rand -hex 32)"
             echo "API_AUTH_OTP_SECRET=$(openssl rand -hex 32)"

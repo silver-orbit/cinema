@@ -1,3 +1,4 @@
+import { confirmViaUi } from './support/checkout';
 import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { formatCurrency, formatTime } from '../src/lib/format';
@@ -364,7 +365,7 @@ test.describe('guest booking smoke', () => {
     );
   });
 
-  test('[real api] confirming the order returns the fake PayOS checkout link', async ({
+  test('[real api] confirming the order returns the mock checkout link', async ({
     page,
     context,
   }) => {
@@ -374,18 +375,12 @@ test.describe('guest booking smoke', () => {
     await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
     const receipt = await submitCreateOrder(page, context);
 
-    // Never follow the (fake) PayOS navigation; just observe it.
-    const payosRequest = page.waitForRequest('https://pay.payos.vn/**');
-    await context.route('https://pay.payos.vn/**', (route) => route.abort());
-    await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
-    const req = await payosRequest;
-    expect(req.url()).toContain('fake_');
+    await confirmViaUi(page, receipt.orderId);
 
     const order = await checkoutApi(context, receipt.orderId);
     expect(order.status).toBe('pending_payment');
     expect(order.paymentExpiresAt).not.toBeNull();
     await trackCreatedOrder(context, order);
-    await context.unroute('https://pay.payos.vn/**');
   });
 
   test('second guest hitting a taken seat keeps their data and can reseat', async ({
@@ -491,7 +486,6 @@ test.describe('guest booking smoke', () => {
       const receipt = await submitCreateOrder(page, context);
       const paymentUrl = `**/api/v1/orders/${receipt.orderId}/payment`;
 
-      await context.route('https://pay.payos.vn/**', (route) => route.abort());
       // The first confirm completes its server-side work; simulate the failure at the browser boundary.
       let first: PaymentResponse | null = null;
       await page.route(paymentUrl, async (route) => {
@@ -517,23 +511,10 @@ test.describe('guest booking smoke', () => {
       expect(first, 'first confirm response should be captured').not.toBeNull();
       const firstLink = first!;
       await page.unroute(paymentUrl);
-      const retryLabel =
-        failure === 'lost response' ? 'Confirm & pay with PayOS' : 'Continue to PayOS';
-
-      // Retry reuses the existing payment link instead of creating a new one.
-      const retried = page.waitForResponse(
-        (r) =>
-          new URL(r.url()).pathname === `/api/v1/orders/${receipt.orderId}/payment` &&
-          r.request().method() === 'POST',
-      );
-      const payosRequest = page.waitForRequest('https://pay.payos.vn/**');
-      await page.getByRole('button', { name: retryLabel }).click();
-      const retryBody = (await (await retried).json()) as Envelope<PaymentResponse>;
-      expect(retryBody.data.paymentId).toBe(firstLink.paymentId);
-      expect(retryBody.data.checkoutUrl).toBe(firstLink.checkoutUrl);
-      expect(retryBody.data.paymentExpiresAt).toBe(firstLink.paymentExpiresAt);
-      expect((await payosRequest).url()).toContain('fake_');
-
+      const retry = await confirmViaUi(page, receipt.orderId, {
+        retry: failure !== 'lost response',
+      });
+      expect(retry).toEqual(firstLink);
       const order = await checkoutApi(context, receipt.orderId);
       expect(order.status).toBe('pending_payment');
       expect(order.paymentExpiresAt).toBe(firstLink.paymentExpiresAt);
@@ -566,19 +547,10 @@ test.describe('guest booking smoke', () => {
         }
       }
     });
-    await context.route('https://pay.payos.vn/**', (route) => route.abort());
-    await Promise.all([
-      page.waitForRequest('https://pay.payos.vn/**'),
-      page.getByRole('button', { name: 'Confirm & pay with PayOS' }).dblclick(),
-    ]);
-
-    // The aborted navigation stalls the document — reload before confirming again.
+    const first = await confirmViaUi(page, receipt.orderId, { doubleClick: true });
     await page.goto(`/checkout/${receipt.orderId}`);
-    // Second confirm from the pending_payment phase posts again and reuses the link.
-    await Promise.all([
-      page.waitForRequest('https://pay.payos.vn/**'),
-      page.getByRole('button', { name: 'Continue to PayOS' }).click(),
-    ]);
+    const second = await confirmViaUi(page, receipt.orderId, { retry: true });
+    expect(second).toEqual(first);
     await expect.poll(() => payments.length, { timeout: 5_000 }).toBe(2);
     expect(paymentStatuses.every((s) => s >= 200 && s < 300)).toBe(true);
 

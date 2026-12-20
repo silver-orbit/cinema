@@ -10,3 +10,6 @@ package-lock.json
 # Generated
 apps/*/openapi.json
 apps/web/src/api/generated/
+apps/web/playwright-report/
+apps/web/test-results/
+apps/web/e2e/.run-state.json

@@ -235,11 +235,11 @@ Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm
 
 ## Smoke test đặt vé guest (e2e)
 
-Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận PayOS. Payment dùng `PAYOS_ADAPTER=fake`. Hai ca lỗi mạng thay đổi phản hồi mà trình duyệt nhận được. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
+Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận thanh toán. Payment dùng `PAYMENT_PROVIDER=mock`. Hai ca lỗi mạng thay đổi phản hồi mà trình duyệt nhận được. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
 
 ### Chạy local
 
-Cần API (3000), payment (3001, `PAYOS_ADAPTER=fake`) và web (5173) đang chạy, cùng tài khoản admin trong seed:
+Cần API (3000), payment (3001, `PAYMENT_PROVIDER=mock`) và web (5173) đang chạy, cùng tài khoản admin trong seed:
 
 ```bash
 E2E_ADMIN_EMAIL=admin@cinema.local E2E_ADMIN_PASSWORD=... npm run e2e:smoke
@@ -252,7 +252,7 @@ Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `
 - Chỉ đặt `E2E_REDIS_URL` khi API và suite dùng chung một Redis dành riêng cho E2E. Đặt thêm `E2E_ISOLATED_REDIS=1` để cho phép xóa toàn bộ counter `api:rl:orders-*` trước mỗi test như trong CI. Nếu bỏ cả hai biến, suite có thể gặp giới hạn 10 đơn/5 phút/IP.
 - Postgres (`e2e/support/db.ts`): dịch mốc thời gian server không thể tạo qua HTTP (sales close và hạn giữ ghế có cửa sổ tối thiểu). Thiếu `E2E_DATABASE_URL`: test `[db fixture]` bị skip local, fail trên CI.
 
-Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout fake.
+Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/model/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout theo phản hồi từ Core và ID giao dịch mock.
 
 Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất — chạy được lặp lại, idempotent. Report HTML ở `apps/web/playwright-report`.
 
@@ -262,4 +262,4 @@ Mỗi lần chạy cũng tạo một suất published thứ hai (~4 giờ sau su
 
 ### CI
 
-Workflow `.github/workflows/e2e.yml` chạy khi PR vào `develop` đổi `apps/web/e2e/**`, `playwright.config.ts`, `docker/**` hoặc chính workflow (hoặc `workflow_dispatch`). Job dựng stack bằng `docker compose -f docker/compose.yaml up -d --build --wait` với secret sinh ngẫu nhiên, payment chạy adapter fake (mặc định `PAYOS_ADAPTER:-fake` trong compose; set `PAYOS_ADAPTER=payos` + 3 khóa PayOS để dùng cổng thật), rồi `npm run e2e:smoke` với `E2E_BASE_URL=http://localhost:8080`. Report và trace upload làm artifact; `down -v` luôn chạy.
+Workflow `.github/workflows/e2e.yml` chạy khi PR vào `develop` đổi `apps/web/e2e/**`, `playwright.config.ts`, `docker/**` hoặc chính workflow (hoặc `workflow_dispatch`). Job dựng stack bằng `docker compose -f docker/compose.yaml up -d --build --wait` với secret sinh ngẫu nhiên, Payment dùng `PAYMENT_PROVIDER=mock`, rồi `npm run e2e:smoke` với `E2E_BASE_URL=http://localhost:8080`. Report và trace upload làm artifact; `down -v` luôn chạy.
