@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { z } from 'zod';
 import { ArrowLeft, X } from 'lucide-react';
 import {
   useGetCatalogShowtime,
@@ -37,11 +38,15 @@ function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
+function isGoneOrForbidden(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 403);
+}
+
 function orderEditable(order: CheckoutResponseData | undefined, showtimeId: string) {
   if (!order) return false;
   return (
     order.status === 'pending' &&
-    order.screening.showtimeId === showtimeId &&
+    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
     new Date(order.expiresAt).getTime() > Date.now()
   );
 }
@@ -74,10 +79,13 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   });
   const showtime = showtimeQuery.data?.data;
 
+  const orderIdValid = orderId === null || z.uuid().safeParse(orderId).success;
   const orderQuery = useGetOrderCheckout(orderId ?? '', {
     query: {
-      enabled: editMode && sessionStatus !== 'loading' && Boolean(id),
+      enabled: editMode && orderIdValid && sessionStatus !== 'loading' && Boolean(id),
       retry: false,
+      staleTime: 0,
+      refetchOnMount: 'always',
     },
   });
   const order = orderQuery.data?.data;
@@ -97,7 +105,9 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     query: {
       enabled: Boolean(id) && showtimeQuery.isSuccess,
       retry: false,
-      refetchOnWindowFocus: true,
+      staleTime: 0,
+      refetchOnMount: 'always',
+      refetchOnWindowFocus: 'always',
       refetchInterval: (query) => {
         const data = query.state.data?.data;
         if (!data || !showtime?.isOnSale || pricesFailed) return false;
@@ -108,15 +118,18 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   });
   const seats = seatsQuery.data?.data;
 
-  const readOnly = !showtime?.isOnSale || pricesFailed || (editMode && !editable);
+  const readOnly =
+    !showtime?.isOnSale || pricesFailed || seatsQuery.isError || (editMode && !editable);
 
   // selection === null until the initial source is known (own seats in edit
   // mode, restored draft otherwise). Set during render — one-time only.
   const [selection, setSelection] = useState<Set<string> | null>(null);
   if (selection === null) {
-    if (editMode && orderQuery.isSuccess) {
+    if (editMode && !orderIdValid) {
+      setSelection(new Set());
+    } else if (editMode && orderQuery.isSuccess) {
       setSelection(new Set(ownSeatIds));
-    } else if (editMode && orderQuery.isError) {
+    } else if (editMode && orderQuery.isError && isGoneOrForbidden(orderQuery.error)) {
       setSelection(new Set());
     } else if (!editMode) {
       const draft = readSeatDraft(id);
@@ -126,19 +139,31 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   }
 
   const [maxHint, setMaxHint] = useState(false);
-  const [dismissedLost, setDismissedLost] = useState<Set<string>>(new Set());
+  const [lostNotice, setLostNotice] = useState<string[]>([]);
+  const [now] = useState(() => Date.now());
 
   const effective = useMemo(
     () => effectiveSelection(selection ?? EMPTY_SET, seats?.seats ?? [], prices, ownSeatIds),
     [selection, seats, prices, ownSeatIds],
   );
-  const lostSeats = useMemo(() => {
-    if (!selection) return [] as string[];
-    const byId = new Map((seats?.seats ?? []).map((s) => [s.id, s]));
-    return [...selection]
-      .filter((sid) => !effective.has(sid) && !dismissedLost.has(sid))
-      .map((sid) => byId.get(sid)?.seatCode ?? sid);
-  }, [selection, effective, seats, dismissedLost]);
+
+  const inventoryReady =
+    seatsQuery.isSuccess && pricesQuery.isSuccess && (!editMode || orderQuery.isSuccess);
+
+  // Once the full inventory is known, drop seats that became unselectable and
+  // report their codes — a seat freed again later is NOT auto-reselected.
+  // Render-time adjustment: after the update `lost` is empty, so it cannot loop.
+  if (inventoryReady && selection !== null) {
+    const lost = [...selection].filter((sid) => !effective.has(sid));
+    if (lost.length > 0) {
+      const byId = new Map((seats?.seats ?? []).map((s) => [s.id, s]));
+      const known = lost.map((sid) => byId.get(sid)?.seatCode).filter(Boolean) as string[];
+      const unknown = lost.length - known.length;
+      const parts = [...known, ...(unknown ? [`${unknown} seat${unknown === 1 ? '' : 's'}`] : [])];
+      setSelection(new Set(effective));
+      setLostNotice((prev) => [...prev, ...parts]);
+    }
+  }
 
   const violations = useMemo(
     () => orphanViolations(seats?.seats ?? [], prices, effective, ownSeatIds),
@@ -152,27 +177,20 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   const toggle = (seatId: string) => {
     const seat = seats?.seats.find((s) => s.id === seatId);
     if (!seat || !isSelectable(seat, prices, ownSeatIds, readOnly)) return;
-    setDismissedLost((prev) => {
-      if (!prev.has(seatId)) return prev;
-      const next = new Set(prev);
+    const next = effectiveSelection(selection ?? EMPTY_SET, seats?.seats ?? [], prices, ownSeatIds);
+    if (next.has(seatId)) {
       next.delete(seatId);
-      return next;
-    });
-    setSelection((prev) => {
-      const pruned = effectiveSelection(prev ?? EMPTY_SET, seats?.seats ?? [], prices, ownSeatIds);
-      if (pruned.has(seatId)) {
-        pruned.delete(seatId);
-        setMaxHint(false);
-        return pruned;
-      }
-      if (pruned.size >= MAX_ORDER_SEATS) {
-        setMaxHint(true);
-        return pruned;
-      }
       setMaxHint(false);
-      pruned.add(seatId);
-      return pruned;
-    });
+      setSelection(next);
+      return;
+    }
+    if (next.size >= MAX_ORDER_SEATS) {
+      setMaxHint(true);
+      return;
+    }
+    next.add(seatId);
+    setMaxHint(false);
+    setSelection(next);
   };
 
   const total = estimateTotal(effective, seats?.seats ?? [], prices);
@@ -317,28 +335,32 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
           </p>
         </div>
 
-        {lostSeats.length > 0 && (
+        {editMode && !orderIdValid && (
+          <Alert>
+            <AlertDescription>
+              This edit link is invalid.{' '}
+              <Link to="/showtimes" className="font-medium underline">
+                Browse showtimes
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {lostNotice.length > 0 && (
           <Alert variant="error">
             <AlertDescription className="flex items-center justify-between gap-3">
               <span>
-                {lostSeats.length === 1
-                  ? `Seat ${lostSeats[0]} is no longer available and was removed from your selection.`
-                  : `Seats ${lostSeats.join(', ')} are no longer available and were removed from your selection.`}
+                {lostNotice.length === 1 && lostNotice[0] === '1 seat'
+                  ? 'A seat is no longer available and was removed from your selection.'
+                  : lostNotice.length === 1
+                    ? `Seat ${lostNotice[0]} is no longer available and was removed from your selection.`
+                    : `Seats ${lostNotice.join(', ')} are no longer available and were removed from your selection.`}
               </span>
               <button
                 type="button"
                 aria-label="Dismiss"
                 className="shrink-0 rounded p-1 hover:bg-white/10"
-                onClick={() => {
-                  setDismissedLost(
-                    (prev) =>
-                      new Set([
-                        ...prev,
-                        ...[...(selection ?? [])].filter((sid) => !effective.has(sid)),
-                      ]),
-                  );
-                  setSelection(new Set(effective));
-                }}
+                onClick={() => setLostNotice([])}
               >
                 <X className="size-4" />
               </button>
@@ -350,19 +372,40 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
           <Alert>
             <AlertDescription>
               This order can no longer be changed.{' '}
-              <Link to={`/checkout/${orderId}`} className="font-medium underline">
+              <Link
+                to={`/checkout/${encodeURIComponent(orderId ?? '')}`}
+                className="font-medium underline"
+              >
                 Go to checkout
               </Link>
             </AlertDescription>
           </Alert>
         )}
-        {editMode && orderQuery.isError && (
+        {editMode && orderQuery.isError && isGoneOrForbidden(orderQuery.error) && (
           <Alert>
             <AlertDescription>
               This order can no longer be changed.{' '}
-              <Link to={`/checkout/${orderId}`} className="font-medium underline">
+              <Link
+                to={`/checkout/${encodeURIComponent(orderId ?? '')}`}
+                className="font-medium underline"
+              >
                 Go to checkout
               </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+        {editMode && orderQuery.isError && !isGoneOrForbidden(orderQuery.error) && (
+          <Alert variant="error">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              <span>{getErrorMessage(orderQuery.error)}</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={orderQuery.isFetching}
+                onClick={() => void orderQuery.refetch()}
+              >
+                Try again
+              </Button>
             </AlertDescription>
           </Alert>
         )}
@@ -370,7 +413,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         {!showtime!.isOnSale && (
           <Alert>
             <AlertDescription>
-              {showtime!.salesOpenAt
+              {showtime!.salesOpenAt && Date.parse(showtime!.salesOpenAt) > now
                 ? `Ticket sales open at ${formatDate(showtime!.salesOpenAt)} ${formatTime(showtime!.salesOpenAt)}.`
                 : 'Ticket sales are closed for this showtime.'}
             </AlertDescription>
@@ -379,9 +422,11 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <section>
-            {seatsQuery.isPending ? (
+            {seatsQuery.isPending ||
+            pricesQuery.isPending ||
+            (editMode && orderIdValid && orderQuery.isPending) ? (
               <Skeleton className="h-64 w-full" />
-            ) : seatsQuery.isError ? (
+            ) : seatsQuery.isError && !seats ? (
               <div className="space-y-3">
                 {isNotFound(seatsQuery.error) ? (
                   <Alert>
@@ -405,6 +450,32 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
               </div>
             ) : (
               <>
+                {seatsQuery.isError &&
+                  (isNotFound(seatsQuery.error) ? (
+                    <Alert className="mb-4">
+                      <AlertDescription>
+                        This showtime is not available.{' '}
+                        <Link to="/showtimes" className="font-medium underline">
+                          Browse showtimes
+                        </Link>
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <Alert variant="error" className="mb-4">
+                      <AlertDescription className="flex items-center justify-between gap-3">
+                        <span>{getErrorMessage(seatsQuery.error)}</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={seatsQuery.isFetching}
+                          onClick={() => void seatsQuery.refetch()}
+                        >
+                          Try again
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  ))}
+
                 {pricesFailed && (
                   <Alert variant="error" className="mb-4">
                     <AlertDescription className="flex items-center justify-between gap-3">
@@ -429,7 +500,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                 )}
 
                 {orphanCodes.length > 0 && (
-                  <Alert className="mb-4" role="alert">
+                  <Alert variant="warning" className="mb-4">
                     <AlertDescription>
                       {orphanCodes.length === 1
                         ? `Seat ${orphanCodes[0]} would be left empty on its own. Choose another seat or include ${orphanCodes[0]}.`
@@ -478,7 +549,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                         (s) => s.availability === 'available' && prices.has(s.seatTypeCode),
                       ).length
                     }{' '}
-                    / {seats!.capacity}
+                    / {seats!.seats.length}
                   </span>
                 </div>
               </>

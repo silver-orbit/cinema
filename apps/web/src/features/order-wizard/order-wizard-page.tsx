@@ -20,6 +20,7 @@ import {
 import type { CheckoutResponseData } from '@/api/generated/model';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
+import { wizardErrorMessage } from './order-wizard.errors';
 import { Container, headerOffset } from '@/components/layout/container';
 import { AgeBadge, isAgeRating } from '@/components/movie';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -316,13 +317,13 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     }
     if (isOrderError(error, 'ORDER.EXPIRED') || isOrderError(error, 'ORDER.INVALID_STATUS')) {
       setActionError({
-        message: getErrorMessage(error),
+        message: wizardErrorMessage(error),
         checkoutOrderId: input?.orderId,
       });
       return true;
     }
     if (isOrderError(error, 'ORDER.INVALID_SEAT')) {
-      setActionError({ message: getErrorMessage(error), changeSeats: true });
+      setActionError({ message: wizardErrorMessage(error), changeSeats: true });
       return true;
     }
     const fields = toFieldErrors(error);
@@ -331,7 +332,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         name: fields['contact.name'] ?? fields.name,
         email: fields['contact.email'] ?? fields.email,
       });
-      setActionError({ message: getErrorMessage(error) });
+      setActionError({ message: wizardErrorMessage(error) });
       return true;
     }
     return false;
@@ -344,7 +345,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         guestSessionStarted.current = true;
       }
     } catch (error) {
-      setActionError({ message: getErrorMessage(error) });
+      setActionError({ message: wizardErrorMessage(error) });
       return;
     }
     let payload;
@@ -401,7 +402,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       navigate(`/checkout/${orderId}`);
     } catch (error) {
       if (!handleOrderError(error)) {
-        setActionError({ message: getErrorMessage(error) });
+        setActionError({ message: wizardErrorMessage(error) });
       }
     }
   };
@@ -424,7 +425,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       navigate(`/checkout/${input.orderId}`);
     } catch (error) {
       if (!handleOrderError(error)) {
-        setActionError({ message: getErrorMessage(error) });
+        setActionError({ message: wizardErrorMessage(error) });
       }
     }
   };

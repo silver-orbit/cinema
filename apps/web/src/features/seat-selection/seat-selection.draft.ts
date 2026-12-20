@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { MAX_ORDER_SEATS } from '@repo/contracts';
 
 const draftSchema = z.object({
   showtimeId: z.uuid(),
-  seatIds: z.array(z.uuid()),
+  seatIds: z.array(z.uuid()).max(MAX_ORDER_SEATS),
   orderId: z.uuid().optional(),
   version: z.number().int().nonnegative().optional(),
   concessions: z

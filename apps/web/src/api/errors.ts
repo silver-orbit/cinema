@@ -15,6 +15,9 @@ const MESSAGES: Record<string, string> = {
   [COMMON_ERROR_CODE.TOO_MANY_REQUESTS]: 'Too many requests. Wait a moment and try again.',
   [COMMON_ERROR_CODE.SERVICE_UNAVAILABLE]:
     'The service is temporarily unavailable. Please try again later.',
+  [COMMON_ERROR_CODE.GATEWAY_TIMEOUT]:
+    'The payment gateway timed out. Refresh your order status before trying again.',
+  [COMMON_ERROR_CODE.TIMEOUT]: 'The request timed out. Please try again.',
   [ErrorCode.AUTHOTP_INVALID]: 'The code is invalid or expired. Please try again.',
   [ErrorCode.AUTHOTP_ATTEMPTS_EXCEEDED]:
     'Too many incorrect attempts. Request a new code and try again.',
@@ -99,21 +102,31 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.MOVIE_VERSIONLAST_ACTIVE]: 'A published movie must keep at least one active version.',
   [ErrorCode.MOVIESCHEDULED]:
     'Cancel or finish running and upcoming screenings before completing this action.',
-  [ErrorCode.ORDERNOT_FOUND]: 'This order no longer exists.',
-  [ErrorCode.ORDERSEAT_UNAVAILABLE]: 'Some selected seats are no longer available.',
-  [ErrorCode.ORDERCONCESSION_UNAVAILABLE]: 'A concession is no longer available at this cinema.',
-  [ErrorCode.ORDERALREADY_OPEN]: 'You already have an open order for this showtime.',
+  [ErrorCode.ORDERNOT_FOUND]: 'This order could not be found or belongs to another session.',
+  [ErrorCode.ORDERGUEST_SESSION_REQUIRED]:
+    'Your checkout session is missing or expired. Please start from seat selection again.',
+  [ErrorCode.ORDERSEAT_UNAVAILABLE]:
+    'One or more selected seats are no longer available. Reloading your bill.',
+  [ErrorCode.ORDERALREADY_OPEN]: 'You already have an open order for this screening.',
   [ErrorCode.ORDERIDEMPOTENCY_CONFLICT]:
-    'This request conflicts with an earlier one. Please submit again.',
-  [ErrorCode.ORDERGUEST_SESSION_REQUIRED]: 'Your session expired. Please try again.',
-  [ErrorCode.ORDERINVALID_SEAT]: 'Select seats that are available for this showtime.',
-  [ErrorCode.ORDERINVALID_STATUS]: 'This order can no longer be changed.',
-  [ErrorCode.ORDEREXPIRED]: 'This order has expired.',
-  [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales are closed for this showtime.',
-  [ErrorCode.ORDERINVALID_TOTAL]: 'The order total changed. Review it and try again.',
-  [ErrorCode.ORDERVERSION_CONFLICT]: 'Your order changed. Review it and confirm again.',
-  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'The payment window for this order has expired.',
-  [ErrorCode.ORDERPRICE_CHANGED]: 'Prices changed. Review your order and try again.',
+    'This request conflicts with an earlier submission. Reloading your bill.',
+  [ErrorCode.ORDERVERSION_CONFLICT]:
+    'This order was updated elsewhere. Reloading your latest bill.',
+  [ErrorCode.ORDERINVALID_STATUS]:
+    'This order can no longer be changed or paid in its current status. Reloading your bill.',
+  [ErrorCode.ORDERPRICE_CHANGED]:
+    'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+  [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
+  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'This payment link has expired. Reloading your order status.',
+  [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
+  [ErrorCode.ORDERINVALID_SEAT]:
+    'One or more selected seats are no longer valid for this screening.',
+  [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
+    'One or more selected concessions are no longer available.',
+  [ErrorCode.ORDERINVALID_TOTAL]: 'Orders with a 0 ₫ total cannot proceed to online payment.',
+  'PAYMENT.AMOUNT_MISMATCH':
+    'The order total changed before payment could start. Reloading your latest bill.',
+  'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',
   [ErrorCode.PRICINGNO_MATCH]: 'Ticket prices are not available for this showtime.',
   [ErrorCode.SHOWTIMENOT_FOUND]: 'This showtime is not available.',
 };
@@ -130,7 +143,13 @@ export function getErrorMessage(error: unknown): string {
       const unit = error.retryAfterSeconds === 1 ? 'second' : 'seconds';
       return `Too many requests. Try again in ${error.retryAfterSeconds} ${unit}.`;
     }
-    return MESSAGES[error.code] ?? FALLBACK;
+    if (error.code in MESSAGES) return MESSAGES[error.code];
+    if (error.code.startsWith('PAYMENT.')) {
+      return error.status === 504
+        ? MESSAGES[COMMON_ERROR_CODE.GATEWAY_TIMEOUT]
+        : MESSAGES[COMMON_ERROR_CODE.SERVICE_UNAVAILABLE];
+    }
+    return FALLBACK;
   }
   return FALLBACK;
 }

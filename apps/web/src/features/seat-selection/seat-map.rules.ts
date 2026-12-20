@@ -25,11 +25,11 @@ export function seatState(
   ownSeatIds: ReadonlySet<string>,
   prices: PriceMap,
 ): SeatVisualState {
+  if (seat.availability === 'unavailable' || !prices.has(seat.seatTypeCode)) return 'unavailable';
+  if (seat.availability === 'sold') return 'sold';
   if (ownSeatIds.has(seat.id)) return selected.has(seat.id) ? 'own' : 'available';
   if (selected.has(seat.id)) return 'selected';
   if (seat.availability === 'held') return 'held';
-  if (seat.availability === 'sold') return 'sold';
-  if (seat.availability === 'unavailable' || !prices.has(seat.seatTypeCode)) return 'unavailable';
   return 'available';
 }
 
@@ -63,6 +63,7 @@ export function isSelectable(
 ): boolean {
   if (readOnly) return false;
   if (!prices.has(seat.seatTypeCode)) return false;
+  if (seat.availability === 'unavailable' || seat.availability === 'sold') return false;
   return seat.availability === 'available' || ownSeatIds.has(seat.id);
 }
 
@@ -169,12 +170,11 @@ function findOrphans(
   return orphans;
 }
 
-const EMPTY = new Set<string>();
-
 /**
  * Orphan violations introduced by the current selection: seats orphaned only
- * AFTER selecting. Gaps already present BEFORE (with nothing selected and own
- * seats treated as free) are never penalised.
+ * AFTER selecting. Gaps already present BEFORE are never penalised — in edit
+ * mode the order's own seats count as occupied in the baseline, so releasing
+ * them can flag an orphan that keeping them never would.
  */
 export function orphanViolations(
   seats: SeatMapSeat[],
@@ -184,7 +184,7 @@ export function orphanViolations(
 ): Set<string> {
   const after = findOrphans(seats, prices, selected, ownSeatIds);
   if (!after.size) return after;
-  const before = findOrphans(seats, prices, EMPTY, ownSeatIds);
+  const before = findOrphans(seats, prices, ownSeatIds, ownSeatIds);
   const violations = new Set<string>();
   for (const id of after) {
     if (!before.has(id)) violations.add(id);

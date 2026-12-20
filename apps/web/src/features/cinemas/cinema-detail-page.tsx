@@ -11,6 +11,7 @@ import {
   OctagonXIcon,
   PauseCircleIcon,
   PlayCircleIcon,
+  PopcornIcon,
   RotateCwIcon,
   Trash2Icon,
 } from 'lucide-react';
@@ -67,6 +68,7 @@ export function CinemaDetailPage() {
   const { user } = useSession();
 
   const canManage = !!user && can(user.role, 'cinemas:manage');
+  const canReadConcessions = !!user && can(user.role, 'concessions:read');
   const validId = isUuid(id);
   const returnTo = sanitizeCinemasReturnTo(
     (location.state as { returnTo?: unknown } | null)?.returnTo,
@@ -139,6 +141,8 @@ export function CinemaDetailPage() {
           key={cinema.id}
           cinema={cinema}
           canManage={canManage}
+          canReadConcessions={canReadConcessions}
+          returnTo={returnTo}
           onDeleted={() => {
             void navigate(returnTo, { replace: true });
           }}
@@ -151,10 +155,14 @@ export function CinemaDetailPage() {
 function CinemaDetailEditor({
   cinema,
   canManage,
+  canReadConcessions,
+  returnTo,
   onDeleted,
 }: {
   cinema: CinemaAdmin;
   canManage: boolean;
+  canReadConcessions: boolean;
+  returnTo: string;
   onDeleted: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -329,6 +337,14 @@ function CinemaDetailEditor({
               Manage rooms
             </Link>
           </Button>
+          {canReadConcessions ? (
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/admin/cinemas/${cinema.id}/concessions`} state={{ returnTo }}>
+                <PopcornIcon className="size-4" aria-hidden="true" />
+                Concessions
+              </Link>
+            </Button>
+          ) : null}
 
           {canManage &&
           (cinema.status === CinemaAdminStatus.draft ||
