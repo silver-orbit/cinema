@@ -92,8 +92,12 @@ services:
       CORS_ORIGINS: http://localhost:8080,http://localhost:5173
       JWT_SECRET: ${API_JWT_SECRET:-}
       AUTH_OTP_SECRET: ${API_AUTH_OTP_SECRET:-}
+      JOBS_ENABLED: ${API_JOBS_ENABLED:-true}
+      ORDER_EXPIRATION_INTERVAL_MS: ${API_ORDER_EXPIRATION_INTERVAL_MS:-15000}
+      ORDER_EXPIRATION_BATCH_SIZE: ${API_ORDER_EXPIRATION_BATCH_SIZE:-50}
       SERVICE_PRIVATE_KEY: ${API_SERVICE_PRIVATE_KEY:-}
       NOTIFICATION_URL: http://notification:3002/api/v1
+      PAYMENT_URL: http://payment:3001/api/v1
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Admin}
@@ -106,9 +110,13 @@ services:
       dockerfile: apps/payment/Dockerfile
     environment:
       PORT: 3001
+      NODE_ENV: development
+      API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
+      PAYMENT_PROVIDER: mock
+      MOCK_CHECKOUT_BASE_URL: http://localhost:3001
       DATABASE_URL: postgres://payment:${PAYMENT_DB_PASSWORD:-payment}@postgres:5432/${POSTGRES_DB:-cinema}
     ports:
-      - '3001:3001'
+      - '127.0.0.1:3001:3001'
 
   notification:
     <<: *backend

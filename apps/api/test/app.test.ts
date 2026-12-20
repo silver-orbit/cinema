@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { REQUEST_ID_HEADER } from '@repo/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from './helpers';
+import { createTestApp } from '@test/support/helpers';
 
 const app = createTestApp();
 
@@ -104,14 +105,61 @@ describe('app', () => {
       '/auth/register',
       '/auth/verify-email',
       '/auth/verify-email/resend',
+      '/catalog/cinemas',
+      '/catalog/cinemas/{id}/concessions',
+      '/catalog/cinemas/{slug}',
+      '/catalog/movies',
+      '/catalog/movies/suggestions',
+      '/catalog/movies/{slug}',
+      '/catalog/showtimes',
+      '/catalog/showtimes/{id}',
+      '/catalog/showtimes/{id}/prices',
+      '/catalog/showtimes/{id}/seats',
+      '/cinemas',
+      '/cinemas/{id}',
+      '/cinemas/{id}/concessions',
+      '/cinemas/{id}/concessions/{concessionId}',
+      '/cinemas/{id}/rooms',
+      '/concessions',
+      '/concessions/{id}',
       '/me',
       '/me/email',
       '/me/email/confirm',
       '/me/sessions',
       '/me/sessions/{id}',
+      '/movie-imports/tmdb',
+      '/movie-imports/tmdb/{tmdbId}',
+      '/movie-versions/{id}',
+      '/movies',
+      '/movies/{id}',
+      '/movies/{id}/archive',
+      '/movies/{id}/publish',
+      '/movies/{id}/versions',
+      '/orders',
+      '/orders/guest-session',
+      '/orders/{id}',
+      '/orders/{id}/payment',
+      '/price-lists',
+      '/price-lists/{id}',
+      '/room-layouts/{id}',
+      '/rooms/{id}',
+      '/rooms/{id}/layout-draft',
+      '/rooms/{id}/layout-draft/copy',
+      '/rooms/{id}/layout-draft/publish',
+      '/rooms/{id}/layouts',
+      '/seat-types',
+      '/seat-types/{code}',
+      '/seats/{id}/status',
+      '/showtimes',
+      '/showtimes/{id}',
+      '/showtimes/{id}/cancel',
+      '/showtimes/{id}/prices',
+      '/showtimes/{id}/publish',
+      '/showtimes/{id}/sales-window',
       '/users',
       '/users/{id}',
       '/users/{id}/ban',
+      '/users/{id}/cinema',
       '/users/{id}/password',
       '/users/{id}/role',
       '/users/{id}/unban',
@@ -120,6 +168,13 @@ describe('app', () => {
       operationId: 'login',
       security: [],
     });
+    // subtitleLanguageCode accepts null ("remove subtitles") — nullable must survive into the doc.
+    for (const name of ['CreateMovieVersionRequest', 'UpdateMovieVersionRequest']) {
+      expect(res.body.components.schemas[name].properties.subtitleLanguageCode.type).toEqual([
+        'string',
+        'null',
+      ]);
+    }
     expect(res.body.paths['/auth/login'].post.responses['200'].headers).toHaveProperty(
       'Set-Cookie',
     );
@@ -155,5 +210,26 @@ describe('app', () => {
       security: [{ bearerAuth: [] }],
     });
     expect(res.body.paths['/users'].get.responses).toHaveProperty('403');
+  });
+});
+
+describe('CORS response headers', () => {
+  const origin = 'https://web.example';
+  const app = createTestApp({ env: { CORS_ORIGINS: origin } });
+
+  it('exposes the request ID and Retry-After for allowed origins with credentials', async () => {
+    const res = await request(app).get('/health').set('origin', origin);
+
+    expect(res.headers['access-control-allow-origin']).toBe(origin);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+    const exposed = res.headers['access-control-expose-headers'].toLowerCase().split(/\s*,\s*/);
+    expect(new Set(exposed)).toEqual(new Set([REQUEST_ID_HEADER, 'retry-after']));
+    expect(res.headers[REQUEST_ID_HEADER]).toBeDefined();
+  });
+
+  it('does not grant access to another origin', async () => {
+    const res = await request(app).get('/health').set('origin', 'https://other.example');
+
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

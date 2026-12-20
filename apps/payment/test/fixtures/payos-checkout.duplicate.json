@@ -1,0 +1,35 @@
+{
+  "request": {
+    "orderId": "0194f0c2-7e3a-7b8a-9c1d-1234567890ad",
+    "amount": 180000,
+    "expiresAt": "2026-12-17T03:15:00.000Z"
+  },
+  "sameAmountResponse": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "data": {
+        "paymentId": "0194f0c2-8a11-7000-8000-abcdef123458",
+        "status": "pending",
+        "checkoutUrl": "https://pay.payos.vn/web/fake_1000000000002"
+      },
+      "message": "OK",
+      "timestamp": "2026-12-17T03:00:01.000Z"
+    }
+  },
+  "amountMismatchRequest": {
+    "orderId": "0194f0c2-7e3a-7b8a-9c1d-1234567890ad",
+    "amount": 190000,
+    "expiresAt": "2026-12-17T03:15:00.000Z"
+  },
+  "amountMismatchResponse": {
+    "status": 409,
+    "body": {
+      "success": false,
+      "code": "PAYMENT.AMOUNT_MISMATCH",
+      "message": "Payment amount does not match existing payment for order",
+      "requestId": "req-duplicate-mismatch-001",
+      "timestamp": "2026-12-17T03:00:02.000Z"
+    }
+  }
+}

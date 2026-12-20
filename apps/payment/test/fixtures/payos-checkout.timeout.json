@@ -1,0 +1,30 @@
+{
+  "request": {
+    "orderId": "0194f0c2-7e3a-7b8a-9c1d-1234567890ac",
+    "amount": 220000,
+    "expiresAt": "2026-12-17T03:15:00.000Z"
+  },
+  "response": {
+    "status": 504,
+    "body": {
+      "success": false,
+      "code": "GATEWAY_TIMEOUT",
+      "message": "Payment provider timed out",
+      "requestId": "req-timeout-001",
+      "timestamp": "2026-12-17T03:00:05.000Z"
+    }
+  },
+  "retryResolution": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "data": {
+        "paymentId": "0194f0c2-8a11-7000-8000-abcdef123457",
+        "status": "pending",
+        "checkoutUrl": "https://pay.payos.vn/web/payos_link_reconciled_001"
+      },
+      "message": "OK",
+      "timestamp": "2026-12-17T03:00:07.000Z"
+    }
+  }
+}

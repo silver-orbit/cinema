@@ -5,7 +5,7 @@ Mỗi app trong `apps/` là một npm workspace. Ba dịch vụ backend dùng ch
 | Ứng dụng | Công nghệ | Cổng trên máy | Vai trò |
 | --- | --- | --- | --- |
 | `api` | Express 5, TypeScript | 3000 | Auth, quản lý danh mục phim và rạp, suất chiếu, giá vé, đặt vé và báo cáo |
-| `payment` | Express 5, TypeScript | 3001 | Xử lý thanh toán và gửi kết quả về API |
+| `payment` | Express 5, TypeScript | 3001 | Tạo và đối soát giao dịch qua PayOS hoặc mock local |
 | `notification` | Express 5, TypeScript | 3002 | Xử lý thông báo và gửi email |
 | `web` | React, Vite, TypeScript | 5173 với Vite, 8080 với Docker | Giao diện đặt vé, gọi API qua `/api` |
 
@@ -19,9 +19,9 @@ Các dịch vụ dùng REST API với dữ liệu dạng JSON.
 
 | Luồng | Auth |
 | --- | --- |
-| `api → payment` | Dùng API key và chữ ký HMAC |
-| `payment → api` | Dùng webhook có chữ ký. API chỉ chấp nhận webhook nếu thời gian gửi lệch tối đa 5 phút |
-| `api → notification` | Dùng token Ed25519 ngắn hạn có `aud` và `scope` |
+| `api → payment` | Bearer Ed25519 với `aud=payment` và `scope=payments:create` |
+| `payment → api` | Webhook có chữ ký dự kiến ở sprint sau |
+| `api → notification` | Bearer Ed25519 với `aud=notification` và `scope=emails:send` |
 
 Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần dữ liệu thì gọi API. Mỗi service có một schema cùng tên (`api`, `payment`, `notification`) và một user Postgres chỉ có quyền trên schema của mình. Xem [Docker](../infra/docker.md#database) và [bản đồ nghiệp vụ](../feature/README.md).
 
@@ -31,7 +31,7 @@ Sơ đồ dưới đây mô tả kiến trúc đích, gồm các luồng tích h
 flowchart LR
   Web["web"] --> API["api"]
   API --> Payment["payment"]
-  Payment -->|"Webhook"| API
+  Payment -.->|"Webhook dự kiến"| API
   API --> Notify["notification"]
   API --> Postgres["Postgres"]
   Payment --> Postgres

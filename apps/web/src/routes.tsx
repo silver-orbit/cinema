@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { PageLoading } from '@/components/page-loading';
 import { AccountLoading } from '@/features/account/account-loading';
+import { adminEntryPermissions, adminModules, adminRoutes } from '@/features/admin/admin-modules';
 import { RequireAuth } from '@/features/auth/require-auth';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
@@ -22,6 +23,20 @@ export const routes: RouteObject[] = [
           {
             index: true,
             lazy: () => import('@/features/public/home').then((m) => ({ Component: m.Home })),
+          },
+          {
+            path: 'cinemas',
+            lazy: () =>
+              import('@/features/public/cinemas-page').then((m) => ({
+                Component: m.CinemasPage,
+              })),
+          },
+          {
+            path: 'cinemas/:slug',
+            lazy: () =>
+              import('@/features/public/cinema-detail-page').then((m) => ({
+                Component: m.CinemaDetailPage,
+              })),
           },
           {
             path: 'login',
@@ -75,6 +90,48 @@ export const routes: RouteObject[] = [
               },
             ],
           },
+          {
+            path: 'movies',
+            lazy: () =>
+              import('@/features/movies/movies-page').then((m) => ({
+                Component: m.MoviesPage,
+              })),
+          },
+          {
+            path: 'showtimes',
+            lazy: () =>
+              import('@/features/showtimes/showtimes-page').then((m) => ({
+                Component: m.ShowtimesPage,
+              })),
+          },
+          {
+            path: 'movies/:slug',
+            lazy: () =>
+              import('@/features/movies/public-movie-detail-page').then((m) => ({
+                Component: m.PublicMovieDetailPage,
+              })),
+          },
+          {
+            path: 'showtimes/:id/seats',
+            lazy: () =>
+              import('@/features/seat-selection/seat-selection-page').then((m) => ({
+                Component: m.SeatSelectionPage,
+              })),
+          },
+          {
+            path: 'showtimes/:id/concessions',
+            lazy: () =>
+              import('@/features/order-wizard/order-wizard-page').then((m) => ({
+                Component: m.OrderWizardPage,
+              })),
+          },
+          {
+            path: 'checkout/:orderId',
+            lazy: () =>
+              import('@/features/checkout/checkout-page').then((m) => ({
+                Component: m.CheckoutPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [
@@ -89,8 +146,32 @@ export const routes: RouteObject[] = [
         ],
       },
       {
-        element: <RequireAuth permission="users:read" />,
-        children: [{ path: '/admin', Component: AdminLayout }],
+        element: <RequireAuth anyPermission={adminEntryPermissions()} />,
+        children: [
+          {
+            path: '/admin',
+            Component: AdminLayout,
+            children: [
+              {
+                index: true,
+                lazy: () =>
+                  import('@/features/admin/admin-overview').then((m) => ({
+                    Component: m.AdminOverview,
+                  })),
+              },
+              ...adminModules.map((m) => ({
+                path: m.path,
+                element: <RequireAuth permission={m.permission} />,
+                children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
+              })),
+              ...adminRoutes.map((r) => ({
+                path: r.path,
+                element: <RequireAuth permission={r.permission} />,
+                children: [{ index: true, lazy: r.lazy }],
+              })),
+            ],
+          },
+        ],
       },
       {
         element: <RequireAuth roles={['staff', 'manager', 'admin']} />,

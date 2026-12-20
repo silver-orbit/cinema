@@ -2,6 +2,21 @@
 
 Ưu tiên unit test chạy được khi chưa khởi động Postgres hay Redis. Đặt test trong `test/` của workspace và đặt tên `it` bằng tiếng Anh, mô tả hành vi cần kiểm tra.
 
+## Cấu trúc test của API
+
+Trong `apps/api`, giữ nguyên đường dẫn từ `src/` sang `test/` và thêm hậu tố vào tên file. Unit, integration và e2e của cùng một phần nằm cạnh nhau. Ví dụ với `src/modules/users/http/me.routes.ts`:
+
+```text
+test/modules/users/http/
+  me.routes.test.ts
+  me.routes.int.test.ts
+  me.routes.e2e.test.ts
+```
+
+Khi một file route có nhiều luồng, thêm tên luồng trước hậu tố, ví dụ `admin-users.routes.ban.int.test.ts`. Test qua HTTP đặt trong `http/`, test gọi trực tiếp service đặt trong `services/`, test reader và repository đặt trong `model/`. Test migration và seed đặt trong `db/migrations/` và `db/seeds/`.
+
+Dùng `@/` cho mã nguồn và `@test/` cho mã trong `test/`. Helper dùng chung của API nằm ở `test/support/`, gồm `database.ts`, `helpers.ts`, `factories/` và `fakes/`.
+
 ## Nên kiểm tra gì?
 
 - Với service, kiểm tra kết quả và lỗi nghiệp vụ bằng repository giả trong bộ nhớ. Dùng mailer giả ghi các lần gửi vào mảng để kiểm tra người nhận và nội dung. Truyền `now()` cố định nếu service nhận đồng hồ từ bên ngoài, hoặc dùng `vi.useFakeTimers()` và `vi.setSystemTime()`, rồi khôi phục bằng `vi.useRealTimers()` trong `afterEach`.
@@ -12,15 +27,24 @@ Bỏ qua getter đơn giản, khai báo kiểu TypeScript, CSS trình bày và h
 
 ## Fixture và ví dụ
 
-Đặt factory như `makeUser()`, `makeSession()` trong `test/factories/` và fake dùng chung trong `test/fakes/`. Cho factory giá trị mặc định hợp lệ và chỉ ghi đè trường liên quan đến ca test.
+Trong API, đặt factory như `makeUser()`, `makeSession()` trong `test/support/factories/` và fake dùng chung trong `test/support/fakes/`. Cho factory giá trị mặc định hợp lệ và chỉ ghi đè trường liên quan đến ca test.
 
-Ví dụ [test UsersService](../../apps/api/test/users.service.test.ts) nạp người dùng mẫu vào repository giả rồi kiểm tra lỗi khi tìm ID chưa có.
+Ví dụ [test UsersService](../../apps/api/test/modules/users/services/users.service.test.ts) nạp người dùng mẫu vào repository giả rồi kiểm tra lỗi khi tìm ID chưa có.
 
 ```ts
 const repository = createFakeUsersRepository([makeUser()]);
 const service = new UsersService(repository as unknown as UsersRepository);
 await expect(service.get(unknownId)).rejects.toBeInstanceOf(UserNotFoundException);
 ```
+
+Với repository cần `.with(trx)`, dùng [transactionRepo](../../apps/api/test/support/fakes/transaction.ts). Truyền cùng đối tượng transaction mà DB giả đưa cho callback. Chỉ liệt kê các method được gọi ngoài transaction ở tham số thứ ba.
+
+```ts
+const rooms = transactionRepo(fakeTrx, roomsRepo, ['findById', 'listByCinema']);
+expect(rooms.with(fakeTrx)).toBe(roomsRepo);
+```
+
+Fake kiểm tra đúng transaction khi bind. Kiểm tra rollback và cạnh tranh bằng PostgreSQL trong integration test.
 
 Ví dụ [test component web](../../apps/web/test/render.test.tsx) truyền đường dẫn cho router rồi kiểm tra liên kết hiển thị.
 
@@ -33,8 +57,9 @@ expect(screen.getByRole('link', { name: 'Movies' })).toHaveAttribute('href', '/m
 
 | Tên file | Lệnh ở gốc repo | Dùng để |
 | --- | --- | --- |
-| `*.test.ts`, `*.test.tsx` (web) | `npm test` | Chạy unit test, gồm các test Supertest không cần Postgres hoặc Redis. Bỏ qua `*.int.test.ts` |
+| `*.test.ts`, `*.test.tsx` (web) | `npm test` | Chạy unit test, gồm các test Supertest không cần Postgres hoặc Redis. Bỏ qua `*.int.test.ts` và trong API bỏ qua cả `*.e2e.test.ts` |
 | `*.int.test.ts` | `npm run test:int` | Chạy test cần hạ tầng. Chạy `npm run docker:infra` trước nếu dùng dịch vụ local |
+| `*.e2e.test.ts` (API) | `npm run test:e2e -w apps/api` | Chạy riêng e2e. Khi chưa có file, lệnh kết thúc thành công với thông báo không tìm thấy test. |
 | Như `npm test` | `npm run test:coverage` | Chạy unit test, in bảng coverage và lưu HTML trong `coverage/` của từng workspace |
 
 Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dùng `-w`, ví dụ `npm test -w apps/api`.
@@ -42,3 +67,5 @@ Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dù
 Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt qua env. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
 
 Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần. Test e2e trên trình duyệt để sau.
+
+Test cho client Core nằm trong `test/clients/`. Payment và Notification đặt test theo tầng, ví dụ `test/services/` và `test/http/`. Dùng `@repo/backend/test-database` từ helper của mỗi app để cấp schema PostgreSQL riêng cho từng file integration. Chỉ truyền URL của database test qua `TEST_DATABASE_URL`.

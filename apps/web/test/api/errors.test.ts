@@ -13,6 +13,7 @@ describe('getErrorMessage', () => {
     ['AUTH.INVALID_CREDENTIALS', 'Incorrect email or password.'],
     ['AUTH.ACCOUNT_BANNED', 'This account has been locked. Contact support for help.'],
     ['AUTH.EMAIL_NOT_VERIFIED', 'Verify your email to continue.'],
+    ['USER.NOT_FOUND', 'This user could not be found.'],
     ['USER.EMAIL_TAKEN', 'This email is already registered. Sign in instead.'],
     ['AUTH.OTP_RESEND_TOO_SOON', 'A code was sent recently. Wait a moment and try again.'],
     ['AUTH.GOOGLE_TOKEN_INVALID', 'Google sign-in failed. Please try again.'],
@@ -71,6 +72,66 @@ describe('getErrorMessage', () => {
     expect(
       getErrorMessage(new ApiError(422, 'AUTH.CANNOT_REVOKE_CURRENT_SESSION', 'Current')),
     ).toBe('Use Sign out to end your current session.');
+  });
+
+  it('maps admin user management error codes', () => {
+    expect(getErrorMessage(new ApiError(422, 'USER.INVALID_CINEMA', 'Invalid'))).toBe(
+      'Staff and manager accounts must be assigned to a cinema; admin and customer accounts cannot have one.',
+    );
+    expect(getErrorMessage(new ApiError(404, 'USER.CINEMA_NOT_FOUND', 'Missing'))).toBe(
+      'The selected cinema does not exist or is closed.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.CANNOT_CHANGE_OWN_ROLE', 'Self role'))).toBe(
+      'You cannot change your own role.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.CANNOT_BAN_SELF', 'Self ban'))).toBe(
+      'You cannot ban your own account.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'USER.ALREADY_BANNED', 'Already banned'))).toBe(
+      'This user is already banned.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'USER.ALREADY_ACTIVE', 'Already active'))).toBe(
+      'This user is already active.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'USER.LAST_ADMIN', 'Last admin'))).toBe(
+      'At least one active admin account must remain.',
+    );
+  });
+
+  it('maps order and payment error codes', () => {
+    expect(getErrorMessage(new ApiError(404, 'ORDER.NOT_FOUND', 'Missing'))).toBe(
+      'This order could not be found or belongs to another session.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.VERSION_CONFLICT', 'Conflict'))).toBe(
+      'This order was updated elsewhere. Reloading your latest bill.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.PRICE_CHANGED', 'Price changed'))).toBe(
+      'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.INVALID_STATUS', 'Invalid status'))).toBe(
+      'This order can no longer be changed or paid in its current status. Reloading your bill.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.EXPIRED', 'Expired'))).toBe(
+      'This reservation has expired. Reloading your order status.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.PAYMENT_EXPIRED', 'Payment expired'))).toBe(
+      'This payment link has expired. Reloading your order status.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'ORDER.SALES_CLOSED', 'Closed'))).toBe(
+      'Ticket sales for this screening have closed.',
+    );
+    expect(getErrorMessage(new ApiError(422, 'ORDER.INVALID_TOTAL', 'Zero total'))).toBe(
+      'Orders with a 0 ₫ total cannot proceed to online payment.',
+    );
+    expect(getErrorMessage(new ApiError(503, 'PAYMENT.PROVIDER_UNAVAILABLE', 'Down'))).toBe(
+      'The service is temporarily unavailable. Please try again later.',
+    );
+    expect(getErrorMessage(new ApiError(504, 'PAYMENT.PROVIDER_TIMEOUT', 'Timeout'))).toBe(
+      'The payment gateway timed out. Refresh your order status before trying again.',
+    );
+    expect(getErrorMessage(new ApiError(504, 'GATEWAY_TIMEOUT', 'Timeout'))).toBe(
+      'The payment gateway timed out. Refresh your order status before trying again.',
+    );
   });
 });
 

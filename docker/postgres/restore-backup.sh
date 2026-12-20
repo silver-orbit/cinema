@@ -16,6 +16,11 @@ wait_for_postgres() {
 }
 
 restore_dump() {
+  # Dumping only the service schemas excludes database-wide extensions.
+  docker exec "$1" psql --username=postgres --dbname="$database" -v ON_ERROR_STOP=1 \
+    -c 'CREATE SCHEMA IF NOT EXISTS extensions' \
+    -c 'CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions' \
+    -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions'
   docker exec -i "$1" pg_restore --username=postgres --dbname="$database" \
     --no-owner --no-privileges --single-transaction < "$2"
 }

@@ -1,54 +1,87 @@
-import type { Db } from '@repo/backend/database';
 import type { RouteGroup } from '@/common/http';
-import type { AuditLogsService } from '@/modules/audit-logs';
+import type { AuditActors, AuditWriter } from '@/modules/audit-logs';
+import type { AccessScopes, AuthUsers } from '@/modules/auth';
+import type { CinemaEmployees } from '@/modules/cinemas';
+import type { Db } from '@repo/backend/database';
 import { AdminUsersController } from './http/admin-users.controller';
 import { adminUsersRoutes } from './http/admin-users.routes';
 import { MeController } from './http/me.controller';
 import { meRoutes } from './http/me.routes';
+import { AccessScopesReader } from './model/access-scopes.reader';
+import { AuditActorsReader } from './model/audit-actors.reader';
+import { CinemaEmployeesReader } from './model/cinema-employees.reader';
 import { UsersRepository } from './model/users.repository';
 import {
   EmailChangeService,
   type EmailChangeMailer,
   type EmailChangeOtp,
 } from './services/email-change.service';
-import type { PasswordCredentials } from './services/password-credentials';
 import { ProfileService } from './services/profile.service';
-import type { SignInMethods } from './services/sign-in-methods';
 import { UserAdminService } from './services/user-admin.service';
-import type { UserSessions } from './services/user-sessions';
+import type {
+  AssignmentCinemas,
+  PasswordCredentials,
+  SignInMethods,
+  UserSessions,
+} from './services/users.ports';
 import { UsersService } from './services/users.service';
 
-export type UsersModule = {
-  /** `/users`: admins manage other people's accounts. */
-  adminRoutes: RouteGroup;
-  /** `/me`: the signed-in user's own profile. */
-  meRoutes: RouteGroup;
-};
-
 export type UsersModuleDeps = {
+  cinemas: AssignmentCinemas;
   /** Comes from the auth module, which owns `auth_identities`. */
   signInMethods: SignInMethods;
   /** Comes from the auth module, which owns `auth_sessions`. */
   sessions: UserSessions;
   /** Comes from the auth module, which owns `auth_identities`. */
   passwords: PasswordCredentials;
-  auditLogs: Pick<AuditLogsService, 'record'>;
+  auditLogs: AuditWriter;
   otp: EmailChangeOtp;
   mailer: EmailChangeMailer;
 };
 
-export function createUsersModule(
-  db: Db,
-  { signInMethods, sessions, passwords, auditLogs, otp, mailer }: UsersModuleDeps,
-): UsersModule {
-  const repository = new UsersRepository(db);
-  const admin = new AdminUsersController(
-    new UsersService(repository, signInMethods),
-    new UserAdminService(db, repository, signInMethods, sessions, passwords, auditLogs),
-  );
-  const profiles = new ProfileService(repository);
-  const emailChanges = new EmailChangeService(db, repository, otp, mailer);
-  const me = new MeController(profiles, emailChanges);
+export type UsersModule = { routes: RouteGroup[] };
 
-  return { adminRoutes: adminUsersRoutes(admin), meRoutes: meRoutes(me) };
+export type UsersModuleFactory = {
+  accounts: AuthUsers;
+  scopes: AccessScopes;
+  actors: AuditActors;
+  employees: CinemaEmployees;
+  wire(deps: UsersModuleDeps): UsersModule;
+};
+
+export function createUsersModule(db: Db): UsersModuleFactory {
+  const repository = new UsersRepository(db);
+  return {
+    accounts: repository,
+    scopes: new AccessScopesReader(db),
+    actors: new AuditActorsReader(db),
+    employees: new CinemaEmployeesReader(),
+    wire({
+      cinemas,
+      signInMethods,
+      sessions,
+      passwords,
+      auditLogs,
+      otp,
+      mailer,
+    }: UsersModuleDeps): UsersModule {
+      const admin = new AdminUsersController(
+        new UsersService(repository, signInMethods),
+        new UserAdminService(
+          db,
+          repository,
+          signInMethods,
+          sessions,
+          passwords,
+          auditLogs,
+          cinemas,
+        ),
+      );
+      const profiles = new ProfileService(repository);
+      const emailChanges = new EmailChangeService(db, repository, otp, mailer);
+      const me = new MeController(profiles, emailChanges);
+
+      return { routes: [adminUsersRoutes(admin), meRoutes(me)] };
+    },
+  };
 }

@@ -1,29 +1,17 @@
-# payment
+# Payment
 
-Dịch vụ thanh toán: tạo thanh toán cho đơn, nhận kết quả từ payOS hoặc bản giả lập rồi báo về `api` qua webhook ký HMAC. Cổng mặc định `3001`.
+Payment chạy trên cổng `3001`, quản lý giao dịch và tạo link checkout. [OpenAPI](openapi.json) mô tả hợp đồng nội bộ. Xem [cách thử bằng Postman hoặc cURL](../../docs/feature/payment.md#thử-tích-hợp).
 
-Express 5, TypeScript, ESM, Knex. Biến môi trường, ý nghĩa và giá trị mặc định xem [`.env.example`](.env.example); thiếu hoặc sai biến thì dịch vụ dừng ngay khi khởi động. Xem [env của Payment trên Render](../../docs/workflow/deploy.md#payment-render).
+## Chạy local
 
-## Lệnh
+Sau khi [bật PostgreSQL và tạo khóa](../../docs/infra/local-development.md), điền `.env` theo [file mẫu](.env.example). Đặt `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY` và `PAYMENT_PROVIDER=mock`. Chạy `npm run db:setup` rồi `npm run dev` trong `apps/payment`. Kiểm tra [health](http://localhost:3001/health).
 
-| Lệnh | Dùng để |
-| --- | --- |
-| `npm run dev` | Chạy với `tsx watch` |
-| `npm run build` | Bundle bằng tsup vào `dist/` |
-| `npm run db:setup` | Tạo schema `payment`, chạy migration và seed |
-| `npm run lint`, `typecheck`, `test`, `build` | Kiểm tra trước khi push |
+- Mock chỉ hoạt động trong development và test. `MOCK_CHECKOUT_BASE_URL` là URL trình duyệt hoặc Postman truy cập được, mặc định dùng localhost và cổng của Payment. Compose local chọn mock.
+- Nếu không cấu hình provider, app dùng PayOS. Cần đủ credential, URL quay về và URL hủy. Trong giai đoạn chuyển tiếp, `PAYOS_ADAPTER=fake` tương ứng mock, `PAYOS_ADAPTER=payos` tương ứng PayOS. App từ chối hai cấu hình mâu thuẫn.
+- Dùng DB local riêng cho mock. Không đổi provider khi còn giao dịch active cần đối soát. Payment trả 503 nếu giao dịch thuộc provider khác. Dữ liệu fake cũ mang nhãn payos không tự động đổi provider.
 
-Cấu trúc thư mục giống [`api`](../api/README.md#cấu-trúc). Dịch vụ chỉ nhận request từ dịch vụ khác nên không bật CORS.
+## Cấu trúc và kiểm tra
 
-## Endpoint
+[app.module.ts](src/app.module.ts) nối [HTTP](src/http), [nghiệp vụ](src/services), [repository](src/model) và [provider](src/providers). Thêm cổng bằng cách triển khai `PaymentGateway`, khai báo provider trong model, cấu hình và đăng ký tại factory. Giữ quy tắc giao thức trong adapter. Schema `payment` do [migration](src/db/migrations) quản lý.
 
-| Phương thức | Đường dẫn | Mô tả |
-| --- | --- | --- |
-| GET | `/health` | Trạng thái dịch vụ |
-
-## Bảng dữ liệu (schema `payment`)
-
-| Bảng | Mô tả |
-| --- | --- |
-| `payments` | Thanh toán của từng đơn, trạng thái `pending`, `succeeded`, `failed`, `expired` |
-| `provider_events` | Sự kiện đã nhận từ cổng thanh toán, khóa theo id để chống xử lý trùng |
+Chạy `npm test` và `npm run test:int` với `TEST_DATABASE_URL` trỏ đến PostgreSQL test. Test dùng gateway giả và server HTTP local. Chạy thêm `npm run typecheck`, `npm run lint`, `npm run build`, `npm run openapi:generate` và `npm run openapi:lint`.

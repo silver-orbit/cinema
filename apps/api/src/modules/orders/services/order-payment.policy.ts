@@ -1,0 +1,76 @@
+import { MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
+import type { OrderDetail } from '../model/orders.model';
+import { OrderException } from '../orders.errors';
+import { paymentWindow } from './order.policy';
+
+export const PAYMENT_OUTCOME = { READY: 'ready', PRICE_CHANGED: 'price_changed' } as const;
+export type PaymentPreparation =
+  ConfirmedPaymentTarget | { kind: typeof PAYMENT_OUTCOME.PRICE_CHANGED };
+export type ConfirmedPaymentTarget = {
+  kind: typeof PAYMENT_OUTCOME.READY;
+  orderId: string;
+  amount: number;
+  paymentExpiresAt: Date;
+};
+
+export function resolveNonPending(
+  order: OrderDetail,
+  version: number,
+  now: Date,
+): ConfirmedPaymentTarget {
+  if (order.status === 'pending_payment') {
+    // Allow retries with either the current confirmed version or the immediately preceding
+    // pending version (e.g. lost response after commit or concurrent double-confirm).
+    if (version !== order.version && version !== order.version - 1) {
+      throw new OrderException(
+        'ORDER.VERSION_CONFLICT',
+        'Order was updated; review the bill again',
+      );
+    }
+    // Never open or extend a link once the payment window has ended (including the reconciliation minute).
+    if (!order.paymentExpiresAt || now >= order.paymentExpiresAt) {
+      throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Payment link has expired');
+    }
+    return {
+      kind: PAYMENT_OUTCOME.READY,
+      orderId: order.id,
+      amount: order.totalAmount,
+      paymentExpiresAt: order.paymentExpiresAt,
+    };
+  }
+
+  if (order.status === 'expired') {
+    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+  }
+
+  throw new OrderException('ORDER.INVALID_STATUS', 'Order can no longer be paid');
+}
+
+export function requireCurrentBill(order: OrderDetail, version: number, now: Date) {
+  if (now >= order.expiresAt) {
+    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+  }
+  if (order.version !== version) {
+    throw new OrderException('ORDER.VERSION_CONFLICT', 'Order was updated; review the bill again');
+  }
+}
+
+export function requirePaymentWindow(
+  order: OrderDetail,
+  latestTotal: number,
+  confirmedAt: Date,
+  salesCloseAt: Date,
+) {
+  if (latestTotal <= 0 || latestTotal > MAX_PAYMENT_AMOUNT_VND) {
+    throw new OrderException(
+      'ORDER.INVALID_TOTAL',
+      'Order total must be between 1 and 2,000,000,000 VND',
+    );
+  }
+  const window = paymentWindow(order, confirmedAt, salesCloseAt);
+  if (!window) {
+    throw new OrderException('ORDER.SALES_CLOSED', 'Sales have closed');
+  }
+
+  return window;
+}

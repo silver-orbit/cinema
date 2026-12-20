@@ -1,0 +1,473 @@
+import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
+import { CalendarDays, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useListCatalogCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
+import type { ShowtimePublic } from '@/api/generated/model';
+import { getErrorMessage } from '@/api/errors';
+import { AgeBadge, isAgeRating, MoviePoster } from '@/components/movie';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/cn';
+import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
+import {
+  businessToday,
+  dayTabs,
+  parseScreeningParams,
+  serializeScreeningParams,
+  TIME_PRESETS,
+  type ScreeningFilters,
+  type TimePreset,
+} from './screening-selector.search';
+import { useScreeningShowtimes } from './screening-selector.query';
+import { nextSaleBoundary, saleState } from './screening-selector.sale';
+
+export type ScreeningSelectorProps = {
+  /** Movie context (movie detail page). Shows a cinema filter and groups by cinema. */
+  movieId?: string;
+  /** Cinema context (cinema detail #139). Hides the cinema filter and groups by movie. */
+  cinemaId?: string;
+  /** Show the time-of-day preset filter (chain-wide schedule page). */
+  timeFilter?: boolean;
+  /** First selectable business date (YYYY-MM-DD); defaults to today's Vietnam business date. Clamped to >= today. */
+  startDate?: string;
+  /** Number of day tabs, default 7. */
+  days?: number;
+  className?: string;
+};
+
+const weekday = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  weekday: 'short',
+});
+
+function dayLabel(date: string, today: string) {
+  if (date === today) return 'Today';
+  const label = weekday.format(new Date(`${date}T12:00:00+07:00`));
+  return `${label} ${date.slice(8, 10)}/${date.slice(5, 7)}`;
+}
+
+type Group = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  movie?: ShowtimePublic['movie'];
+  versions: { id: string; label: string; cinema?: string; times: ShowtimePublic[] }[];
+};
+
+type Grouping = { by: 'cinema' } | { by: 'movie'; chain?: boolean; cinemaInLabel?: boolean };
+
+/**
+ * `by:'cinema'` — movie context: one section per cinema.
+ * `by:'movie'` — cinema context or chain-wide mode; in chain mode sub-rows are keyed by
+ * cinema+version so cinemas never mix and labels include the cinema unless a cinema
+ * filter is already applied (`cinemaInLabel` off).
+ */
+function groupShowtimes(items: ShowtimePublic[], grouping: Grouping): Group[] {
+  const byCinema = grouping.by === 'cinema';
+  const chain = grouping.by === 'movie' && grouping.chain === true;
+  const groups = new Map<string, Group>();
+  for (const item of items) {
+    const key = byCinema ? item.cinema.id : item.movie.id;
+    let group = groups.get(key);
+    if (!group) {
+      group = byCinema
+        ? { id: key, title: item.cinema.name, subtitle: item.cinema.province, versions: [] }
+        : { id: key, title: item.movie.title, movie: item.movie, versions: [] };
+      groups.set(key, group);
+    }
+    const versionId = chain ? `${item.cinema.id}:${item.version.id}` : item.version.id;
+    let version = group.versions.find((v) => v.id === versionId);
+    if (!version) {
+      const format = formatScreeningVersion(item.version);
+      version = {
+        id: versionId,
+        label: chain && grouping.cinemaInLabel ? `${item.cinema.name} · ${format}` : format,
+        cinema: chain ? item.cinema.name : undefined,
+        times: [],
+      };
+      group.versions.push(version);
+    }
+    version.times.push(item);
+  }
+  return [...groups.values()];
+}
+
+function TimeButton({
+  showtime,
+  context,
+  now,
+  fetchedAt,
+}: {
+  showtime: ShowtimePublic;
+  context: string;
+  now: number;
+  fetchedAt: number;
+}) {
+  const time = formatTime(showtime.startAt);
+  const label = formatScreeningVersion(showtime.version);
+  const state = saleState(showtime, now, fetchedAt);
+  if (state === 'on-sale') {
+    return (
+      <Link
+        to={`/showtimes/${showtime.id}/seats`}
+        aria-label={`Book ${time}, ${showtime.room.name}, ${label} at ${context}`}
+        className="flex min-w-24 flex-col items-center gap-0.5 rounded-lg border border-white/10 bg-surface-2 px-3 py-2 transition-colors hover:border-primary/60 hover:bg-primary/10"
+      >
+        <span className="text-base font-bold">{time}</span>
+        <span className="text-[11px] text-muted-foreground">{showtime.room.name}</span>
+      </Link>
+    );
+  }
+  return (
+    <span
+      aria-disabled="true"
+      className="flex min-w-24 flex-col items-center gap-0.5 rounded-lg border border-white/10 bg-surface-2 px-3 py-2 opacity-50"
+    >
+      <span className="text-base font-bold">{time}</span>
+      <span className="text-[11px] text-muted-foreground">
+        {state === 'opens-later'
+          ? `Opens ${formatDate(showtime.salesOpenAt!)} ${formatTime(showtime.salesOpenAt!)}`
+          : state === 'opening'
+            ? 'Opening…'
+            : 'Sales closed'}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Day tabs + cinema/format filters + grouped showtime buttons. Usage:
+ * `<ScreeningSelector movieId={movie.id} />` or `<ScreeningSelector cinemaId={cinema.id} />`.
+ */
+export function ScreeningSelector({
+  movieId,
+  cinemaId,
+  timeFilter = false,
+  startDate,
+  days = 7,
+  className,
+}: ScreeningSelectorProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const today = businessToday();
+  const firstDate = startDate && startDate > today ? startDate : today;
+  const tabs = useMemo(() => dayTabs(firstDate, days), [firstDate, days]);
+  const filters = parseScreeningParams(searchParams, tabs, {
+    cinemaFilter: !cinemaId,
+    timeFilter,
+  });
+  const date = filters.date ?? tabs[0];
+
+  const update = (patch: Partial<ScreeningFilters>) => {
+    setSearchParams(serializeScreeningParams({ ...filters, ...patch }, searchParams));
+  };
+
+  const showtimes = useScreeningShowtimes({ movieId, cinemaId, showDate: date }, filters);
+  const cinemas = useListCatalogCinemas({ page: 1, limit: 100 }, { query: { enabled: !cinemaId } });
+
+  const items = useMemo(
+    () => showtimes.data?.pages.flatMap((page) => page.data) ?? [],
+    [showtimes.data],
+  );
+  const [now, setNow] = useState(() => Date.now());
+  const fetchedAt = showtimes.dataUpdatedAt;
+  const boundary = nextSaleBoundary(items, now);
+
+  // Refetch (and re-render) just after the nearest sale window boundary.
+  useEffect(() => {
+    if (boundary === undefined) return;
+    const timer = setTimeout(
+      () => {
+        setNow(Date.now());
+        void showtimes.refetch();
+      },
+      Math.min(Math.max(0, boundary - Date.now()) + 1000, 86_400_000),
+    );
+    return () => clearTimeout(timer);
+  }, [boundary, now, showtimes]);
+
+  // Revalidate when the tab becomes visible again (focus refetch is off globally).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      setNow(Date.now());
+      const missed = nextSaleBoundary(items, fetchedAt);
+      if (Date.now() - fetchedAt > 30_000 || (missed !== undefined && missed <= Date.now())) {
+        void showtimes.refetch();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [items, fetchedAt, showtimes]);
+
+  const chainMode = !movieId && !cinemaId;
+  const cinemaInLabel = !filters.cinema;
+  const groups = useMemo(
+    () =>
+      groupShowtimes(
+        items,
+        movieId ? { by: 'cinema' } : { by: 'movie', chain: chainMode, cinemaInLabel },
+      ),
+    [items, movieId, chainMode, cinemaInLabel],
+  );
+  const hasFilters = Boolean(
+    (!cinemaId && filters.cinema) || filters.dimension || filters.experience || filters.time,
+  );
+  const clearFilters = () =>
+    setSearchParams(serializeScreeningParams({ date: filters.date }, searchParams));
+
+  return (
+    <div className={cn('flex flex-col gap-6', className)}>
+      <div
+        role="group"
+        aria-label="Show dates"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={tab === date}
+            onClick={() => update({ date: tab === firstDate ? undefined : tab })}
+            className={cn(
+              'shrink-0 rounded-lg border px-4 py-2 text-sm font-medium transition-colors',
+              tab === date
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-white/10 bg-surface-2 text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {dayLabel(tab, today)}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        {!cinemaId && (
+          <Select
+            value={filters.cinema ?? 'all'}
+            onValueChange={(v) => update({ cinema: v === 'all' ? undefined : v })}
+          >
+            <SelectTrigger aria-label="Cinema" className="w-44">
+              <SelectValue placeholder="All cinemas" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All cinemas</SelectItem>
+              {(cinemas.data?.data ?? []).map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Select
+          value={filters.dimension ?? 'all'}
+          onValueChange={(v) =>
+            update({ dimension: v === 'all' ? undefined : (v as ScreeningFilters['dimension']) })
+          }
+        >
+          <SelectTrigger aria-label="Dimension" className="w-40">
+            <SelectValue placeholder="All dimensions" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All dimensions</SelectItem>
+            {DIMENSIONS.map((d) => (
+              <SelectItem key={d} value={d}>
+                {d}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={filters.experience ?? 'all'}
+          onValueChange={(v) =>
+            update({
+              experience: v === 'all' ? undefined : (v as ScreeningFilters['experience']),
+            })
+          }
+        >
+          <SelectTrigger aria-label="Experience" className="w-44">
+            <SelectValue placeholder="All experiences" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All experiences</SelectItem>
+            {EXPERIENCES.map((e) => (
+              <SelectItem key={e} value={e}>
+                {e}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {timeFilter && (
+          <Select
+            value={filters.time ?? 'all'}
+            onValueChange={(v) => update({ time: v === 'all' ? undefined : (v as TimePreset) })}
+          >
+            <SelectTrigger aria-label="Time" className="w-56">
+              <SelectValue placeholder="Any time" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any time</SelectItem>
+              {Object.entries(TIME_PRESETS).map(([value, preset]) => (
+                <SelectItem key={value} value={value}>
+                  {preset.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+
+      {!cinemaId && cinemas.isError && (
+        <div className="flex items-center gap-3">
+          <Alert variant="error">
+            <AlertDescription className="text-error">Couldn&apos;t load cinemas.</AlertDescription>
+          </Alert>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => cinemas.refetch()}
+            disabled={cinemas.isFetching}
+          >
+            {cinemas.isFetching && <Loader2 className="animate-spin" aria-hidden />}
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {showtimes.isPending ? (
+        <div className="flex flex-col gap-4" aria-busy="true">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Skeleton key={i} className="h-36 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : showtimes.isError && items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3">
+          <Alert variant="error">
+            <AlertDescription className="text-error">
+              {getErrorMessage(showtimes.error)}
+            </AlertDescription>
+          </Alert>
+          <Button
+            variant="secondary"
+            onClick={() => showtimes.refetch()}
+            disabled={showtimes.isFetching}
+          >
+            {showtimes.isFetching && <Loader2 className="animate-spin" aria-hidden />}
+            Try again
+          </Button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 py-6 text-center">
+          <CalendarDays className="size-8 text-muted-foreground" aria-hidden />
+          <p className="text-muted-foreground">No showtimes on this date.</p>
+          {hasFilters && (
+            <Button variant="secondary" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {showtimes.isError && (
+            <div className="flex items-center gap-3">
+              <Alert variant="error">
+                <AlertDescription className="text-error">
+                  {showtimes.isFetchNextPageError
+                    ? "Couldn't load more showtimes."
+                    : "Couldn't refresh showtimes. Some times may be out of date."}
+                </AlertDescription>
+              </Alert>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  showtimes.isFetchNextPageError ? showtimes.fetchNextPage() : showtimes.refetch()
+                }
+                disabled={showtimes.isFetching}
+              >
+                {showtimes.isFetching && <Loader2 className="animate-spin" aria-hidden />}
+                Retry
+              </Button>
+            </div>
+          )}
+          {groups.map((group) => (
+            <section
+              key={group.id}
+              aria-label={group.title}
+              className="flex flex-col gap-4 rounded-xl border border-white/10 bg-surface p-5"
+            >
+              <div className="flex items-center gap-4">
+                {group.movie && (
+                  <MoviePoster
+                    src={group.movie.posterUrl}
+                    alt={group.movie.title}
+                    width={48}
+                    height={72}
+                    className="w-12 shrink-0 overflow-hidden rounded-md"
+                  />
+                )}
+                <div className="flex flex-col gap-1">
+                  {group.movie ? (
+                    <Link
+                      to={`/movies/${group.movie.slug}`}
+                      className="font-semibold hover:underline"
+                    >
+                      {group.title}
+                    </Link>
+                  ) : (
+                    <h3 className="font-semibold">{group.title}</h3>
+                  )}
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {group.movie && isAgeRating(group.movie.ageRating) && (
+                      <AgeBadge rating={group.movie.ageRating} />
+                    )}
+                    {group.movie?.durationMinutes != null && `${group.movie.durationMinutes} min`}
+                    {group.subtitle}
+                  </div>
+                </div>
+              </div>
+              {group.versions.map((version) => (
+                <div key={version.id} className="flex flex-col gap-2">
+                  <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    {version.label}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {version.times.map((s) => (
+                      <TimeButton
+                        key={s.id}
+                        showtime={s}
+                        context={version.cinema ? `${group.title}, ${version.cinema}` : group.title}
+                        now={now}
+                        fetchedAt={fetchedAt}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+          {showtimes.hasNextPage && (
+            <Button
+              variant="secondary"
+              className="self-center"
+              onClick={() => showtimes.fetchNextPage()}
+              disabled={showtimes.isFetchingNextPage}
+            >
+              {showtimes.isFetchingNextPage && <Loader2 className="animate-spin" aria-hidden />}
+              Load more showtimes
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

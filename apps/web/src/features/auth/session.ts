@@ -58,7 +58,12 @@ let version = 0;
 function clearLocal() {
   version += 1;
   setAccessToken(undefined);
-  queryClient?.clear();
+  // Public catalog queries are shared across sessions. Removing them while a
+  // page is mounted cancels its requests and can leave its observers loading.
+  queryClient?.removeQueries({
+    predicate: ({ queryKey: [path] }) => typeof path !== 'string' || !path.startsWith('/catalog/'),
+  });
+  queryClient?.getMutationCache().clear();
   setState({ status: 'unauthenticated', user: null });
 }
 

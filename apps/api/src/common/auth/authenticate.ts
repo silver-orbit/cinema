@@ -7,7 +7,7 @@ export type AccessTokenVerifier = {
   verify(token: string): Promise<AuthContext | null>;
 };
 
-/** Not checked against the DB: a token outlives its revoked session by up to 15 minutes. */
+/** Permission routes also check current access after authorization. */
 export function createAuthenticate(tokens: AccessTokenVerifier): RequestHandler {
   return async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

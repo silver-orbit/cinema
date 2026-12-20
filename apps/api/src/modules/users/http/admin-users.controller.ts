@@ -1,28 +1,21 @@
+import type { AuthContext } from '@/common/auth';
+import { auditContext } from '@/modules/audit-logs';
 import { PaginatedResponse, SuccessResponse } from '@repo/contracts';
 import type { Request } from 'express';
-import type { AuthContext } from '@/common/auth';
-import type { AuditContext } from '@/modules/audit-logs';
+import type { UserAdminService } from '../services/user-admin.service';
+import type { UsersService } from '../services/users.service';
 import {
   toUserAdminDto,
   type BanUserBody,
+  type ChangeUserCinemaBody,
   type ChangeUserRoleBody,
   type CreateUserBody,
+  type ListUsersQuery,
   type ResetUserPasswordBody,
   type UpdateUserBody,
-  type ListUsersQuery,
   type UserAdminPageResponse,
   type UserAdminResponse,
 } from './users.dto';
-import type { UserAdminService } from '../services/user-admin.service';
-import type { UsersService } from '../services/users.service';
-
-function auditContext({ userId }: AuthContext, req: Request): AuditContext {
-  return {
-    actorId: userId,
-    ipAddress: req.ip,
-    requestId: req.id ? String(req.id) : undefined,
-  };
-}
 
 export class AdminUsersController {
   constructor(
@@ -63,13 +56,23 @@ export class AdminUsersController {
     return SuccessResponse.of(toUserAdminDto(user));
   }
 
-  async changeRole(
+  async changeCinema(
     id: string,
-    { role }: ChangeUserRoleBody,
+    { cinemaId }: ChangeUserCinemaBody,
     auth: AuthContext,
     req: Request,
   ): Promise<UserAdminResponse> {
-    const user = await this.admin.changeRole(id, role, auditContext(auth, req));
+    const user = await this.admin.changeCinema(id, cinemaId, auditContext(auth, req));
+    return SuccessResponse.of(toUserAdminDto(user));
+  }
+
+  async changeRole(
+    id: string,
+    { role, cinemaId }: ChangeUserRoleBody,
+    auth: AuthContext,
+    req: Request,
+  ): Promise<UserAdminResponse> {
+    const user = await this.admin.changeRole(id, role, auditContext(auth, req), cinemaId);
     return SuccessResponse.of(toUserAdminDto(user));
   }
 

@@ -15,23 +15,148 @@ const MESSAGES: Record<string, string> = {
   [COMMON_ERROR_CODE.TOO_MANY_REQUESTS]: 'Too many requests. Wait a moment and try again.',
   [COMMON_ERROR_CODE.SERVICE_UNAVAILABLE]:
     'The service is temporarily unavailable. Please try again later.',
+  [COMMON_ERROR_CODE.GATEWAY_TIMEOUT]:
+    'The payment gateway timed out. Refresh your order status before trying again.',
+  [COMMON_ERROR_CODE.TIMEOUT]: 'The request timed out. Please try again.',
   [ErrorCode.AUTHOTP_INVALID]: 'The code is invalid or expired. Please try again.',
   [ErrorCode.AUTHOTP_ATTEMPTS_EXCEEDED]:
     'Too many incorrect attempts. Request a new code and try again.',
   [ErrorCode.AUTHINVALID_CREDENTIALS]: 'Incorrect email or password.',
   [ErrorCode.AUTHACCOUNT_BANNED]: 'This account has been locked. Contact support for help.',
   [ErrorCode.AUTHEMAIL_NOT_VERIFIED]: 'Verify your email to continue.',
+  [ErrorCode.USERNOT_FOUND]: 'This user could not be found.',
   [ErrorCode.USEREMAIL_TAKEN]: 'This email is already registered. Sign in instead.',
   [ErrorCode.USEREMAIL_UNCHANGED]: 'New email must be different from your current email.',
+  [ErrorCode.USERINVALID_CINEMA]:
+    'Staff and manager accounts must be assigned to a cinema; admin and customer accounts cannot have one.',
+  [ErrorCode.USERCINEMA_NOT_FOUND]: 'The selected cinema does not exist or is closed.',
+  [ErrorCode.USERCANNOT_CHANGE_OWN_ROLE]: 'You cannot change your own role.',
+  [ErrorCode.USERCANNOT_BAN_SELF]: 'You cannot ban your own account.',
+  [ErrorCode.USERALREADY_BANNED]: 'This user is already banned.',
+  [ErrorCode.USERALREADY_ACTIVE]: 'This user is already active.',
+  [ErrorCode.USERLAST_ADMIN]: 'At least one active admin account must remain.',
   [ErrorCode.AUTHOTP_RESEND_TOO_SOON]: 'A code was sent recently. Wait a moment and try again.',
   [ErrorCode.AUTHGOOGLE_TOKEN_INVALID]: 'Google sign-in failed. Please try again.',
   [ErrorCode.AUTHGOOGLE_EMAIL_NOT_VERIFIED]: 'Your Google email is not verified.',
+  [ErrorCode.SEAT_TYPECODE_TAKEN]: 'This seat type code is already in use.',
+  [ErrorCode.SEAT_TYPEIN_USE]:
+    'This seat type is used by room layouts or price lists and cannot be changed or deleted.',
+  [ErrorCode.SEAT_TYPENOT_FOUND]: 'This seat type no longer exists. The list was refreshed.',
+  [ErrorCode.ROOMNOT_FOUND]: 'This room no longer exists or is outside your assigned scope.',
+  [ErrorCode.ROOMCODE_TAKEN]: 'This cinema already has a room with that code.',
+  [ErrorCode.ROOMIN_USE]: "Layouts or screenings reference this room, so it can't be deleted.",
+  [ErrorCode.ROOMSCHEDULED]:
+    "This room has running or upcoming screenings, so it can't be deactivated or closed.",
+  [ErrorCode.ROOMCLOSED]: 'This operation is not allowed because the room or its cinema is closed.',
+  [ErrorCode.ROOMINVALID_STATUS_TRANSITION]: 'That status change is not allowed for this room.',
+  [ErrorCode.ROOMNOT_DRAFT]: 'Only draft rooms can be deleted.',
+  [ErrorCode.ROOMNO_PUBLISHED_LAYOUT]: 'Publish a seat layout before activating this room.',
+  [ErrorCode.ROOMEMPTY_LAYOUT]: 'The published layout has no active seats.',
+  [ErrorCode.LAYOUTROOM_NOT_FOUND]: 'This room no longer exists.',
+  [ErrorCode.LAYOUTDRAFT_NOT_FOUND]: 'This layout draft no longer exists.',
+  [ErrorCode.LAYOUTCHANGED]: 'This layout draft was changed elsewhere. Reload it to continue.',
+  [ErrorCode.LAYOUTINVALID_GRID]: 'The grid dimensions are invalid.',
+  [ErrorCode.LAYOUTCLOSED]: 'This room or cinema is closed. The layout is read-only.',
+  [ErrorCode.LAYOUTINVALID_SEAT]: 'A seat is invalid or overlaps another seat.',
+  [ErrorCode.LAYOUTEMPTY]: 'An empty layout cannot be published. Add at least one seat.',
+  [ErrorCode.LAYOUTDRAFT_EXISTS]: 'A layout draft already exists for this room.',
+  [ErrorCode.LAYOUTNOT_FOUND]: 'This layout no longer exists.',
   [ErrorCode.AUTHCURRENT_PASSWORD_INVALID]: 'Current password is incorrect.',
   [ErrorCode.AUTHPASSWORD_UNCHANGED]: 'New password must be different from your current password.',
   [ErrorCode.AUTHPASSWORD_NOT_SET]:
     'This account does not have a password yet. Use Forgot password to set one.',
   [ErrorCode.AUTHSESSION_NOT_FOUND]: 'This device session was already signed out.',
   [ErrorCode.AUTHCANNOT_REVOKE_CURRENT_SESSION]: 'Use Sign out to end your current session.',
+  [ErrorCode.CINEMANOT_FOUND]: 'This cinema no longer exists or is outside your assigned scope.',
+  [ErrorCode.CINEMASLUG_TAKEN]: 'This slug is already in use by another cinema.',
+  [ErrorCode.CINEMAIN_USE]:
+    'This cinema cannot be closed or deleted while rooms, assigned employees, screenings or related records still reference it.',
+  [ErrorCode.CINEMASCHEDULED]:
+    'Cancel or finish running and upcoming screenings before deactivating or closing this cinema.',
+  [ErrorCode.CINEMACLOSED]: 'Closed cinemas are read-only and cannot be modified.',
+  [ErrorCode.CINEMAINVALID_STATUS_TRANSITION]:
+    'This status change is not allowed from the current cinema status.',
+  [ErrorCode.CINEMANOT_DRAFT]: 'Only draft cinemas can be deleted.',
+  [ErrorCode.CONCESSIONNOT_FOUND]: 'This concession no longer exists.',
+  [ErrorCode.CONCESSIONCODE_TAKEN]: 'This concession code is already in use.',
+  [ErrorCode.CONCESSIONIN_USE]:
+    'This concession is referenced by cinema offerings or orders and cannot be deleted.',
+  [ErrorCode.CONCESSIONCINEMA_CLOSED]:
+    'This cinema is closed and its concession offerings cannot be modified.',
+  [ErrorCode.MOVIENOT_FOUND]: 'This movie no longer exists.',
+  [ErrorCode.MOVIESLUG_TAKEN]: 'This slug is already in use by another movie.',
+  [ErrorCode.MOVIETMDB_TAKEN]: 'A movie with this TMDB ID already exists.',
+  [ErrorCode.MOVIEINCOMPLETE]:
+    'Complete the required publishing fields and keep an active version before publishing.',
+  [ErrorCode.MOVIENOT_DRAFT]: 'Only draft movies can be deleted. Archive published movies instead.',
+  [ErrorCode.MOVIENOT_PUBLISHED]: 'Only published movies can be archived.',
+  [ErrorCode.MOVIEIN_USE]:
+    'This movie cannot be deleted while versions or screenings still reference it.',
+  [ErrorCode.MOVIE_VERSIONNOT_FOUND]: 'This movie version no longer exists.',
+  [ErrorCode.MOVIE_VERSIONDUPLICATE]:
+    'This movie already has a version with the same format and languages.',
+  [ErrorCode.MOVIE_VERSIONIN_USE]:
+    'This version is used by screenings, so it cannot be changed or removed.',
+  [ErrorCode.MOVIE_VERSIONSCHEDULED]:
+    "This version has running or upcoming screenings, so it can't be deactivated.",
+  [ErrorCode.MOVIE_VERSIONLAST_ACTIVE]: 'A published movie must keep at least one active version.',
+  [ErrorCode.MOVIESCHEDULED]:
+    'Cancel or finish running and upcoming screenings before completing this action.',
+  [ErrorCode.SHOWTIMENOT_FOUND]: 'This screening does not exist or is outside your assigned scope.',
+  [ErrorCode.SHOWTIMEROOM_NOT_FOUND]: 'This room no longer exists or is outside your scope.',
+  [ErrorCode.SHOWTIMEVERSION_NOT_FOUND]: 'This movie version no longer exists.',
+  [ErrorCode.SHOWTIMESCHEDULE_CONFLICT]:
+    'This room is already booked at this time (including cleanup). Choose another time or room.',
+  [ErrorCode.SHOWTIMEINVALID_STATUS]:
+    'That action is not allowed while the screening has this status.',
+  [ErrorCode.SHOWTIMESALES_LOCKED]:
+    'Sales already opened — the opening time can no longer be changed.',
+  [ErrorCode.SHOWTIMEALREADY_STARTED]:
+    'The screening has already started and can no longer be cancelled.',
+  [ErrorCode.SHOWTIMEHAS_BOOKINGS]:
+    'This screening has sold or held seats and cannot be cancelled.',
+  [ErrorCode.SHOWTIMEINVALID_TIME]: 'Check the date, start time and sales opening.',
+  [ErrorCode.SHOWTIMEINVALID_ROOM]: 'Pick an active room with a published layout and active seats.',
+  [ErrorCode.SHOWTIMEINVALID_VERSION]: 'Pick an active version of a published movie.',
+  [ErrorCode.SHOWTIMEFORMAT_MISMATCH]:
+    'This room does not support the selected format (experience or 3D).',
+  [ErrorCode.SHOWTIMEMISSING_PRICE]:
+    'No base price covers this screening. Set up a price list before publishing.',
+  [ErrorCode.PRICINGNO_MATCH]:
+    'No base price matches this screening. Publishing will fail until a price list covers it.',
+  [ErrorCode.PRICE_LISTNOT_FOUND]: 'This price list no longer exists.',
+  [ErrorCode.PRICE_LISTCINEMA_NOT_FOUND]: 'This cinema no longer exists.',
+  [ErrorCode.PRICE_LISTSEAT_TYPE_NOT_FOUND]: 'One or more seat types are unknown.',
+  [ErrorCode.PRICE_LISTINVALID_DATES]: 'Check the start and end dates.',
+  [ErrorCode.PRICE_LISTOVERLAP]:
+    'Another active price list for this scope covers some of these dates.',
+  [ErrorCode.PRICE_LISTIN_USE]:
+    'An on-sale published screening would lose a base price. Keep the prices or change the dates instead.',
+  [ErrorCode.ORDERNOT_FOUND]: 'This order could not be found or belongs to another session.',
+  [ErrorCode.ORDERGUEST_SESSION_REQUIRED]:
+    'Your checkout session is missing or expired. Please start from seat selection again.',
+  [ErrorCode.ORDERSEAT_UNAVAILABLE]:
+    'One or more selected seats are no longer available. Reloading your bill.',
+  [ErrorCode.ORDERALREADY_OPEN]: 'You already have an open order for this screening.',
+  [ErrorCode.ORDERIDEMPOTENCY_CONFLICT]:
+    'This request conflicts with an earlier submission. Reloading your bill.',
+  [ErrorCode.ORDERVERSION_CONFLICT]:
+    'This order was updated elsewhere. Reloading your latest bill.',
+  [ErrorCode.ORDERINVALID_STATUS]:
+    'This order can no longer be changed or paid in its current status. Reloading your bill.',
+  [ErrorCode.ORDERPRICE_CHANGED]:
+    'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+  [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
+  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'This payment link has expired. Reloading your order status.',
+  [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
+  [ErrorCode.ORDERINVALID_SEAT]:
+    'One or more selected seats are no longer valid for this screening.',
+  [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
+    'One or more selected concessions are no longer available.',
+  [ErrorCode.ORDERINVALID_TOTAL]: 'Orders with a 0 ₫ total cannot proceed to online payment.',
+  'PAYMENT.AMOUNT_MISMATCH':
+    'The order total changed before payment could start. Reloading your latest bill.',
+  'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';
@@ -46,7 +171,13 @@ export function getErrorMessage(error: unknown): string {
       const unit = error.retryAfterSeconds === 1 ? 'second' : 'seconds';
       return `Too many requests. Try again in ${error.retryAfterSeconds} ${unit}.`;
     }
-    return MESSAGES[error.code] ?? FALLBACK;
+    if (error.code in MESSAGES) return MESSAGES[error.code];
+    if (error.code.startsWith('PAYMENT.')) {
+      return error.status === 504
+        ? MESSAGES[COMMON_ERROR_CODE.GATEWAY_TIMEOUT]
+        : MESSAGES[COMMON_ERROR_CODE.SERVICE_UNAVAILABLE];
+    }
+    return FALLBACK;
   }
   return FALLBACK;
 }

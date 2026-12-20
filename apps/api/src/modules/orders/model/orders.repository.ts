@@ -1,0 +1,307 @@
+import type { Db } from '@repo/backend/database';
+import type { Knex } from 'knex';
+import type {
+  ConfirmOrderPaymentWindow,
+  NewOrder,
+  Order,
+  OrderConcession,
+  OrderDetail,
+  OrderLines,
+  OrderOwner,
+  OrderSeat,
+  PricedBill,
+} from './orders.model';
+
+const columns = [
+  'id',
+  'booking_code as bookingCode',
+  'showtime_id as showtimeId',
+  'user_id as userId',
+  'guest_session_hash as guestSessionHash',
+  'contact_name as contactName',
+  'contact_email as contactEmail',
+  'cinema_name as cinemaName',
+  'room_name as roomName',
+  'movie_title as movieTitle',
+  'start_at as startAt',
+  'status',
+  'version',
+  'total_amount as totalAmount',
+  'idempotency_key as idempotencyKey',
+  'request_hash as requestHash',
+  'expires_at as expiresAt',
+  'confirmed_at as confirmedAt',
+  'payment_expires_at as paymentExpiresAt',
+  'paid_at as paidAt',
+  'cancelled_at as cancelledAt',
+  'created_at as createdAt',
+  'updated_at as updatedAt',
+  'tickets_collected_at as ticketsCollectedAt',
+  'tickets_collected_by as ticketsCollectedBy',
+  'concessions_collected_at as concessionsCollectedAt',
+  'concessions_collected_by as concessionsCollectedBy',
+];
+
+function owned(db: Db, owner: OrderOwner) {
+  return db('orders').where({ user_id: owner.userId, guest_session_hash: owner.guestSessionHash });
+}
+
+async function readLines(trx: Knex.Transaction, id: string): Promise<OrderLines> {
+  const seats = await trx('order_seats')
+    .where({ order_id: id })
+    .orderBy('seat_label')
+    .select<OrderSeat[]>(
+      'seat_id as seatId',
+      'layout_id as layoutId',
+      'seat_label as seatLabel',
+      'seat_type_code as seatTypeCode',
+      'max_occupancy as maxOccupancy',
+      'unit_amount as unitAmount',
+    );
+  const concessions = await trx('order_concessions')
+    .where({ order_id: id })
+    .orderBy('concession_id')
+    .select<OrderConcession[]>(
+      'concession_id as concessionId',
+      'concession_name as concessionName',
+      'quantity',
+      'unit_amount as unitAmount',
+    );
+  return { seats, concessions };
+}
+
+/** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
+async function readOwned(
+  trx: Knex.Transaction,
+  id: string,
+  owner: OrderOwner,
+): Promise<OrderDetail | undefined> {
+  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+  if (!order) return undefined;
+  return { ...order, ...(await readLines(trx, id)) };
+}
+
+export class OrdersRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
+
+  with(trx: Knex.Transaction) {
+    return new OrdersRepository(trx);
+  }
+
+  // Serialize retries even when two requests with the same key target different screenings.
+  async lockRetry(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, key: string) {
+    await this.db.raw(
+      "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':orders:' || ?::text),hashtext(?::text))",
+      [owner.userId ?? owner.guestSessionHash, key],
+    );
+  }
+
+  async now(this: OrdersRepository<Knex.Transaction>) {
+    const { rows } = await this.db.raw<{ rows: { now: Date }[] }>(
+      'SELECT clock_timestamp() AS now',
+    );
+    return rows[0]!.now;
+  }
+
+  findOpen(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, showtimeId: string) {
+    return owned(this.db, owner)
+      .where({ showtime_id: showtimeId })
+      .whereIn('status', ['pending', 'pending_payment'])
+      .first<{ id: string } | undefined>('id');
+  }
+
+  occupiedSeats(
+    this: OrdersRepository<Knex.Transaction>,
+    showtimeId: string,
+    ids: readonly string[],
+    excludeOrderId?: string,
+  ) {
+    const query = this.db('order_seats')
+      .where({ showtime_id: showtimeId })
+      .whereNull('released_at')
+      .whereIn('seat_id', ids);
+    if (excludeOrderId) query.whereNot('order_id', excludeOrderId);
+    return query.orderBy('seat_id').pluck<string[]>('seat_id');
+  }
+
+  findRetry(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, key: string) {
+    return owned(this.db, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
+  }
+
+  findOwned(
+    this: OrdersRepository<Knex.Transaction>,
+    id: string,
+    owner: OrderOwner,
+  ): Promise<OrderDetail | undefined> {
+    return readOwned(this.db, id, owner);
+  }
+
+  /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
+  async lockOwnedDetail(
+    this: OrdersRepository<Knex.Transaction>,
+    id: string,
+    owner: OrderOwner,
+  ): Promise<OrderDetail | undefined> {
+    const order = await owned(this.db, owner)
+      .where({ id })
+      .forUpdate()
+      .first<Order | undefined>(columns);
+    if (!order) return undefined;
+    return { ...order, ...(await readLines(this.db, id)) };
+  }
+
+  /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
+  async confirmPending(
+    this: OrdersRepository<Knex.Transaction>,
+    id: string,
+    owner: OrderOwner,
+    version: number,
+    window: ConfirmOrderPaymentWindow,
+  ): Promise<Order | undefined> {
+    const [order] = await owned(this.db, owner)
+      .where({ id, version, status: 'pending' })
+      .update({
+        status: 'pending_payment',
+        version: this.db.raw('version + 1'),
+        confirmed_at: window.confirmedAt,
+        payment_expires_at: window.paymentExpiresAt,
+        expires_at: window.expiresAt,
+        updated_at: this.db.raw('clock_timestamp()'),
+      })
+      .returning<Order[]>(columns);
+    return order;
+  }
+
+  /** Caller locks the screening and resolves prices and snapshot fields inside this transaction. */
+  async create(this: OrdersRepository<Knex.Transaction>, input: NewOrder) {
+    const [order] = await this.db('orders')
+      .insert({
+        booking_code: input.bookingCode,
+        showtime_id: input.showtimeId,
+        user_id: input.userId,
+        guest_session_hash: input.guestSessionHash,
+        contact_name: input.contactName,
+        contact_email: input.contactEmail,
+        cinema_name: input.cinemaName,
+        room_name: input.roomName,
+        movie_title: input.movieTitle,
+        start_at: input.startAt,
+        total_amount: input.totalAmount,
+        idempotency_key: input.idempotencyKey,
+        request_hash: input.requestHash,
+        expires_at: input.expiresAt,
+        created_at: this.db.raw('clock_timestamp()'),
+        updated_at: this.db.raw('clock_timestamp()'),
+      })
+      .returning<Order[]>(columns);
+    if (!order) throw new Error('Order insert did not return a row');
+    await this.db('order_seats').insert(seatRows(order, input.seats));
+    if (input.concessions.length)
+      await this.db('order_concessions').insert(concessionRows(order, input.concessions));
+    return order;
+  }
+
+  /** The caller owns the screening and order locks. A failed final guard rolls back line writes. */
+  async updateBill(
+    this: OrdersRepository<Knex.Transaction>,
+    order: OrderDetail,
+    lines: PricedBill,
+    contact = { name: order.contactName, email: order.contactEmail },
+  ) {
+    const nextIds = lines.seats.map((s) => s.seatId);
+    await this.db('order_seats')
+      .where({ order_id: order.id })
+      .whereNotIn('seat_id', nextIds)
+      .delete();
+    await this.db('order_seats')
+      .insert(seatRows(order, lines.seats))
+      .onConflict(['order_id', 'seat_id'])
+      .merge(['seat_label', 'seat_type_code', 'max_occupancy', 'unit_amount']);
+    await this.db('order_concessions').where({ order_id: order.id }).delete();
+    if (lines.concessions.length)
+      await this.db('order_concessions').insert(concessionRows(order, lines.concessions));
+    const [saved] = await this.pendingWrite(order)
+      .update({
+        contact_name: contact.name,
+        contact_email: contact.email,
+        total_amount: lines.totalAmount,
+        version: order.version + 1,
+        updated_at: this.db.raw('clock_timestamp()'),
+      })
+      .returning<Order[]>(columns);
+    return saved ? { ...saved, ...(await readLines(this.db, order.id)) } : undefined;
+  }
+
+  private pendingWrite(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    return owned(this.db, order)
+      .where({ id: order.id, status: 'pending', version: order.version })
+      .where('expires_at', '>', this.db.raw('clock_timestamp()'));
+  }
+
+  async cancelPending(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const changed = await this.pendingWrite(order).update({
+      status: 'cancelled',
+      cancelled_at: this.db.raw('clock_timestamp()'),
+      updated_at: this.db.raw('clock_timestamp()'),
+      version: order.version + 1,
+    });
+    if (changed) await this.releaseSeats([order.id]);
+    return changed;
+  }
+
+  private async releaseSeats(this: OrdersRepository<Knex.Transaction>, ids: readonly string[]) {
+    await this.db('order_seats')
+      .whereIn('order_id', ids)
+      .whereNull('released_at')
+      .update({ released_at: this.db.raw('clock_timestamp()') });
+  }
+
+  dueScreenings(limit: number) {
+    return this.db('orders')
+      .whereIn('status', ['pending', 'pending_payment'])
+      .where('expires_at', '<=', this.db.raw('statement_timestamp()'))
+      .groupBy('showtime_id')
+      .orderByRaw('min(expires_at), showtime_id')
+      .limit(limit)
+      .pluck<string[]>('showtime_id');
+  }
+
+  /** Call under the screening lock. A payment timeout includes the reconciliation window. */
+  async expireForShowtime(this: OrdersRepository<Knex.Transaction>, showtimeId: string) {
+    const expired = await this.db('orders')
+      .where({ showtime_id: showtimeId })
+      .whereIn('status', ['pending', 'pending_payment'])
+      .where('expires_at', '<=', this.db.raw('clock_timestamp()'))
+      .update({
+        status: 'expired',
+        updated_at: this.db.raw('clock_timestamp()'),
+        version: this.db.raw('version + 1'),
+      })
+      .returning<{ id: string }[]>('id');
+    if (expired.length) await this.releaseSeats(expired.map((row) => row.id));
+    return expired.length;
+  }
+}
+
+function seatRows(order: Order, seats: OrderLines['seats']) {
+  return seats.map((seat) => ({
+    order_id: order.id,
+    showtime_id: order.showtimeId,
+    seat_id: seat.seatId,
+    layout_id: seat.layoutId,
+    seat_label: seat.seatLabel,
+    seat_type_code: seat.seatTypeCode,
+    max_occupancy: seat.maxOccupancy,
+    unit_amount: seat.unitAmount,
+  }));
+}
+
+function concessionRows(order: Order, concessions: OrderLines['concessions']) {
+  return concessions.map((item) => ({
+    order_id: order.id,
+    concession_id: item.concessionId,
+    concession_name: item.concessionName,
+    quantity: item.quantity,
+    unit_amount: item.unitAmount,
+  }));
+}

@@ -11,7 +11,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["node"],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": { "@/*": ["./src/*"], "@test/*": ["./test/*"] }
   },
   "include": ["src", "test", "tsup.config.ts", "vitest.config.ts"]
 }

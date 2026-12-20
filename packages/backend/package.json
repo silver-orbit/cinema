@@ -6,7 +6,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./database": "./src/database.ts",
-    "./redis": "./src/redis.ts"
+    "./jobs": "./src/jobs.ts",
+    "./redis": "./src/redis.ts",
+    "./test-database": "./test/database-helper.ts",
+    "./openapi": "./src/openapi.ts",
+    "./internal-http": "./src/internal-http.ts",
+    "./env": "./src/env.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -42,6 +47,7 @@
     "pino-pretty": "^13.2.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@asteasolutions/zod-to-openapi": "^9.1.0"
   }
 }

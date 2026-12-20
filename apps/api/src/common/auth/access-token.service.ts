@@ -1,4 +1,4 @@
-import { ROLES } from '@repo/contracts';
+import { isCinemaRole, ROLES } from '@repo/contracts';
 import { jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
 import type { AccessTokenVerifier } from './authenticate';
@@ -6,6 +6,7 @@ import type { AuthContext } from './auth-context';
 import type { JwtConfig } from '@/config';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const CLOCK_TOLERANCE_SECONDS = 2;
 
 /** The only algorithm accepted (no `alg: none`). */
 const JWT_ALGORITHM = 'HS256';
@@ -14,6 +15,7 @@ const claimsSchema = z.object({
   sub: z.uuid(),
   sid: z.uuid(),
   role: z.enum(ROLES),
+  cid: z.uuid().optional(),
   iat: z.number().int(),
   exp: z.number().int(),
 });
@@ -27,9 +29,11 @@ export class AccessTokenService implements AccessTokenVerifier {
     return new TextEncoder().encode(this.jwt.secret);
   }
 
-  issue({ userId, sessionId, role }: AuthContext): Promise<string> {
+  async issue({ userId, sessionId, role, cinemaId }: AuthContext): Promise<string> {
+    if (isCinemaRole(role) !== (cinemaId !== undefined))
+      throw new Error('Invalid role and cinema assignment');
     const issuedAt = Math.floor(Date.now() / 1000);
-    return new SignJWT({ sid: sessionId, role })
+    return new SignJWT({ sid: sessionId, role, cid: cinemaId })
       .setProtectedHeader({ alg: JWT_ALGORITHM, typ: 'JWT' })
       .setSubject(userId)
       .setIssuer(this.jwt.issuer)
@@ -47,14 +51,16 @@ export class AccessTokenService implements AccessTokenVerifier {
         issuer: this.jwt.issuer,
         audience: this.jwt.audience,
         maxTokenAge: this.ttlSeconds,
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
         requiredClaims: ['sub', 'iat', 'exp'],
       });
       const claims = claimsSchema.safeParse(payload);
       if (!claims.success) return null;
-      const { sub, sid, role, exp, iat } = claims.data;
+      const { sub, sid, role, cid, exp, iat } = claims.data;
+      if (isCinemaRole(role) !== (cid !== undefined)) return null;
       const lifetime = exp - iat;
       if (lifetime <= 0 || lifetime > this.ttlSeconds) return null;
-      return { userId: sub, sessionId: sid, role };
+      return { userId: sub, sessionId: sid, role, cinemaId: cid };
     } catch {
       return null;
     }

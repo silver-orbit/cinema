@@ -1,10 +1,6 @@
-import { importServicePublicKey, LOG_LEVELS, NODE_ENVS } from '@repo/backend';
+import { databaseEnvSchema, parseEnv, apiPublicKeySchema } from '@repo/backend/env';
+import { LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
-
-const databaseEnvSchema = z.object({
-  DATABASE_URL: z.url(),
-  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
-});
 
 const envSchema = databaseEnvSchema.extend({
   NODE_ENV: z.enum(NODE_ENVS).default('development'),
@@ -19,7 +15,7 @@ const envSchema = databaseEnvSchema.extend({
   MAIL_FROM: z.string().default('Cinema <no-reply@cinema.local>'),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   JOBS_ENABLED: z.stringbool().default(true),
-  API_SERVICE_PUBLIC_KEY: z.base64().refine(isApiPublicKey, 'Expected an Ed25519 public key'),
+  API_SERVICE_PUBLIC_KEY: apiPublicKeySchema,
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -30,27 +26,4 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
 export function loadDatabaseEnv(source: NodeJS.ProcessEnv = process.env) {
   return parseEnv(databaseEnvSchema, source);
-}
-
-function isApiPublicKey(value: string): boolean {
-  try {
-    importServicePublicKey(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseEnv<Schema extends z.ZodType>(
-  schema: Schema,
-  source: NodeJS.ProcessEnv,
-): z.output<Schema> {
-  const result = schema.safeParse(source);
-
-  if (!result.success) {
-    console.error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
-    process.exit(1);
-  }
-
-  return result.data;
 }

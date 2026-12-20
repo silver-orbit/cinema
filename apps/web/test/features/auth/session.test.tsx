@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
@@ -32,6 +33,7 @@ const me: Me = {
   phone: null,
   dateOfBirth: null,
   role: 'customer',
+  cinemaId: null,
   emailVerified: true,
   createdAt: '2026-01-01T00:00:00Z',
 };
@@ -118,6 +120,50 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState({}, '', '/');
+});
+
+describe('public catalog during session changes', () => {
+  it.each(['guest bootstrap', 'logout then login'])(
+    'keeps an in-flight catalog request during %s',
+    async (scenario) => {
+      const { session } = await loadModules();
+      const queryClient = new QueryClient();
+      const get = observeSession(session);
+      const refresh = deferred<ReturnType<typeof tokenResponse>>();
+      refreshTokenMock.mockReturnValueOnce(refresh.promise);
+      session.initSession({ navigate: vi.fn(), queryClient });
+      if (scenario === 'logout then login') {
+        getMeMock.mockResolvedValueOnce(meResponse());
+        refresh.resolve(tokenResponse('first'));
+        await waitFor(() => expect(get().status).toBe('authenticated'));
+        queryClient.setQueryData(['/me'], me);
+        queryClient.setQueryData(['/users'], [me]);
+      }
+
+      const catalog = deferred<string[]>();
+      const key = ['/catalog/movies', { isFeatured: true }];
+      const result = queryClient.fetchQuery({ queryKey: key, queryFn: () => catalog.promise });
+      const completion = Promise.allSettled([result]);
+      if (scenario === 'guest bootstrap') {
+        refresh.reject(new ApiError(401, 'AUTH.INVALID_REFRESH_TOKEN', 'No cookie'));
+        await waitFor(() => expect(get().status).toBe('unauthenticated'));
+      } else {
+        logoutMock.mockResolvedValueOnce(undefined);
+        await act(() => session.signOut());
+        expect(queryClient.getQueryData(['/me'])).toBeUndefined();
+        expect(queryClient.getQueryData(['/users'])).toBeUndefined();
+        getMeMock.mockResolvedValueOnce(meResponse({ ...me, id: 'u2' }));
+        await act(async () => {
+          await session.signIn(tokenResponse('second'));
+        });
+        expect(get().user?.id).toBe('u2');
+      }
+      catalog.resolve(['Dune']);
+      expect(await completion).toEqual([{ status: 'fulfilled', value: ['Dune'] }]);
+      expect(queryClient.getQueryData(key)).toEqual(['Dune']);
+      queryClient.clear();
+    },
+  );
 });
 
 describe('initSession', () => {

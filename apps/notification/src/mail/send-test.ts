@@ -2,7 +2,7 @@
 // Usage: npm run mail:test -w apps/notification -- [recipient]
 import { EMAIL_TEMPLATES } from '@repo/backend';
 import { loadEnv } from '@/config';
-import { renderEmailTemplate } from '@/modules/emails';
+import { renderEmailTemplate } from '@/services/emails.templates';
 import { createMailer } from './mailer';
 
 const to = process.argv[2] ?? 'test@cinema.local';

@@ -2,6 +2,8 @@ import { AppException, type AppExceptionOptions } from '@repo/backend';
 
 export const USER_ERROR_CODE = {
   NOT_FOUND: 'USER.NOT_FOUND',
+  INVALID_CINEMA: 'USER.INVALID_CINEMA',
+  CINEMA_NOT_FOUND: 'USER.CINEMA_NOT_FOUND',
   EMAIL_TAKEN: 'USER.EMAIL_TAKEN',
   EMAIL_UNCHANGED: 'USER.EMAIL_UNCHANGED',
   CANNOT_CHANGE_OWN_ROLE: 'USER.CANNOT_CHANGE_OWN_ROLE',
@@ -15,6 +17,8 @@ export type UserErrorCode = (typeof USER_ERROR_CODE)[keyof typeof USER_ERROR_COD
 
 export const USER_ERROR_HTTP_STATUS: Record<UserErrorCode, number> = {
   [USER_ERROR_CODE.NOT_FOUND]: 404,
+  [USER_ERROR_CODE.INVALID_CINEMA]: 422,
+  [USER_ERROR_CODE.CINEMA_NOT_FOUND]: 404,
   [USER_ERROR_CODE.EMAIL_TAKEN]: 409,
   [USER_ERROR_CODE.EMAIL_UNCHANGED]: 422,
   [USER_ERROR_CODE.CANNOT_CHANGE_OWN_ROLE]: 422,
@@ -92,5 +96,19 @@ export class UserAlreadyActiveException extends AppException {
 
   constructor({ message = 'User is already active', ...options }: AppExceptionOptions = {}) {
     super(message, options);
+  }
+}
+
+export class InvalidCinemaException extends AppException {
+  readonly code = USER_ERROR_CODE.INVALID_CINEMA;
+  constructor() {
+    super('The cinema assignment is incompatible with the role');
+  }
+}
+
+export class AssignmentCinemaNotFoundException extends AppException {
+  readonly code = USER_ERROR_CODE.CINEMA_NOT_FOUND;
+  constructor() {
+    super('Cinema not found or closed');
   }
 }

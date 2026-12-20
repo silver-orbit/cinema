@@ -1,0 +1,62 @@
+import type { OrderStatus } from '@repo/contracts';
+
+/** Resolved by the server. Never accept these fields from the checkout body. */
+export type OrderOwner =
+  { userId: string; guestSessionHash: null } | { userId: null; guestSessionHash: string };
+
+export type OrderSeat = {
+  seatId: string;
+  layoutId: string;
+  seatLabel: string;
+  seatTypeCode: string;
+  maxOccupancy: number;
+  unitAmount: number;
+};
+export type OrderConcession = {
+  concessionId: string;
+  concessionName: string;
+  quantity: number;
+  unitAmount: number;
+};
+export type OrderLines = { seats: OrderSeat[]; concessions: OrderConcession[] };
+export type PricedBill = OrderLines & { totalAmount: number };
+export type OrderSnapshot = {
+  contactName: string;
+  contactEmail: string;
+  cinemaName: string;
+  roomName: string;
+  movieTitle: string;
+  startAt: Date;
+};
+export type NewOrder = OrderOwner &
+  OrderSnapshot &
+  PricedBill & {
+    showtimeId: string;
+    bookingCode: string;
+    idempotencyKey: string;
+    requestHash: string;
+    expiresAt: Date;
+  };
+export type Order = Omit<NewOrder, 'seats' | 'concessions' | 'userId' | 'guestSessionHash'> &
+  OrderOwner & {
+    id: string;
+    status: OrderStatus;
+    version: number;
+    createdAt: Date;
+    updatedAt: Date;
+    confirmedAt: Date | null;
+    paymentExpiresAt: Date | null;
+    paidAt: Date | null;
+    cancelledAt: Date | null;
+    ticketsCollectedAt: Date | null;
+    ticketsCollectedBy: string | null;
+    concessionsCollectedAt: Date | null;
+    concessionsCollectedBy: string | null;
+  };
+export type OrderDetail = Order & OrderLines;
+
+export type ConfirmOrderPaymentWindow = {
+  confirmedAt: Date;
+  paymentExpiresAt: Date;
+  expiresAt: Date;
+};

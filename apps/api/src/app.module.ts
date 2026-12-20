@@ -1,63 +1,138 @@
+import { AccessTokenService, createAuthenticate } from '@/common/auth';
+import { checkRouteGroups } from '@/common/http';
+import type { ConfigService } from '@/config';
+import { createOrderExpirationJob } from '@/jobs/order-expiration.job';
+import { createAuditLogsModule } from '@/modules/audit-logs';
+import { createAuthModule, createAuthOtp, type AuthMailer, type AuthOtp } from '@/modules/auth';
+import { createCinemasModule } from '@/modules/cinemas';
+import { createConcessionsModule } from '@/modules/concessions';
+import { createMoviesModule, TmdbClient } from '@/modules/movies';
+import { NotificationClient, PaymentClient } from '@/clients';
+import { createOrdersModule, type OrderPayments } from '@/modules/orders';
+import { createPricingModule } from '@/modules/pricing';
+import { createShowtimesModule } from '@/modules/showtimes';
+import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { RedisClient } from '@repo/backend/redis';
 import type { Logger } from 'pino';
-import { AccessTokenService, createAuthenticate } from '@/common/auth';
-import { checkRouteGroups } from '@/common/http';
-import type { ConfigService } from '@/config';
-import { createAuditLogsModule } from '@/modules/audit-logs';
-import {
-  createAuthModule,
-  OtpService,
-  RedisOtpStore,
-  SignInMethodsReader,
-  type AuthMailer,
-  type AuthModuleOptions,
-  type AuthOtp,
-} from '@/modules/auth';
-import { NotificationClient } from '@/modules/notification';
-import {
-  AuditActorsReader,
-  createUsersModule,
-  type EmailChangeMailer,
-  type EmailChangeOtp,
-  UsersRepository,
-} from '@/modules/users';
 
-export type RouteGroupsDeps = {
+export type ApiDependencies = {
   db: Db;
   accessTokens: AccessTokenService;
-  otp: AuthOtp & EmailChangeOtp;
+  otp: AuthOtp;
   mailer: AuthMailer & EmailChangeMailer;
-  authOptions: Omit<AuthModuleOptions, 'otp' | 'mailer'>;
+  http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
+  googleClientId?: string;
+  tmdb: TmdbClient;
+  payments: OrderPayments;
 };
 
-export function createRouteGroups({ db, accessTokens, otp, mailer, authOptions }: RouteGroupsDeps) {
-  // The readers need only the database, so creating them first avoids cycles between modules.
-  const signInMethods = new SignInMethodsReader(db);
-  const auditLogs = createAuditLogsModule(db, new AuditActorsReader(db));
-  const auth = createAuthModule(db, new UsersRepository(db), accessTokens, {
-    ...authOptions,
+export function composeApi({
+  db,
+  accessTokens,
+  otp,
+  mailer,
+  http,
+  googleClientId,
+  tmdb,
+  payments,
+}: ApiDependencies) {
+  const auditLogs = createAuditLogsModule(db);
+  const auth = createAuthModule(db, otp);
+  const users = createUsersModule(db);
+  const cinemas = createCinemasModule(db);
+  const concessions = createConcessionsModule(db);
+  const movies = createMoviesModule(db);
+  const showtimes = createShowtimesModule(db);
+  const pricing = createPricingModule(db);
+  const orders = createOrdersModule(db);
+
+  const auditModule = auditLogs.wire({ actors: users.actors });
+  const audit = auditModule.writer;
+  const authModule = auth.wire({
+    users: users.accounts,
+    scopes: users.scopes,
+    accessTokens,
+    mailer,
+    googleClientId,
+    ...http,
+  });
+  const usersModule = users.wire({
+    cinemas: cinemas.assignments,
+    signInMethods: auth.signInMethods,
+    sessions: authModule.sessions,
+    passwords: authModule.passwords,
+    auditLogs: audit,
     otp,
     mailer,
   });
-  const users = createUsersModule(db, {
-    signInMethods,
-    sessions: auth.auth,
-    passwords: auth.passwords,
-    auditLogs: auditLogs.auditLogs,
-    otp,
-    mailer,
+  const moviesModule = movies.wire({
+    showtimeUsage: showtimes.usage,
+    audit,
+    tmdb,
+    rateLimitStore: http.rateLimitStore,
+  });
+  const concessionsModule = concessions.wire({ cinemas: cinemas.offerings, audit });
+  const catalog = { venues: cinemas.catalogVenues, films: movies.catalogFilms };
+  const schedule = { rooms: cinemas.scheduleRooms, versions: movies.versions };
+  const cinemasModule = cinemas.wire({
+    showtimeUsage: showtimes.usage,
+    employees: users.employees,
+    versions: movies.versions,
+    audit,
+    screenings: showtimes.publicScreenings(catalog),
+    claims: orders.seatClaims,
+    pricing: pricing.seatCoverage,
+    concessions: concessionsModule.catalog,
+  });
+  const showtimesModule = showtimes.wire({
+    schedule: {
+      ...schedule,
+      pricing: pricing.schedule,
+      labels: { ...catalog, layoutVersions: cinemas.layoutVersions },
+      audit,
+    },
+    catalog,
+    bookings: orders.bookings,
+    seats: cinemasModule.seats,
+  });
+  const pricingModule = pricing.wire({
+    references: cinemas.priceReferences,
+    screenings: showtimes.onSaleScreenings(schedule),
+    audit,
+  });
+  const ordersModule = orders.wire({
+    catalog: {
+      screenings: showtimes.screenings,
+      venues: cinemas.orderVenues,
+      products: concessions.products,
+      films: movies.catalogFilms,
+      versions: movies.versions,
+      pricing: pricing.orderPricing,
+    },
+    ...http,
+    payments,
+    screenings: showtimes.expiration,
   });
   const routeGroups = [
-    users.adminRoutes,
-    users.meRoutes,
-    auth.meRoutes,
-    auth.routes,
-    auditLogs.routes,
-  ];
+    cinemasModule,
+    concessionsModule,
+    moviesModule,
+    showtimesModule,
+    ordersModule,
+    pricingModule,
+    usersModule,
+    authModule,
+    auditModule,
+  ].flatMap((module) => module.routes);
   checkRouteGroups(routeGroups);
-  return routeGroups;
+  return {
+    routeGroups,
+    authenticate: createAuthenticate(accessTokens),
+    checkAccess: authModule.checkAccess,
+    expiration: ordersModule.expiration,
+  };
 }
 
 export function createAppModule(
@@ -68,20 +143,21 @@ export function createAppModule(
   rateLimitStore?: RateLimitStore,
 ) {
   const accessTokens = new AccessTokenService(config.auth.jwt);
-  const otp = new OtpService(new RedisOtpStore(redis), config.auth.otp);
+  const otp = createAuthOtp(redis, config.auth.otp);
   const notification = new NotificationClient(config.notification, logger);
-  return {
-    routeGroups: createRouteGroups({
-      db,
-      accessTokens,
-      otp,
-      mailer: notification,
-      authOptions: {
-        allowedOrigins: config.app.corsOrigins,
-        googleClientId: config.auth.google.clientId,
-        rateLimitStore,
-      },
-    }),
-    authenticate: createAuthenticate(accessTokens),
-  };
+  const payments = new PaymentClient(config.payment);
+  const { expiration, ...http } = composeApi({
+    db,
+    accessTokens,
+    otp,
+    mailer: notification,
+    payments,
+    http: {
+      allowedOrigins: config.app.corsOrigins,
+      rateLimitStore,
+    },
+    googleClientId: config.auth.google.clientId,
+    tmdb: new TmdbClient(config.tmdb),
+  });
+  return { ...http, jobs: [createOrderExpirationJob(expiration, config.app.expiration, logger)] };
 }

@@ -56,6 +56,7 @@ const user: SessionUser = {
   phone: null,
   dateOfBirth: null,
   role: 'customer',
+  cinemaId: null,
   emailVerified: true,
   createdAt: '2026-01-01T00:00:00Z',
 };
@@ -74,11 +75,11 @@ describe('SiteHeader', () => {
 
   it('shows a sign-in link pointing back to the current page when unauthenticated', () => {
     mockSession('unauthenticated');
-    renderAt('/movies?status=now-showing');
+    renderAt('/movies?status=now_showing');
 
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
-      '/login?returnTo=%2Fmovies%3Fstatus%3Dnow-showing',
+      '/login?returnTo=%2Fmovies%3Fstatus%3Dnow_showing',
     );
   });
 
@@ -94,7 +95,7 @@ describe('SiteHeader', () => {
 
   it('marks only the nav item matching path and search as current', () => {
     mockSession('unauthenticated');
-    renderAt('/movies?status=now-showing');
+    renderAt('/movies?status=now_showing');
 
     expect(screen.getByRole('link', { name: 'Now Showing' })).toHaveAttribute(
       'aria-current',
@@ -142,6 +143,33 @@ describe('SiteHeader', () => {
     },
   );
 
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'shows an Admin menu link for %s accounts',
+    async (role) => {
+      mockSession('authenticated', { ...user, role });
+      renderAt('/');
+
+      const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+      expect(await screen.findByRole('menuitem', { name: 'Admin' })).toHaveAttribute(
+        'href',
+        '/admin',
+      );
+    },
+  );
+
+  it('hides the Admin menu link for customers', async () => {
+    mockSession('authenticated', user);
+    renderAt('/');
+
+    const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
   it('shows an error toast and stays put when sign-out fails', async () => {
     mockSession('authenticated', user);
     signOutMock.mockRejectedValueOnce(new Error('Network request failed'));
@@ -186,6 +214,6 @@ describe('SiteHeader', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Now Showing' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByTestId('location')).toHaveTextContent('/movies?status=now-showing');
+    expect(screen.getByTestId('location')).toHaveTextContent('/movies?status=now_showing');
   });
 });

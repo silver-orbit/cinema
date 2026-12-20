@@ -1,7 +1,7 @@
+import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset } from '@/common/requests';
 import type { AuditLog, ListAuditLogsParams, NewAuditLog } from './audit-logs.model';
 
 type AuditLogRow = {
@@ -9,7 +9,9 @@ type AuditLogRow = {
   actor_id: string;
   action: AuditLog['action'];
   target_type: AuditLog['targetType'];
-  target_id: string;
+  target_id: string | null;
+  target_key: string | null;
+  cinema_id: string | null;
   changes: AuditLog['changes'];
   reason: string | null;
   ip_address: string | null;
@@ -18,10 +20,10 @@ type AuditLogRow = {
 };
 
 /** Append-only: no update or delete. */
-export class AuditLogsRepository {
-  constructor(private readonly db: Db) {}
+export class AuditLogsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  with(trx: Knex.Transaction): AuditLogsRepository {
+  with(trx: Knex.Transaction): AuditLogsRepository<Knex.Transaction> {
     return new AuditLogsRepository(trx);
   }
 
@@ -29,12 +31,14 @@ export class AuditLogsRepository {
     return this.db<AuditLogRow>('audit_logs');
   }
 
-  async create(log: NewAuditLog): Promise<void> {
+  async create(this: AuditLogsRepository<Knex.Transaction>, log: NewAuditLog): Promise<void> {
     await this.logs().insert({
       actor_id: log.actorId,
       action: log.action,
       target_type: log.targetType,
-      target_id: log.targetId,
+      target_id: log.targetId ?? null,
+      target_key: log.targetKey ?? null,
+      cinema_id: log.cinemaId ?? null,
       changes: log.changes ?? null,
       reason: log.reason ?? null,
       ip_address: log.ipAddress ?? null,
@@ -87,6 +91,8 @@ function toAuditLog(row: AuditLogRow): AuditLog {
     action: row.action,
     targetType: row.target_type,
     targetId: row.target_id,
+    targetKey: row.target_key,
+    cinemaId: row.cinema_id,
     changes: row.changes,
     reason: row.reason,
     ipAddress: row.ip_address,

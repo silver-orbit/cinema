@@ -1,0 +1,69 @@
+import type { OrderStatus } from '@repo/contracts';
+import type { Order, OrderDetail } from '../model/orders.model';
+import { OrderException } from '../orders.errors';
+
+const MINUTE = 60_000;
+
+export function billDeadline(now: Date, salesCloseAt: Date) {
+  if (now >= salesCloseAt) return null;
+  return new Date(Math.min(now.getTime() + 5 * MINUTE, salesCloseAt.getTime()));
+}
+
+/** Reserve the last minute for reconciliation, never extend a retry. */
+export function paymentWindow(
+  order: Pick<Order, 'status' | 'expiresAt' | 'totalAmount'>,
+  now: Date,
+  salesCloseAt: Date,
+) {
+  if (
+    order.status !== 'pending' ||
+    now >= order.expiresAt ||
+    now >= salesCloseAt ||
+    order.totalAmount <= 0
+  )
+    return null;
+  const paymentExpiresAt = new Date(Math.min(now.getTime() + 5 * MINUTE, salesCloseAt.getTime()));
+  return {
+    confirmedAt: now,
+    paymentExpiresAt,
+    expiresAt: new Date(paymentExpiresAt.getTime() + MINUTE),
+  };
+}
+
+export function effectiveStatus(
+  order: Pick<Order, 'status' | 'expiresAt'>,
+  now: Date,
+): OrderStatus {
+  if ((order.status === 'pending' || order.status === 'pending_payment') && now >= order.expiresAt)
+    return 'expired';
+  return order.status;
+}
+
+export function checkoutBill(order: OrderDetail, now: Date) {
+  return {
+    id: order.id,
+    bookingCode: order.bookingCode,
+    version: order.version,
+    status: effectiveStatus(order, now),
+    expiresAt: order.expiresAt,
+    paymentExpiresAt: order.paymentExpiresAt,
+    totalAmount: order.totalAmount,
+    showtimeId: order.showtimeId,
+    cinemaName: order.cinemaName,
+    roomName: order.roomName,
+    movieTitle: order.movieTitle,
+    startAt: order.startAt,
+    seats: order.seats,
+    concessions: order.concessions,
+  };
+}
+export type CheckoutBill = ReturnType<typeof checkoutBill>;
+
+export function requirePending(order: OrderDetail, version: number, now: Date) {
+  if (order.status === 'expired' || (order.status === 'pending' && now >= order.expiresAt))
+    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+  if (order.status !== 'pending')
+    throw new OrderException('ORDER.INVALID_STATUS', 'Only pending bills can be changed');
+  if (order.version !== version)
+    throw new OrderException('ORDER.VERSION_CONFLICT', 'Reload the updated bill');
+}

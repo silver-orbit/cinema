@@ -6,10 +6,10 @@ export type NavItem =
 
 /** Shared by the desktop nav and the mobile sheet menu. */
 export const navItems: NavItem[] = [
-  { label: 'Now Showing', to: '/movies?status=now-showing' },
-  { label: 'Coming Soon', to: '/movies?status=coming-soon' },
-  { label: 'Showtimes', disabled: true },
-  { label: 'Cinemas', disabled: true },
+  { label: 'Now Showing', to: '/movies?status=now_showing' },
+  { label: 'Coming Soon', to: '/movies?status=coming_soon' },
+  { label: 'Showtimes', to: '/showtimes' },
+  { label: 'Cinemas', to: '/cinemas' },
   { label: 'Genres', disabled: true },
   { label: 'My Tickets', disabled: true, badge: 'TICKET' },
 ];

@@ -7,7 +7,14 @@ import prettier from 'eslint-config-prettier';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
-  globalIgnores(['**/node_modules/**', '**/dist/**', '**/coverage/**', 'src/api/generated/**']),
+  globalIgnores([
+    '**/node_modules/**',
+    '**/dist/**',
+    '**/coverage/**',
+    'src/api/generated/**',
+    'playwright-report/**',
+    'test-results/**',
+  ]),
   js.configs.recommended,
   tseslint.configs.recommended,
   {

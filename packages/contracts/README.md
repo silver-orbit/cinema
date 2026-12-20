@@ -19,7 +19,7 @@ Thêm vào `package.json` của app (backend hoặc web):
 | `Page<T>` | Kiểu | Repository trả về `{ items, page, limit, total }`, `PaginatedResponse.of` đổi thành `data` và `meta` |
 | `PaginationMeta` | Class | `total`, `page`, `limit`, `totalPages`, `hasNextPage`, `hasPreviousPage` (tự tính) |
 | `ErrorResponse` | Class | Response lỗi. Error handler của `@repo/backend` dựng, code nghiệp vụ không tự tạo |
-| `ErrorDetail` | Kiểu | Một lỗi theo trường: `field`, `message`, `code` |
+| `ErrorDetail` | Kiểu | Lỗi gồm `field`, `message`, `code` và `resourceId` tùy chọn khi client được phép biết UUID liên quan |
 | `successResponseSchema(data)` | Schema | Envelope thành công với schema của `data` |
 | `paginatedResponseSchema(item)` | Schema | Envelope danh sách với schema của một phần tử |
 | `paginationMetaSchema` | Schema | `meta` của danh sách |
@@ -28,6 +28,34 @@ Thêm vào `package.json` của app (backend hoặc web):
 | `COMMON_ERROR_CODE`, `CommonErrorCode` | Hằng, kiểu | Mã lỗi chung. Backend dùng cho exception, web dùng để chọn thông báo |
 | `REQUEST_ID_HEADER` | Hằng | Tên header `x-request-id` dùng để trả lại, chuyển tiếp và đọc request ID |
 | `passwordSchema` | Schema | Mật khẩu mới dài 8–72 byte UTF-8. Web và API dùng chung |
+| `DIMENSIONS`, `Dimension` | Hằng, kiểu | Định dạng phim 2D hoặc 3D |
+| `EXPERIENCES`, `Experience` | Hằng, kiểu | Trải nghiệm chiếu của phòng, phiên bản phim và bảng giá |
+| `MOVIE_GENRES`, `MovieGenre` | Hằng, kiểu | Tên thể loại dùng trong form phim và bộ lọc |
+| `WEEKDAYS`, `Weekday` | Hằng, kiểu | Thứ ISO từ 1 (thứ Hai) đến 7 (Chủ nhật) theo ngày kinh doanh |
+
+### Catalog
+
+| Export | Dùng cho sơ đồ phòng |
+| --- | --- |
+| `MAX_GRID_ROWS`, `MAX_GRID_COLS` | 30 hàng và 50 cột, tọa độ tính từ 0 |
+| `MAX_LAYOUT_SEATS` | Số ghế tối đa bằng tích hai giới hạn lưới (1.500) |
+| `seatTypeCodeSchema` | Zod trim và chuyển mã loại ghế sang chữ hoa rồi kiểm tra tối đa 32 ký tự, ví dụ `" couple "` thành `"COUPLE"` |
+
+API và web import các [danh sách catalog](src/catalog/) từ `@repo/contracts`. API dùng `z.enum(DIMENSIONS)` hoặc `z.array(z.enum(MOVIE_GENRES))` trong DTO. Web dùng các mảng để dựng lựa chọn trên form. Orval sinh kiểu request và response từ OpenAPI.
+
+```ts
+import { EXPERIENCES, WEEKDAYS, type Dimension } from '@repo/contracts';
+
+const dimension: Dimension = '3D';
+const experienceOptions = EXPERIENCES.map((value) => ({ value, label: value }));
+const weekend = WEEKDAYS.filter((day) => day >= 6);
+```
+
+Khi thay đổi danh sách, kiểm tra các ràng buộc PostgreSQL tương ứng. Migration giữ giá trị cố định tại thời điểm tạo để chạy lại được trên dữ liệu cũ.
+
+### Quyền quản trị và vận hành
+
+BE và FE dùng chung `ROLES`, `isCinemaRole(role)`, `PERMISSIONS`, `ROLE_PERMISSIONS` và `can(role, permission)`. Ví dụ `can(role, 'showtimes:manage')` cho phép manager và admin. Manager chỉ thao tác tại rạp của mình. API kiểm tra lại [phiên và phạm vi rạp](../../docs/feature/auth.md#vai-trò-và-quyền) cho từng request có permission.
 
 ### Backend: trả response
 
@@ -108,3 +136,9 @@ Kiểu của dữ liệu nghiệp vụ (phim, suất chiếu…) không nằm �
 ## Kiểm tra
 
 Trong thư mục package: `npm run typecheck`, `npm test` (Vitest).
+
+Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho đồ ăn (`food`), đồ uống (`drink`) và combo (`combo`).
+
+### Đơn hàng
+
+[Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. Cả tạo và sửa đơn dùng `countPortions(concessions)` để kiểm tra tổng số phần không vượt `MAX_ORDER_PORTIONS` (20), độc lập với số ghế. Mỗi combo tính một phần. `orderReceiptSchema` và kiểu `OrderReceipt` mô tả kết quả tạo đơn. Email được trim và chuyển thành chữ thường. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.
