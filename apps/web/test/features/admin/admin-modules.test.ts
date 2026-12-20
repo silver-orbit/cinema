@@ -10,6 +10,7 @@ describe('visibleAdminModules', () => {
       'movies',
       'cinemas',
       'concessions',
+      'showtimes',
     ]);
   });
 
@@ -21,6 +22,7 @@ describe('visibleAdminModules', () => {
         'movies',
         'cinemas',
         'concessions',
+        'showtimes',
       ]);
     },
   );
