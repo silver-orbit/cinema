@@ -16,12 +16,12 @@ Vào **Actions → Database Backup → Run workflow**, chọn nhánh `develop` v
 bash docker/postgres/restore-backup.sh "/path/to/backup.dump"
 ```
 
-Script tạo một Postgres 17 riêng trên máy và nạp dump vào `cinema_restore`. Khi chạy xong, dùng lệnh `docker exec` mà script in ra để mở `psql`. Chạy `\dn` để xem schema, `\dt api.*` để xem bảng của API, rồi kiểm tra dữ liệu và migration theo mốc backup. Gõ `\q` để thoát và dùng lệnh `docker stop` mà script in ra để dọn container.
+Script tạo một Postgres 17 riêng trên máy, cài `btree_gist` và `pg_trgm` rồi nạp dump vào `cinema_restore`. Dump chỉ chứa ba schema dịch vụ nên extension dùng cho constraint chống trùng lịch và chỉ mục tìm tên phim cần có sẵn khi restore. Khi chạy xong, dùng lệnh `docker exec` mà script in ra để mở `psql`. Chạy `\dn` để xem schema, `\dt api.*` để xem bảng của API, rồi kiểm tra dữ liệu và migration theo mốc backup. Gõ `\q` để thoát và dùng lệnh `docker stop` mà script in ra để dọn container.
 
 ## Restore trên cloud
 
 - **Xóa nhầm dữ liệu.** Restore vào Postgres local, đối chiếu rồi chép lại đúng các dòng bị mất. Thực hiện trong một transaction để kiểm trước khi commit.
-- **Mất cả database.** Lead dừng ghi từ ba backend, lưu bản dump hiện tại nếu còn truy cập được, rồi restore vào DB đích mới. Tạo ba role dịch vụ theo [hướng dẫn Supabase](../infra/cloud.md#1-supabase) và restore schema bằng role tương ứng. Kiểm tra dữ liệu, migration và quyền trước khi chuyển `DATABASE_URL` trên Render. Kiểm tra `/health` sau khi chuyển, rồi cập nhật URL backup trên GitHub.
+- **Mất cả database.** Lead dừng ghi từ ba backend, lưu bản dump hiện tại nếu còn truy cập được, rồi restore vào DB đích mới. Tạo ba role dịch vụ theo [hướng dẫn Supabase](../infra/cloud.md#1-supabase), cài `btree_gist` và `pg_trgm` trước khi restore schema bằng role tương ứng. Kiểm tra dữ liệu, migration và quyền trước khi chuyển `DATABASE_URL` trên Render. Kiểm tra `/health` sau khi chuyển, rồi cập nhật URL backup trên GitHub.
 
 ## Khi backup lỗi
 
