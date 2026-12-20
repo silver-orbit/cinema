@@ -50,7 +50,41 @@ describe('AccessTokenService', () => {
     expect(await tokens.verify(token)).toEqual(auth);
   });
 
+  it.each([
+    [-3, false],
+    [-2, true],
+    [-1, true],
+    [0, true],
+  ] as const)('verifies at iat offset %i seconds', async (offset, accepted) => {
+    const auth = { userId: sub, sessionId: claims.sid, role: 'admin' as const };
+    const token = await tokens.issue(auth);
+    expect(await tokens.verify(token)).toEqual(auth);
+
+    vi.setSystemTime(Date.now() + offset * 1000);
+    expect(await tokens.verify(token)).toEqual(accepted ? auth : null);
+  });
+
+  it.each([
+    [-1, true],
+    [0, true],
+    [1, true],
+    [2, false],
+    [3, false],
+  ] as const)('verifies at exp offset %i seconds', async (offset, accepted) => {
+    // A shorter lifetime isolates expiration from the 15-minute maxTokenAge check.
+    const exp = now() + 300;
+    const token = await signed((jwt) => jwt.setExpirationTime(exp));
+    vi.setSystemTime((exp + offset) * 1000);
+
+    const auth = { userId: sub, sessionId: claims.sid, role: 'admin' };
+    expect(await tokens.verify(token)).toEqual(accepted ? auth : null);
+  });
+
   const invalidTokens = [
+    [
+      'claiming one extra second of lifetime',
+      () => signed((jwt) => jwt.setExpirationTime(now() + 901)),
+    ],
     [
       'without a cinema for a manager',
       () => signed((jwt) => jwt.setExpirationTime('5m'), 'HS256', { ...claims, role: 'manager' }),

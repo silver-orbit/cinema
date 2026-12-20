@@ -6,6 +6,7 @@ import type { AuthContext } from './auth-context';
 import type { JwtConfig } from '@/config';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const CLOCK_TOLERANCE_SECONDS = 2;
 
 /** The only algorithm accepted (no `alg: none`). */
 const JWT_ALGORITHM = 'HS256';
@@ -50,6 +51,7 @@ export class AccessTokenService implements AccessTokenVerifier {
         issuer: this.jwt.issuer,
         audience: this.jwt.audience,
         maxTokenAge: this.ttlSeconds,
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
         requiredClaims: ['sub', 'iat', 'exp'],
       });
       const claims = claimsSchema.safeParse(payload);
