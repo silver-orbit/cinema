@@ -27,8 +27,8 @@ export default defineConfig(({ mode }) => ({
           include: [mode === 'integration' ? 'test/**/*.int.test.ts' : 'test/**/*.test.ts'],
           exclude:
             mode === 'integration'
-              ? configDefaults.exclude
-              : [...configDefaults.exclude, '**/*.int.test.ts'],
+              ? [...configDefaults.exclude, 'e2e/**']
+              : [...configDefaults.exclude, '**/*.int.test.ts', 'e2e/**'],
         },
       },
       {
