@@ -115,6 +115,7 @@ services:
       PAYOS_ADAPTER: ${PAYOS_ADAPTER:-fake}
       PAYOS_RETURN_URL: ${PAYOS_RETURN_URL:-http://localhost:8080/checkout/return}
       PAYOS_CANCEL_URL: ${PAYOS_CANCEL_URL:-http://localhost:8080/checkout/cancel}
+      API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
     ports:
       - '3001:3001'
 
