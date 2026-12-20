@@ -235,7 +235,7 @@ Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm
 
 ## Smoke test đặt vé guest (e2e)
 
-Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận PayOS. Không stub API web; ranh giới giả lập duy nhất là `PAYOS_ADAPTER=fake` ở payment. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
+Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận PayOS. Payment dùng `PAYOS_ADAPTER=fake`. Hai ca lỗi mạng thay đổi phản hồi mà trình duyệt nhận được. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
 
 ### Chạy local
 
@@ -249,10 +249,10 @@ Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `
 
 `E2E_DATABASE_URL` (URL Postgres có quyền UPDATE `api.orders`/`api.showtimes`, SELECT `payment.payments`) và `E2E_REDIS_URL` bật hai nhóm test phụ:
 
-- Redis (`e2e/support/redis.ts`): xoá counter rate limit `api:rl:orders-*` trước mỗi test — chỉ dùng cho test, không có trong CI tách biệt vì Redis mới tinh; local chạy lại nhiều lần trong 5 phút cần nó để không dính giới hạn 10 đơn/5 phút/IP.
+- Chỉ đặt `E2E_REDIS_URL` khi API và suite dùng chung một Redis dành riêng cho E2E. Đặt thêm `E2E_ISOLATED_REDIS=1` để cho phép xóa toàn bộ counter `api:rl:orders-*` trước mỗi test như trong CI. Nếu bỏ cả hai biến, suite có thể gặp giới hạn 10 đơn/5 phút/IP.
 - Postgres (`e2e/support/db.ts`): dịch mốc thời gian server không thể tạo qua HTTP (sales close và hạn giữ ghế có cửa sổ tối thiểu). Thiếu `E2E_DATABASE_URL`: test `[db fixture]` bị skip local, fail trên CI.
 
-Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt (`route.abort`) — server vẫn xử lý thật; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout fake.
+Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout fake.
 
 Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất — chạy được lặp lại, idempotent. Report HTML ở `apps/web/playwright-report`.
 

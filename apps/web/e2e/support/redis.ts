@@ -8,6 +8,11 @@ import { createClient } from 'redis';
 export async function resetOrderRateLimits(): Promise<void> {
   const url = process.env.E2E_REDIS_URL;
   if (!url) return;
+  if (process.env.E2E_ISOLATED_REDIS !== '1') {
+    throw new Error(
+      'Use a dedicated Redis instance for the test stack and set E2E_ISOLATED_REDIS=1 before clearing rate limits.',
+    );
+  }
   const client = createClient({ url });
   await client.connect();
   try {
