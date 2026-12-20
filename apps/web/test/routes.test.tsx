@@ -375,6 +375,97 @@ describe('routes', () => {
     expect(screen.getByRole('group', { name: 'Show dates' })).toBeInTheDocument();
   });
 
+  it('lazy loads the admin showtimes page at /admin/showtimes', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt('/admin/showtimes');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Showtimes' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toBeInTheDocument();
+  });
+
+  it('lazy loads the screening detail page at /admin/showtimes/:id', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    const id = '11111111-1111-4111-8111-111111111111';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string | URL | Request) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const body = url.endsWith('/prices')
+          ? { showtimeId: id, currency: 'VND', prices: [] }
+          : {
+              id,
+              cinemaId: 'c1',
+              roomId: 'r1',
+              layoutId: 'l1',
+              movieId: 'm1',
+              movieVersionId: 'v1',
+              status: 'draft',
+              phase: 'draft',
+              showDate: '2026-12-20',
+              startAt: '2026-12-20T19:30:00+07:00',
+              prerollMinutes: 10,
+              durationMinutes: 140,
+              endAt: '2026-12-20T22:00:00+07:00',
+              blockedUntil: '2026-12-20T22:15:00+07:00',
+              salesOpenAt: null,
+              salesCloseAt: '2026-12-20T19:30:00+07:00',
+              isOnSale: false,
+              publishedAt: null,
+              cancelledAt: null,
+              cancelReason: null,
+              cancelNote: null,
+              createdAt: '2026-12-01T00:00:00Z',
+              updatedAt: '2026-12-01T00:00:00Z',
+              cinema: { id: 'c1', name: 'Rap Demo' },
+              room: { id: 'r1', name: 'Hall 1' },
+              movie: {
+                id: 'm1',
+                title: 'Stellar Odyssey',
+                slug: 'stellar-odyssey',
+                posterUrl: null,
+              },
+              version: {
+                id: 'v1',
+                dimension: '2D',
+                experience: 'IMAX',
+                audioLanguageCode: 'en',
+                subtitleLanguageCode: 'vi',
+              },
+              layoutVersion: 3,
+            };
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: true, data: body, message: 'OK' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }),
+    );
+    renderAt(`/admin/showtimes/${id}`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Stellar Odyssey' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],
@@ -412,6 +503,8 @@ describe('routes', () => {
     '/admin/cinemas/11111111-1111-4111-8111-111111111111/concessions',
     '/admin/cinemas/11111111-1111-4111-8111-111111111111/rooms',
     '/admin/concessions',
+    '/admin/showtimes',
+    '/admin/showtimes/11111111-1111-4111-8111-111111111111',
     '/admin/rooms/r1/layout',
   ])('redirects a customer at %s to /403', async (path) => {
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
