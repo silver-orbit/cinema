@@ -111,6 +111,10 @@ services:
     environment:
       PORT: 3001
       DATABASE_URL: postgres://payment:${PAYMENT_DB_PASSWORD:-payment}@postgres:5432/${POSTGRES_DB:-cinema}
+      # `payos` requires real credentials; `fake` keeps the local stack and the e2e smoke self-contained.
+      PAYOS_ADAPTER: ${PAYOS_ADAPTER:-fake}
+      PAYOS_RETURN_URL: ${PAYOS_RETURN_URL:-http://localhost:8080/checkout/return}
+      PAYOS_CANCEL_URL: ${PAYOS_CANCEL_URL:-http://localhost:8080/checkout/cancel}
     ports:
       - '3001:3001'
 

@@ -232,3 +232,25 @@ API bật `JOBS_ENABLED=true` ngoài test. `ORDER_EXPIRATION_INTERVAL_MS` mặc 
 Chỉ dọn pending và pending_payment theo expiresAt, bao gồm phút đối soát. Không gọi Payment trong transaction. Seat map và GET tính hiệu lực theo giờ DB. POST và PATCH dọn khi ghi nên vẫn hoạt động khi scheduler dừng. Nếu chuyển sang queue, tắt scheduler trong API và dùng lại runBatch hoặc expireScreening từ worker. Mỗi lần chạy đều khóa và kiểm lại hạn.
 
 Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm test -w packages/backend -- jobs`.
+
+## Smoke test đặt vé guest (e2e)
+
+Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận PayOS. Không stub API web; ranh giới giả lập duy nhất là `PAYOS_ADAPTER=fake` ở payment. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
+
+### Chạy local
+
+Cần API (3000), payment (3001, `PAYOS_ADAPTER=fake`) và web (5173) đang chạy, cùng tài khoản admin trong seed:
+
+```bash
+E2E_ADMIN_EMAIL=admin@cinema.local E2E_ADMIN_PASSWORD=... npm run e2e:smoke
+```
+
+Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~5 phút). Test `clock-mocked` chỉ tua giờ trình duyệt bằng `page.clock`, server không đổi — tên test ghi rõ đây là bản mock.
+
+Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất — chạy được lặp lại, idempotent. Report HTML ở `apps/web/playwright-report`.
+
+Nếu DB trống (chỉ có seed Compose: tài khoản, giá vé, bắp nước), seed tự bootstrap fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout 4×6 ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
+
+### CI
+
+Workflow `.github/workflows/e2e.yml` chạy khi PR vào `develop` đổi `apps/web/e2e/**`, `playwright.config.ts`, `docker/**` hoặc chính workflow (hoặc `workflow_dispatch`). Job dựng stack bằng `docker compose -f docker/compose.yaml up -d --build --wait` với secret sinh ngẫu nhiên, payment chạy adapter fake (mặc định `PAYOS_ADAPTER:-fake` trong compose; set `PAYOS_ADAPTER=payos` + 3 khóa PayOS để dùng cổng thật), rồi `npm run e2e:smoke` với `E2E_BASE_URL=http://localhost:8080`. Report và trace upload làm artifact; `down -v` luôn chạy.
