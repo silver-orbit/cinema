@@ -30,7 +30,7 @@ import {
   orphanViolations,
   seatStateClasses,
 } from './seat-map.rules';
-import { readSeatDraft, writeSeatDraft } from './seat-selection.draft';
+import { readSeatDraft, updateSeatDraft } from './seat-selection.draft';
 
 const EMPTY_SET = new Set<string>();
 
@@ -200,12 +200,13 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     if (!canContinue) return;
     const seatIds = [...effective];
     const editing = editMode && editable && order ? order : null;
-    writeSeatDraft({
-      showtimeId: id,
+    // Merge so concessions/contact entered on the next step survive a "Change
+    // seats" round-trip; updateSeatDraft drops the idempotency key when seats
+    // change.
+    updateSeatDraft(id, {
       seatIds,
-      orderId: editing?.orderId,
-      version: editing?.version,
-      savedAt: Date.now(),
+      orderId: editing?.orderId ?? null,
+      version: editing?.version ?? null,
     });
     navigate(`/showtimes/${id}/concessions`, {
       state: { seatIds, orderId: editing?.orderId, version: editing?.version },

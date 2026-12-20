@@ -119,6 +119,13 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'showtimes/:id/concessions',
+            lazy: () =>
+              import('@/features/order-wizard/order-wizard-page').then((m) => ({
+                Component: m.OrderWizardPage,
+              })),
+          },
+          {
             path: 'checkout/:orderId',
             lazy: () =>
               import('@/features/checkout/checkout-page').then((m) => ({

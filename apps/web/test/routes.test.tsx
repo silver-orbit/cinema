@@ -375,6 +375,28 @@ describe('routes', () => {
     expect(screen.getByRole('group', { name: 'Show dates' })).toBeInTheDocument();
   });
 
+  it('lazy loads the concessions step at /showtimes/:id/concessions for a guest', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            code: 'SHOWTIME.NOT_FOUND',
+            message: 'Not found',
+          }),
+          { status: 404, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt('/showtimes/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/concessions');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Select your seats first' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Select seats' })).toBeInTheDocument();
+  });
+
   it('lazy loads the seat selection page at /showtimes/:id/seats for a guest', async () => {
     vi.stubGlobal(
       'fetch',
