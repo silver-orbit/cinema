@@ -112,6 +112,13 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'showtimes/:id/seats',
+            lazy: () =>
+              import('@/features/seat-selection/seat-selection-page').then((m) => ({
+                Component: m.SeatSelectionPage,
+              })),
+          },
+          {
             path: 'checkout/:orderId',
             lazy: () =>
               import('@/features/checkout/checkout-page').then((m) => ({

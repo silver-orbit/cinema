@@ -65,6 +65,14 @@
   --color-seat-couple-border: rgb(244 114 182 / 0.45);
   --color-seat-held: rgb(245 158 11 / 0.15);
   --color-seat-held-border: rgb(245 158 11 / 0.35);
+  --color-seat-selected: #ffd875;
+  --color-seat-selected-foreground: #191b24;
+  --color-seat-own: rgb(255 216 117 / 0.18);
+  --color-seat-own-border: #ffd875;
+  --color-seat-sold: rgb(255 255 255 / 0.05);
+  --color-seat-sold-border: rgb(255 255 255 / 0.1);
+  --color-seat-unavailable: transparent;
+  --color-seat-unavailable-border: rgb(255 255 255 / 0.15);
 
   /* Radii: 4 tag/badge, 6 button, 8 input, 12 card, 16 panel */
   --radius-sm: 0.25rem;
