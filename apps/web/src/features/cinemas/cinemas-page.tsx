@@ -10,6 +10,7 @@ import {
   PencilIcon,
   PlayCircleIcon,
   PlusIcon,
+  PopcornIcon,
   Trash2Icon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -76,6 +77,7 @@ export function CinemasPage() {
   const query = useMemo(() => parseCinemasParams(searchParams), [searchParams]);
   const apiParams = useMemo(() => toListCinemasParams(query), [query]);
   const canManage = !!user && can(user.role, 'cinemas:manage');
+  const canReadConcessions = !!user && can(user.role, 'concessions:read');
 
   const [searchInput, setSearchInput] = useState(query.q ?? '');
   const [createOpen, setCreateOpen] = useState(false);
@@ -302,6 +304,18 @@ export function CinemasPage() {
                   <DoorOpenIcon className="size-4" />
                 </Link>
               </Button>
+              {canReadConcessions ? (
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Configure concessions for ${cinema.name}`}
+                >
+                  <Link to={`/admin/cinemas/${cinema.id}/concessions`} state={{ returnTo }}>
+                    <PopcornIcon className="size-4" />
+                  </Link>
+                </Button>
+              ) : null}
               <Button
                 asChild
                 variant="ghost"
@@ -363,7 +377,7 @@ export function CinemasPage() {
         },
       },
     ];
-  }, [canManage, returnTo]);
+  }, [canManage, canReadConcessions, returnTo]);
 
   return (
     <div className="space-y-5">
