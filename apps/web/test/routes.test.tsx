@@ -515,6 +515,54 @@ describe('routes', () => {
   });
 
   it.each([
+    ['/admin/pricing', 'Pricing'],
+    ['/admin/pricing/new', 'New price list'],
+  ])('lazy loads the pricing page at %s for an admin', async (path, heading) => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt(path);
+
+    expect(
+      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager', 'customer'] as const)(
+    'redirects %s opening /admin/pricing directly to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role },
+        status: 'authenticated',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      const first = renderAt('/admin/pricing');
+      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+      first.unmount();
+
+      renderAt('/admin/pricing/new');
+      expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     ['/admin', 'Administration'],
     ['/staff', 'Ticket Check-In'],
   ])('renders the layout at %s for an admin', async (path, heading) => {
@@ -553,6 +601,9 @@ describe('routes', () => {
     '/admin/concessions',
     '/admin/showtimes',
     '/admin/showtimes/11111111-1111-4111-8111-111111111111',
+    '/admin/pricing',
+    '/admin/pricing/new',
+    '/admin/pricing/11111111-1111-4111-8111-111111111111',
     '/admin/rooms/r1/layout',
   ])('redirects a customer at %s to /403', async (path) => {
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });

@@ -1,5 +1,5 @@
 import type { ListShowtimesParams, ListShowtimesStatus } from '@/api/generated/model';
-import { isCalendarDate } from '@/features/showtimes-admin/showtime.schema';
+import { isCalendarDate } from '@/lib/calendar-date';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 
 export const PAGE_SIZE = 20;

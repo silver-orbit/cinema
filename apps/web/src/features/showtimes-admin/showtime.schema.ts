@@ -1,17 +1,13 @@
 import { z } from 'zod';
 import type { ShowtimeAdmin, UpdateShowtimeRequest } from '@/api/generated/model';
+import { isCalendarDate } from '@/lib/calendar-date';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SALES_OPEN_RE = /^(\d{4}-\d{2}-\d{2})T(([01]\d|2[0-3]):[0-5]\d)$/;
 
-/** Strict 'YYYY-MM-DD' check: real calendar date (no rollovers) and year ≥ 1970. */
-export function isCalendarDate(d: string): boolean {
-  if (!DATE_RE.test(d) || Number(d.slice(0, 4)) < 1970) return false;
-  const parsed = new Date(`${d}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;
-}
+export { isCalendarDate };
 export const MAX_PREROLL_MINUTES = 30;
 
 const vietnamDate = new Intl.DateTimeFormat('en-CA', {
