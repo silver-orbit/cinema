@@ -68,12 +68,16 @@ function renderDetail(url = `/admin/showtimes/${SHOWTIME_ID}`, user: SessionUser
 const dialog = () => screen.getByRole('dialog');
 
 beforeEach(() => {
+  // Fixtures screen on 2026-12-20; only Date is faked so async waits still run.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-19T10:00:00+07:00'));
   vi.clearAllMocks();
   calls.length = 0;
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('ShowtimeDetailPage', () => {
