@@ -20,6 +20,8 @@ const WIZARD_MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERVERSION_CONFLICT]: 'Your order changed. Review it and confirm again.',
   [ErrorCode.ORDERPAYMENT_EXPIRED]: 'The payment window for this order has expired.',
   [ErrorCode.ORDERPRICE_CHANGED]: 'Prices changed. Review your order and try again.',
+  [ErrorCode.PRICINGNO_MATCH]: 'Ticket prices are not available for this showtime.',
+  [ErrorCode.SHOWTIMENOT_FOUND]: 'This showtime is not available.',
 };
 
 export function wizardErrorMessage(error: unknown): string {
