@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, X } from 'lucide-react';
+import { z } from 'zod';
 import { countPortions, editOrderSchema, MAX_ORDER_PORTIONS } from '@repo/contracts';
 import {
   createOrder,
@@ -10,7 +11,10 @@ import {
   startGuestSession,
   useGetOrderCheckout,
 } from '@/api/generated/endpoints/orders/orders';
-import { listCatalogCinemaConcessions } from '@/api/generated/endpoints/concessions/concessions';
+import {
+  getListCatalogCinemaConcessionsQueryKey,
+  listCatalogCinemaConcessions,
+} from '@/api/generated/endpoints/concessions/concessions';
 import {
   getGetCatalogShowtimeSeatsQueryKey,
   useGetCatalogShowtime,
@@ -59,7 +63,7 @@ function orderEditable(order: CheckoutResponseData | undefined, showtimeId: stri
   if (!order) return false;
   return (
     order.status === 'pending' &&
-    order.screening.showtimeId === showtimeId &&
+    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
     new Date(order.expiresAt).getTime() > Date.now()
   );
 }
@@ -68,16 +72,39 @@ type PageInput = { seatIds: string[]; orderId?: string; version?: number };
 
 function readInput(showtimeId: string, state: unknown): PageInput | null {
   const st = state as { seatIds?: unknown; orderId?: unknown; version?: unknown } | null;
+  const stateOrderId = z.uuid().safeParse(st?.orderId).success
+    ? (st!.orderId as string)
+    : undefined;
+  // The seat page writes the draft before navigating and the wizard keeps it
+  // in sync, so a reload restores the freshest selection.
+  const draft = readSeatDraft(showtimeId);
+  if (draft && draft.seatIds.length > 0 && draft.orderId === stateOrderId) {
+    return { seatIds: draft.seatIds, orderId: draft.orderId, version: draft.version };
+  }
   if (st && Array.isArray(st.seatIds) && st.seatIds.length > 0) {
     return {
       seatIds: st.seatIds.filter((s): s is string => typeof s === 'string'),
-      orderId: typeof st.orderId === 'string' ? st.orderId : undefined,
+      orderId: stateOrderId,
       version: typeof st.version === 'number' ? st.version : undefined,
     };
   }
-  const draft = readSeatDraft(showtimeId);
   if (!draft || draft.seatIds.length === 0) return null;
   return { seatIds: draft.seatIds, orderId: draft.orderId, version: draft.version };
+}
+
+function isOrderGone(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 403);
+}
+
+/** Maps zod issues to contact field errors; returns whether any were found. */
+function contactFieldErrors(e: unknown): { name?: string; email?: string } {
+  const issues = (e as { issues?: { path: (string | number)[]; message: string }[] }).issues ?? [];
+  const fe: { name?: string; email?: string } = {};
+  for (const issue of issues) {
+    if (issue.path[0] === 'contact' && issue.path[1] === 'name') fe.name ??= issue.message;
+    if (issue.path[0] === 'contact' && issue.path[1] === 'email') fe.email ??= issue.message;
+  }
+  return fe;
 }
 
 export function OrderWizardPage() {
@@ -106,6 +133,8 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     query: {
       enabled: editMode && sessionStatus !== 'loading' && Boolean(id),
       retry: false,
+      staleTime: 0,
+      refetchOnMount: 'always',
     },
   });
   const order = orderQuery.data?.data;
@@ -121,21 +150,32 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const prices = useMemo(() => buildPriceMap(pricesQuery.data?.data.prices), [pricesQuery.data]);
 
   const seatsQuery = useGetCatalogShowtimeSeats(id, {
-    query: { enabled: Boolean(id) && showtimeQuery.isSuccess, retry: false },
+    query: {
+      enabled: Boolean(id) && showtimeQuery.isSuccess,
+      retry: false,
+      staleTime: 0,
+      refetchOnMount: 'always',
+    },
   });
   const seats = seatsQuery.data?.data;
 
+  const cinemaId = showtime?.cinema.id ?? '';
   const concessionsQuery = useQuery({
-    queryKey: ['cinema-concessions', showtime?.cinema.id],
-    enabled: Boolean(showtime?.cinema.id),
+    // Starts with /catalog/ so clearLocal() keeps the shared listing cached.
+    queryKey: [...getListCatalogCinemaConcessionsQueryKey(cinemaId), 'all'],
+    enabled: Boolean(cinemaId),
     retry: false,
-    queryFn: async () => {
-      const cinemaId = showtime!.cinema.id;
-      const first = await listCatalogCinemaConcessions(cinemaId, { page: 1, limit: 100 });
+    queryFn: async ({ signal }) => {
+      const first = await listCatalogCinemaConcessions(
+        cinemaId,
+        { page: 1, limit: 100 },
+        { signal },
+      );
       const items = [...first.data];
       const total = first.meta.total;
       for (let page = 2; items.length < total; page += 1) {
-        const next = await listCatalogCinemaConcessions(cinemaId, { page, limit: 100 });
+        const next = await listCatalogCinemaConcessions(cinemaId, { page, limit: 100 }, { signal });
+        if (next.data.length === 0) break;
         items.push(...next.data);
       }
       return items;
@@ -163,11 +203,14 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const inFlight = useRef(false);
 
   // One-time initialisation during render, like the seat page. In edit mode
-  // wait until the order query has settled so items can prefill.
-  if (quantities === null && (!editMode || !orderQuery.isPending)) {
+  // wait for the order (or a definitive 404/403) so items can prefill.
+  if (
+    quantities === null &&
+    (!editMode || orderQuery.isSuccess || (orderQuery.isError && isOrderGone(orderQuery.error)))
+  ) {
     const draft = readSeatDraft(id);
     let initial: ConcessionSelection[] | undefined;
-    if (draft?.concessions && (!draft.orderId || draft.orderId === input?.orderId)) {
+    if (draft?.concessions && draft.orderId === input?.orderId) {
       initial = draft.concessions;
     } else if (editable && order) {
       initial = order.items
@@ -178,7 +221,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   }
   if (contact === null) {
     const draft = readSeatDraft(id);
-    if (draft?.contact && (!draft.orderId || draft.orderId === input?.orderId)) {
+    if (draft?.contact && draft.orderId === input?.orderId) {
       setContact(draft.contact);
     } else if (sessionStatus === 'authenticated' && user?.role === 'customer') {
       setContact({ name: user.fullName, email: user.email });
@@ -191,13 +234,24 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     () => effectiveSelection(new Set(seatIds ?? []), seats?.seats ?? [], prices, ownSeatIds),
     [seatIds, seats, prices, ownSeatIds],
   );
+  const inventoryReady =
+    seatsQuery.isSuccess && pricesQuery.isSuccess && (!editMode || orderQuery.isSuccess);
   const lostSeatCodes = useMemo(() => {
-    if (!seatIds || !seats) return [] as string[];
-    const byId = new Map(seats.seats.map((s) => [s.id, s]));
-    return seatIds
-      .filter((sid) => !effective.has(sid))
-      .map((sid) => byId.get(sid)?.seatCode ?? sid);
-  }, [seatIds, effective, seats]);
+    if (!inventoryReady || !seatIds) return [] as string[];
+    const byId = new Map(seats!.seats.map((s) => [s.id, s]));
+    const codes: string[] = [];
+    let unknown = 0;
+    for (const sid of seatIds) {
+      if (effective.has(sid)) continue;
+      const code = byId.get(sid)?.seatCode;
+      if (code) codes.push(code);
+      else unknown += 1;
+    }
+    // Never leak raw UUIDs: seats already gone from the inventory get a
+    // generic count instead of a code.
+    if (unknown > 0) codes.push(`${unknown} seat${unknown === 1 ? '' : 's'}`);
+    return codes;
+  }, [inventoryReady, seatIds, effective, seats]);
 
   const portionsUsed = countPortions(
     [...(quantities ?? new Map()).entries()].map(([, quantity]) => ({ quantity })),
@@ -210,15 +264,18 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const total = seatTotal + concessionTotal;
 
   const readOnly =
-    !showtime?.isOnSale || (editMode && orderQuery.isSuccess && !editable) || isStaffAccount;
+    !showtime?.isOnSale || isStaffAccount || (editMode && (!orderQuery.isSuccess || !editable));
   const canSubmit =
     !readOnly &&
     !submitting &&
+    sessionStatus !== 'loading' &&
+    !seatsQuery.isError &&
+    !pricesQuery.isError &&
     (seatIds?.length ?? 0) > 0 &&
     effective.size > 0 &&
     lostSeatCodes.length === 0 &&
     contact !== null &&
-    (!editMode || editable);
+    (!editMode || (editable && !orderQuery.isFetching));
 
   const seatsPath = (withOrder: boolean) =>
     `/showtimes/${id}/seats${withOrder && input?.orderId ? `?orderId=${input.orderId}` : ''}`;
@@ -312,10 +369,12 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     }
     if (isOrderError(error, 'ORDER.VERSION_CONFLICT')) {
       orderQuery.refetch();
+      seatsQuery.refetch();
       setActionError({ message: 'Your order changed. Review it and confirm again.' });
       return true;
     }
     if (isOrderError(error, 'ORDER.EXPIRED') || isOrderError(error, 'ORDER.INVALID_STATUS')) {
+      orderQuery.refetch();
       setActionError({
         message: wizardErrorMessage(error),
         checkoutOrderId: input?.orderId,
@@ -338,16 +397,18 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     return false;
   };
 
+  const applyPayloadIssues = (e: unknown) => {
+    const fe = contactFieldErrors(e);
+    setFieldErrors(fe);
+    setActionError({
+      message:
+        Object.keys(fe).length > 0
+          ? 'Check the highlighted contact fields.'
+          : 'Your order details are invalid. Review them and try again.',
+    });
+  };
+
   const submitCreate = async () => {
-    try {
-      if (sessionStatus === 'unauthenticated' && !guestSessionStarted.current) {
-        await startGuestSession();
-        guestSessionStarted.current = true;
-      }
-    } catch (error) {
-      setActionError({ message: wizardErrorMessage(error) });
-      return;
-    }
     let payload;
     try {
       payload = buildCreatePayload({
@@ -360,20 +421,16 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         contact: contact!,
       });
     } catch (e) {
-      const issues =
-        (e as { issues?: { path: (string | number)[]; message: string }[] }).issues ?? [];
-      const fe: { name?: string; email?: string } = {};
-      for (const issue of issues) {
-        if (issue.path[0] === 'contact' && issue.path[1] === 'name') fe.name ??= issue.message;
-        if (issue.path[0] === 'contact' && issue.path[1] === 'email') fe.email ??= issue.message;
+      applyPayloadIssues(e);
+      return;
+    }
+    try {
+      if (sessionStatus === 'unauthenticated' && !guestSessionStarted.current) {
+        await startGuestSession();
+        guestSessionStarted.current = true;
       }
-      setFieldErrors(fe);
-      setActionError({
-        message:
-          Object.keys(fe).length > 0
-            ? 'Check the highlighted contact fields.'
-            : 'Your order details are invalid. Review them and try again.',
-      });
+    } catch (error) {
+      setActionError({ message: wizardErrorMessage(error) });
       return;
     }
     const hash = payloadHash(payload);
@@ -386,7 +443,11 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       try {
         receipt = await send();
       } catch (error) {
-        if (isOrderError(error, 'ORDER.GUEST_SESSION_REQUIRED') && !guestRetried.current) {
+        if (
+          isOrderError(error, 'ORDER.GUEST_SESSION_REQUIRED') &&
+          sessionStatus === 'unauthenticated' &&
+          !guestRetried.current
+        ) {
           guestRetried.current = true;
           await startGuestSession();
           guestSessionStarted.current = true;
@@ -409,8 +470,9 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
 
   const submitEdit = async () => {
     if (!order || !input?.orderId) return;
+    let body;
     try {
-      const body = editOrderSchema.parse({
+      body = editOrderSchema.parse({
         version: order.version,
         seatIds: [...effective].sort(),
         concessions: [...(quantities ?? new Map())]
@@ -418,6 +480,11 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
           .sort((a, b) => a.concessionId.localeCompare(b.concessionId)),
         ...(changeContact && contact ? { contact } : {}),
       });
+    } catch (e) {
+      applyPayloadIssues(e);
+      return;
+    }
+    try {
       const response = await editPendingOrder(input.orderId, body);
       clearSeatDraft(id);
       queryClient.setQueryData(getGetOrderCheckoutQueryKey(input.orderId), response);
@@ -525,50 +592,63 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     .map((sid) => seats?.seats.find((s) => s.id === sid)?.seatCode ?? '')
     .sort();
 
+  const inventoryPending =
+    seatsQuery.isPending || pricesQuery.isPending || (editMode && orderQuery.isPending);
+
   const summary = (
     <aside className="rounded-2xl border border-border bg-panel p-5">
       <h2 className="mb-3 font-medium">Your order</h2>
-      <ul className="space-y-1 text-sm">
-        {[
-          ...new Set(
-            [...effective].map((sid) => seats?.seats.find((s) => s.id === sid)?.seatTypeCode),
-          ),
-        ].map((code) => {
-          const count = [...effective].filter(
-            (sid) => seats?.seats.find((s) => s.id === sid)?.seatTypeCode === code,
-          ).length;
-          return (
-            <li key={code} className="flex justify-between gap-4">
-              <span>
-                {code} × {count}
-              </span>
-              <span>{formatCurrency((prices.get(code ?? '') ?? 0) * count)}</span>
-            </li>
-          );
-        })}
-        {[...(quantities ?? new Map())].map(([cid, qty]) => {
-          const item = catalog.find((c) => c.id === cid);
-          return (
-            <li key={cid} className="flex justify-between gap-4">
-              <span className="truncate">
-                {item?.name ?? 'Item'} × {qty}
-              </span>
-              <span>
-                {item && item.effectivePrice > 0
-                  ? formatCurrency(item.effectivePrice * qty)
-                  : 'Free'}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-3 flex justify-between border-t border-border pt-3 font-medium">
-        <span>Estimated total</span>
-        <span>{formatCurrency(total)}</span>
-      </div>
-      <p className="mt-2 text-xs text-subtle-foreground">
-        Estimated. The final amount is confirmed by the server.
-      </p>
+      {inventoryPending ? (
+        <div className="space-y-2" aria-label="Loading order summary">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-1 text-sm">
+            {[
+              ...new Set(
+                [...effective].map((sid) => seats?.seats.find((s) => s.id === sid)?.seatTypeCode),
+              ),
+            ].map((code) => {
+              const count = [...effective].filter(
+                (sid) => seats?.seats.find((s) => s.id === sid)?.seatTypeCode === code,
+              ).length;
+              return (
+                <li key={code} className="flex justify-between gap-4">
+                  <span>
+                    {code} × {count}
+                  </span>
+                  <span>{formatCurrency((prices.get(code ?? '') ?? 0) * count)}</span>
+                </li>
+              );
+            })}
+            {[...(quantities ?? new Map())].map(([cid, qty]) => {
+              const item = catalog.find((c) => c.id === cid);
+              return (
+                <li key={cid} className="flex justify-between gap-4">
+                  <span className="truncate">
+                    {item?.name ?? 'Item'} × {qty}
+                  </span>
+                  <span>
+                    {item && item.effectivePrice > 0
+                      ? formatCurrency(item.effectivePrice * qty)
+                      : 'Free'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 flex justify-between border-t border-border pt-3 font-medium">
+            <span>Estimated total</span>
+            <span>{formatCurrency(total)}</span>
+          </div>
+          <p className="mt-2 text-xs text-subtle-foreground">
+            Estimated. The final amount is confirmed by the server.
+          </p>
+        </>
+      )}
       <Button className="mt-4 w-full" disabled={!canSubmit} onClick={onSubmit}>
         {submitting ? 'Submitting…' : editMode ? 'Save changes' : 'Create order'}
       </Button>
@@ -609,19 +689,75 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
           <Alert>
             <AlertDescription>
               This order can no longer be changed.{' '}
-              <Link to={`/checkout/${input.orderId}`} className="font-medium underline">
+              <Link
+                to={`/checkout/${encodeURIComponent(input.orderId!)}`}
+                className="font-medium underline"
+              >
                 Go to checkout
               </Link>
             </AlertDescription>
           </Alert>
         )}
-        {editMode && orderQuery.isError && (
+        {editMode && orderQuery.isError && isOrderGone(orderQuery.error) && (
           <Alert>
             <AlertDescription>
               This order can no longer be changed.{' '}
-              <Link to={`/checkout/${input.orderId}`} className="font-medium underline">
+              <Link
+                to={`/checkout/${encodeURIComponent(input.orderId!)}`}
+                className="font-medium underline"
+              >
                 Go to checkout
               </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+        {editMode && orderQuery.isError && !isOrderGone(orderQuery.error) && (
+          <Alert variant="error">
+            <AlertDescription className="flex items-center justify-between gap-3">
+              <span>{getErrorMessage(orderQuery.error)}</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={orderQuery.isFetching}
+                onClick={() => void orderQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {seatsQuery.isError && (
+          <Alert variant="error">
+            <AlertDescription className="flex items-center justify-between gap-3">
+              <span>{getErrorMessage(seatsQuery.error)}</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={seatsQuery.isFetching}
+                onClick={() => void seatsQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {pricesQuery.isError && (
+          <Alert variant="error">
+            <AlertDescription className="flex items-center justify-between gap-3">
+              <span>
+                {pricesQuery.error instanceof ApiError && pricesQuery.error.status === 422
+                  ? 'Ticket prices are not available for this showtime.'
+                  : getErrorMessage(pricesQuery.error)}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={pricesQuery.isFetching}
+                onClick={() => void pricesQuery.refetch()}
+              >
+                Try again
+              </Button>
             </AlertDescription>
           </Alert>
         )}
@@ -645,7 +781,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
                 {actionError.message}{' '}
                 {actionError.checkoutOrderId && (
                   <Link
-                    to={`/checkout/${actionError.checkoutOrderId}`}
+                    to={`/checkout/${encodeURIComponent(actionError.checkoutOrderId)}`}
                     className="font-medium underline"
                   >
                     Continue that order

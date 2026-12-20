@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -400,6 +400,176 @@ describe('OrderWizardPage', () => {
     expect(await screen.findByText('Up to 20 concession items per order.')).toBeInTheDocument();
   });
 
+  it('allows exactly 20 portions split across items and blocks the 21st', async () => {
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({
+        showtimeId: SHOWTIME_ID,
+        seatIds: ['00000000-0000-4000-8000-000000000001'],
+        concessions: [{ concessionId: CONC_POPCORN, quantity: 10 }],
+        savedAt: Date.now(),
+      }),
+    );
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    await renderLoaded();
+    const addCola = screen.getByRole('button', { name: 'Add one Cola' });
+    for (let i = 0; i < 10; i += 1) fireEvent.click(addCola);
+    expect(await screen.findByLabelText('Cola quantity')).toHaveTextContent('10');
+    expect(addCola).toBeDisabled(); // 10 + 10 = 20 portions
+    expect(await screen.findByText('Up to 20 concession items per order.')).toBeInTheDocument();
+  });
+
+  it('keeps submit disabled while the session is loading', async () => {
+    useSessionMock.mockReturnValue({ user: null, status: 'loading' });
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    await renderLoaded();
+    fillContact();
+    expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+  });
+
+  it('does not start a guest session for a signed-in customer on GUEST_SESSION_REQUIRED', async () => {
+    customerSession();
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [`POST ${ORDERS_URL}`]: () =>
+          err(401, 'ORDER.GUEST_SESSION_REQUIRED', 'Guest session required'),
+      }),
+    );
+    await renderLoaded();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    expect(await screen.findByText('Your session expired. Please try again.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === GUEST_URL)).toHaveLength(0);
+    expect(calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL)).toHaveLength(1);
+  });
+
+  it('validates the payload before starting a guest session', async () => {
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    await renderLoaded();
+    fillContact('Guest One', 'not-an-email');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    expect(await screen.findByText('Check the highlighted contact fields.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === GUEST_URL)).toHaveLength(0);
+    expect(calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL)).toHaveLength(0);
+  });
+
+  it('stops paging concessions when a page comes back empty', async () => {
+    let pageCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [CONCESSIONS_URL]: () => {
+          pageCalls += 1;
+          const first = pageCalls === 1;
+          return jsonResponse({
+            success: true,
+            data: first ? concessions : [],
+            meta: { page: pageCalls, limit: 100, total: 150 },
+            message: 'OK',
+            timestamp: 'x',
+          });
+        },
+      }),
+    );
+    renderPage(undefined, { seatIds: ['00000000-0000-4000-8000-000000000001'] });
+    await screen.findByText('Popcorn Large');
+    await waitFor(() => expect(pageCalls).toBe(2));
+    expect(calls.filter((c) => c.path === CONCESSIONS_URL)).toHaveLength(2);
+  });
+
+  it('ignores draft concessions and contact when the draft belongs to another flow', async () => {
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({
+        showtimeId: SHOWTIME_ID,
+        seatIds: ['00000000-0000-4000-8000-000000000001'],
+        orderId: ORDER_ID,
+        concessions: [{ concessionId: CONC_COMBO, quantity: 2 }],
+        contact: { name: 'Saved Name', email: 'saved@example.com' },
+        savedAt: Date.now(),
+      }),
+    );
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    await renderLoaded();
+    expect(await screen.findByLabelText('Duo Combo quantity')).toHaveTextContent('0');
+    expect(screen.getByLabelText('Full name')).toHaveValue('');
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+  });
+
+  it('prefers the saved draft over stale router state on reload', async () => {
+    const seats = buildSeats();
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({
+        showtimeId: SHOWTIME_ID,
+        seatIds: [seats[0].id],
+        savedAt: Date.now(),
+      }),
+    );
+    vi.stubGlobal('fetch', stubFetch(defaultMap(seats)));
+    renderPage(undefined, { seatIds: [seats[0].id, seats[1].id] });
+    await screen.findByText('Popcorn Large');
+    expect(await screen.findByText('STANDARD × 1')).toBeInTheDocument();
+  });
+
+  it('does not show the lost-seat banner while prices are still loading', async () => {
+    const seats = buildSeats();
+    seats[0].availability = 'held';
+    let resolvePrices!: (r: Response) => void;
+    const pricesReady = new Promise<Response>((res) => {
+      resolvePrices = res;
+    });
+    vi.stubGlobal('fetch', stubFetch({ ...defaultMap(seats), [PRICES_URL]: () => pricesReady }));
+    renderPage(undefined, { seatIds: [seats[0].id, seats[1].id] });
+    await screen.findByText('Popcorn Large');
+    expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument();
+    expect(screen.queryByText(seats[0].id)).not.toBeInTheDocument();
+    await act(async () => {
+      resolvePrices(ok(pricesBody));
+    });
+    expect(await screen.findByText(/Seat A1 is no longer available/)).toBeInTheDocument();
+  });
+
+  it('shows Try again and blocks submit when the seat inventory fails', async () => {
+    let seatsOk = false;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SEATS_URL]: () => (seatsOk ? ok(inventory(buildSeats())) : err(500, 'INTERNAL', 'boom')),
+      }),
+    );
+    await renderLoaded();
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+    fillContact();
+    expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+
+    seatsOk = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeEnabled(),
+    );
+  });
+
+  it('shows a specific message and blocks submit when prices return 422', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [PRICES_URL]: () => err(422, 'PRICING.NO_MATCH', 'No matching price'),
+      }),
+    );
+    await renderLoaded();
+    expect(
+      await screen.findByText('Ticket prices are not available for this showtime.'),
+    ).toBeInTheDocument();
+    fillContact();
+    expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+    expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument();
+  });
+
   it('prefills contact for signed-in customers', async () => {
     customerSession();
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
@@ -699,6 +869,7 @@ describe('OrderWizardPage edit mode', () => {
     await screen.findByText('Popcorn Large');
     await screen.findAllByRole('button', { name: 'Save changes' });
     const gets = calls.filter((c) => c.method === 'GET' && c.path === ORDER_URL).length;
+    const seatGets = calls.filter((c) => c.method === 'GET' && c.path === SEATS_URL).length;
     fireEvent.click(screen.getAllByRole('button', { name: 'Save changes' })[0]);
     expect(
       await screen.findByText('Your order changed. Review it and confirm again.'),
@@ -707,6 +878,11 @@ describe('OrderWizardPage edit mode', () => {
       expect(
         calls.filter((c) => c.method === 'GET' && c.path === ORDER_URL).length,
       ).toBeGreaterThan(gets),
+    );
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.method === 'GET' && c.path === SEATS_URL).length,
+      ).toBeGreaterThan(seatGets),
     );
   });
 
@@ -779,5 +955,107 @@ describe('OrderWizardPage edit mode', () => {
     fireEvent.click(submit);
     await screen.findByText('checkout stub');
     expect(calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL)).toHaveLength(1);
+  });
+});
+
+describe('OrderWizardPage edit mode review fixes', () => {
+  const ownSeatItem = (ownId: string) => ({
+    kind: 'seat' as const,
+    label: 'B1',
+    unitAmount: 90000,
+    lineAmount: 90000,
+    seatId: ownId,
+    quantity: 1 as const,
+    seatTypeCode: 'STANDARD',
+    maxOccupancy: 1,
+  });
+
+  const editSeats = () => {
+    const seats = buildSeats();
+    const own = seats.find((s) => s.seatCode === 'B1')!;
+    own.availability = 'held';
+    return { seats, ownId: own.id };
+  };
+
+  const editMap = (order: CheckoutResponseData, seats: ScreeningSeat[]): FetchMap => ({
+    [SHOWTIME_URL]: () => ok(showtime),
+    [SEATS_URL]: () => ok(inventory(seats)),
+    [PRICES_URL]: () => ok(pricesBody),
+    [CONCESSIONS_URL]: () => jsonResponse(page()),
+    [ORDER_URL]: () => ok(order),
+    [`PATCH ${ORDER_URL}`]: () => ok(orderCheckout({ version: 4 })),
+  });
+
+  it('locks the form and refetches the order when PATCH hits ORDER.EXPIRED', async () => {
+    const { seats, ownId } = editSeats();
+    const order = orderCheckout({ items: [ownSeatItem(ownId)] });
+    let gets = 0;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...editMap(order, seats),
+        [ORDER_URL]: () => {
+          gets += 1;
+          return ok(gets === 1 ? order : orderCheckout({ status: 'expired', items: order.items }));
+        },
+        [`PATCH ${ORDER_URL}`]: () => err(409, 'ORDER.EXPIRED', 'Order expired'),
+      }),
+    );
+    renderPage(undefined, { seatIds: [ownId], orderId: ORDER_ID, version: 3 });
+    await screen.findByText('Popcorn Large');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save changes' })[0]);
+    expect(await screen.findByText('This order has expired.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue that order' })).toHaveAttribute(
+      'href',
+      `/checkout/${ORDER_ID}`,
+    );
+    // The refetched order is expired: notice shown, steppers and submit locked.
+    expect(await screen.findByText('This order can no longer be changed.')).toBeInTheDocument();
+    expect(gets).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByRole('button', { name: 'Save changes' })[0]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add one Cola' })).toBeDisabled();
+  });
+
+  it('shows a field error for an invalid edited email and does not PATCH', async () => {
+    const { seats, ownId } = editSeats();
+    const order = orderCheckout({ items: [ownSeatItem(ownId)] });
+    vi.stubGlobal('fetch', stubFetch(editMap(order, seats)));
+    renderPage(undefined, { seatIds: [ownId], orderId: ORDER_ID, version: 1 });
+    await screen.findByText('Popcorn Large');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change contact details' }));
+    fillContact('New Name', 'not-an-email');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save changes' })[0]);
+    expect(await screen.findByText('Check the highlighted contact fields.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('keeps the page read-only on an order load error, then Try again enables editing', async () => {
+    const { seats, ownId } = editSeats();
+    const order = orderCheckout({ items: [ownSeatItem(ownId)] });
+    let attempt = 0;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...editMap(order, seats),
+        [ORDER_URL]: () => {
+          attempt += 1;
+          return attempt === 1 ? err(500, 'INTERNAL', 'boom') : ok(order);
+        },
+      }),
+    );
+    renderPage(undefined, { seatIds: [ownId], orderId: ORDER_ID, version: 1 });
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+    await screen.findByText('Popcorn Large');
+    expect(screen.getAllByRole('button', { name: 'Save changes' })[0]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add one Cola' })).toBeDisabled();
+    // The failed load must not have prefilled quantities.
+    expect(screen.getByLabelText('Popcorn Large quantity')).toHaveTextContent('0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Save changes' })[0]).toBeEnabled(),
+    );
+    expect(screen.getByRole('button', { name: 'Add one Cola' })).toBeEnabled();
   });
 });
