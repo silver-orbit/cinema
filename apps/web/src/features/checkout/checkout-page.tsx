@@ -1,0 +1,485 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Check, Copy, Loader2, Ticket } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
+import { toast } from 'sonner';
+import { ApiError } from '@/api/client';
+import { getErrorMessage } from '@/api/errors';
+import {
+  getGetOrderCheckoutQueryKey,
+  useCancelPendingOrder,
+  useConfirmOrderPayment,
+  useGetOrderCheckout,
+} from '@/api/generated/endpoints/orders/orders';
+import { ErrorCode } from '@/api/generated/model';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Container, headerOffset } from '@/components/layout/container';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { loginPath } from '@/features/auth/return-to';
+import { useSession } from '@/features/auth/session';
+import { CheckoutActionsPanel } from './checkout-actions-panel';
+import { CheckoutBillCard } from './checkout-bill-card';
+import { CheckoutStatusBadge } from './checkout-status-badge';
+import { CheckoutStatusNotice } from './checkout-status-notice';
+import {
+  isValidOrderId,
+  parsePayosReturnHint,
+  redirectToExternalCheckoutUrl,
+} from './checkout.navigation';
+import {
+  deriveCheckoutPhase,
+  getActiveDeadline,
+  getCheckoutHeading,
+  getCrossedBoundaryMs,
+} from './checkout.state';
+
+const RECONCILE_POLL_INTERVAL_MS = 5_000;
+
+const CONFIRM_CONFLICT_CODES = new Set<string>([
+  ErrorCode.ORDERPRICE_CHANGED,
+  ErrorCode.ORDERVERSION_CONFLICT,
+  ErrorCode.ORDERINVALID_STATUS,
+  ErrorCode.ORDEREXPIRED,
+  ErrorCode.ORDERPAYMENT_EXPIRED,
+  ErrorCode.CONFLICT,
+]);
+
+const CONFIRM_RELOAD_CODES = new Set<string>([
+  ...CONFIRM_CONFLICT_CODES,
+  ErrorCode.ORDERNOT_FOUND,
+  ErrorCode.ORDERSALES_CLOSED,
+  ErrorCode.ORDERINVALID_SEAT,
+  ErrorCode.ORDERCONCESSION_UNAVAILABLE,
+  ErrorCode.ORDERINVALID_TOTAL,
+  ErrorCode.SERVICE_UNAVAILABLE,
+  ErrorCode.GATEWAY_TIMEOUT,
+]);
+
+const CANCEL_RELOAD_CODES = new Set<string>([
+  ErrorCode.ORDERVERSION_CONFLICT,
+  ErrorCode.ORDERINVALID_STATUS,
+  ErrorCode.ORDEREXPIRED,
+  ErrorCode.ORDERNOT_FOUND,
+  ErrorCode.CONFLICT,
+]);
+
+function CheckoutSkeleton() {
+  return (
+    <Container
+      role="status"
+      aria-busy="true"
+      aria-label="Loading order checkout"
+      className={`${headerOffset} flex flex-col gap-6 pb-16`}
+    >
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-6 w-32 rounded-full" />
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-4 w-48" />
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-44 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
+        </div>
+        <Skeleton className="h-80 w-full rounded-2xl" />
+      </div>
+    </Container>
+  );
+}
+
+function CheckoutPageContent({ orderId }: { orderId: string }) {
+  const session = useSession();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  const validId = isValidOrderId(orderId);
+  const payosHint = parsePayosReturnHint(location.search);
+
+  const query = useGetOrderCheckout(orderId, {
+    query: {
+      enabled: validId && session.status !== 'loading',
+      staleTime: 0,
+      refetchOnMount: 'always',
+    },
+  });
+
+  const confirmMutation = useConfirmOrderPayment();
+  const cancelMutation = useCancelPendingOrder();
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const confirmInFlightRef = useRef(false);
+  const crossedBoundariesRef = useRef(new Set<string>());
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const checkout = query.data?.data;
+  const phase = checkout ? deriveCheckoutPhase(checkout, nowMs) : null;
+  const activeDeadline = checkout && phase ? getActiveDeadline(checkout, phase) : null;
+  const activeDeadlineTargetMs = activeDeadline?.targetMs ?? null;
+  const isMutating = confirmMutation.isPending || cancelMutation.isPending;
+  const isConfirmLocked =
+    staleVersionLocked !== null &&
+    checkout !== undefined &&
+    checkout.version === staleVersionLocked;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  // Tick every second only while an active deadline (hold, payment link, or reconciliation) runs.
+  useEffect(() => {
+    if (activeDeadlineTargetMs === null) return;
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeDeadlineTargetMs]);
+
+  // Refetch once when crossing paymentExpiresAt or expiresAt live (never refetch immediately on mount).
+  const refetchOrder = query.refetch;
+  const dataUpdatedAt = query.dataUpdatedAt;
+  useEffect(() => {
+    if (!checkout || dataUpdatedAt <= 0) return;
+    const crossedMs = getCrossedBoundaryMs(checkout, nowMs);
+    if (crossedMs === null || crossedMs <= dataUpdatedAt) return;
+    const key = `${checkout.orderId}:${checkout.version}:${checkout.status}:${crossedMs}`;
+    if (crossedBoundariesRef.current.has(key)) return;
+    crossedBoundariesRef.current.add(key);
+    void refetchOrder();
+  }, [checkout, nowMs, dataUpdatedAt, refetchOrder]);
+
+  // Revalidate with the server whenever the browser tab becomes visible or restores from bfcache.
+  const checkoutStatus = checkout?.status;
+  useEffect(() => {
+    if (checkoutStatus !== 'pending' && checkoutStatus !== 'pending_payment') {
+      return;
+    }
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      setNowMs(Date.now());
+      void refetchOrder();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setNowMs(Date.now());
+      void refetchOrder();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [checkoutStatus, refetchOrder]);
+
+  // Gently poll server status while reconciling or right after returning from PayOS.
+  const isFetching = query.isFetching;
+  useEffect(() => {
+    const shouldPoll =
+      phase === 'pending_payment_reconciling' ||
+      (phase === 'pending_payment_active' && payosHint === 'return');
+    if (!shouldPoll) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible' || isFetching) return;
+      setNowMs(Date.now());
+      void refetchOrder();
+    }, RECONCILE_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [phase, payosHint, isFetching, refetchOrder]);
+
+  const handleCopyCode = async (code: string) => {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopied(true);
+      toast.success('Booking code copied.');
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('Could not copy booking code.');
+    }
+  };
+
+  const handleConfirmOrContinuePayment = async () => {
+    if (!checkout || confirmInFlightRef.current || confirmMutation.isPending || isConfirmLocked) {
+      return;
+    }
+
+    const currentNow = Date.now();
+    const currentPhase = deriveCheckoutPhase(checkout, currentNow);
+    if (currentPhase !== 'pending' && currentPhase !== 'pending_payment_active') {
+      setNowMs(currentNow);
+      void query.refetch();
+      return;
+    }
+    if (currentPhase === 'pending' && checkout.totalAmount <= 0) {
+      setActionError('Orders with a 0 ₫ total cannot proceed to online payment.');
+      return;
+    }
+
+    setActionError(null);
+    confirmInFlightRef.current = true;
+    try {
+      const response = await confirmMutation.mutateAsync({
+        id: orderId,
+        data: { version: checkout.version },
+      });
+      await queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
+      const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
+      if (!redirected) {
+        setActionError('Received an invalid payment link from the server. Please try again.');
+      }
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setActionError(message);
+
+      if (error instanceof ApiError) {
+        const isConflict = CONFIRM_CONFLICT_CODES.has(error.code) || error.status === 409;
+        if (isConflict) {
+          toast.error(message);
+        }
+        if (
+          error.code === ErrorCode.ORDERPRICE_CHANGED ||
+          error.code === ErrorCode.ORDERVERSION_CONFLICT
+        ) {
+          setStaleVersionLocked(checkout.version);
+        }
+        const shouldReload =
+          isConflict ||
+          CONFIRM_RELOAD_CODES.has(error.code) ||
+          error.code.startsWith('PAYMENT.') ||
+          error.status === 404 ||
+          error.status === 422 ||
+          error.status === 503 ||
+          error.status === 504;
+        if (shouldReload) {
+          void query.refetch();
+        }
+      }
+    } finally {
+      confirmInFlightRef.current = false;
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    if (!checkout || cancelMutation.isPending) return;
+    setActionError(null);
+    try {
+      await cancelMutation.mutateAsync({
+        id: orderId,
+        params: { version: checkout.version },
+      });
+      await query.refetch();
+      toast.success('Order cancelled. Your seats have been released.');
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setActionError(message);
+      toast.error(message);
+
+      if (
+        error instanceof ApiError &&
+        (CANCEL_RELOAD_CODES.has(error.code) || error.status === 409 || error.status === 404)
+      ) {
+        // Reload the latest server state and let the dialog close so the updated bill is visible.
+        void query.refetch();
+        return;
+      }
+      throw error;
+    }
+  };
+
+  if (validId && (session.status === 'loading' || query.isPending)) {
+    return <CheckoutSkeleton />;
+  }
+
+  const isNotFound =
+    !validId ||
+    (query.isError &&
+      query.error instanceof ApiError &&
+      (query.error.status === 404 ||
+        query.error.status === 400 ||
+        query.error.code === ErrorCode.ORDERNOT_FOUND));
+
+  if (isNotFound) {
+    return (
+      <Container
+        className={`${headerOffset} flex flex-col items-center gap-4 py-20 text-center sm:py-24`}
+      >
+        <div className="flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-surface text-primary">
+          <Ticket className="size-7" aria-hidden="true" />
+        </div>
+        <h1 className="text-3xl font-extrabold tracking-tight">Order not found</h1>
+        <p className="max-w-md text-sm leading-6 text-muted-foreground">
+          This order does not exist, belongs to another session, or can no longer be opened from
+          this browser.
+        </p>
+        {session.status === 'unauthenticated' && (
+          <p className="max-w-md text-xs text-muted-foreground">
+            Created this order while signed in? Sign in with that account to view your bill.
+          </p>
+        )}
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+          <Button asChild>
+            <Link to="/movies">Browse movies</Link>
+          </Button>
+          {session.status === 'unauthenticated' && (
+            <Button asChild variant="secondary">
+              <Link to={loginPath(location.pathname + location.search)}>Sign in</Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link to="/">Back to home</Link>
+          </Button>
+        </div>
+      </Container>
+    );
+  }
+
+  if (!checkout || !phase) {
+    const isUnauthorized = query.error instanceof ApiError && query.error.status === 401;
+    return (
+      <Container className={`${headerOffset} flex flex-col items-center gap-4 py-20 sm:py-24`}>
+        <Alert variant="error" className="max-w-lg">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Could not load your order</AlertTitle>
+          <AlertDescription>{getErrorMessage(query.error)}</AlertDescription>
+        </Alert>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Button
+            variant="secondary"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {query.isFetching && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            Try again
+          </Button>
+          {isUnauthorized && (
+            <Button asChild>
+              <Link to={loginPath(location.pathname + location.search)}>Sign in</Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link to="/movies">Browse movies</Link>
+          </Button>
+        </div>
+      </Container>
+    );
+  }
+
+  const heading = getCheckoutHeading(phase);
+  const remainingMs = activeDeadline ? Math.max(0, activeDeadline.targetMs - nowMs) : 0;
+
+  return (
+    <Container className={`${headerOffset} flex flex-col gap-6 pb-16`}>
+      <header className="flex flex-col gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <CheckoutStatusBadge phase={phase} />
+            <span className="text-xs text-muted-foreground">Order v{checkout.version}</span>
+          </div>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{heading.title}</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">{heading.subtitle}</p>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface px-4 py-3 sm:justify-start">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              Booking code
+            </p>
+            <p className="font-mono text-lg font-extrabold tracking-wider text-foreground">
+              {checkout.bookingCode}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Copy booking code"
+            onClick={() => void handleCopyCode(checkout.bookingCode)}
+          >
+            {copied ? (
+              <Check className="size-3.5 text-success" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+      </header>
+
+      <CheckoutStatusNotice phase={phase} checkout={checkout} payosHint={payosHint} />
+
+      {query.isRefetchError && (
+        <Alert variant="warning">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Could not refresh order status</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            <span>{getErrorMessage(query.error)}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void query.refetch()}
+              disabled={query.isFetching}
+            >
+              {query.isFetching && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {actionError && (
+        <Alert variant="error">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Action could not be completed</AlertTitle>
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <CheckoutBillCard checkout={checkout} />
+
+        <CheckoutActionsPanel
+          checkout={checkout}
+          phase={phase}
+          activeDeadline={activeDeadline}
+          remainingMs={remainingMs}
+          isConfirming={confirmMutation.isPending}
+          isMutating={isMutating}
+          isFetching={query.isFetching}
+          confirmLocked={isConfirmLocked}
+          onConfirmOrContinue={() => void handleConfirmOrContinuePayment()}
+          onRequestCancel={() => setCancelOpen(true)}
+          onRefreshStatus={() => {
+            setActionError(null);
+            setNowMs(Date.now());
+            void query.refetch();
+          }}
+        />
+      </div>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        title="Cancel this order?"
+        description="Cancelling immediately releases your reserved seats so other customers can book them. This cannot be undone."
+        confirmLabel="Cancel order"
+        cancelLabel="Keep order"
+        variant="destructive"
+        onConfirm={handleCancelOrder}
+      />
+    </Container>
+  );
+}
+
+export function CheckoutPage() {
+  const { orderId = '' } = useParams();
+  return <CheckoutPageContent key={orderId} orderId={orderId} />;
+}
