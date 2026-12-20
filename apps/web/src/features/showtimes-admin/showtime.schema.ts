@@ -4,6 +4,14 @@ import type { ShowtimeAdmin, UpdateShowtimeRequest } from '@/api/generated/model
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const SALES_OPEN_RE = /^(\d{4}-\d{2}-\d{2})T(([01]\d|2[0-3]):[0-5]\d)$/;
+
+/** Strict 'YYYY-MM-DD' check: real calendar date (no rollovers) and year ≥ 1970. */
+export function isCalendarDate(d: string): boolean {
+  if (!DATE_RE.test(d) || Number(d.slice(0, 4)) < 1970) return false;
+  const parsed = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;
+}
 export const MAX_PREROLL_MINUTES = 30;
 
 const vietnamDate = new Intl.DateTimeFormat('en-CA', {
@@ -34,10 +42,7 @@ export const showtimeFormSchema = z
     roomId: z.string().min(1, 'Select a room'),
     movieId: z.string().min(1, 'Select a movie'),
     movieVersionId: z.string().min(1, 'Select a version'),
-    date: z
-      .string()
-      .regex(DATE_RE, 'Pick a date')
-      .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Pick a valid date'),
+    date: z.string().regex(DATE_RE, 'Pick a date').refine(isCalendarDate, 'Pick a valid date'),
     time: z
       .string()
       .regex(TIME_RE, 'Pick a start time')
@@ -52,15 +57,15 @@ export const showtimeFormSchema = z
   })
   .superRefine((values, ctx) => {
     if (!values.salesOpen) return;
-    const match = /^(\d{4}-\d{2}-\d{2})T([0-5]\d:[0-5]\d)$/.exec(values.salesOpen);
-    if (!match) {
+    const match = SALES_OPEN_RE.exec(values.salesOpen);
+    if (!match || !isCalendarDate(match[1])) {
       ctx.addIssue({ code: 'custom', path: ['salesOpen'], message: 'Pick a date and time' });
       return;
     }
     const [, d, t] = match;
     const opens = new Date(vnLocalToIso(d, t));
     const starts = new Date(vnLocalToIso(values.date, values.time));
-    if (opens >= starts) {
+    if (!Number.isNaN(opens.getTime()) && opens >= starts) {
       ctx.addIssue({
         code: 'custom',
         path: ['salesOpen'],
@@ -71,10 +76,13 @@ export const showtimeFormSchema = z
 
 export type ShowtimeFormValues = z.infer<typeof showtimeFormSchema>;
 
-export function showtimeFormDefaults(showtime?: ShowtimeAdmin): ShowtimeFormValues {
+export function showtimeFormDefaults(
+  showtime?: ShowtimeAdmin,
+  lockedCinemaId?: string,
+): ShowtimeFormValues {
   if (!showtime) {
     return {
-      cinemaId: '',
+      cinemaId: lockedCinemaId ?? '',
       roomId: '',
       movieId: '',
       movieVersionId: '',
@@ -100,8 +108,8 @@ export function showtimeFormDefaults(showtime?: ShowtimeAdmin): ShowtimeFormValu
 
 const salesOpenIso = (value: string) => {
   if (!value) return null;
-  const match = /^(\d{4}-\d{2}-\d{2})T([0-5]\d:[0-5]\d)$/.exec(value);
-  return match ? vnLocalToIso(match[1], match[2]) : null;
+  const match = SALES_OPEN_RE.exec(value);
+  return match && isCalendarDate(match[1]) ? vnLocalToIso(match[1], match[2]) : null;
 };
 
 /** PATCH body holding only the fields that differ from the original screening. */

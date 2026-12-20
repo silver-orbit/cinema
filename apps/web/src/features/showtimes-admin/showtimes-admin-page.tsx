@@ -2,7 +2,7 @@ import { can } from '@repo/contracts';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
@@ -11,6 +11,7 @@ import { useListRooms } from '@/api/generated/endpoints/rooms/rooms';
 import {
   getGetShowtimeQueryKey,
   getListShowtimesQueryKey,
+  getPreviewShowtimePricesQueryKey,
   useDeleteShowtime,
   useListShowtimes,
   usePublishShowtime,
@@ -44,11 +45,14 @@ import { ACTION_LABELS, availableActions } from '@/features/showtimes-admin/show
 import { ShowtimeFormDialog } from '@/features/showtimes-admin/showtime-form-dialog';
 import { SalesWindowDialog } from '@/features/showtimes-admin/sales-window-dialog';
 import {
+  defaultRange,
   PAGE_SIZE,
   parseShowtimesParams,
   serializeShowtimesParams,
   toListShowtimesParams,
 } from '@/features/showtimes-admin/showtimes-admin.search';
+import { toVnDate } from '@/features/showtimes-admin/showtime.schema';
+import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 import { cn } from '@/lib/cn';
 import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
@@ -128,10 +132,13 @@ export function ShowtimesAdminPage() {
   const queryClient = useQueryClient();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const query = useMemo(() => parseShowtimesParams(searchParams), [searchParams]);
-  const canManage = !!user && can(user.role, 'showtimes:manage');
   // Staff/managers only ever see their own cinema.
   const lockedCinemaId = user?.role !== 'admin' ? (user?.cinemaId ?? undefined) : undefined;
+  const query = useMemo(
+    () => parseShowtimesParams(searchParams, businessToday(), lockedCinemaId),
+    [searchParams, lockedCinemaId],
+  );
+  const canManage = !!user && can(user.role, 'showtimes:manage');
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
 
   const apiParams = useMemo(
@@ -160,11 +167,39 @@ export function ShowtimesAdminPage() {
   });
   const page = listQuery.data;
 
+  // A saved roomId that no longer exists in the cinema is dropped from the URL.
+  useEffect(() => {
+    if (
+      effectiveCinemaId &&
+      roomsQuery.isSuccess &&
+      query.roomId &&
+      !rooms.some((r) => r.id === query.roomId)
+    ) {
+      update({ roomId: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveCinemaId, roomsQuery.isSuccess, rooms, query.roomId]);
+
+  // An out-of-range page (e.g. deleting the last row) is replaced with the last valid one.
+  useEffect(() => {
+    if (
+      page !== undefined &&
+      !listQuery.isPlaceholderData &&
+      query.page > Math.max(1, page.meta.totalPages)
+    ) {
+      update({ page: Math.max(1, page.meta.totalPages) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.page, page]);
+
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
     if (action && 'showtime' in action) {
       void queryClient.invalidateQueries({
         queryKey: getGetShowtimeQueryKey(action.showtime.id),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: getPreviewShowtimePricesQueryKey(action.showtime.id),
       });
     }
   };
@@ -214,10 +249,16 @@ export function ShowtimesAdminPage() {
         id: 'start',
         accessorKey: 'startAt',
         header: 'Start',
+        enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-24 whitespace-nowrap">
-            <div className="text-sm font-semibold">{formatDate(row.original.showDate)}</div>
+            <div className="text-sm font-semibold">{formatDate(row.original.startAt)}</div>
             <div className="text-xs text-muted-foreground">{formatTime(row.original.startAt)}</div>
+            {toVnDate(row.original.startAt) !== row.original.showDate && (
+              <div className="text-xs text-muted-foreground">
+                Business day {formatDate(row.original.showDate)}
+              </div>
+            )}
           </div>
         ),
       },
@@ -225,6 +266,7 @@ export function ShowtimesAdminPage() {
         id: 'movie',
         accessorFn: (s) => s.movie.title,
         header: 'Movie',
+        enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-36 max-w-64">
             <div className="truncate text-sm font-medium">{row.original.movie.title}</div>
@@ -237,6 +279,7 @@ export function ShowtimesAdminPage() {
       {
         id: 'room',
         header: 'Cinema · Room',
+        enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-32">
             <div className="truncate text-sm">
@@ -251,11 +294,13 @@ export function ShowtimesAdminPage() {
       {
         id: 'status',
         header: 'Status',
+        enableSorting: false,
         cell: ({ row }) => <StatusBadge showtime={row.original} />,
       },
       {
         id: 'sales',
         header: 'Sales',
+        enableSorting: false,
         cell: ({ row }) => <SalesCell showtime={row.original} />,
       },
       {
@@ -404,6 +449,8 @@ export function ShowtimesAdminPage() {
           size="sm"
           onClick={() =>
             update({
+              from: defaultRange().from,
+              to: defaultRange().to,
               cinemaId: undefined,
               roomId: undefined,
               status: undefined,
@@ -432,7 +479,12 @@ export function ShowtimesAdminPage() {
       {!canManage && (
         <p className="text-sm text-muted-foreground">You have read-only access to showtimes.</p>
       )}
-      {query.clamped && (
+      {query.clamped === 'order' && (
+        <p className="text-xs text-muted-foreground">
+          The end date was before the start date, so it was set to the start date.
+        </p>
+      )}
+      {query.clamped === 'range' && (
         <p className="text-xs text-muted-foreground">
           The date range was adjusted to at most 31 days.
         </p>

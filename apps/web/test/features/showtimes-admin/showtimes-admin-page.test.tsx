@@ -159,6 +159,36 @@ describe('ShowtimesAdminPage', () => {
     expect(screen.getByRole('button', { name: 'New screening' })).toBeInTheDocument();
   });
 
+  it('lets a manager filter by a room of their own cinema', async () => {
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    const { router } = renderPage('/admin/showtimes', managerUser);
+    await screen.findByText('Stellar Odyssey');
+
+    await selectOption(screen.getByLabelText('Room'), 'Hall 1');
+    await waitFor(() => expect(router.state.location.search).toContain(`roomId=${ROOM_ID}`));
+    expect(router.state.location.search).not.toContain('cinemaId=');
+    await waitFor(() =>
+      expect(
+        listCalls().some((c) => {
+          const params = new URL(c.url, 'http://localhost').searchParams;
+          return params.get('roomId') === ROOM_ID && params.get('cinemaId') === CINEMA_ID;
+        }),
+      ).toBe(true),
+    );
+    // The selection stays — it is not dropped once the rooms list has loaded.
+    expect(screen.getByLabelText('Room')).toHaveTextContent('Hall 1');
+  });
+
+  it('drops a saved roomId that is not in the cinema', async () => {
+    const gone = '88888888-8888-4888-8888-888888888888';
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    const { router } = renderPage(`/admin/showtimes?cinemaId=${CINEMA_ID}&roomId=${gone}`);
+    await screen.findByText('Stellar Odyssey');
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get('roomId')).toBeNull(),
+    );
+  });
+
   it('shows staff a read-only table', async () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
     renderPage('/admin/showtimes', staffUser);
@@ -177,6 +207,61 @@ describe('ShowtimesAdminPage', () => {
     ).toBeInTheDocument();
     const params = new URL(listCalls()[0].url, 'http://localhost').searchParams;
     expect(params.get('to')).toBe('2026-12-31');
+  });
+
+  it('shows an order hint when the end date was before the start date', async () => {
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    renderPage('/admin/showtimes?from=2026-12-10&to=2026-12-05');
+    expect(
+      await screen.findByText(
+        'The end date was before the start date, so it was set to the start date.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('resets the dates along with the other filters', async () => {
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    const { router } = renderPage(
+      `/admin/showtimes?from=2026-12-01&to=2026-12-05&status=draft&cinemaId=${CINEMA_ID}`,
+    );
+    await screen.findByText('Stellar Odyssey');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).toString()).toBe(''),
+    );
+  });
+
+  it('clamps an out-of-range page back to the last page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        '/api/v1/showtimes': () =>
+          jsonResponse({
+            success: true,
+            data: [makeSchedule()],
+            meta: { page: 2, limit: 20, total: 21, totalPages: 1 },
+          }),
+      }),
+    );
+    const { router } = renderPage('/admin/showtimes?page=2');
+    await screen.findByText('Stellar Odyssey');
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get('page')).toBeNull(),
+    );
+  });
+
+  it('shows the business day under a post-midnight start', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        defaultMap([
+          makeSchedule({ showDate: '2026-12-20', startAt: '2026-12-21T01:30:00+07:00' }),
+        ]),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText(/Business day 20\/12\/2026/)).toBeInTheDocument();
   });
 
   it('shows the empty state', async () => {

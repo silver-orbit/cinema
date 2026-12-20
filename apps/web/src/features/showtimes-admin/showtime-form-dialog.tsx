@@ -14,6 +14,7 @@ import { useListRooms } from '@/api/generated/endpoints/rooms/rooms';
 import {
   getGetShowtimeQueryKey,
   getListShowtimesQueryKey,
+  getPreviewShowtimePricesQueryKey,
   useCreateShowtime,
   useUpdateShowtime,
 } from '@/api/generated/endpoints/showtimes/showtimes';
@@ -118,13 +119,12 @@ function ShowtimeFormContent({
 
   const form = useForm<ShowtimeFormValues>({
     resolver: zodResolver(showtimeFormSchema),
-    defaultValues: showtimeFormDefaults(showtime),
+    // Manager/staff are pinned to their own cinema.
+    defaultValues: showtimeFormDefaults(
+      showtime,
+      cinemaLocked ? (user?.cinemaId ?? undefined) : undefined,
+    ),
   });
-
-  // Manager/staff are pinned to their own cinema.
-  if (cinemaLocked && form.getValues('cinemaId') !== user.cinemaId) {
-    form.setValue('cinemaId', user.cinemaId!);
-  }
 
   const watched = useWatch({ control: form.control });
   const cinemaId = watched.cinemaId ?? '';
@@ -171,6 +171,9 @@ function ShowtimeFormContent({
     void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
     if (showtime) {
       void queryClient.invalidateQueries({ queryKey: getGetShowtimeQueryKey(showtime.id) });
+      void queryClient.invalidateQueries({
+        queryKey: getPreviewShowtimePricesQueryKey(showtime.id),
+      });
     }
   };
 
@@ -229,34 +232,42 @@ function ShowtimeFormContent({
     setFormError(mapped ? 'Check the highlighted fields.' : getErrorMessage(error));
   };
 
-  const onSubmit = form.handleSubmit((values) => {
-    setFormError(null);
-    const salesOpenAt = values.salesOpen
-      ? vnLocalToIso(values.salesOpen.slice(0, 10), values.salesOpen.slice(11, 16))
-      : null;
-    if (isEdit && showtime) {
-      const patch = diffShowtime(showtime, values);
-      if (Object.keys(patch).length === 0) {
-        onOpenChange(false);
-        return;
-      }
-      updateMutation.mutateAsync({ id: showtime.id, data: patch }).catch(handleError);
-      return;
+  const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      await form.handleSubmit((values) => {
+        setFormError(null);
+        const salesOpenAt = values.salesOpen
+          ? vnLocalToIso(values.salesOpen.slice(0, 10), values.salesOpen.slice(11, 16))
+          : null;
+        if (isEdit && showtime) {
+          const patch = diffShowtime(showtime, values);
+          if (Object.keys(patch).length === 0) {
+            onOpenChange(false);
+            return;
+          }
+          return updateMutation.mutateAsync({ id: showtime.id, data: patch }).catch(handleError);
+        }
+        return createMutation
+          .mutateAsync({
+            data: {
+              roomId: values.roomId,
+              movieVersionId: values.movieVersionId,
+              startAt: vnLocalToIso(values.date, values.time),
+              prerollMinutes: values.prerollMinutes,
+              ...(salesOpenAt ? { salesOpenAt } : {}),
+            },
+          })
+          .catch(handleError);
+      })(e);
+    } finally {
+      inFlight.current = false;
     }
-    createMutation
-      .mutateAsync({
-        data: {
-          roomId: values.roomId,
-          movieVersionId: values.movieVersionId,
-          startAt: vnLocalToIso(values.date, values.time),
-          prerollMinutes: values.prerollMinutes,
-          ...(salesOpenAt ? { salesOpenAt } : {}),
-        },
-      })
-      .catch(handleError);
-  });
+  };
 
   const [pickedTitle, setPickedTitle] = useState<string | undefined>(movieTitle);
+  const inFlight = useRef(false);
   const pickMovie = (movie: MovieAdmin) => {
     form.setValue('movieId', movie.id, { shouldValidate: true });
     form.setValue('movieVersionId', '');
@@ -267,7 +278,12 @@ function ShowtimeFormContent({
   const selectedMovieTitle = movies.find((m) => m.id === movieId)?.title ?? pickedTitle;
 
   return (
-    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+    <DialogContent
+      className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+      showCloseButton={!pending}
+      onEscapeKeyDown={(e) => pending && e.preventDefault()}
+      onInteractOutside={(e) => pending && e.preventDefault()}
+    >
       <DialogHeader>
         <DialogTitle>{isEdit ? 'Edit draft screening' : 'New screening'}</DialogTitle>
         <DialogDescription>
@@ -277,7 +293,7 @@ function ShowtimeFormContent({
         </DialogDescription>
       </DialogHeader>
       <Form {...form}>
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form noValidate onSubmit={onSubmit} className="space-y-4">
           {formError && (
             <Alert variant="error">
               <OctagonXIcon aria-hidden="true" />
@@ -382,15 +398,29 @@ function ShowtimeFormContent({
                   </div>
                 ) : (
                   <>
-                    <Input
-                      placeholder="Search published movies…"
-                      value={movieSearch}
-                      onChange={(e) => setMovieSearch(e.target.value)}
-                      disabled={pending}
-                    />
+                    <FormControl>
+                      <Input
+                        placeholder="Search published movies…"
+                        value={movieSearch}
+                        onChange={(e) => setMovieSearch(e.target.value)}
+                        disabled={pending}
+                      />
+                    </FormControl>
                     <ul className="max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-border p-1">
                       {moviesQuery.isPending ? (
                         <li className="px-2 py-1.5 text-sm text-muted-foreground">Searching…</li>
+                      ) : moviesQuery.isError ? (
+                        <li className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm text-error">
+                          {getErrorMessage(moviesQuery.error)}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => moviesQuery.refetch()}
+                          >
+                            Try again
+                          </Button>
+                        </li>
                       ) : movies.length === 0 ? (
                         <li className="px-2 py-1.5 text-sm text-muted-foreground">
                           No published movies found.

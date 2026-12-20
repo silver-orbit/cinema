@@ -9,6 +9,7 @@ import { getErrorMessage } from '@/api/errors';
 import {
   getGetShowtimeQueryKey,
   getListShowtimesQueryKey,
+  getPreviewShowtimePricesQueryKey,
   useDeleteShowtime,
   useGetShowtime,
   usePreviewShowtimePrices,
@@ -152,6 +153,9 @@ export function ShowtimeDetailPage() {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetShowtimeQueryKey(validId ? id : '') });
+    void queryClient.invalidateQueries({
+      queryKey: getPreviewShowtimePricesQueryKey(validId ? id : ''),
+    });
   };
 
   const publishMutation = usePublishShowtime({

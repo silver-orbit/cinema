@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
   getGetShowtimeQueryKey,
   getListShowtimesQueryKey,
+  getPreviewShowtimePricesQueryKey,
   useUpdateShowtimeSalesWindow,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import type { ShowtimeAdmin } from '@/api/generated/model';
@@ -23,7 +24,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { toVnDate, toVnTime, vnLocalToIso } from '@/features/showtimes-admin/showtime.schema';
+import {
+  isCalendarDate,
+  toVnDate,
+  toVnTime,
+  vnLocalToIso,
+} from '@/features/showtimes-admin/showtime.schema';
 import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 
 export function SalesWindowDialog({
@@ -58,6 +64,7 @@ function Content({
   );
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   const mutation = useUpdateShowtimeSalesWindow({
     mutation: {
@@ -71,6 +78,9 @@ function Content({
         void queryClient.invalidateQueries({
           queryKey: getGetShowtimeQueryKey(showtime.id),
         });
+        void queryClient.invalidateQueries({
+          queryKey: getPreviewShowtimePricesQueryKey(showtime.id),
+        });
         onOpenChange(false);
       },
     },
@@ -78,12 +88,13 @@ function Content({
   const pending = mutation.isPending;
 
   const submit = async () => {
+    if (inFlight.current) return;
     setError(null);
     setFieldError(null);
     let salesOpenAt: string | null = null;
     if (!useDefault) {
-      const match = /^(\d{4}-\d{2}-\d{2})T([0-5]\d:[0-5]\d)$/.exec(value);
-      if (!match) {
+      const match = /^(\d{4}-\d{2}-\d{2})T(([01]\d|2[0-3]):[0-5]\d)$/.exec(value);
+      if (!match || !isCalendarDate(match[1])) {
         setFieldError('Pick a date and time');
         return;
       }
@@ -93,6 +104,7 @@ function Content({
         return;
       }
     }
+    inFlight.current = true;
     try {
       await mutation.mutateAsync({ id: showtime.id, data: { salesOpenAt } });
     } catch (e) {
@@ -103,11 +115,18 @@ function Content({
           queryKey: getGetShowtimeQueryKey(showtime.id),
         });
       }
+    } finally {
+      inFlight.current = false;
     }
   };
 
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent
+      className="sm:max-w-md"
+      showCloseButton={!pending}
+      onEscapeKeyDown={(e) => pending && e.preventDefault()}
+      onInteractOutside={(e) => pending && e.preventDefault()}
+    >
       <DialogHeader>
         <DialogTitle>Change sales opening</DialogTitle>
         <DialogDescription>

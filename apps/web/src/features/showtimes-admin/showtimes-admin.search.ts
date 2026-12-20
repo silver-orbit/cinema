@@ -1,4 +1,5 @@
 import type { ListShowtimesParams, ListShowtimesStatus } from '@/api/generated/model';
+import { isCalendarDate } from '@/features/showtimes-admin/showtime.schema';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 
 export const PAGE_SIZE = 20;
@@ -6,7 +7,6 @@ export const PAGE_SIZE = 20;
 export const MAX_RANGE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const STATUSES = new Set<string>(['draft', 'published', 'cancelled']);
@@ -18,17 +18,14 @@ export type ShowtimesQuery = {
   roomId?: string;
   status?: ListShowtimesStatus;
   page: number;
-  /** true when `from`/`to` were adjusted into the allowed range — the page shows a hint. */
-  clamped: boolean;
+  /** why `from`/`to` were adjusted ('order': to<from, 'range': >31 days) — the page shows a hint. */
+  clamped: false | 'order' | 'range';
 };
 
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
-const validDate = (value: string | null) =>
-  value && DATE_RE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
-    ? value
-    : undefined;
+const validDate = (value: string | null) => (value && isCalendarDate(value) ? value : undefined);
 
 /** Default filter window: the business week starting today. */
 export function defaultRange(today = businessToday()) {
@@ -38,29 +35,38 @@ export function defaultRange(today = businessToday()) {
 export function parseShowtimesParams(
   params: URLSearchParams,
   today = businessToday(),
+  lockedCinemaId?: string,
 ): ShowtimesQuery {
   const from = validDate(params.get('from')) ?? today;
   let to = validDate(params.get('to')) ?? addDays(from, 6);
-  let clamped = false;
+  let clamped: ShowtimesQuery['clamped'] = false;
   if (to < from) {
     to = from;
-    clamped = validDate(params.get('to')) !== undefined;
+    if (validDate(params.get('to')) !== undefined) clamped = 'order';
   }
   const maxTo = addDays(from, MAX_RANGE_DAYS);
   if (to > maxTo) {
     to = maxTo;
-    clamped = true;
+    clamped = 'range';
   }
   const rawCinema = params.get('cinemaId');
   const rawRoom = params.get('roomId');
   const cinemaId = rawCinema && UUID_RE.test(rawCinema) ? rawCinema : undefined;
+  let roomId: string | undefined;
+  if (lockedCinemaId) {
+    // Locked users filter on their own cinema; a foreign cinemaId drops the room.
+    const cinemaOk = !cinemaId || cinemaId.toLowerCase() === lockedCinemaId.toLowerCase();
+    roomId = cinemaOk && rawRoom && UUID_RE.test(rawRoom) ? rawRoom : undefined;
+  } else {
+    roomId = cinemaId && rawRoom && UUID_RE.test(rawRoom) ? rawRoom : undefined;
+  }
   const rawStatus = params.get('status');
   const page = Number(params.get('page'));
   return {
     from,
     to,
-    cinemaId,
-    roomId: cinemaId && rawRoom && UUID_RE.test(rawRoom) ? rawRoom : undefined,
+    cinemaId: lockedCinemaId ? undefined : cinemaId,
+    roomId,
     status: rawStatus && STATUSES.has(rawStatus) ? (rawStatus as ListShowtimesStatus) : undefined,
     page: Number.isInteger(page) && page >= 1 ? page : 1,
     clamped,

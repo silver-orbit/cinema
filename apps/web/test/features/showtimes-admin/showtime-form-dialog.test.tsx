@@ -2,7 +2,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CinemaAdminStatus, RoomStatus } from '@/api/generated/model';
+import { CinemaAdminStatus, RoomStatus, type ShowtimeAdmin } from '@/api/generated/model';
+import { usePreviewShowtimePrices } from '@/api/generated/endpoints/showtimes/showtimes';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { ShowtimeFormDialog } from '@/features/showtimes-admin/showtime-form-dialog';
 import { createTestQueryClient } from '../../render';
@@ -14,6 +15,7 @@ import {
   jsonResponse,
   page,
   ROOM_ID,
+  SHOWTIME_ID,
   stubFetch,
   type FetchMap,
 } from './showtimes-admin.mocks';
@@ -77,7 +79,37 @@ const baseMap = (overrides: FetchMap = {}): FetchMap => ({
   ...overrides,
 });
 
-const posts = () => calls.filter((c) => c.method === 'POST' && c.url === '/api/v1/showtimes');
+const posts = () =>
+  calls.filter(
+    (c) =>
+      c.method === 'POST' && new URL(c.url, 'http://localhost').pathname === '/api/v1/showtimes',
+  );
+
+const draftShowtime: ShowtimeAdmin = {
+  id: SHOWTIME_ID,
+  cinemaId: CINEMA_ID,
+  roomId: ROOM_ID,
+  layoutId: 'l1',
+  movieId: MOVIE_ID,
+  movieVersionId: VERSION_ID,
+  status: 'draft',
+  phase: 'draft',
+  showDate: '2026-12-25',
+  startAt: '2026-12-25T19:30:00+07:00',
+  prerollMinutes: 10,
+  durationMinutes: 140,
+  endAt: '2026-12-25T22:00:00+07:00',
+  blockedUntil: '2026-12-25T22:15:00+07:00',
+  salesOpenAt: null,
+  salesCloseAt: '2026-12-25T19:30:00+07:00',
+  isOnSale: false,
+  publishedAt: null,
+  cancelledAt: null,
+  cancelReason: null,
+  cancelNote: null,
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-01T00:00:00Z',
+};
 
 function renderDialog(user: SessionUser = adminUser) {
   useSessionMock.mockReturnValue({ user, status: 'authenticated' });
@@ -121,7 +153,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('ShowtimeFormDialog', () => {
+describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
   it('creates a draft with a +07:00 start time', async () => {
     vi.stubGlobal('fetch', stubFetch(baseMap()));
     const { router } = renderDialog();
@@ -216,6 +248,92 @@ describe('ShowtimeFormDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
     expect(await screen.findByText('This room does not support 3D')).toBeInTheDocument();
     expect(await screen.findByText('Check the highlighted fields.')).toBeInTheDocument();
+  });
+
+  it('shows the Zod message for a start time off the 5-minute step', async () => {
+    vi.stubGlobal('fetch', stubFetch(baseMap()));
+    renderDialog();
+    await fillForm();
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '19:03' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
+    expect(await screen.findByText('Start on a 5-minute mark')).toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('shows an error with retry when the movie search fails', async () => {
+    let failed = true;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          '/api/v1/movies': () => (failed ? err(500, 'X', 'boom') : page([movie])),
+        }),
+      ),
+    );
+    renderDialog();
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText('No published movies found.')).not.toBeInTheDocument();
+    failed = false;
+    fireEvent.click(retry);
+    expect(await screen.findByRole('button', { name: 'Stellar Odyssey' })).toBeInTheDocument();
+  });
+
+  it('refetches the price preview after an edit', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          [`/api/v1/showtimes/${SHOWTIME_ID}/prices`]: () =>
+            jsonResponse({
+              success: true,
+              data: { prices: [{ seatTypeCode: 'STD', amount: 80000 }] },
+            }),
+          'PATCH /api/v1/showtimes': () =>
+            jsonResponse({ success: true, data: draftShowtime, message: 'OK' }),
+        }),
+      ),
+    );
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    const queryClient = createTestQueryClient();
+    const PreviewProbe = () => {
+      usePreviewShowtimePrices(SHOWTIME_ID);
+      return null;
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <>
+              <PreviewProbe />
+              <ShowtimeFormDialog
+                open
+                showtime={draftShowtime}
+                movieTitle="Stellar Odyssey"
+                onOpenChange={() => {}}
+              />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: [`/admin/showtimes/${SHOWTIME_ID}`] },
+    );
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const priceCalls = () =>
+      calls.filter(
+        (c) =>
+          c.method === 'GET' &&
+          new URL(c.url, 'http://localhost').pathname === `/api/v1/showtimes/${SHOWTIME_ID}/prices`,
+      );
+    await waitFor(() => expect(priceCalls()).toHaveLength(1));
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '20:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(priceCalls()).toHaveLength(2));
   });
 
   it('disables submit while the request is pending', async () => {

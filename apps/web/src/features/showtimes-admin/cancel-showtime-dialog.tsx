@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/api/errors';
 import {
   getGetShowtimeQueryKey,
   getListShowtimesQueryKey,
+  getPreviewShowtimePricesQueryKey,
   useCancelShowtime,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import type { ShowtimeAdmin } from '@/api/generated/model';
@@ -82,6 +83,9 @@ function Content({
         void queryClient.invalidateQueries({
           queryKey: getGetShowtimeQueryKey(showtime.id),
         });
+        void queryClient.invalidateQueries({
+          queryKey: getPreviewShowtimePricesQueryKey(showtime.id),
+        });
         onOpenChange(false);
       },
     },
@@ -105,7 +109,12 @@ function Content({
   };
 
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent
+      className="sm:max-w-md"
+      showCloseButton={!pending}
+      onEscapeKeyDown={(e) => pending && e.preventDefault()}
+      onInteractOutside={(e) => pending && e.preventDefault()}
+    >
       <DialogHeader>
         <DialogTitle>Cancel this screening?</DialogTitle>
         <DialogDescription>

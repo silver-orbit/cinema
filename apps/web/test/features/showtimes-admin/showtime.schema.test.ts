@@ -73,6 +73,14 @@ describe('showtimeFormSchema', () => {
     expect(showtimeFormSchema.safeParse({ ...base, prerollMinutes }).success).toBe(false);
   });
 
+  it.each(['2026-12-19T25:00', '2026-02-30T09:00', '0000-01-01T09:00'])(
+    'rejects an invalid sales opening %s',
+    (salesOpen) => {
+      const res = showtimeFormSchema.safeParse({ ...base, salesOpen });
+      expect(res.success).toBe(false);
+    },
+  );
+
   it('rejects a sales opening at or after the start', () => {
     expect(showtimeFormSchema.safeParse({ ...base, salesOpen: '2026-12-20T19:30' }).success).toBe(
       false,
@@ -131,5 +139,10 @@ describe('showtimeFormDefaults', () => {
       movieId: 'm1',
       movieVersionId: 'v1',
     });
+  });
+
+  it('prefills the locked cinema for a new screening', () => {
+    expect(showtimeFormDefaults(undefined, 'c1').cinemaId).toBe('c1');
+    expect(showtimeFormDefaults().cinemaId).toBe('');
   });
 });

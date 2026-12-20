@@ -30,13 +30,13 @@ describe('parseShowtimesParams', () => {
   it('clamps to >= from', () => {
     const q = parseShowtimesParams(p('from=2026-12-10&to=2026-12-05'), TODAY);
     expect(q.to).toBe('2026-12-10');
-    expect(q.clamped).toBe(true);
+    expect(q.clamped).toBe('order');
   });
 
   it('clamps to at most 31 days from `from`', () => {
     const q = parseShowtimesParams(p('from=2026-12-01&to=2027-01-15'), TODAY);
     expect(q.to).toBe('2026-12-31');
-    expect(q.clamped).toBe(true);
+    expect(q.clamped).toBe('range');
   });
 
   it('keeps a valid 31-day window unclamped', () => {
@@ -56,6 +56,40 @@ describe('parseShowtimesParams', () => {
     const q = parseShowtimesParams(p('cinemaId=abc&page=-2'), TODAY);
     expect(q.cinemaId).toBeUndefined();
     expect(q.page).toBe(1);
+  });
+
+  it('drops non-calendar dates like 2026-02-30', () => {
+    const q = parseShowtimesParams(p('from=2026-02-30&to=2026-02-29'), TODAY);
+    expect(q.from).toBe(TODAY);
+    expect(q.to).toBe('2026-12-25');
+  });
+
+  describe('with a locked cinema (manager/staff)', () => {
+    const LOCKED = '22222222-2222-4222-8222-222222222222';
+    const RID = '11111111-1111-4111-8111-111111111111';
+    const OTHER = '99999999-9999-4999-8999-999999999999';
+
+    it('keeps roomId without a cinemaId and never exposes cinemaId', () => {
+      const q = parseShowtimesParams(p(`roomId=${RID}`), TODAY, LOCKED);
+      expect(q.cinemaId).toBeUndefined();
+      expect(q.roomId).toBe(RID);
+    });
+
+    it('keeps roomId when the URL cinemaId matches the locked cinema (case-insensitive)', () => {
+      const q = parseShowtimesParams(
+        p(`cinemaId=${LOCKED.toUpperCase()}&roomId=${RID}`),
+        TODAY,
+        LOCKED,
+      );
+      expect(q.cinemaId).toBeUndefined();
+      expect(q.roomId).toBe(RID);
+    });
+
+    it('drops roomId when the URL cinemaId is a different cinema', () => {
+      const q = parseShowtimesParams(p(`cinemaId=${OTHER}&roomId=${RID}`), TODAY, LOCKED);
+      expect(q.cinemaId).toBeUndefined();
+      expect(q.roomId).toBeUndefined();
+    });
   });
 });
 
