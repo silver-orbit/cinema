@@ -20,6 +20,11 @@ export interface RunState {
   showDate: string;
   startAt: string;
   startTimeLabel: string;
+  /** Second published showtime (later same day) used by the sales-close-cap test. */
+  capShowtimeId?: string;
+  capShowtimeStatus?: string;
+  capStartAt?: string;
+  capStartTimeLabel?: string;
   movieSlug: string;
   movieTitle: string;
   cinemaId: string;
@@ -33,7 +38,7 @@ export interface RunState {
     cinemaId?: string;
     roomId?: string;
     concessionId?: string;
-    priceListId?: string;
+    priceListIds?: string[];
   };
   orders: TrackedOrder[];
 }

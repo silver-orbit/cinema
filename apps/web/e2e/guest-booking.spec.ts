@@ -1,5 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { formatCurrency, formatTime } from '../src/lib/format';
+import { countPayments, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
+import { resetOrderRateLimits } from './support/redis';
 import { readRunState, trackOrder, type RunState } from './support/run-state';
 
 interface InventorySeat {
@@ -15,6 +18,14 @@ interface InventorySeat {
 interface Inventory {
   seats: InventorySeat[];
 }
+interface CheckoutItem {
+  kind: 'seat' | 'concession';
+  label: string;
+  quantity: number;
+  unitAmount: number;
+  lineAmount: number;
+  seatTypeCode?: string;
+}
 interface CheckoutData {
   orderId: string;
   bookingCode: string;
@@ -23,11 +34,21 @@ interface CheckoutData {
   expiresAt: string;
   paymentExpiresAt: string | null;
   totalAmount: number;
-  items: { kind: string; label: string; quantity: number; lineAmount: number }[];
+  items: CheckoutItem[];
+}
+interface PaymentResponse {
+  paymentId: string;
+  checkoutUrl: string;
+  paymentExpiresAt: string;
 }
 interface Envelope<T> {
   success: boolean;
   data: T;
+}
+interface ErrorEnvelope {
+  success: false;
+  code: string;
+  errors?: { resourceId?: string }[];
 }
 
 const env = e2eEnv();
@@ -188,14 +209,40 @@ async function fillContact(page: Page, name: string, email: string) {
   await page.getByLabel('Email').fill(email);
 }
 
-async function submitCreateOrder(page: Page): Promise<CheckoutData> {
+async function submitCreateOrder(page: Page, context: BrowserContext): Promise<CheckoutData> {
   const created = page.waitForResponse(
     (r) => /\/api\/v1\/orders$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Create order' }).click();
-  const body = (await (await created).json()) as Envelope<CheckoutData>;
+  const response = await created;
+  const body = (await response.json()) as Envelope<CheckoutData>;
+  expect(response.status(), 'order creation must succeed').toBe(201);
+  // Track before anything else so teardown can release the order on failure.
+  await trackCreatedOrder(context, body.data);
   await expect(page).toHaveURL(/\/checkout\//);
   return body.data;
+}
+
+/** Assertions on the bill UI that must hold before and after a reload. */
+async function expectBill(page: Page, order: CheckoutData) {
+  await expect(page.getByText(order.bookingCode)).toBeVisible();
+  const seatList = page.getByRole('list', { name: 'Seat line items' });
+  for (const seat of order.items.filter((i) => i.kind === 'seat')) {
+    const row = seatList.getByRole('listitem').filter({ hasText: `Seat ${seat.label}` });
+    await expect(row).toContainText(formatCurrency(seat.unitAmount));
+    await expect(row).toContainText(formatCurrency(seat.lineAmount));
+  }
+  const concessions = order.items.filter((i) => i.kind === 'concession');
+  for (const item of concessions) {
+    const row = page
+      .getByRole('list', { name: 'Concession line items' })
+      .getByRole('listitem')
+      .filter({ hasText: item.label });
+    await expect(row).toContainText(`${item.quantity}`);
+    await expect(row).toContainText(formatCurrency(item.lineAmount));
+  }
+  await expect(page.getByText(formatCurrency(order.totalAmount)).first()).toBeVisible();
+  await expect(page.getByText(`Until ${formatTime(order.expiresAt)}`)).toBeVisible();
 }
 
 test.describe('guest booking smoke', () => {
@@ -203,41 +250,52 @@ test.describe('guest booking smoke', () => {
   test.beforeAll(() => {
     state = readRunState();
   });
+  test.beforeEach(async () => {
+    await resetOrderRateLimits();
+  });
 
-  test('guest books seats and one concession through to the bill', async ({ page, context }) => {
+  test('[real api] guest books seats and a concession through to the bill', async ({
+    page,
+    context,
+  }) => {
+    if (!state.concessionName || !state.concessionId) {
+      throw new Error('Seed must configure an active concession for the happy path');
+    }
+    const concessionName = state.concessionName;
     await openSeatMap(page, state);
     await pickWorkingSeats(page, context, 2);
     await continueToWizard(page);
 
-    if (state.concessionName) {
-      await page.getByRole('button', { name: `Add one ${state.concessionName}` }).click();
-    }
+    await page.getByRole('button', { name: `Add one ${concessionName}` }).click();
+    await page.getByRole('button', { name: `Add one ${concessionName}` }).click();
+    await expect(page.locator(`[aria-label="${concessionName} quantity"]`)).toHaveText('2');
     await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
-    const receipt = await submitCreateOrder(page);
-    await trackCreatedOrder(context, receipt);
+    const receipt = await submitCreateOrder(page, context);
 
     const order = await checkoutApi(context, receipt.orderId);
     expect(order.status).toBe('pending');
     const lineTotal = order.items.reduce((sum, i) => sum + i.lineAmount, 0);
     expect(order.totalAmount).toBe(lineTotal);
     expect(order.items.filter((i) => i.kind === 'seat')).toHaveLength(2);
+    expect(order.items.filter((i) => i.kind === 'concession')).toEqual([
+      expect.objectContaining({ kind: 'concession', label: concessionName, quantity: 2 }),
+    ]);
 
-    await expect(page.getByText(order.bookingCode)).toBeVisible();
-    await expect(page.locator('[aria-label^="Hold expires in"]')).toBeVisible();
+    await expectBill(page, order);
 
     await page.reload();
-    await expect(page.getByText(order.bookingCode)).toBeVisible();
+    await expectBill(page, order);
     const afterReload = await checkoutApi(context, receipt.orderId);
     expect(afterReload.status).toBe('pending');
+    expect(afterReload.expiresAt).toBe(order.expiresAt);
   });
 
-  test('guest books seats without concessions', async ({ page, context }) => {
+  test('[real api] guest books seats without concessions', async ({ page, context }) => {
     await openSeatMap(page, state);
     await pickWorkingSeats(page, context, 1);
     await continueToWizard(page);
     await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
-    const receipt = await submitCreateOrder(page);
-    await trackCreatedOrder(context, receipt);
+    const receipt = await submitCreateOrder(page, context);
 
     const order = await checkoutApi(context, receipt.orderId);
     expect(order.items.filter((i) => i.kind === 'concession')).toHaveLength(0);
@@ -251,7 +309,7 @@ test.describe('guest booking smoke', () => {
     const seats = await pickWorkingSeats(page, context, 2);
     await continueToWizard(page);
     await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
-    const receipt = await submitCreateOrder(page);
+    const receipt = await submitCreateOrder(page, context);
     const before = await checkoutApi(context, receipt.orderId);
 
     await page.getByRole('link', { name: 'Edit selection' }).click();
@@ -305,12 +363,15 @@ test.describe('guest booking smoke', () => {
     );
   });
 
-  test('confirming the order returns the fake PayOS checkout link', async ({ page, context }) => {
+  test('[real api] confirming the order returns the fake PayOS checkout link', async ({
+    page,
+    context,
+  }) => {
     await openSeatMap(page, state);
     await pickWorkingSeats(page, context, 1);
     await continueToWizard(page);
     await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
-    const receipt = await submitCreateOrder(page);
+    const receipt = await submitCreateOrder(page, context);
 
     // Never follow the (fake) PayOS navigation; just observe it.
     const payosRequest = page.waitForRequest('https://pay.payos.vn/**');
@@ -348,6 +409,12 @@ test.describe('guest booking smoke', () => {
     }
     const contested = seats[0]!;
     await continueToWizard(page);
+    if (!state.concessionName) {
+      throw new Error('Seed must configure an active concession for the conflict test');
+    }
+    const concessionName = state.concessionName;
+    await page.getByRole('button', { name: `Add one ${concessionName}` }).click();
+    await expect(page.locator(`[aria-label="${concessionName} quantity"]`)).toHaveText('1');
     await fillContact(page, 'E2E Guest A', 'e2e-guest-a@example.com');
 
     // Guest B orders the contested seat before A submits.
@@ -369,17 +436,27 @@ test.describe('guest booking smoke', () => {
       if (!bOk) await pickWorkingSeats(pageB, ctxB, 1);
       await continueToWizard(pageB);
       await fillContact(pageB, 'E2E Guest B', 'e2e-guest-b@example.com');
-      const receiptB = await submitCreateOrder(pageB);
-      await trackCreatedOrder(ctxB, receiptB);
+      await submitCreateOrder(pageB, ctxB);
     } finally {
       await pageB.close();
     }
 
+    const conflicted = page.waitForResponse(
+      (r) =>
+        /\/api\/v1\/orders$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Create order' }).click();
+    const conflictRes = await conflicted;
+    expect(conflictRes.status()).toBe(409);
+    const conflictBody = (await conflictRes.json()) as ErrorEnvelope;
+    expect(conflictBody.success).toBe(false);
+    expect(conflictBody.code).toBeTruthy();
 
-    // The conflicting seat is removed from the order; contact input is kept.
+    // The conflicting seat is removed from the order; contact and concessions are kept.
     await expect(page.getByText(/no longer available and (was|were) removed/)).toBeVisible();
+    await expect(page.getByLabel('Full name')).toHaveValue('E2E Guest A');
     await expect(page.getByLabel('Email')).toHaveValue('e2e-guest-a@example.com');
+    await expect(page.locator(`[aria-label="${concessionName} quantity"]`)).toHaveText('1');
 
     const inv = await inventory(context.request, state.showtimeId);
     const taken = inv.seats.find((s) => s.seatCode === contested.seatCode);
@@ -391,8 +468,103 @@ test.describe('guest booking smoke', () => {
     await expect(seatButton(page, seats[1]!.seatCode)).toHaveAttribute('aria-pressed', 'true');
     await pickWorkingSeats(page, context, 1);
     await continueToWizard(page);
-    const receiptA = await submitCreateOrder(page);
-    await trackCreatedOrder(context, receiptA);
+    const receiptA = await submitCreateOrder(page, context);
     await ctxB.close();
+
+    const orderA = await checkoutApi(context, receiptA.orderId);
+    expect(orderA.items.filter((i) => i.kind === 'concession')).toEqual([
+      expect.objectContaining({ kind: 'concession', label: concessionName, quantity: 1 }),
+    ]);
+  });
+
+  test('[network intercept] payment timeout keeps one link and retry reuses it', async ({
+    page,
+    context,
+  }, testInfo) => {
+    requireDb(testInfo);
+    await openSeatMap(page, state);
+    await pickWorkingSeats(page, context, 1);
+    await continueToWizard(page);
+    await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
+    const receipt = await submitCreateOrder(page, context);
+    const paymentUrl = `**/api/v1/orders/${receipt.orderId}/payment`;
+
+    await context.route('https://pay.payos.vn/**', (route) => route.abort());
+    // The first confirm completes its server-side work; only the browser request is dropped.
+    let first: PaymentResponse | null = null;
+    await page.route(paymentUrl, async (route) => {
+      const response = await route.fetch();
+      first = ((await response.json()) as Envelope<PaymentResponse>).data;
+      await route.abort('timedout');
+    });
+    await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
+    await expect(page.getByText('Action could not be completed')).toBeVisible();
+    expect(first, 'first confirm response should be captured').not.toBeNull();
+    const firstLink = first!;
+    await page.unroute(paymentUrl);
+
+    // Retry reuses the existing payment link instead of creating a new one.
+    const retried = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === `/api/v1/orders/${receipt.orderId}/payment` &&
+        r.request().method() === 'POST',
+    );
+    const payosRequest = page.waitForRequest('https://pay.payos.vn/**');
+    await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
+    const retryBody = (await (await retried).json()) as Envelope<PaymentResponse>;
+    expect(retryBody.data.paymentId).toBe(firstLink.paymentId);
+    expect(retryBody.data.checkoutUrl).toBe(firstLink.checkoutUrl);
+    expect(retryBody.data.paymentExpiresAt).toBe(firstLink.paymentExpiresAt);
+    expect((await payosRequest).url()).toContain('fake_');
+
+    const order = await checkoutApi(context, receipt.orderId);
+    expect(order.status).toBe('pending_payment');
+    expect(order.paymentExpiresAt).toBe(firstLink.paymentExpiresAt);
+    expect(await countPayments(receipt.orderId)).toBe(1);
+    await trackCreatedOrder(context, order);
+  });
+
+  test('[real api] double confirm keeps a single payment link', async ({
+    page,
+    context,
+  }, testInfo) => {
+    requireDb(testInfo);
+    await openSeatMap(page, state);
+    await pickWorkingSeats(page, context, 1);
+    await continueToWizard(page);
+    await fillContact(page, 'E2E Guest', 'e2e-guest@example.com');
+    const receipt = await submitCreateOrder(page, context);
+
+    const payments: PaymentResponse[] = [];
+    const paymentStatuses: number[] = [];
+    page.on('response', (res) => {
+      const path = new URL(res.url()).pathname;
+      if (path === `/api/v1/orders/${receipt.orderId}/payment`) {
+        paymentStatuses.push(res.status());
+        if (res.ok()) {
+          void res
+            .json()
+            .then((b) => payments.push((b as Envelope<PaymentResponse>).data))
+            .catch(() => undefined);
+        }
+      }
+    });
+    await context.route('https://pay.payos.vn/**', (route) => route.abort());
+    await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
+    await page.waitForRequest('https://pay.payos.vn/**');
+
+    // The aborted navigation stalls the document — reload before confirming again.
+    await page.goto(`/checkout/${receipt.orderId}`);
+    // Second confirm from the pending_payment phase posts again and reuses the link.
+    await page.getByRole('button', { name: 'Continue to PayOS' }).click();
+    await page.waitForRequest('https://pay.payos.vn/**');
+    await expect.poll(() => payments.length, { timeout: 5_000 }).toBe(2);
+    expect(paymentStatuses.every((s) => s >= 200 && s < 300)).toBe(true);
+
+    const uniqueIds = new Set(payments.map((p) => p.paymentId));
+    expect(uniqueIds.size).toBe(1);
+    expect(new Set(payments.map((p) => p.checkoutUrl)).size).toBe(1);
+    expect(await countPayments(receipt.orderId)).toBe(1);
+    await trackCreatedOrder(context, await checkoutApi(context, receipt.orderId));
   });
 });

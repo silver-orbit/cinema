@@ -40,28 +40,46 @@ export default async function globalTeardown() {
   // A screening cannot be cancelled while a live order claims its seats; wait out
   // any pending_payment order's deadline (at most ~5 minutes), then retry.
   const deadline = Math.max(
-    ...state.orders.map((o) => Date.parse(o.expiresAt) + 15_000),
-    Date.now(),
+    // Confirm moves expiresAt past the tracked value; leave slack for that plus the expire job.
+    ...state.orders.map((o) => Date.parse(o.expiresAt) + 90_000),
+    Date.now() + 20_000,
   );
-  for (;;) {
+  const showtimes: { id: string; status: string }[] = [
+    { id: state.showtimeId, status: state.showtimeStatus },
+  ];
+  if (state.capShowtimeId) {
+    showtimes.push({ id: state.capShowtimeId, status: state.capShowtimeStatus ?? 'published' });
+  }
+  let firstError: unknown = null;
+  for (const showtime of showtimes) {
+    // Always attempt every showtime; a leftover one blocks the next run's seed.
     try {
-      if (state.showtimeStatus === 'published') {
-        await api.post(`/showtimes/${state.showtimeId}/cancel`, {
-          reason: `E2E ${state.runId} finished`,
-        });
-      } else {
-        await api.delete(`/showtimes/${state.showtimeId}`);
+      for (;;) {
+        try {
+          if (showtime.status === 'published') {
+            await api.post(`/showtimes/${showtime.id}/cancel`, {
+              reason: `E2E ${state.runId} finished`,
+            });
+          } else {
+            await api.delete(`/showtimes/${showtime.id}`);
+          }
+          break;
+        } catch (error) {
+          // A showtime we believe is published but is already cancelled is done.
+          if (error instanceof ApiError && error.code === 'SHOWTIME.INVALID_STATUS') break;
+          // HAS_BOOKINGS resolves on its own once orders lapse; a failed fetch is a
+          // transient transport error — retry both until the deadline.
+          const blocking = error instanceof ApiError && error.code === 'SHOWTIME.HAS_BOOKINGS';
+          const transient = error instanceof TypeError;
+          if ((!blocking && !transient) || Date.now() >= deadline) throw error;
+          await sleep(10_000);
+        }
       }
-      break;
     } catch (error) {
-      // HAS_BOOKINGS resolves on its own once orders lapse; a failed fetch is a
-      // transient transport error — retry both until the deadline.
-      const blocking = error instanceof ApiError && error.code === 'SHOWTIME.HAS_BOOKINGS';
-      const transient = error instanceof TypeError;
-      if ((!blocking && !transient) || Date.now() >= deadline) throw error;
-      await sleep(10_000);
+      firstError ??= error;
     }
   }
+  if (firstError) throw firstError;
 
   // E2E_FRESH_FIXTURES runs retire their run-tagged fixtures via the same admin API.
   const fx = state.createdFixtures;
@@ -75,8 +93,8 @@ export default async function globalTeardown() {
       await api
         .patch(`/concessions/${fx.concessionId}`, { status: 'inactive' })
         .catch(() => undefined);
-    if (fx.priceListId)
-      await api.patch(`/price-lists/${fx.priceListId}`, { active: false }).catch(() => undefined);
+    for (const id of fx.priceListIds ?? [])
+      await api.patch(`/price-lists/${id}`, { active: false }).catch(() => undefined);
   }
 
   rmSync(statePath());

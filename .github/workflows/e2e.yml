@@ -49,6 +49,8 @@ jobs:
           E2E_BASE_URL: http://localhost:8080
           E2E_ADMIN_EMAIL: ${{ env.SEED_ADMIN_EMAIL }}
           E2E_ADMIN_PASSWORD: ${{ env.SEED_ADMIN_PASSWORD }}
+          E2E_DATABASE_URL: postgres://cinema:cinema@localhost:5432/cinema
+          E2E_REDIS_URL: redis://localhost:6379
         run: npm run e2e:smoke
       - name: Upload the Playwright report
         if: always()

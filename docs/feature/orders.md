@@ -245,11 +245,20 @@ Cần API (3000), payment (3001, `PAYOS_ADAPTER=fake`) và web (5173) đang ch�
 E2E_ADMIN_EMAIL=admin@cinema.local E2E_ADMIN_PASSWORD=... npm run e2e:smoke
 ```
 
-Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~5 phút). Test `clock-mocked` chỉ tua giờ trình duyệt bằng `page.clock`, server không đổi — tên test ghi rõ đây là bản mock.
+Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~5 phút), `E2E_FRESH_FIXTURES=1` để bỏ tái dùng fixture (xem dưới).
+
+`E2E_DATABASE_URL` (URL Postgres có quyền UPDATE `api.orders`/`api.showtimes`, SELECT `payment.payments`) và `E2E_REDIS_URL` bật hai nhóm test phụ:
+
+- Redis (`e2e/support/redis.ts`): xoá counter rate limit `api:rl:orders-*` trước mỗi test — chỉ dùng cho test, không có trong CI tách biệt vì Redis mới tinh; local chạy lại nhiều lần trong 5 phút cần nó để không dính giới hạn 10 đơn/5 phút/IP.
+- Postgres (`e2e/support/db.ts`): dịch mốc thời gian server không thể tạo qua HTTP (sales close và hạn giữ ghế có cửa sổ tối thiểu). Thiếu `E2E_DATABASE_URL`: test `[db fixture]` bị skip local, fail trên CI.
+
+Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt (`route.abort`) — server vẫn xử lý thật; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout fake.
 
 Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất — chạy được lặp lại, idempotent. Report HTML ở `apps/web/playwright-report`.
 
-Nếu DB trống (chỉ có seed Compose: tài khoản, giá vé, bắp nước), seed tự bootstrap fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout 4×6 ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
+Nếu DB trống (chỉ có seed Compose: tài khoản, giá vé, bắp nước), seed tự bootstrap fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
+
+Mỗi lần chạy cũng tạo một suất published thứ hai (~4 giờ sau suất chính) chỉ dùng cho test `[db fixture]` sales-close cap — cùng được hủy ở teardown.
 
 ### CI
 

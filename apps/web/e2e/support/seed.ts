@@ -1,4 +1,4 @@
-import { AdminApi } from './api';
+import { AdminApi, ApiError } from './api';
 import { e2eEnv } from './env';
 import { writeRunState, type RunState } from './run-state';
 
@@ -55,8 +55,14 @@ const FRESH = process.env.E2E_FRESH_FIXTURES === '1';
 
 /** VN business date for a timestamp n days ahead. */
 function businessDate(inDays: number): string {
-  const d = new Date(Date.now() + inDays * DAY);
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(d);
+  return businessDateOf(new Date(Date.now() + inDays * DAY));
+}
+
+/** VN business date for an instant; used so a nudged showtime keeps its real date. */
+function businessDateOf(instant: Date | string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+    new Date(instant),
+  );
 }
 
 /** Start time a few days ahead, rounded up to a 5-minute mark. */
@@ -232,32 +238,63 @@ export default async function globalSetup() {
   const { movie, version, created: movieCreated } = await pickVersion(api, tag);
   const { cinema, room, concessions, created: venueCreated } = await pickRoom(api, env.apiUrl, tag);
   const start = startAt();
-  const showDate = businessDate(3);
-  const priceListId = await ensurePriceList(api, cinema.id, showDate, tag);
 
-  const created = await api.post<Showtime>('/showtimes', {
-    roomId: room.id,
-    movieVersionId: version.id,
-    startAt: start.toISOString(),
-    salesOpenAt: new Date().toISOString(),
-  });
-  const published = await api.post<Showtime>(`/showtimes/${created.id}/publish`, {});
+  // Showtimes an aborted run left behind can occupy the target slot; nudge forward and retry.
+  const createShowtime = async (startAt: Date): Promise<Showtime> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const created = await api.post<Showtime>('/showtimes', {
+          roomId: room.id,
+          movieVersionId: version.id,
+          startAt: startAt.toISOString(),
+          salesOpenAt: new Date().toISOString(),
+        });
+        return await api.post<Showtime>(`/showtimes/${created.id}/publish`, {});
+      } catch (error) {
+        const conflict = error instanceof ApiError && error.code === 'SHOWTIME.SCHEDULE_CONFLICT';
+        if (!conflict || attempt >= 4) throw error;
+        startAt = new Date(startAt.getTime() + 2 * 60 * 60_000);
+      }
+    }
+  };
+  const published = await createShowtime(start);
+
+  // Second non-overlapping showtime for the sales-close-cap test; SQL shifts its
+  // sales close so HTTP alone never has to produce a near-term deadline.
+  const capStart = new Date(start.getTime() + 4 * 60 * 60_000);
+  const capPublished = await createShowtime(capStart);
+
+  // Cover the real show dates — nudged showtimes can land on different VN days.
+  const showDates = [
+    ...new Set([published.startAt, capPublished.startAt].map((d) => businessDateOf(d))),
+  ];
+  const priceListIds: string[] = [];
+  for (const date of showDates) {
+    const id = await ensurePriceList(api, cinema.id, date, `${tag} ${date}`);
+    if (id) priceListIds.push(id);
+  }
 
   const concession = concessions[0] ?? null;
+  const timeLabel = (iso: string) =>
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(iso));
 
   const state: RunState = {
     runId,
     adminToken: api.token,
     showtimeId: published.id,
     showtimeStatus: published.status,
-    showDate,
+    showDate: businessDateOf(published.startAt),
     startAt: published.startAt,
-    startTimeLabel: new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(published.startAt)),
+    startTimeLabel: timeLabel(published.startAt),
+    capShowtimeId: capPublished.id,
+    capShowtimeStatus: capPublished.status,
+    capStartAt: capPublished.startAt,
+    capStartTimeLabel: timeLabel(capPublished.startAt),
     movieSlug: movie.slug,
     movieTitle: movie.title,
     cinemaId: cinema.id,
@@ -271,9 +308,9 @@ export default async function globalSetup() {
           cinemaId: venueCreated ? cinema.id : undefined,
           roomId: venueCreated ? room.id : undefined,
           concessionId: concession?.id,
-          priceListId: priceListId ?? undefined,
+          priceListIds: priceListIds.length ? priceListIds : undefined,
         }
-      : { priceListId: priceListId ?? undefined },
+      : { priceListIds: priceListIds.length ? priceListIds : undefined },
     orders: [],
   };
   writeRunState(state);
