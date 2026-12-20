@@ -1,12 +1,11 @@
+export {
+  createConcessionsModule,
+  type ConcessionsModule,
+  type ConcessionsModuleDeps,
+  type ConcessionsModuleFactory,
+} from './concessions.module';
 export type {
-  CinemaConcession,
-  CinemaConcessionOffering,
-  Concession,
-  ConcessionStatus,
+  ListPublicCinemaConcessionsParams,
   PublicCinemaConcession,
 } from './model/concessions.model';
-export { CONCESSION_STATUSES } from './model/concessions.model';
-export { ConcessionsRepository } from './model/concessions.repository';
-export type { ConcessionCinema, ConcessionCinemas } from './services/cinema-reader';
-export { createConcessionsModule } from './concessions.module';
-export { OrderProductsReader } from './model/order-products.reader';
+export type { ConcessionCinemas } from './services/cinema-concessions.service';

@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { expect, it } from 'vitest';
 import { MovieVersionsRepository } from '@/modules/movies/model/movie-versions.repository';
 import { MoviesRepository } from '@/modules/movies/model/movies.repository';
 import { MoviesService } from '@/modules/movies/services/movies.service';
-import { ShowtimeUsageReader } from '@/modules/showtimes';
+import { ShowtimeUsageReader } from '@/modules/showtimes/model/showtime-usage.reader';
 import { useTestDb } from '@test/support/database';
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const actor = { actorId: randomUUID() };
@@ -17,7 +17,7 @@ const service = new MoviesService(
   db,
   new MoviesRepository(db),
   new MovieVersionsRepository(db),
-  new ShowtimeUsageReader(db),
+  new ShowtimeUsageReader(),
   failingAudit,
 );
 

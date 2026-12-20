@@ -1,10 +1,6 @@
+import { databaseEnvSchema, parseEnv } from '@repo/backend/env';
 import { importServicePrivateKey, LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
-
-const databaseEnvSchema = z.object({
-  DATABASE_URL: z.url(),
-  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
-});
 
 const envSchema = databaseEnvSchema.extend({
   NODE_ENV: z.enum(NODE_ENVS).default('development'),
@@ -58,18 +54,4 @@ function isServicePrivateKey(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-function parseEnv<Schema extends z.ZodType>(
-  schema: Schema,
-  source: NodeJS.ProcessEnv,
-): z.output<Schema> {
-  const result = schema.safeParse(source);
-
-  if (!result.success) {
-    console.error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
-    process.exit(1);
-  }
-
-  return result.data;
 }

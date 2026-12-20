@@ -13,13 +13,15 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:int": "vitest run --mode integration --passWithNoTests",
+    "test:int": "vitest run --mode integration",
     "test:coverage": "vitest run --coverage --coverage.include='src/**'",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/cli.ts migrate",
     "db:rollback": "tsx --env-file-if-exists=.env src/db/cli.ts rollback",
     "db:seed": "tsx --env-file-if-exists=.env src/db/cli.ts seed",
     "db:setup": "tsx --env-file-if-exists=.env src/db/cli.ts setup",
-    "mail:test": "tsx --env-file-if-exists=.env src/mail/send-test.ts"
+    "mail:test": "tsx --env-file-if-exists=.env src/mail/send-test.ts",
+    "openapi:generate": "tsx src/openapi/generate.ts",
+    "openapi:lint": "redocly lint openapi.json"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -37,7 +39,8 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@redocly/cli": "^2.84.0"
   },
   "dependencies": {
     "@repo/backend": "*",

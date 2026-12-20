@@ -1,7 +1,6 @@
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import { diffChanges, type AuditContext, type AuditWriter } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
 import { ConcessionException, type ConcessionErrorCode } from '../concessions.errors';
 import {
   CONCESSION_EDITABLE_FIELDS,
@@ -30,11 +29,13 @@ const CONSTRAINT_ERRORS = {
   },
 } as const satisfies ConstraintErrors<ConcessionErrorCode>;
 
+const write = constraintTransaction(CONSTRAINT_ERRORS, ConcessionException);
+
 export class ConcessionsService {
   constructor(
     private readonly db: Db,
     private readonly concessions: ConcessionsRepository,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
   ) {}
 
   list(query: ListConcessionsParams) {
@@ -49,8 +50,8 @@ export class ConcessionsService {
 
   create(input: NewConcession, actor: AuditContext): Promise<Concession> {
     const sanitized = sanitizeNewConcession(input);
-    return this.write(async (trx) => {
-      const concession = await this.concessions.create(trx, sanitized);
+    return write(this.db, async (trx) => {
+      const concession = await this.concessions.with(trx).create(sanitized);
       await this.audit.record(trx, {
         ...actor,
         action: 'concession.create',
@@ -67,11 +68,12 @@ export class ConcessionsService {
 
   update(id: string, changes: ConcessionChanges, actor: AuditContext): Promise<Concession> {
     const sanitized = sanitizeChanges(changes);
-    return this.write(async (trx) => {
-      const before = await this.concessions.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const concessions = this.concessions.with(trx);
+      const before = await concessions.lockById(id);
       if (!before) throw notFound();
 
-      const after = await this.concessions.update(trx, id, sanitized);
+      const after = await concessions.update(id, sanitized);
 
       const fieldDiff = diffChanges(before, after, CONCESSION_EDITABLE_FIELDS);
       if (Object.keys(fieldDiff).length) {
@@ -103,11 +105,12 @@ export class ConcessionsService {
    * Table-level references are enforced by Postgres ON DELETE RESTRICT and mapped to CONCESSION.IN_USE.
    */
   delete(id: string, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
-      const concession = await this.concessions.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const concessions = this.concessions.with(trx);
+      const concession = await concessions.lockById(id);
       if (!concession) throw notFound();
 
-      await this.concessions.delete(trx, id);
+      await concessions.delete(id);
       await this.audit.record(trx, {
         ...actor,
         action: 'concession.delete',
@@ -119,14 +122,6 @@ export class ConcessionsService {
         ]),
       });
     });
-  }
-
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, ConcessionException) ?? err;
-    }
   }
 }
 

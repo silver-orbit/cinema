@@ -204,18 +204,18 @@ Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, ph
 
 - **Owner:** có Bearer token hợp lệ thì owner là user đó, cookie guest bị bỏ qua. Không có token thì đọc cookie `guest_session` (hằng `GUEST_SESSION_COOKIE`), băm SHA-256 bằng `guestOwner`. Không nhận owner từ URL hay query.
 - **404 đồng nhất:** không có phiên, cookie sai dạng, đơn của người khác và ID không tồn tại đều trả `404 ORDER.NOT_FOUND` với cùng message. ID sai định dạng UUID trả 400. Mọi response, kể cả lỗi, có `Cache-Control: no-store`.
-- **Đọc nhất quán:** [OrdersRepository.findCheckout](../../apps/api/src/modules/orders/model/orders.repository.ts) đọc đơn, dòng ghế, dòng bắp nước và `clock_timestamp()` trong cùng một transaction `repeatable read` chỉ đọc. `toCheckout` tính trạng thái theo giờ DB đó, nên đơn `pending` hoặc `pending_payment` quá `expiresAt` đọc là `expired` ngay cả khi cleanup chưa chạy. Đơn `paid` giữ nguyên. GET không ghi DB và không gọi Payment.
+- **Đọc nhất quán:** [CheckoutService.get](../../apps/api/src/modules/orders/services/checkout.service.ts) đọc đơn, dòng ghế, dòng bắp nước và `clock_timestamp()` trong cùng một transaction `repeatable read` chỉ đọc. `checkoutBill` tính trạng thái theo giờ DB đó, nên đơn `pending` hoặc `pending_payment` quá `expiresAt` đọc là `expired` ngay cả khi cleanup chưa chạy. Đơn `paid` giữ nguyên. GET không ghi DB và không gọi Payment.
 - **Snapshot:** số tiền và tên lấy từ dòng đã lưu, không đọc lại giá hiện hành.
 - **Giới hạn:** 120 lần mỗi phút theo user hoặc IP.
-- **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/checkout.routes.int.test.ts).
+- **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/orders.routes.checkout.int.test.ts).
 
 ## Giá thay đổi khi xác nhận
 
-Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link PayOS trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
+Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link thanh toán trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
 
 ## Tích hợp Payment và nhận tại quầy
 
-Gọi Payment sau khi commit, dùng `paymentExpiresAt` cho hạn link. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
+[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, dùng `paymentExpiresAt` cho hạn link. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Thao tác mock local chỉ cập nhật giao dịch Payment. Phần nhận kết quả ở Core thuộc sprint sau. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
 
 Sprint 3 dùng mã hóa đơn để tra cứu tại quầy. Hai thao tác giao toàn bộ vé và giao toàn bộ bắp nước độc lập. Mỗi thao tác chỉ cho phép một lần trên đơn paid, đúng nhân viên thuộc rạp, ghi cùng lúc thời điểm và người giao. Check-in tại cửa phòng thuộc từng vé. Cách mã hóa QR hay barcode có thể chọn sau.
 

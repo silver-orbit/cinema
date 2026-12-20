@@ -1,9 +1,9 @@
+import type { User } from '@/modules/users';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
 import { randomUUID } from 'node:crypto';
-import type { User, UsersRepository } from '@/modules/users';
 
 type FakeUsersRepository = Pick<
   UsersRepository,
-  | 'with'
   | 'list'
   | 'findById'
   | 'findByEmail'
@@ -33,9 +33,6 @@ export function createFakeUsersRepository(initial: readonly User[]): FakeUsersRe
   };
 
   const repo: FakeUsersRepository = {
-    with() {
-      return repo as unknown as UsersRepository;
-    },
     async list({ page, limit }) {
       const offset = (page - 1) * limit;
       return { items: users.slice(offset, offset + limit), page, limit, total: users.length };

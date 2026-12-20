@@ -3,11 +3,16 @@ import type { Env } from '@/config';
 
 export type MailMessage = { to: string; subject: string; text: string; html?: string };
 
-/** Bound each SMTP phase well below the 60s outbox send lease so slow relays never cause duplicate claims. */
+/** Timeout per SMTP phase. The outbox lease covers the entire claimed batch. */
 export const SMTP_TIMEOUT_MS = 10_000;
 
 /** SMTP mailer: Mailpit locally, Resend SMTP on the cloud. */
-export function createMailer(env: Env) {
+export function createMailer(
+  env: Pick<
+    Env,
+    'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_SECURE' | 'SMTP_USER' | 'SMTP_PASSWORD' | 'MAIL_FROM'
+  >,
+) {
   const transport = nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,

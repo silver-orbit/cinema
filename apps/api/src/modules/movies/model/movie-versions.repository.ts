@@ -1,7 +1,8 @@
+import { LOCK_MODES, type LockMode } from '@/common/lock-mode';
+import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset } from '@/common/requests';
 import type {
   ListMovieVersionsParams,
   MovieVersion,
@@ -31,29 +32,33 @@ const EDITABLE_COLUMNS: Record<MovieVersionEditableField, string> = {
   status: 'status',
 };
 
-export class MovieVersionsRepository {
-  constructor(private readonly db: Db) {}
+export class MovieVersionsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  private byId(id: string, db: Db) {
-    return db('movie_versions').where({ id }).first<MovieVersion | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new MovieVersionsRepository(trx);
   }
 
-  async findById(id: string, db: Db = this.db) {
-    return this.byId(id, db);
+  private byId(id: string) {
+    return this.db('movie_versions').where({ id }).first<MovieVersion | undefined>(columns);
   }
 
-  async lockById(trx: Knex.Transaction, id: string, mode: 'share' | 'update' = 'update') {
-    const query = this.byId(id, trx);
-    return mode === 'share' ? query.forShare() : query.forUpdate();
+  async findById(id: string) {
+    return this.byId(id);
+  }
+
+  async lockById(
+    this: MovieVersionsRepository<Knex.Transaction>,
+    id: string,
+    mode: LockMode = LOCK_MODES.UPDATE,
+  ) {
+    const query = this.byId(id);
+    return mode === LOCK_MODES.SHARE ? query.forShare() : query.forUpdate();
   }
 
   /** Oldest first, so the order a screening form shows stays put as versions are added. */
-  async listByMovie(
-    movieId: string,
-    query: ListMovieVersionsParams,
-    db: Db = this.db,
-  ): Promise<Page<MovieVersion>> {
-    const filtered = db('movie_versions').where('movie_id', movieId);
+  async listByMovie(movieId: string, query: ListMovieVersionsParams): Promise<Page<MovieVersion>> {
+    const filtered = this.db('movie_versions').where('movie_id', movieId);
     if (query.status) filtered.where('status', query.status);
     if (query.dimension) filtered.where('dimension', query.dimension);
     if (query.experience) filtered.where('experience', query.experience);
@@ -74,8 +79,8 @@ export class MovieVersionsRepository {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
 
-  async countActive(movieId: string, db: Db = this.db): Promise<number> {
-    const row = await db('movie_versions')
+  async countActive(movieId: string): Promise<number> {
+    const row = await this.db('movie_versions')
       .where({ movie_id: movieId, status: 'active' })
       .count<{ count: string }>({ count: '*' })
       .first();
@@ -83,30 +88,30 @@ export class MovieVersionsRepository {
   }
 
   async create(
-    trx: Knex.Transaction,
+    this: MovieVersionsRepository<Knex.Transaction>,
     movieId: string,
     version: NewMovieVersion,
   ): Promise<MovieVersion> {
-    const [row] = await trx('movie_versions')
+    const [row] = await this.db('movie_versions')
       .insert({ ...toColumns(version), movie_id: movieId })
       .returning<MovieVersion[]>(columns);
     return row!;
   }
 
   async update(
-    trx: Knex.Transaction,
+    this: MovieVersionsRepository<Knex.Transaction>,
     id: string,
     changes: MovieVersionChanges,
   ): Promise<MovieVersion> {
-    const [row] = await trx('movie_versions')
+    const [row] = await this.db('movie_versions')
       .where({ id })
-      .update({ ...toColumns(changes), updated_at: trx.fn.now() })
+      .update({ ...toColumns(changes), updated_at: this.db.fn.now() })
       .returning<MovieVersion[]>(columns);
     return row!;
   }
 
-  async delete(trx: Knex.Transaction, id: string): Promise<void> {
-    await trx('movie_versions').where({ id }).delete();
+  async delete(this: MovieVersionsRepository<Knex.Transaction>, id: string): Promise<void> {
+    await this.db('movie_versions').where({ id }).delete();
   }
 }
 

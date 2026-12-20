@@ -1,12 +1,11 @@
-import { describe, expect, it } from 'vitest';
 import type { RoomStatus } from '@/modules/cinemas/model/rooms.model';
-import { ROOM_ERROR_CODE } from '@/modules/cinemas/rooms.errors';
 import {
   assertRoomTransition,
   canTransitionRoomStatus,
   isCapabilityNarrowed,
   requiresRoomShowtimeCheck,
 } from '@/modules/cinemas/services/rooms.policy';
+import { describe, expect, it } from 'vitest';
 
 describe('rooms.policy', () => {
   it.each<[RoomStatus, RoomStatus]>([
@@ -28,7 +27,7 @@ describe('rooms.policy', () => {
   ])('rejects invalid transition %s → %s with ROOM.INVALID_STATUS_TRANSITION', (from, to) => {
     expect(canTransitionRoomStatus(from, to)).toBe(false);
     expect(() => assertRoomTransition(from, to)).toThrowError(
-      expect.objectContaining({ code: ROOM_ERROR_CODE.INVALID_STATUS_TRANSITION }),
+      expect.objectContaining({ code: 'ROOM.INVALID_STATUS_TRANSITION' }),
     );
   });
 
@@ -37,7 +36,7 @@ describe('rooms.policy', () => {
     (to) => {
       expect(canTransitionRoomStatus('closed', to)).toBe(false);
       expect(() => assertRoomTransition('closed', to)).toThrowError(
-        expect.objectContaining({ code: ROOM_ERROR_CODE.CLOSED }),
+        expect.objectContaining({ code: 'ROOM.CLOSED' }),
       );
     },
   );

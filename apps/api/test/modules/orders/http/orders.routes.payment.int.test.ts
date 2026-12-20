@@ -1,0 +1,482 @@
+import { AccessTokenService } from '@/common/auth';
+import type { NewOrder } from '@/modules/orders/model/orders.model';
+import { priceBill } from '@/modules/orders/services/bill.policy';
+import { newBookingCode, newGuestSession } from '@/modules/orders/services/order-identity';
+import { orderPaymentSchema } from '@repo/contracts';
+import { useTestDb } from '@test/support/database';
+import { createOrderFixture, guestCookie, seedCheckout } from '@test/support/factories/orders';
+import { makeUserRow } from '@test/support/factories/users';
+import { createTestApp, testConfig } from '@test/support/helpers';
+import express from 'express';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+const { db } = useTestDb();
+const origin = 'https://web.example';
+const paymentPath = (id: string) => `/api/v1/orders/${id}/payment`;
+
+type RecordedPaymentCall = {
+  orderId: string;
+  amount: number;
+  expiresAt: string;
+};
+
+let paymentBaseUrl: string;
+let paymentServer: ReturnType<typeof createServer>;
+let recordedCalls: RecordedPaymentCall[] = [];
+let nextPaymentError: { status: number; code?: string; hangMs?: number } | undefined;
+const issuedLinks = new Map<string, { paymentId: string; checkoutUrl: string }>();
+
+beforeAll(async () => {
+  const mockPayment = express();
+  mockPayment.use(express.json());
+  mockPayment.post('/api/v1/payments', async (req, res) => {
+    const body = req.body as RecordedPaymentCall;
+    recordedCalls.push(body);
+
+    if (nextPaymentError) {
+      const fault = nextPaymentError;
+      nextPaymentError = undefined;
+      if (fault.hangMs) {
+        await new Promise((resolve) => setTimeout(resolve, fault.hangMs));
+        if (res.writableEnded) return;
+      }
+      res.status(fault.status).json({
+        success: false,
+        code: fault.code ?? 'SERVICE_UNAVAILABLE',
+        message: 'Simulated payment error',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    let link = issuedLinks.get(body.orderId);
+    if (!link) {
+      const paymentId = randomUUID();
+      link = {
+        paymentId,
+        checkoutUrl: `https://pay.payos.vn/web/${paymentId.replaceAll('-', '')}`,
+      };
+      issuedLinks.set(body.orderId, link);
+    }
+
+    res.json({
+      success: true,
+      data: {
+        paymentId: link.paymentId,
+        status: 'pending',
+        checkoutUrl: link.checkoutUrl,
+      },
+      message: 'OK',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  paymentServer = createServer(mockPayment);
+  paymentServer.listen(0, '127.0.0.1');
+  await once(paymentServer, 'listening');
+  const { port } = paymentServer.address() as AddressInfo;
+  paymentBaseUrl = `http://127.0.0.1:${port}/api/v1`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve, reject) => {
+    paymentServer.close((err) => (err ? reject(err) : resolve()));
+  });
+});
+
+let app: ReturnType<typeof createTestApp>;
+let order: NewOrder;
+let token: string;
+let priceListId: string;
+
+beforeEach(async () => {
+  recordedCalls = [];
+  nextPaymentError = undefined;
+  issuedLinks.clear();
+
+  app = createTestApp({
+    db,
+    env: {
+      CORS_ORIGINS: origin,
+      PAYMENT_URL: paymentBaseUrl,
+      PAYMENT_TIMEOUT_MS: '100',
+    },
+  });
+
+  ({ order, token } = await createOrderFixture(db));
+  await db('rooms').update({ status: 'active' });
+  await db('movies').update({
+    status: 'published',
+    duration_minutes: 90,
+    release_date: '2026-01-01',
+    poster_url: 'https://example.com/a',
+    age_rating: 'P',
+  });
+  priceListId = randomUUID();
+  await db('price_lists').insert({ id: priceListId, name: 'Chain', valid_from: '2026-01-01' });
+  await db('seat_prices').insert({
+    price_list_id: priceListId,
+    seat_type_code: 'COUPLE',
+    amount: 150000,
+  });
+});
+
+function postAsGuest(id: string, body: Record<string, unknown> = { version: 1 }, session = token) {
+  return request(app)
+    .post(paymentPath(id))
+    .set('Origin', origin)
+    .set('Cookie', guestCookie(session))
+    .send(body);
+}
+
+async function liveCustomerBearer(userId: string) {
+  const sessionId = randomUUID();
+  const later = new Date(Date.now() + 600_000);
+  await db('auth_sessions').insert({
+    id: sessionId,
+    user_id: userId,
+    remember: false,
+    last_refreshed_at: new Date(),
+    idle_expires_at: later,
+    absolute_expires_at: later,
+  });
+  const jwt = await new AccessTokenService(testConfig().auth.jwt).issue({
+    userId,
+    sessionId,
+    role: 'customer',
+  });
+  return `Bearer ${jwt}`;
+}
+
+async function seedCustomerOrder() {
+  const user = makeUserRow();
+  await db('users').insert({ ...user, role: 'customer' });
+  const [seat] = order.seats;
+  const seatId = randomUUID();
+  await db('seats').insert({
+    id: seatId,
+    layout_id: seat!.layoutId,
+    seat_type_code: seat!.seatTypeCode,
+    row_label: 'B',
+    column_number: 1,
+    x: 0,
+    y: 1,
+  });
+  const id = await seedCheckout(
+    db,
+    {
+      ...order,
+      seats: [{ ...seat!, seatId, seatLabel: 'B1' }],
+      userId: user.id,
+      guestSessionHash: null,
+      bookingCode: newBookingCode(),
+      idempotencyKey: randomUUID(),
+    } as NewOrder,
+    'pending',
+  );
+  return { id, userId: user.id, authorization: await liveCustomerBearer(user.id) };
+}
+
+describe('POST /orders/:id/payment', () => {
+  it('enforces allowed Origin and strict body whitelist (rejects client amount or URLs)', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+
+    await request(app)
+      .post(paymentPath(id))
+      .set('Cookie', guestCookie(token))
+      .send({ version: 1 })
+      .expect(403);
+
+    for (const badBody of [
+      {},
+      { version: 0 },
+      { version: 1, amount: 1000 },
+      { version: 1, returnUrl: 'https://evil.example' },
+    ]) {
+      const res = await postAsGuest(id, badBody).expect(400);
+      expect(res.body.code).toBe('VALIDATION');
+    }
+  });
+
+  it('confirms a pending order into pending_payment and sends paymentExpiresAt (without reconciliation minute) to payment', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+
+    const res = await postAsGuest(id, { version: 1 }).expect(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const data = orderPaymentSchema.parse(res.body.data);
+
+    const row = await db('orders').where({ id }).first<{
+      status: string;
+      version: number;
+      total_amount: number;
+      confirmed_at: Date;
+      payment_expires_at: Date;
+      expires_at: Date;
+    }>('status', 'version', 'total_amount', 'confirmed_at', 'payment_expires_at', 'expires_at');
+
+    expect(row).toBeDefined();
+    expect(row!.status).toBe('pending_payment');
+    expect(row!.version).toBe(2);
+    expect(row!.confirmed_at).not.toBeNull();
+    expect(row!.payment_expires_at.toISOString()).toBe(data.paymentExpiresAt);
+    // Seat hold includes 1 extra reconciliation minute beyond the payment link deadline.
+    expect(row!.expires_at.getTime() - row!.payment_expires_at.getTime()).toBe(60_000);
+
+    expect(recordedCalls).toEqual([
+      {
+        orderId: id,
+        amount: 210_000,
+        expiresAt: row!.payment_expires_at.toISOString(),
+      },
+    ]);
+  });
+
+  it('handles two concurrent confirmations atomically and returns the same link and deadline', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+
+    const [first, second] = await Promise.all([
+      postAsGuest(id, { version: 1 }),
+      postAsGuest(id, { version: 1 }),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.body.data).toEqual(first.body.data);
+
+    const row = await db('orders')
+      .where({ id })
+      .first<{ status: string; version: number }>('status', 'version');
+    expect(row).toEqual({ status: 'pending_payment', version: 2 });
+  });
+
+  it('reuses the committed payment window on retry after a gateway timeout without extending deadlines', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    nextPaymentError = { status: 504, hangMs: 200 };
+
+    await postAsGuest(id, { version: 1 }).expect(504);
+
+    const beforeRetry = await db('orders')
+      .where({ id })
+      .first<{ status: string; version: number; payment_expires_at: Date; expires_at: Date }>(
+        'status',
+        'version',
+        'payment_expires_at',
+        'expires_at',
+      );
+    expect(beforeRetry?.status).toBe('pending_payment');
+    expect(beforeRetry?.version).toBe(2);
+
+    // Retry with the old pending version (lost response) and with the confirmed version.
+    const retryOld = await postAsGuest(id, { version: 1 }).expect(200);
+    const retryCurrent = await postAsGuest(id, { version: 2 }).expect(200);
+
+    expect(retryOld.body.data).toEqual(retryCurrent.body.data);
+    expect(retryOld.body.data.paymentExpiresAt).toBe(beforeRetry!.payment_expires_at.toISOString());
+
+    const afterRetry = await db('orders')
+      .where({ id })
+      .first<{ version: number; payment_expires_at: Date; expires_at: Date }>(
+        'version',
+        'payment_expires_at',
+        'expires_at',
+      );
+    expect(afterRetry).toEqual({
+      version: 2,
+      payment_expires_at: beforeRetry!.payment_expires_at,
+      expires_at: beforeRetry!.expires_at,
+    });
+  });
+
+  it('rejects opening a link during the 1-minute reconciliation window', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    await postAsGuest(id, { version: 1 }).expect(200);
+    recordedCalls = [];
+
+    // Move payment_expires_at into the past while keeping expires_at 30s in the future.
+    await db('orders')
+      .where({ id })
+      .update({
+        created_at: db.raw("now() - interval '6 minutes'"),
+        confirmed_at: db.raw("now() - interval '5 minutes 30 seconds'"),
+        payment_expires_at: db.raw("now() - interval '30 seconds'"),
+        expires_at: db.raw("now() + interval '30 seconds'"),
+      });
+
+    const res = await postAsGuest(id, { version: 2 }).expect(409);
+    expect(res.body.code).toBe('ORDER.PAYMENT_EXPIRED');
+    expect(recordedCalls).toHaveLength(0);
+  });
+
+  it('rejects competing edits and server price changes with 409 before charging', async () => {
+    const editedId = await seedCheckout(db, order, 'pending');
+    await db('orders').where({ id: editedId }).update({ version: 2 });
+
+    const stale = await postAsGuest(editedId, { version: 1 }).expect(409);
+    expect(stale.body.code).toBe('ORDER.VERSION_CONFLICT');
+
+    // Update concession price in catalog so server quote differs from the saved pending bill.
+    await db('concessions').update({ price: 50_000 });
+    const priceChanged = await postAsGuest(editedId, { version: 2 }).expect(409);
+    expect(priceChanged.body.code).toBe('ORDER.PRICE_CHANGED');
+    expect(await db('orders').where({ id: editedId }).first()).toMatchObject({
+      version: 3,
+      status: 'pending',
+      total_amount: 250000,
+      expires_at: order.expiresAt,
+    });
+    expect(recordedCalls).toHaveLength(0);
+  });
+
+  it('rejects 0 VND orders with 422 ORDER.INVALID_TOTAL without transitioning status', async () => {
+    await db('seat_prices').where({ price_list_id: priceListId }).update({ amount: 0 });
+    const freeOrder: NewOrder = {
+      ...order,
+      bookingCode: newBookingCode(),
+      idempotencyKey: randomUUID(),
+      ...priceBill({ seats: [{ ...order.seats[0]!, unitAmount: 0 }], concessions: [] }),
+    };
+    const id = await seedCheckout(db, freeOrder, 'pending');
+
+    const res = await postAsGuest(id, { version: 1 }).expect(422);
+    expect(res.body.code).toBe('ORDER.INVALID_TOTAL');
+
+    const row = await db('orders')
+      .where({ id })
+      .first<{ status: string; version: number }>('status', 'version');
+    expect(row).toEqual({ status: 'pending', version: 1 });
+    expect(recordedCalls).toHaveLength(0);
+  });
+
+  it('returns 404 ORDER.NOT_FOUND for IDOR across guests, missing/malformed sessions, and customers', async () => {
+    const guestOrderId = await seedCheckout(db, order, 'pending');
+    const { id: customerOrderId, authorization } = await seedCustomerOrder();
+
+    const stranger = makeUserRow();
+    await db('users').insert({ ...stranger, role: 'customer' });
+    const strangerAuth = await liveCustomerBearer(stranger.id);
+
+    const attempts = await Promise.all([
+      postAsGuest(guestOrderId, { version: 1 }, newGuestSession()),
+      request(app).post(paymentPath(guestOrderId)).set('Origin', origin).send({ version: 1 }),
+      postAsGuest(guestOrderId, { version: 1 }, 'malformed-cookie'),
+      postAsGuest(randomUUID(), { version: 1 }),
+      // Signed-in customer cannot confirm guest order even when carrying the guest cookie.
+      request(app)
+        .post(paymentPath(guestOrderId))
+        .set('Origin', origin)
+        .set('Authorization', authorization)
+        .set('Cookie', guestCookie(token))
+        .send({ version: 1 }),
+      // Guest cannot confirm customer order.
+      postAsGuest(customerOrderId, { version: 1 }),
+      // Another customer cannot confirm customer order.
+      request(app)
+        .post(paymentPath(customerOrderId))
+        .set('Origin', origin)
+        .set('Authorization', strangerAuth)
+        .send({ version: 1 }),
+    ]);
+
+    for (const res of attempts) {
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('ORDER.NOT_FOUND');
+    }
+
+    // Legitimate customer owner succeeds with Bearer token.
+    const ok = await request(app)
+      .post(paymentPath(customerOrderId))
+      .set('Origin', origin)
+      .set('Authorization', authorization)
+      .send({ version: 1 })
+      .expect(200);
+    expect(orderPaymentSchema.parse(ok.body.data)).toBeDefined();
+  });
+});
+
+it('commits equal-total price changes and charges only after another confirmation', async () => {
+  const id = await seedCheckout(db, order, 'pending');
+  await db('seat_prices').update({ amount: 130000 });
+  await db('concessions').update({ price: 40000 });
+  expect((await postAsGuest(id).expect(409)).body.code).toBe('ORDER.PRICE_CHANGED');
+  const res = await request(app)
+    .get('/api/v1/orders/' + id)
+    .set('Cookie', guestCookie(token))
+    .expect(200);
+  expect(res.body.data).toMatchObject({
+    version: 2,
+    totalAmount: 210000,
+    status: 'pending',
+    items: [{ unitAmount: 130000 }, { unitAmount: 40000 }],
+  });
+  expect(recordedCalls).toHaveLength(0);
+  await postAsGuest(id, { version: 2 }).expect(200);
+  expect(recordedCalls).toHaveLength(1);
+});
+
+it.each(['patch', 'delete'] as const)('serializes %s with payment confirmation', async (method) => {
+  const id = await seedCheckout(db, order, 'pending');
+  const path = '/api/v1/orders/' + id;
+  const mutation =
+    method === 'delete'
+      ? request(app).delete(path).query({ version: 1 })
+      : request(app)
+          .patch(path)
+          .send({ version: 1, seatIds: [order.seats[0]!.seatId], concessions: [] });
+  const [change, pay] = await Promise.all([
+    mutation.set('Origin', origin).set('Cookie', guestCookie(token)),
+    postAsGuest(id),
+  ]);
+  const state = await db('orders').where({ id }).first<{ status: string }>('status');
+  if (pay.status === 200) {
+    expect(change.status).toBe(409);
+    expect(state?.status).toBe('pending_payment');
+  } else {
+    expect(pay.status).toBe(409);
+    expect(change.status).toBe(method === 'patch' ? 200 : 204);
+    expect(state?.status).toBe(method === 'patch' ? 'pending' : 'cancelled');
+    expect(recordedCalls).toHaveLength(0);
+  }
+});
+
+it('allows a customer to edit and cancel their own order only', async () => {
+  const { id, authorization } = await seedCustomerOrder();
+  const path = '/api/v1/orders/' + id;
+  const body = { version: 1, seatIds: [order.seats[0]!.seatId], concessions: [] };
+  await request(app)
+    .patch(path)
+    .set('Origin', origin)
+    .set('Cookie', guestCookie(token))
+    .send(body)
+    .expect(404);
+  await request(app)
+    .patch(path)
+    .set('Origin', origin)
+    .set('Authorization', authorization)
+    .send(body)
+    .expect(200);
+  await request(app)
+    .delete(path)
+    .query({ version: 2 })
+    .set('Origin', origin)
+    .set('Authorization', authorization)
+    .expect(204);
+});
+
+it.each([
+  ['PAYMENT.ORDER_EXPIRED', 'ORDER.PAYMENT_EXPIRED'],
+  ['PAYMENT.AMOUNT_MISMATCH', 'ORDER.INVALID_STATUS'],
+])('maps %s without changing the committed deadline on retry', async (code, expected) => {
+  const id = await seedCheckout(db, order, 'pending');
+  nextPaymentError = { status: 409, code };
+  const conflict = await postAsGuest(id, { version: 1 }).expect(409);
+  expect(conflict.body.code).toBe(expected);
+  const retry = await postAsGuest(id, { version: 1 }).expect(200);
+  expect(recordedCalls).toHaveLength(2);
+  expect(recordedCalls[1]).toEqual(recordedCalls[0]);
+  expect(retry.body.data.paymentExpiresAt).toBe(recordedCalls[0]!.expiresAt);
+});

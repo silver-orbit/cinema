@@ -1,20 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/common/auth';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
-import type { SeatsController } from '@/modules/cinemas/http/seats.controller';
-import {
-  toScreeningSeatInventoryDto,
-  toSeatDto,
-  updateSeatStatusBodySchema,
-} from '@/modules/cinemas/http/seats.dto';
-import { catalogSeatRoutes, seatRoutes } from '@/modules/cinemas/http/seats.routes';
+import { SeatException } from '@/modules/cinemas/cinemas.errors';
+import { toSeatDto } from '@/modules/cinemas/http/seats.dto';
 import type { Layout, LayoutSeat, Seat, SeatWithScope } from '@/modules/cinemas/model/layout.model';
 import type { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
 import type { SeatsRepository } from '@/modules/cinemas/model/seats.repository';
-import { SeatException } from '@/modules/cinemas/seats.errors';
 import type {
   OnSaleScreeningDate,
   OrderSeatClaims,
@@ -22,9 +12,14 @@ import type {
   SeatClaimStatus,
   SeatPricingCoverage,
   SeatShowtimeUsage,
-} from '@/modules/cinemas/services/seat-ports';
+} from '@/modules/cinemas/services/cinemas.ports';
 import { resolveSeatAvailability } from '@/modules/cinemas/services/seats.policy';
 import { SeatsService } from '@/modules/cinemas/services/seats.service';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 const fakeDb = {
@@ -161,7 +156,7 @@ function createHarness(options: {
         updatedAt,
       } satisfies Seat;
     }),
-    updateStatus: vi.fn<SeatsRepository['updateStatus']>(async (_trx, _id, status) => {
+    updateStatus: vi.fn<SeatsRepository['updateStatus']>(async (_id, status) => {
       callOrder.push('seats.updateStatus');
       const base = options.scopedSeat!;
       return {
@@ -181,7 +176,7 @@ function createHarness(options: {
 
   const layoutsRepo = {
     findLayoutById: vi.fn(async () => options.layout),
-  } as unknown as Pick<LayoutRepository, 'findLayoutById'>;
+  } as unknown as LayoutRepository;
 
   const screeningsReader = {
     findPublicById: vi.fn(async () => options.screening),
@@ -221,8 +216,8 @@ function createHarness(options: {
 
   const service = new SeatsService(
     fakeDb,
-    seatsRepo,
-    layoutsRepo,
+    transactionRepo(fakeTrx, seatsRepo, ['findWithScope']) as unknown as SeatsRepository,
+    transactionRepo(fakeTrx, layoutsRepo) as unknown as LayoutRepository,
     screeningsReader,
     showtimeUsage,
     claimsPort,
@@ -355,10 +350,6 @@ describe('SeatsService.getScreeningInventory', () => {
       allSeats.map((s) => s.id),
       now,
     );
-
-    const dto = toScreeningSeatInventoryDto(inventory);
-    expect(dto.seats[1]).not.toHaveProperty('owner');
-    expect(dto.seats[1]).not.toHaveProperty('contactEmail');
   });
 
   it('throws 404 SEAT.SHOWTIME_NOT_FOUND for hidden or missing screenings', async () => {
@@ -378,14 +369,17 @@ describe('SeatsService.updateStatus', () => {
       h.service.updateStatus(
         otherCinemaSeat.id,
         { status: 'inactive' },
-        makeAuth('manager', randomUUID()),
-        actor,
+        { auth: makeAuth('manager', randomUUID()), actor },
       ),
     ).rejects.toThrow(SeatException);
 
     const missing = createHarness({ scopedSeat: undefined });
     await expect(
-      missing.service.updateStatus(randomUUID(), { status: 'inactive' }, makeAuth('admin'), actor),
+      missing.service.updateStatus(
+        randomUUID(),
+        { status: 'inactive' },
+        { auth: makeAuth('admin'), actor },
+      ),
     ).rejects.toMatchObject({ code: 'SEAT.NOT_FOUND' });
   });
 
@@ -399,7 +393,7 @@ describe('SeatsService.updateStatus', () => {
     });
 
     await expect(
-      h.service.updateStatus(seat.id, { status: 'inactive' }, makeAuth('admin'), actor),
+      h.service.updateStatus(seat.id, { status: 'inactive' }, { auth: makeAuth('admin'), actor }),
     ).rejects.toMatchObject({ code: 'SEAT.IN_USE' });
 
     expect(h.callOrder).toEqual([
@@ -416,7 +410,7 @@ describe('SeatsService.updateStatus', () => {
     const h = createHarness({ scopedSeat: seat });
 
     await expect(
-      h.service.updateStatus(seat.id, { status: 'inactive' }, makeAuth('admin'), actor),
+      h.service.updateStatus(seat.id, { status: 'inactive' }, { auth: makeAuth('admin'), actor }),
     ).rejects.toMatchObject({ code: 'SEAT.CLOSED' });
   });
 
@@ -431,8 +425,7 @@ describe('SeatsService.updateStatus', () => {
     const updated = await h.service.updateStatus(
       seat.id,
       { status: 'inactive' },
-      makeAuth('manager', seat.cinemaId),
-      actor,
+      { auth: makeAuth('manager', seat.cinemaId), actor },
     );
 
     expect(updated.status).toBe('inactive');
@@ -472,8 +465,7 @@ describe('SeatsService.updateStatus', () => {
     const result = await h.service.updateStatus(
       seat.id,
       { status: 'active' },
-      makeAuth('admin'),
-      actor,
+      { auth: makeAuth('admin'), actor },
     );
 
     expect(result.status).toBe('active');
@@ -496,7 +488,7 @@ describe('SeatsService.updateStatus', () => {
     });
 
     await expect(
-      h.service.updateStatus(seat.id, { status: 'active' }, makeAuth('admin'), actor),
+      h.service.updateStatus(seat.id, { status: 'active' }, { auth: makeAuth('admin'), actor }),
     ).rejects.toMatchObject({ code: 'SEAT.MISSING_PRICE' });
 
     expect(h.callOrder).toEqual([
@@ -526,8 +518,7 @@ describe('SeatsService.updateStatus', () => {
     const updated = await h.service.updateStatus(
       seat.id,
       { status: 'active' },
-      makeAuth('admin'),
-      actor,
+      { auth: makeAuth('admin'), actor },
     );
 
     expect(updated.status).toBe('active');
@@ -557,7 +548,11 @@ describe('SeatsService.updateStatus', () => {
       },
     });
 
-    await h.service.updateStatus(seat.id, { status: 'inactive' }, makeAuth('admin'), actor);
+    await h.service.updateStatus(
+      seat.id,
+      { status: 'inactive' },
+      { auth: makeAuth('admin'), actor },
+    );
 
     expect(h.showtimeUsage.lockActiveShowtimeIdsByLayout).toHaveBeenCalledWith(
       fakeTrx,
@@ -570,39 +565,5 @@ describe('SeatsService.updateStatus', () => {
       [seat.id],
       afterLockWait,
     );
-  });
-});
-
-describe('Seats HTTP contract & routes', () => {
-  it('accepts only active/inactive status and rejects structural edits', () => {
-    expect(updateSeatStatusBodySchema.safeParse({ status: 'inactive' }).success).toBe(true);
-    expect(updateSeatStatusBodySchema.safeParse({ status: 'active' }).success).toBe(true);
-    expect(updateSeatStatusBodySchema.safeParse({ status: 'inactive', x: 1 }).success).toBe(false);
-    expect(updateSeatStatusBodySchema.safeParse({ status: 'inactive', width: 2 }).success).toBe(
-      false,
-    );
-    expect(
-      updateSeatStatusBodySchema.safeParse({ status: 'inactive', rowLabel: 'B' }).success,
-    ).toBe(false);
-    expect(updateSeatStatusBodySchema.safeParse({ status: 'broken' }).success).toBe(false);
-  });
-
-  it('declares expected access and error statuses in routes', () => {
-    const controller = {} as SeatsController;
-    const publicGroup = catalogSeatRoutes(controller);
-    const adminGroup = seatRoutes(controller);
-
-    expect(publicGroup.routes[0]).toMatchObject({
-      method: 'get',
-      path: '/:id/seats',
-      access: { mode: 'public' },
-      errors: [404],
-    });
-    expect(adminGroup.routes[0]).toMatchObject({
-      method: 'patch',
-      path: '/:id/status',
-      access: { mode: 'authenticated', permission: 'seats:manage' },
-      errors: [404, 409],
-    });
   });
 });

@@ -1,7 +1,8 @@
+import { LOCK_MODES, type LockMode } from '@/common/lock-mode';
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset, toOrderBy } from '@/common/requests';
 import type {
   ListMoviesParams,
   Movie,
@@ -59,24 +60,32 @@ const SORT_COLUMNS: Record<MovieSortField, string> = {
   releaseDate: 'release_date',
 };
 
-export class MoviesRepository {
-  constructor(private readonly db: Db) {}
+export class MoviesRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  private byId(id: string, db: Db) {
-    return db('movies').where({ id }).first<Movie | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new MoviesRepository(trx);
   }
 
-  async findById(id: string, db: Db = this.db) {
-    return this.byId(id, db);
+  private byId(id: string) {
+    return this.db('movies').where({ id }).first<Movie | undefined>(columns);
   }
 
-  async lockById(trx: Knex.Transaction, id: string, mode: 'share' | 'update' = 'update') {
-    const query = this.byId(id, trx);
-    return mode === 'share' ? query.forShare() : query.forUpdate();
+  async findById(id: string) {
+    return this.byId(id);
   }
 
-  async list(query: ListMoviesParams, db: Db = this.db): Promise<Page<Movie>> {
-    const filtered = db('movies');
+  async lockById(
+    this: MoviesRepository<Knex.Transaction>,
+    id: string,
+    mode: LockMode = LOCK_MODES.UPDATE,
+  ) {
+    const query = this.byId(id);
+    return mode === LOCK_MODES.SHARE ? query.forShare() : query.forUpdate();
+  }
+
+  async list(query: ListMoviesParams): Promise<Page<Movie>> {
+    const filtered = this.db('movies');
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filtered.where((w) =>
@@ -108,30 +117,38 @@ export class MoviesRepository {
   }
 
   /** Always a draft. */
-  async create(trx: Knex.Transaction, movie: NewMovie): Promise<Movie> {
-    const [row] = await trx('movies').insert(toColumns(movie)).returning<Movie[]>(columns);
+  async create(this: MoviesRepository<Knex.Transaction>, movie: NewMovie): Promise<Movie> {
+    const [row] = await this.db('movies').insert(toColumns(movie)).returning<Movie[]>(columns);
     return row!;
   }
 
-  async update(trx: Knex.Transaction, id: string, changes: MovieChanges): Promise<Movie> {
-    const [row] = await trx('movies')
+  async update(
+    this: MoviesRepository<Knex.Transaction>,
+    id: string,
+    changes: MovieChanges,
+  ): Promise<Movie> {
+    const [row] = await this.db('movies')
       .where({ id })
-      .update({ ...toColumns(changes), updated_at: trx.fn.now() })
+      .update({ ...toColumns(changes), updated_at: this.db.fn.now() })
       .returning<Movie[]>(columns);
     return row!;
   }
 
   /** Status moves only through publish and archive, never through `update`. */
-  async updateStatus(trx: Knex.Transaction, id: string, status: MovieStatus): Promise<Movie> {
-    const [row] = await trx('movies')
+  async updateStatus(
+    this: MoviesRepository<Knex.Transaction>,
+    id: string,
+    status: MovieStatus,
+  ): Promise<Movie> {
+    const [row] = await this.db('movies')
       .where({ id })
-      .update({ status, updated_at: trx.fn.now() })
+      .update({ status, updated_at: this.db.fn.now() })
       .returning<Movie[]>(columns);
     return row!;
   }
 
-  async delete(trx: Knex.Transaction, id: string): Promise<void> {
-    await trx('movies').where({ id }).delete();
+  async delete(this: MoviesRepository<Knex.Transaction>, id: string): Promise<void> {
+    await this.db('movies').where({ id }).delete();
   }
 }
 

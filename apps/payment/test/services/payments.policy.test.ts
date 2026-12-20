@@ -1,0 +1,82 @@
+import { expect, it } from 'vitest';
+import type { Payment } from '@/model/payments.model';
+import { reconcile, missingLink, reusable } from '@/services/payments.policy';
+import type { GatewayLink } from '@/services/payments.ports';
+
+const row: Payment = {
+  id: 'payment',
+  orderId: 'order',
+  amount: 120,
+  provider: 'mock',
+  providerOrderCode: 'ref-1',
+  providerRef: null,
+  checkoutUrl: null,
+  status: 'pending',
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  expiresAt: new Date(1000),
+};
+const link: GatewayLink = {
+  reference: 'ref-1',
+  providerRef: 'remote',
+  state: 'pending',
+  amount: 120,
+  checkoutUrl: 'https://example.org/pay',
+};
+
+it.each(['unknown', 'in_progress', 'pending'] as const)(
+  'records a missing ref before blocking %s',
+  (state) => {
+    const remote = { ...link, state };
+    const decision = reconcile(row, remote, 'lookup', true);
+    expect(decision).toMatchObject({
+      write: { kind: 'attach', status: 'pending' },
+      outcome: { kind: 'error', reason: state === 'pending' ? 'pending_expired' : state },
+    });
+    expect(
+      reconcile({ ...row, providerRef: 'remote' }, remote, 'lookup', true).write,
+    ).toBeUndefined();
+  },
+);
+it.each(['failed', 'expired'] as const)('only rolls over a confirmed %s on lookup', (state) => {
+  const remote = { ...link, state };
+  expect(reconcile(row, remote, 'create', false)).toEqual({
+    outcome: { kind: 'error', reason: 'unexpected_initial_state' },
+  });
+  expect(reconcile(row, remote, 'lookup', false)).toMatchObject({
+    write: { kind: 'attach', status: state },
+    outcome: { kind: 'next' },
+  });
+  expect(reconcile({ ...row, providerRef: 'remote' }, remote, 'lookup', false)).toEqual({
+    write: { kind: 'status', status: state },
+    outcome: { kind: 'next' },
+  });
+});
+
+it('never writes an inconsistent settlement, even if reported paid', () => {
+  for (const changes of [
+    { amount: 121 },
+    { amountPaid: 100 },
+    { amountRemaining: 1 },
+    { reference: 'another' },
+    { providerRef: 'another' },
+  ]) {
+    const decision = reconcile(
+      { ...row, providerRef: 'remote' },
+      { ...link, state: 'paid', ...changes },
+      'lookup',
+      true,
+    );
+    expect(decision.write).toBeUndefined();
+    expect(decision.outcome.kind).toBe('error');
+  }
+});
+
+it('distinguishes local expiration and missing links at the exact boundary', () => {
+  const attached = { ...row, providerRef: 'remote', checkoutUrl: link.checkoutUrl };
+  expect(reusable(attached, new Date(999))).not.toBeNull();
+  expect(reusable(attached, row.expiresAt)).toBeNull();
+  expect(missingLink(attached, true)?.outcome.kind).toBe('error');
+  expect(missingLink(row, true)?.outcome.kind).toBe('next');
+  expect(missingLink(row, false)).toBeNull();
+});

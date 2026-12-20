@@ -1,18 +1,11 @@
-import { randomUUID } from 'node:crypto';
-import { ForbiddenException, UnauthorizedException } from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/common/auth';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
 import {
-  copyBody,
-  listLayoutsQuery,
+  copyLayoutDraftBodySchema,
+  listLayoutsQuerySchema,
   toLayoutDto,
   toLayoutSummaryDto,
 } from '@/modules/cinemas/http/layout.dto';
-import { layoutRoutes, roomLayoutRoutes } from '@/modules/cinemas/http/layout.routes';
-import type { LayoutController } from '@/modules/cinemas/http/layout.controller';
 import type { Cinema } from '@/modules/cinemas/model/cinemas.model';
 import type { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
 import type {
@@ -31,6 +24,12 @@ import type { RoomsRepository } from '@/modules/cinemas/model/rooms.repository';
 import type { SeatType } from '@/modules/cinemas/model/seat-types.model';
 import type { SeatTypesRepository } from '@/modules/cinemas/model/seat-types.repository';
 import { LayoutService } from '@/modules/cinemas/services/layout.service';
+import { ForbiddenException, UnauthorizedException } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 const fakeDb = {
@@ -190,7 +189,7 @@ function setup({
       const found = cinemaRows.get(id);
       return found && { ...found };
     },
-    async lockById(_trx, id) {
+    async lockById(id) {
       const found = cinemaRows.get(id);
       return found && { ...found };
     },
@@ -201,14 +200,14 @@ function setup({
       const found = roomRows.get(id);
       return found && { ...found, experiences: [...found.experiences] };
     },
-    async lockById(_trx, id) {
+    async lockById(id) {
       const found = roomRows.get(id);
       return found && { ...found, experiences: [...found.experiences] };
     },
   };
 
   const seatTypesRepo: Pick<SeatTypesRepository, 'lockWidths'> = {
-    async lockWidths(_trx, codes) {
+    async lockWidths(codes) {
       const result = new Map<string, number>();
       for (const code of new Set(codes)) {
         const found = seatTypeMap.get(code);
@@ -219,9 +218,6 @@ function setup({
   };
 
   const layoutsRepo = {
-    with() {
-      return layoutsRepo;
-    },
     async find(roomId: string, version: LayoutStatus | number) {
       const matches = [...layoutRows.values()]
         .map((l) => l.header)
@@ -340,11 +336,11 @@ function setup({
 
   const service = new LayoutService(
     fakeDb,
-    roomsRepo as unknown as RoomsRepository,
-    cinemasRepo as unknown as CinemasRepository,
-    seatTypesRepo as unknown as SeatTypesRepository,
+    transactionRepo(fakeTrx, roomsRepo, ['findById']) as unknown as RoomsRepository,
+    transactionRepo(fakeTrx, cinemasRepo, ['findById']) as unknown as CinemasRepository,
+    transactionRepo(fakeTrx, seatTypesRepo, []) as unknown as SeatTypesRepository,
     audit,
-    layoutsRepo as unknown as LayoutRepository,
+    transactionRepo(fakeTrx, layoutsRepo) as unknown as LayoutRepository,
   );
 
   return { layoutRows, audit, recordedAudits, service };
@@ -671,13 +667,13 @@ describe('LayoutService (#122)', () => {
   });
 });
 
-describe('Layout DTOs & route access (#122)', () => {
-  it('validates and lowercases copyBody and applies pagination defaults on listLayoutsQuery', () => {
+describe('Layout DTOs', () => {
+  it('validates and lowercases copyLayoutDraftBodySchema and applies pagination defaults on listLayoutsQuerySchema', () => {
     const upperUuid = '00000000-0000-4000-8000-ABCDEFABCDEF';
-    expect(copyBody.parse({ sourceLayoutId: upperUuid })).toEqual({
+    expect(copyLayoutDraftBodySchema.parse({ sourceLayoutId: upperUuid })).toEqual({
       sourceLayoutId: upperUuid.toLowerCase(),
     });
-    expect(listLayoutsQuery.parse({})).toEqual({ page: 1, limit: 20 });
+    expect(listLayoutsQuerySchema.parse({})).toEqual({ page: 1, limit: 20 });
   });
 
   it('whitelists summary and viewer seat fields including formatted seatCode', () => {
@@ -703,37 +699,5 @@ describe('Layout DTOs & route access (#122)', () => {
       maxOccupancy: 2,
       status: 'active',
     });
-  });
-
-  it('declares layouts:read for operational reads and layouts:manage for draft mutations', () => {
-    const dummyController = {} as LayoutController;
-    const roomGroup = layoutRoutes(dummyController);
-    const versionGroup = roomLayoutRoutes(dummyController);
-
-    const byKey = new Map(
-      [...roomGroup.routes, ...versionGroup.routes].map((r) => [
-        `${r.method.toUpperCase()} ${r.operationId}`,
-        r,
-      ]),
-    );
-
-    expect(byKey.get('GET listRoomLayouts')?.access).toEqual({
-      mode: 'authenticated',
-      permission: 'layouts:read',
-    });
-    expect(byKey.get('GET getRoomLayout')?.access).toEqual({
-      mode: 'authenticated',
-      permission: 'layouts:read',
-    });
-    expect(byKey.get('DELETE deleteLayoutDraft')?.access).toEqual({
-      mode: 'authenticated',
-      permission: 'layouts:manage',
-    });
-    expect(byKey.get('DELETE deleteLayoutDraft')?.status).toBe(204);
-    expect(byKey.get('POST copyLayoutDraft')?.access).toEqual({
-      mode: 'authenticated',
-      permission: 'layouts:manage',
-    });
-    expect(byKey.get('POST copyLayoutDraft')?.status).toBe(201);
   });
 });

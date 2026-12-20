@@ -1,7 +1,7 @@
+import { todayInVietnam } from '@/common/calendar';
 import type { ListCatalogMoviesParams } from '../model/catalog-movies.model';
 import type { CatalogMoviesRepository } from '../model/catalog-movies.repository';
 import { MovieException } from '../movies.errors';
-import { todayInVietnam } from './catalog-movies.policy';
 
 /** Public, chain-wide and read-only. `clock` is injectable so tests can stand on a release date. */
 export class CatalogMoviesService {

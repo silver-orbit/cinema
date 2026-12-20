@@ -1,57 +1,57 @@
-import { importServicePublicKey, LOG_LEVELS, NODE_ENVS } from '@repo/backend';
+import { databaseEnvSchema, parseEnv, apiPublicKeySchema } from '@repo/backend/env';
+import { PAYMENT_PROVIDERS } from '@/model/payments.model';
+import { LOG_LEVELS, NODE_ENVS } from '@repo/backend';
 import { z } from 'zod';
 
-export const PAYOS_ADAPTER_MODES = ['payos', 'fake'] as const;
-export type PayosAdapterMode = (typeof PAYOS_ADAPTER_MODES)[number];
-
-export const PAYOS_MIN_TIMEOUT_MS = 100;
-export const PAYOS_MAX_TIMEOUT_MS = 30_000;
-
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
+const credential = z.string().trim().min(1);
 
-export const databaseEnvSchema = z.object({
-  DATABASE_URL: z.url(),
-  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+const base = databaseEnvSchema.extend({
+  NODE_ENV: z.enum(NODE_ENVS).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  API_SERVICE_PUBLIC_KEY: apiPublicKeySchema,
 });
 
-export type DatabaseEnv = z.infer<typeof databaseEnvSchema>;
-
-export const envSchema = databaseEnvSchema
-  .extend({
-    NODE_ENV: z.enum(NODE_ENVS).default('development'),
-    PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-    LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
-    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
-    API_SERVICE_PUBLIC_KEY: z.base64().refine(isApiPublicKey, 'Expected an Ed25519 public key'),
-    PAYOS_ADAPTER: z.enum(PAYOS_ADAPTER_MODES).default('payos'),
-    PAYOS_CLIENT_ID: z.string().trim().min(1).optional(),
-    PAYOS_API_KEY: z.string().trim().min(1).optional(),
-    PAYOS_CHECKSUM_KEY: z.string().trim().min(1).optional(),
+const providers = z.discriminatedUnion('PAYMENT_PROVIDER', [
+  base.extend({
+    PAYMENT_PROVIDER: z.literal('payos'),
+    PAYOS_CLIENT_ID: credential,
+    PAYOS_API_KEY: credential,
+    PAYOS_CHECKSUM_KEY: credential,
     PAYOS_RETURN_URL: httpUrlSchema,
     PAYOS_CANCEL_URL: httpUrlSchema,
     PAYOS_BASE_URL: httpUrlSchema.default('https://api-merchant.payos.vn'),
     PAYOS_CHECKOUT_BASE_URL: httpUrlSchema.default('https://pay.payos.vn/web'),
-    PAYOS_TIMEOUT_MS: z.coerce
-      .number()
-      .int()
-      .min(PAYOS_MIN_TIMEOUT_MS)
-      .max(PAYOS_MAX_TIMEOUT_MS)
-      .default(5000),
-  })
-  .superRefine((data, ctx) => {
-    if (data.PAYOS_ADAPTER !== 'payos') return;
+    PAYOS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
+  }),
+  base.extend({
+    PAYMENT_PROVIDER: z.literal('mock'),
+    NODE_ENV: z.enum(['development', 'test']).default('development'),
+    MOCK_CHECKOUT_BASE_URL: httpUrlSchema.optional(),
+  }),
+]);
 
-    for (const key of ['PAYOS_CLIENT_ID', 'PAYOS_API_KEY', 'PAYOS_CHECKSUM_KEY'] as const) {
-      if (!data[key]) {
-        ctx.addIssue({
-          code: 'custom',
-          path: [key],
-          message: `${key} is required when PAYOS_ADAPTER is payos`,
-        });
-      }
-    }
-  });
+// Normalize the legacy selector before validating only the selected provider's settings.
+export const envSchema = z
+  .looseObject({
+    PAYMENT_PROVIDER: z.enum(PAYMENT_PROVIDERS).optional(),
+    PAYOS_ADAPTER: z.enum(['payos', 'fake']).optional(),
+  })
+  .transform((data, ctx) => {
+    const legacy = data.PAYOS_ADAPTER === 'fake' ? 'mock' : data.PAYOS_ADAPTER;
+    const provider = data.PAYMENT_PROVIDER ?? legacy ?? 'payos';
+    if (legacy && legacy !== provider)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_PROVIDER'],
+        message: 'Conflicts with PAYOS_ADAPTER',
+      });
+    return { ...data, PAYMENT_PROVIDER: provider };
+  })
+  .pipe(providers);
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -59,29 +59,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return parseEnv(envSchema, source);
 }
 
-export function loadDatabaseEnv(source: NodeJS.ProcessEnv = process.env): DatabaseEnv {
+export function loadDatabaseEnv(source: NodeJS.ProcessEnv = process.env) {
   return parseEnv(databaseEnvSchema, source);
-}
-
-function isApiPublicKey(value: string): boolean {
-  try {
-    importServicePublicKey(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseEnv<Schema extends z.ZodType>(
-  schema: Schema,
-  source: NodeJS.ProcessEnv,
-): z.output<Schema> {
-  const result = schema.safeParse(source);
-
-  if (!result.success) {
-    console.error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
-    process.exit(1);
-  }
-
-  return result.data;
 }

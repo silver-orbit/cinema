@@ -1,11 +1,10 @@
-import type { Knex } from 'knex';
-import type { CreateOrder, Dimension, Experience } from '@repo/contracts';
 import { isOnSale, ShowtimeException, type Showtime } from '@/modules/showtimes';
+import type { CreateOrder, Dimension, Experience } from '@repo/contracts';
+import type { Knex } from 'knex';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException } from '../orders.errors';
-import type { OrderCatalog } from './order-ports';
-
-const hidden = () => new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
+import { invalidTotal } from './bill.policy';
+import type { OrderCatalog } from './orders.ports';
 
 type LockedScreening = {
   show: Showtime;
@@ -29,7 +28,7 @@ export class OrderSelectionService {
   /** Read keys first, then follow catalog lock order before locking the screening and seats. */
   async lockScreening(trx: Knex.Transaction, id: string): Promise<LockedScreening> {
     const { screenings, venues, versions, films } = this.catalog;
-    const initial = await screenings.findById(id, trx);
+    const initial = await screenings.findById(trx, id);
     if (initial?.status !== 'published') throw hidden();
     const venue = await venues.lockVenue(trx, initial);
     if (!venue) throw hidden();
@@ -45,7 +44,7 @@ export class OrderSelectionService {
       show.movieVersionId !== initial.movieVersionId
     )
       throw hidden();
-    requireSales(show, await this.orders.now(trx));
+    requireSales(show, await this.orders.with(trx).now());
     return {
       show,
       venue,
@@ -66,7 +65,7 @@ export class OrderSelectionService {
     const seats = await this.catalog.venues.lockSeats(trx, show.layoutId, input.seatIds);
     if (seats.length !== input.seatIds.length)
       throw new OrderException('ORDER.INVALID_SEAT', 'Select active seats from this screening');
-    const taken = await this.orders.occupiedSeats(trx, show.id, input.seatIds, excludeOrderId);
+    const taken = await this.orders.with(trx).occupiedSeats(show.id, input.seatIds, excludeOrderId);
     if (taken.length)
       throw new OrderException(
         'ORDER.SEAT_UNAVAILABLE',
@@ -102,7 +101,15 @@ export class OrderSelectionService {
     const amounts = new Map(prices.map((row) => [row.seatTypeCode, row.amount]));
     return {
       concessions,
-      seats: seats.map((seat) => ({ ...seat, unitAmount: amounts.get(seat.seatTypeCode)! })),
+      seats: seats.map((seat) => {
+        const unitAmount = amounts.get(seat.seatTypeCode);
+        if (unitAmount === undefined) throw invalidTotal();
+        return { ...seat, unitAmount };
+      }),
     };
   }
+}
+
+function hidden() {
+  return new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
 }

@@ -1,5 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import {
+  guestOwner,
+  newBookingCode,
+  newGuestSession,
+} from '@/modules/orders/services/order-identity';
 import type { Db } from '@repo/backend/database';
+import { createHash, randomUUID } from 'node:crypto';
 import { createCatalogFixture } from './catalog';
 
 /**
@@ -128,4 +133,61 @@ export async function createScreeningSeatGridFixture(db: Db) {
       newerSeatId,
     },
   };
+}
+
+export async function insertOrderForSeat(
+  db: Db,
+  showtimeId: string,
+  layoutId: string,
+  seatId: string,
+  options: {
+    status: 'pending' | 'pending_payment' | 'paid' | 'expired' | 'cancelled';
+    createdAt?: Date;
+    expiresAt: Date;
+    confirmedAt?: Date | null;
+    paymentExpiresAt?: Date | null;
+    paidAt?: Date | null;
+    releasedAt?: Date | null;
+  },
+) {
+  const orderId = randomUUID();
+  const createdAt = options.createdAt ?? new Date(options.expiresAt.getTime() - 300_000);
+  const { guestSessionHash } = guestOwner(newGuestSession());
+  const requestHash = createHash('sha256').update(orderId).digest('hex');
+
+  await db('orders').insert({
+    id: orderId,
+    booking_code: newBookingCode(),
+    showtime_id: showtimeId,
+    user_id: null,
+    guest_session_hash: guestSessionHash,
+    contact_name: 'Private Guest',
+    contact_email: 'private@example.com',
+    cinema_name: 'Cinema',
+    room_name: 'Room',
+    movie_title: 'Movie',
+    start_at: new Date('2099-01-01T12:00:00Z'),
+    status: options.status,
+    total_amount: 100000,
+    idempotency_key: randomUUID(),
+    request_hash: requestHash,
+    created_at: createdAt,
+    updated_at: createdAt,
+    expires_at: options.expiresAt,
+    confirmed_at: options.confirmedAt ?? null,
+    payment_expires_at: options.paymentExpiresAt ?? null,
+    paid_at: options.paidAt ?? null,
+  });
+  await db('order_seats').insert({
+    order_id: orderId,
+    showtime_id: showtimeId,
+    seat_id: seatId,
+    layout_id: layoutId,
+    seat_label: 'A01',
+    seat_type_code: 'STANDARD',
+    max_occupancy: 1,
+    unit_amount: 100000,
+    released_at: options.releasedAt ?? null,
+  });
+  return orderId;
 }

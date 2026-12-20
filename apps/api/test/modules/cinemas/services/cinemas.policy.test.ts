@@ -1,11 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { CINEMA_ERROR_CODE } from '@/modules/cinemas/cinemas.errors';
 import type { CinemaStatus } from '@/modules/cinemas/model/cinemas.model';
 import {
   assertCinemaTransition,
   canTransitionCinemaStatus,
   requiresShowtimeCheck,
 } from '@/modules/cinemas/services/cinemas.policy';
+import { describe, expect, it } from 'vitest';
 
 describe('cinemas.policy', () => {
   it.each<[CinemaStatus, CinemaStatus]>([
@@ -27,7 +26,7 @@ describe('cinemas.policy', () => {
   ])('rejects invalid transition %s → %s with CINEMA.INVALID_STATUS_TRANSITION', (from, to) => {
     expect(canTransitionCinemaStatus(from, to)).toBe(false);
     expect(() => assertCinemaTransition(from, to)).toThrowError(
-      expect.objectContaining({ code: CINEMA_ERROR_CODE.INVALID_STATUS_TRANSITION }),
+      expect.objectContaining({ code: 'CINEMA.INVALID_STATUS_TRANSITION' }),
     );
   });
 
@@ -36,7 +35,7 @@ describe('cinemas.policy', () => {
     (to) => {
       expect(canTransitionCinemaStatus('closed', to)).toBe(false);
       expect(() => assertCinemaTransition('closed', to)).toThrowError(
-        expect.objectContaining({ code: CINEMA_ERROR_CODE.CLOSED }),
+        expect.objectContaining({ code: 'CINEMA.CLOSED' }),
       );
     },
   );

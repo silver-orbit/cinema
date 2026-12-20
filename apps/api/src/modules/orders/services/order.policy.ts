@@ -1,5 +1,6 @@
-import type { Checkout, OrderStatus } from '@repo/contracts';
+import type { OrderStatus } from '@repo/contracts';
 import type { Order, OrderDetail } from '../model/orders.model';
+import { OrderException } from '../orders.errors';
 
 const MINUTE = 60_000;
 
@@ -38,38 +39,31 @@ export function effectiveStatus(
   return order.status;
 }
 
-/** Expose only checkout data, never owner credentials, contact details or retry hashes. */
-export function toCheckout(order: OrderDetail, now: Date): Checkout {
-  const { showtimeId, cinemaName, roomName, movieTitle, startAt } = order;
+export function checkoutBill(order: OrderDetail, now: Date) {
   return {
-    orderId: order.id,
+    id: order.id,
     bookingCode: order.bookingCode,
     version: order.version,
     status: effectiveStatus(order, now),
-    expiresAt: order.expiresAt.toISOString(),
-    paymentExpiresAt: order.paymentExpiresAt?.toISOString() ?? null,
-    currency: 'VND',
+    expiresAt: order.expiresAt,
+    paymentExpiresAt: order.paymentExpiresAt,
     totalAmount: order.totalAmount,
-    screening: { showtimeId, cinemaName, roomName, movieTitle, startAt: startAt.toISOString() },
-    items: [
-      ...order.seats.map(({ seatId, seatLabel, seatTypeCode, maxOccupancy, unitAmount }) => ({
-        kind: 'seat' as const,
-        seatId,
-        label: seatLabel,
-        seatTypeCode,
-        maxOccupancy,
-        unitAmount,
-        quantity: 1 as const,
-        lineAmount: unitAmount,
-      })),
-      ...order.concessions.map(({ concessionId, concessionName, quantity, unitAmount }) => ({
-        kind: 'concession' as const,
-        concessionId,
-        label: concessionName,
-        quantity,
-        unitAmount,
-        lineAmount: quantity * unitAmount,
-      })),
-    ],
+    showtimeId: order.showtimeId,
+    cinemaName: order.cinemaName,
+    roomName: order.roomName,
+    movieTitle: order.movieTitle,
+    startAt: order.startAt,
+    seats: order.seats,
+    concessions: order.concessions,
   };
+}
+export type CheckoutBill = ReturnType<typeof checkoutBill>;
+
+export function requirePending(order: OrderDetail, version: number, now: Date) {
+  if (order.status === 'expired' || (order.status === 'pending' && now >= order.expiresAt))
+    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+  if (order.status !== 'pending')
+    throw new OrderException('ORDER.INVALID_STATUS', 'Only pending bills can be changed');
+  if (order.version !== version)
+    throw new OrderException('ORDER.VERSION_CONFLICT', 'Reload the updated bill');
 }

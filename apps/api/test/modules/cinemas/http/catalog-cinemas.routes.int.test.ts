@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import type { Role } from '@repo/contracts';
-import { describe, expect, it } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
-import { CINEMA_ERROR_CODE } from '@/modules/cinemas/cinemas.errors';
+import type { Role } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { makeUserRow } from '@test/support/factories/users';
 import { createTestApp, serve, testConfig } from '@test/support/helpers';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
@@ -242,7 +241,7 @@ describe('/api/v1/catalog/cinemas with Postgres', () => {
       const res = await detail(badSlug);
       expect(res.status).toBe(404);
       const err = await readJson<ErrorBody>(res);
-      expect(err.code).toBe(CINEMA_ERROR_CODE.NOT_FOUND);
+      expect(err.code).toBe('CINEMA.NOT_FOUND');
     }
   });
 

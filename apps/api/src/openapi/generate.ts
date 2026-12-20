@@ -1,12 +1,12 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createDb } from '@repo/backend/database';
-import { createRouteGroups } from '@/app.module';
+import { composeApi } from '@/app.module';
 import { AccessTokenService } from '@/common/auth';
 import { DB_SCHEMA } from '@/config';
 import { OTP_TTL_MINUTES, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import { TmdbClient } from '@/modules/movies';
-import type { EmailChangeMailer, EmailChangeOtp } from '@/modules/users';
+import type { EmailChangeMailer } from '@/modules/users';
+import { createDb } from '@repo/backend/database';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildOpenApiDocument } from './document';
 
 const output = join(import.meta.dirname, '../../openapi.json');
@@ -22,7 +22,7 @@ const accessTokens = new AccessTokenService({
   issuer: 'openapi',
   audience: 'openapi',
 });
-const otp: AuthOtp & EmailChangeOtp = {
+const otp: AuthOtp = {
   ttlMinutes: OTP_TTL_MINUTES,
   issueCode: async () => '',
   verifyCode: async () => undefined,
@@ -31,15 +31,20 @@ const mailer: AuthMailer & EmailChangeMailer = { send: async () => undefined };
 
 try {
   const document = buildOpenApiDocument(
-    createRouteGroups({
+    composeApi({
       db,
       accessTokens,
+      payments: {
+        createLink: async () => {
+          throw new Error('Unexpected payment call during OpenAPI generation');
+        },
+      },
       otp,
       mailer,
-      authOptions: { allowedOrigins: [] },
+      http: { allowedOrigins: [] },
       // Without a token the client never calls TMDB.
       tmdb: new TmdbClient({ accessToken: undefined, timeoutMs: 5000 }),
-    }),
+    }).routeGroups,
   );
   writeFileSync(output, `${JSON.stringify(document, null, 2)}\n`);
   console.log(`OpenAPI written to ${output}`);

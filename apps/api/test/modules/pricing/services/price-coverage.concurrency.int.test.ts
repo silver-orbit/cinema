@@ -1,15 +1,17 @@
-import { randomUUID } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { PriceListReferencesReader, ScheduleRoomsReader } from '@/modules/cinemas';
-import { ScheduleVersionsReader } from '@/modules/movies';
-import { calculateSeatPrice, SchedulePricingReader } from '@/modules/pricing';
+import { PriceListReferencesReader } from '@/modules/cinemas/model/price-list-references.reader';
+import { ScheduleRoomsReader } from '@/modules/cinemas/model/schedule-rooms.reader';
+import { ScheduleVersionsReader } from '@/modules/movies/model/schedule-versions.reader';
 import { PriceListsRepository } from '@/modules/pricing/model/price-lists.repository';
 import { PriceListsService } from '@/modules/pricing/services/price-lists.service';
-import { OnSaleScreeningsReader } from '@/modules/showtimes';
+import { calculateSeatPrice } from '@/modules/pricing/services/pricing.policy';
+import { SchedulePricingReader } from '@/modules/pricing/services/schedule-pricing.reader';
 import { ShowtimesRepository } from '@/modules/showtimes/model/showtimes.repository';
+import { OnSaleScreeningsReader } from '@/modules/showtimes/services/on-sale-screenings.reader';
 import { ShowtimesService } from '@/modules/showtimes/services/showtimes.service';
 import { useTestDb } from '@test/support/database';
 import { createCatalogFixture } from '@test/support/factories/catalog';
+import { randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const actor = { actorId: randomUUID() };
@@ -31,10 +33,10 @@ const priceLists = new PriceListsService(
 const showtimes = new ShowtimesService(db, new ShowtimesRepository(db), {
   rooms,
   versions,
-  pricing: new SchedulePricingReader(),
+  pricing: new SchedulePricingReader(new PriceListsRepository(db)),
   labels: {
-    venues: async () => new Map(),
-    films: async () => new Map(),
+    venues: { venues: async () => new Map() },
+    films: { films: async () => new Map() },
     layoutVersions: async () => new Map(),
   },
   audit: slowAudit,

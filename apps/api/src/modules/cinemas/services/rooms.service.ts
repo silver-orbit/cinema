@@ -1,11 +1,13 @@
-import type { Db } from '@repo/backend/database';
-import type { Dimension, Experience, Page } from '@repo/contracts';
-import type { Knex } from 'knex';
 import { inCinemaScope, type AuthContext } from '@/common/auth';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import { diffChanges, type AuditWriter, type Operator } from '@/modules/audit-logs';
+import type { Db } from '@repo/backend/database';
+import type { Page } from '@repo/contracts';
+import { RoomException, type RoomErrorCode } from '../cinemas.errors';
+import type { CinemaStatus } from '../model/cinemas.model';
 import type { CinemasRepository } from '../model/cinemas.repository';
 import type { PublishedLayout } from '../model/layout.model';
+import type { LayoutRepository } from '../model/layout.repository';
 import {
   normalizeRoomCode,
   ROOM_EDITABLE_FIELDS,
@@ -15,32 +17,17 @@ import {
   type RoomChanges,
 } from '../model/rooms.model';
 import type { RoomsRepository } from '../model/rooms.repository';
-import { RoomException, type RoomErrorCode } from '../rooms.errors';
+import type { RoomShowtimeUsage, RoomVersionReader } from './cinemas.ports';
 import {
   assertRoomTransition,
   isCapabilityNarrowed,
   requiresRoomShowtimeCheck,
 } from './rooms.policy';
-import type { RoomShowtimeUsage } from './showtime-usage';
 
 export type RoomDetails = Room & {
   sellable: boolean;
   publishedLayout: PublishedLayout | null;
 };
-
-export interface RoomVersionReader {
-  findVersions(
-    trx: Knex.Transaction,
-    ids: readonly string[],
-  ): Promise<ReadonlyMap<string, { experience: Experience; dimension: Dimension }>>;
-}
-
-export interface PublishedLayoutReader {
-  findPublishedByRoomIds(
-    roomIds: readonly string[],
-    db?: Db,
-  ): Promise<Map<string, PublishedLayout>>;
-}
 
 /** Constraint names from the catalog migrations. */
 const CONSTRAINT_ERRORS = {
@@ -53,15 +40,17 @@ const CONSTRAINT_ERRORS = {
   },
 } as const satisfies ConstraintErrors<RoomErrorCode>;
 
+const write = constraintTransaction(CONSTRAINT_ERRORS, RoomException);
+
 export class RoomsService {
   constructor(
     private readonly db: Db,
     private readonly rooms: RoomsRepository,
     private readonly cinemas: CinemasRepository,
-    private readonly layouts: PublishedLayoutReader,
+    private readonly layouts: LayoutRepository,
     private readonly showtimeUsage: RoomShowtimeUsage,
     private readonly versions: RoomVersionReader,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
   ) {}
 
   async list(
@@ -93,23 +82,18 @@ export class RoomsService {
     return toRoomDetails(room, cinema.status, publishedLayout);
   }
 
-  create(
-    cinemaId: string,
-    input: NewRoom,
-    auth: AuthContext,
-    actor: AuditContext,
-  ): Promise<RoomDetails> {
+  create(cinemaId: string, input: NewRoom, { auth, actor }: Operator): Promise<RoomDetails> {
     if (!inCinemaScope(auth, cinemaId)) throw notFound();
 
-    return this.write(async (trx) => {
-      const cinema = await this.cinemas.lockById(trx, cinemaId, 'share');
+    return write(this.db, async (trx) => {
+      const cinema = await this.cinemas.with(trx).lockById(cinemaId, 'share');
       if (!cinema) throw notFound();
       if (cinema.status === 'closed') {
         throw new RoomException('ROOM.CLOSED', 'Closed cinemas cannot have new rooms');
       }
 
       const normalized: NewRoom = { ...input, code: normalizeRoomCode(input.code) };
-      const room = await this.rooms.create(trx, cinemaId, normalized);
+      const room = await this.rooms.with(trx).create(cinemaId, normalized);
       await this.audit.record(trx, {
         ...actor,
         cinemaId,
@@ -122,18 +106,15 @@ export class RoomsService {
     });
   }
 
-  update(
-    id: string,
-    changes: RoomChanges,
-    auth: AuthContext,
-    actor: AuditContext,
-  ): Promise<RoomDetails> {
-    return this.write(async (trx) => {
-      const initial = await this.rooms.findById(id, trx);
+  update(id: string, changes: RoomChanges, { auth, actor }: Operator): Promise<RoomDetails> {
+    return write(this.db, async (trx) => {
+      const layouts = this.layouts.with(trx);
+      const rooms = this.rooms.with(trx);
+      const initial = await rooms.findById(id);
       if (!initial || !inCinemaScope(auth, initial.cinemaId)) throw notFound();
 
-      const cinema = await this.cinemas.lockById(trx, initial.cinemaId, 'share');
-      const before = await this.rooms.lockById(trx, id, 'update');
+      const cinema = await this.cinemas.with(trx).lockById(initial.cinemaId, 'share');
+      const before = await rooms.lockById(id, 'update');
       if (!cinema || !before || cinema.id !== before.cinemaId) throw notFound();
 
       if (cinema.status === 'closed' || before.status === 'closed') {
@@ -149,7 +130,7 @@ export class RoomsService {
       if (statusChanged) {
         assertRoomTransition(before.status, normalized.status!);
         if (normalized.status === 'active') {
-          const published = (await this.layouts.findPublishedByRoomIds([id], trx)).get(id);
+          const published = (await layouts.findPublishedByRoomIds([id])).get(id);
           if (!published) {
             throw new RoomException(
               'ROOM.NO_PUBLISHED_LAYOUT',
@@ -170,7 +151,7 @@ export class RoomsService {
       const stopping =
         statusChanged && requiresRoomShowtimeCheck(before.status, normalized.status!);
       if (stopping || isCapabilityNarrowed(before, normalized)) {
-        const ids = await this.showtimeUsage.with(trx).scheduledVersionIds(id);
+        const ids = await this.showtimeUsage.scheduledVersionIds(trx, id);
         if (stopping && ids.length) {
           throw new RoomException(
             'ROOM.SCHEDULED',
@@ -198,7 +179,7 @@ export class RoomsService {
         }
       }
 
-      const after = await this.rooms.update(trx, id, normalized);
+      const after = await rooms.update(id, normalized);
 
       const fieldDiff = diffChanges(before, after, ROOM_EDITABLE_FIELDS);
       if (Object.keys(fieldDiff).length) {
@@ -223,8 +204,7 @@ export class RoomsService {
         });
       }
 
-      const publishedLayout =
-        (await this.layouts.findPublishedByRoomIds([id], trx)).get(id) ?? null;
+      const publishedLayout = (await layouts.findPublishedByRoomIds([id])).get(id) ?? null;
       return toRoomDetails(after, cinema.status, publishedLayout);
     });
   }
@@ -233,13 +213,14 @@ export class RoomsService {
    * Only a draft room with no layouts or screenings can be deleted.
    * Table-level references are enforced by Postgres ON DELETE RESTRICT and mapped to ROOM.IN_USE.
    */
-  delete(id: string, auth: AuthContext, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
-      const initial = await this.rooms.findById(id, trx);
+  delete(id: string, { auth, actor }: Operator): Promise<void> {
+    return write(this.db, async (trx) => {
+      const rooms = this.rooms.with(trx);
+      const initial = await rooms.findById(id);
       if (!initial || !inCinemaScope(auth, initial.cinemaId)) throw notFound();
 
-      const cinema = await this.cinemas.lockById(trx, initial.cinemaId, 'share');
-      const room = await this.rooms.lockById(trx, id, 'update');
+      const cinema = await this.cinemas.with(trx).lockById(initial.cinemaId, 'share');
+      const room = await rooms.lockById(id, 'update');
       if (!cinema || !room || cinema.id !== room.cinemaId) throw notFound();
 
       if (cinema.status === 'closed') {
@@ -248,11 +229,11 @@ export class RoomsService {
       if (room.status !== 'draft') {
         throw new RoomException('ROOM.NOT_DRAFT', 'Only draft rooms can be deleted');
       }
-      if ((await this.showtimeUsage.with(trx).byRoomIds([id])).has(id)) {
+      if ((await this.showtimeUsage.byRoomIds(trx, [id])).has(id)) {
         throw new RoomException('ROOM.IN_USE', 'Screenings reference this room');
       }
 
-      await this.rooms.delete(trx, id);
+      await rooms.delete(id);
       await this.audit.record(trx, {
         ...actor,
         cinemaId: room.cinemaId,
@@ -263,19 +244,11 @@ export class RoomsService {
       });
     });
   }
-
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, RoomException) ?? err;
-    }
-  }
 }
 
 function toRoomDetails(
   room: Room,
-  cinemaStatus: string,
+  cinemaStatus: CinemaStatus,
   publishedLayout: PublishedLayout | null,
 ): RoomDetails {
   return {

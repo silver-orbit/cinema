@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { AuthService } from '@/modules/auth/services/auth.service';
 import type { GoogleProfile } from '@/modules/auth/services/google-id-token.verifier';
 import { GoogleSignInService } from '@/modules/auth/services/google-sign-in.service';
-import { UsersRepository } from '@/modules/users';
+import { UsersRepository } from '@/modules/users/model/users.repository';
 import { useTestDb } from '@test/support/database';
 import { makeUserRow } from '@test/support/factories/users';
 import { testConfig } from '@test/support/helpers';
+import { describe, expect, it } from 'vitest';
 
 type IdentityRow = { id: string; user_id: string; provider: string; subject: string | null };
 type SessionRow = { id: string; user_id: string; revoked_reason: string | null };

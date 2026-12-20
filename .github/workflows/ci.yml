@@ -68,8 +68,18 @@ jobs:
         if: needs.changes.outputs.apps != '[]'
         run: npm audit --omit=dev --audit-level=high
       - name: Check OpenAPI
-        if: contains(fromJSON(needs.changes.outputs.apps), 'api')
-        run: npm run openapi:check
+        if: needs.changes.outputs.apps != '[]'
+        env:
+          APPS: ${{ needs.changes.outputs.apps }}
+        run: |
+          for app in api payment notification; do
+            if jq -e --arg app "$app" 'index($app)' <<< "$APPS" >/dev/null; then
+              npm run openapi:generate -w "apps/$app"
+              git ls-files --error-unmatch "apps/$app/openapi.json" >/dev/null
+              git diff --exit-code -- "apps/$app/openapi.json"
+              npm run openapi:lint -w "apps/$app"
+            fi
+          done
       - if: needs.changes.outputs.apps != '[]'
         run: npm run lint -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
 
@@ -91,7 +101,7 @@ jobs:
     if: needs.changes.outputs.apps != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Integration tests create a schema per test file (api_test_<random>) in this database and drop it after.
+    # Integration tests create a schema per test file (<service>_test_<random>) in this database and drop it after.
     services:
       postgres:
         image: postgres:17.11-alpine

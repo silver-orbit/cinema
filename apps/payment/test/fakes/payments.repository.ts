@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import {
-  ProviderOrderCodeCollisionException,
-  type Payment,
-  type PaymentsRepositoryPort,
-} from '@/modules/payments';
+import type { PaymentsRepository } from '@/model/payments.repository';
+import type { Payment } from '@/model/payments.model';
+import { ProviderOrderCodeCollisionException } from '@/payments.errors';
 
-export type FakePaymentsRepository = PaymentsRepositoryPort & {
+export type FakePaymentsRepository = PaymentsRepository & {
   readonly payments: Payment[];
 };
 
@@ -14,9 +12,27 @@ export function createFakePaymentsRepository(
 ): FakePaymentsRepository {
   const payments: Payment[] = initialPayments.map(clonePayment);
 
-  return {
+  const fake = {
     payments,
 
+    async findByReference(provider, reference) {
+      return (
+        payments.find((row) => row.provider === provider && row.providerOrderCode === reference) ??
+        null
+      );
+    },
+    async settlePending(id, provider, status) {
+      const row = payments.find(
+        (row) =>
+          row.id === id &&
+          row.provider === provider &&
+          row.status === 'pending' &&
+          row.expiresAt > new Date(),
+      );
+      if (!row) return null;
+      row.status = status;
+      return clonePayment(row);
+    },
     async findById(id) {
       const target = payments.find((item) => item.id === id);
       return target ? clonePayment(target) : null;
@@ -49,7 +65,12 @@ export function createFakePaymentsRepository(
         return { payment: clonePayment(existing), created: false };
       }
 
-      if (payments.some((item) => item.providerOrderCode === input.providerOrderCode)) {
+      if (
+        payments.some(
+          (item) =>
+            item.provider === input.provider && item.providerOrderCode === input.providerOrderCode,
+        )
+      ) {
         throw new ProviderOrderCodeCollisionException();
       }
 
@@ -98,7 +119,8 @@ export function createFakePaymentsRepository(
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);
     },
-  };
+  } satisfies Pick<FakePaymentsRepository, keyof FakePaymentsRepository>;
+  return fake as FakePaymentsRepository;
 }
 
 function clonePayment(payment: Payment): Payment {

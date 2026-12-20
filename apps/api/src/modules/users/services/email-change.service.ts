@@ -1,26 +1,22 @@
-import { randomUUID } from 'node:crypto';
+import { isUniqueViolation } from '@/common/errors';
+import type { AuthOtp } from '@/modules/auth';
 import {
   ForbiddenException,
   ServiceUnavailableException,
   UnauthorizedException,
-  type OtpEmailData,
+  type SendEmailBody,
   type SendEmailDto,
 } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Role } from '@repo/contracts';
-import type { OtpService } from '@/modules/auth';
+import { randomUUID } from 'node:crypto';
 // Direct import to avoid loading the auth route group from the users module.
 import { OtpInvalidException } from '@/modules/auth/auth.errors';
 import type { User } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
 import { UserEmailTakenException, UserEmailUnchangedException } from '../users.errors';
-import { isUniqueViolation } from './unique-violation';
 
-export type EmailChangeEmailInput = {
-  template: 'email-change';
-  to: string;
-  data: OtpEmailData;
-  idempotencyKey: string;
+export type EmailChangeEmailInput = Extract<SendEmailBody, { template: 'email-change' }> & {
   requestId?: string;
 };
 
@@ -29,7 +25,7 @@ export type EmailChangeMailer = {
   send(input: EmailChangeEmailInput): Promise<SendEmailDto | undefined>;
 };
 
-export type EmailChangeOtp = Pick<OtpService, 'issueCode' | 'verifyCode' | 'ttlMinutes'>;
+export type EmailChangeOtp = AuthOtp;
 
 export type RequestEmailChangeInput = {
   userId: string;

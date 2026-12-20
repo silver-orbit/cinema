@@ -24,7 +24,8 @@ npm run dev
 
 ## Cấu trúc
 
-- [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
+- [src/clients](src/clients) gọi Payment và Notification qua HTTP. Orders, Auth và Users khai báo port mà từng module cần.
+- [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules) và job dọn đơn. Factory chuẩn bị các reader độc lập, sau đó `wire()` nhận dependency và trả module có mảng route group. Xem [quy tắc chia controller và route](../../docs/architecture/backend.md#chia-controller-và-route). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - [src/db](src/db) chứa CLI, migration và seed. [test](test) tổ chức theo `src`, dùng chung [fixture](test/support/factories).
 - [Bản đồ nghiệp vụ](../../docs/feature/README.md) chỉ tới quy tắc, ERD và trạng thái triển khai từng tính năng. [Checkout](../../docs/feature/orders.md) hỗ trợ tạo phiên guest, tạo đơn, đọc hóa đơn và xác nhận đơn mở link PayOS (`POST /orders/:id/payment`). Chạy `npm run test:int -- test/modules/orders` với PostgreSQL và Redis để kiểm tra.
 

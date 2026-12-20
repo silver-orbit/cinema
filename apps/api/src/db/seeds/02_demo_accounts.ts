@@ -1,9 +1,9 @@
+import { AuthRepository } from '@/modules/auth/model/auth.repository';
+import { hashPassword } from '@/modules/auth/services/password';
+import { UsersRepository } from '@/modules/users/model/users.repository';
 import { isCinemaRole, passwordSchema } from '@repo/contracts';
 import type { Knex } from 'knex';
 import { z } from 'zod';
-import { AuthRepository } from '@/modules/auth/model/auth.repository';
-import { hashPassword } from '@/modules/auth/services/password';
-import { UsersRepository } from '@/modules/users';
 
 const DEMO_ACCOUNTS = [
   { email: 'demo-customer@cinema.local', fullName: 'Demo Customer', role: 'customer' },

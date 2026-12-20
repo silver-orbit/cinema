@@ -1,8 +1,7 @@
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { BUSINESS_DAY_START_MINUTES } from '../services/catalog.policy';
-import type { Showtime } from './showtimes.model';
+import { BUSINESS_DAY_START_MINUTES, type Showtime } from './showtimes.model';
 
 export type PublicShowtime = Pick<
   Showtime,
@@ -47,13 +46,18 @@ const columns = [
 
 const BUSINESS_MINUTE_SQL = `(EXTRACT(EPOCH FROM ((start_at AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '${BUSINESS_DAY_START_MINUTES} minutes')::time) / 60)`;
 
-export class CatalogShowtimesRepository {
+export class CatalogShowtimesRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
+  with(trx: Knex.Transaction): CatalogShowtimesRepository<Knex.Transaction> {
+    return new CatalogShowtimesRepository(trx);
+  }
+
   /**
    * The SQL form of `isPublicShowtime` plus the catalog rules, all in one statement so hidden
    * screenings never reach the count. `now` is the request's clock, not the database's.
    */
-  private visible(db: Db, now: Date, { layoutIds, versionIds }: Visible) {
-    return db('showtimes')
+  private visible(now: Date, { layoutIds, versionIds }: Visible) {
+    return this.db('showtimes')
       .where('status', 'published')
       .where('sales_close_at', '>', now)
       .whereIn('layout_id', layoutIds)
@@ -61,12 +65,12 @@ export class CatalogShowtimesRepository {
   }
 
   async list(
-    db: Db,
+    this: CatalogShowtimesRepository<Knex.Transaction>,
     filters: PublicShowtimeFilters & { page: number; limit: number },
     now: Date,
     visible: Visible,
   ): Promise<Page<PublicShowtime>> {
-    const query = this.visible(db, now, visible);
+    const query = this.visible(now, visible);
     if (filters.movieId) query.where('movie_id', filters.movieId);
     if (filters.cinemaId) query.where('cinema_id', filters.cinemaId);
     if (filters.showDate) query.where('show_date', filters.showDate);
@@ -90,12 +94,22 @@ export class CatalogShowtimesRepository {
     return { items, page: filters.page, limit: filters.limit, total: Number(total?.count ?? 0) };
   }
 
-  find(db: Db, id: string, now: Date, visible: Visible) {
-    return this.visible(db, now, visible).where({ id }).first<PublicShowtime | undefined>(columns);
+  find(
+    this: CatalogShowtimesRepository<Knex.Transaction>,
+    id: string,
+    now: Date,
+    visible: Visible,
+  ) {
+    return this.visible(now, visible).where({ id }).first<PublicShowtime | undefined>(columns);
   }
 
-  findLayout(db: Db, id: string, now: Date, visible: Visible) {
-    return this.visible(db, now, visible)
+  findLayout(
+    this: CatalogShowtimesRepository<Knex.Transaction>,
+    id: string,
+    now: Date,
+    visible: Visible,
+  ) {
+    return this.visible(now, visible)
       .where({ id })
       .first<{ id: string; layoutId: string } | undefined>('id', 'layout_id as layoutId');
   }

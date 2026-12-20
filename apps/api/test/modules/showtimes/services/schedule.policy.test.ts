@@ -1,12 +1,13 @@
-import { describe, it, expect } from 'vitest';
 import {
+  businessMinute,
+  checkSalesOpenAt,
   defaultSalesOpenAt,
-  screeningPhase,
   isOnSale,
   isPublicShowtime,
   scheduleTimes,
-  checkSalesOpenAt,
+  screeningPhase,
 } from '@/modules/showtimes/services/schedule.policy';
+import { describe, expect, it } from 'vitest';
 
 const start = new Date('2026-12-20T23:55:00+07:00');
 const now = new Date('2026-12-01T12:00:00Z');
@@ -57,4 +58,16 @@ it('keeps sales open during the grace period even though the screening has start
   expect(screeningPhase(show, start)).toBe('started');
   expect(isOnSale(show, start)).toBe(true);
   expect(screeningPhase(show, show.endAt)).toBe('completed');
+});
+
+it.each([
+  ['05:00', false, 0],
+  ['06:30', false, 90],
+  ['23:00', false, 1080],
+  ['00:30', false, 1170],
+  ['04:59', false, 1439],
+  ['05:00', true, 1440],
+  ['02:00', true, 1260],
+])('counts %s (end=%s) as minute %i of the business day', (time, end, minute) => {
+  expect(businessMinute(time, end)).toBe(minute);
 });

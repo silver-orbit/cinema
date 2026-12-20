@@ -1,14 +1,15 @@
-import { ForbiddenException } from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import { isCinemaRole, type Role } from '@repo/contracts';
-import type { Knex } from 'knex';
+import { isUniqueViolation } from '@/common/errors';
 import {
   diffChanges,
   type AuditAction,
   type AuditContext,
-  type AuditLogsService,
+  type AuditWriter,
   type NewAuditLog,
 } from '@/modules/audit-logs';
+import { ForbiddenException } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
+import { isCinemaRole, type Role } from '@repo/contracts';
+import type { Knex } from 'knex';
 import {
   EMPLOYEE_ROLES,
   type AdminUpdateUserParams,
@@ -18,21 +19,22 @@ import {
 import type { UsersRepository } from '../model/users.repository';
 import {
   AssignmentCinemaNotFoundException,
-  InvalidCinemaException,
   CannotBanSelfException,
   CannotChangeOwnRoleException,
+  InvalidCinemaException,
   LastAdminException,
   UserAlreadyActiveException,
   UserAlreadyBannedException,
   UserEmailTakenException,
   UserNotFoundException,
 } from '../users.errors';
-import type { AssignmentCinemas } from './assignment-cinemas';
-import type { PasswordCredentials } from './password-credentials';
-import type { SignInMethods } from './sign-in-methods';
-import { isUniqueViolation } from './unique-violation';
-import type { UserSessions } from './user-sessions';
-import type { AdminUser } from './users.service';
+import type {
+  AssignmentCinemas,
+  PasswordCredentials,
+  SignInMethods,
+  UserSessions,
+} from './users.ports';
+import { withProviders, type AdminUser } from './users.service';
 
 export type CreateEmployeeInput = {
   /** Lower case. */
@@ -56,8 +58,9 @@ export class UserAdminService {
     private readonly signInMethods: SignInMethods,
     private readonly sessions: UserSessions,
     private readonly passwords: PasswordCredentials,
-    private readonly auditLogs: Pick<AuditLogsService, 'record'>,
+    private readonly auditLogs: AuditWriter,
     private readonly cinemas: AssignmentCinemas,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** Counts the email as verified: a shared mailbox such as `letan@cinova.vn` may not exist. */
@@ -71,7 +74,7 @@ export class UserAdminService {
       await this.validateAssignment(trx, role, cinemaId ?? null);
       const user = await this.users
         .with(trx)
-        .createIfEmailFree({ email, fullName, role, cinemaId, emailVerifiedAt: new Date() });
+        .createIfEmailFree({ email, fullName, role, cinemaId, emailVerifiedAt: this.clock() });
       if (!user) throw new UserEmailTakenException();
       await this.passwords.setPasswordHash(trx, user.id, secretHash);
       const changes: NonNullable<NewAuditLog['changes']> = {
@@ -83,7 +86,7 @@ export class UserAdminService {
       await this.record(trx, 'user.create', user.id, audit, { changes, cinemaId: user.cinemaId });
       return user;
     });
-    return this.withProviders(created);
+    return withProviders(created, this.signInMethods);
   }
 
   async resetPassword(userId: string, newPassword: string, audit: AuditContext): Promise<void> {
@@ -120,11 +123,13 @@ export class UserAdminService {
       if (params.email !== undefined && params.email !== user.email) {
         if (await users.findByEmail(params.email)) throw new UserEmailTakenException();
       }
-      const saved = await users.updateByAdmin(userId, params, new Date()).catch((err: unknown) => {
-        // Someone took the email after the check.
-        if (isUniqueViolation(err)) throw new UserEmailTakenException({ cause: err });
-        throw err;
-      });
+      const saved = await users
+        .updateByAdmin(userId, params, this.clock())
+        .catch((err: unknown) => {
+          // Someone took the email after the check.
+          if (isUniqueViolation(err)) throw new UserEmailTakenException({ cause: err });
+          throw err;
+        });
       if (!saved) throw new UserNotFoundException();
 
       const changes = diffChanges(user, saved, DETAIL_FIELDS);
@@ -133,7 +138,7 @@ export class UserAdminService {
       }
       return saved;
     });
-    return this.withProviders(updated);
+    return withProviders(updated, this.signInMethods);
   }
 
   async changeRole(userId: string, role: Role, audit: AuditContext, cinemaId?: string) {
@@ -187,7 +192,7 @@ export class UserAdminService {
       );
       return saved;
     });
-    return this.withProviders(updated);
+    return withProviders(updated, this.signInMethods);
   }
 
   private async validateAssignment(trx: Knex.Transaction, role: Role, cinemaId: string | null) {
@@ -216,7 +221,7 @@ export class UserAdminService {
       await this.record(trx, 'user.ban', userId, audit, { changes, reason });
       return saved;
     });
-    return this.withProviders(updated);
+    return withProviders(updated, this.signInMethods);
   }
 
   /** The user signs in again themselves: revoked sessions stay revoked. */
@@ -234,7 +239,7 @@ export class UserAdminService {
       await this.record(trx, 'user.unban', userId, audit, { changes });
       return saved;
     });
-    return this.withProviders(updated);
+    return withProviders(updated, this.signInMethods);
   }
 
   private record(
@@ -251,11 +256,6 @@ export class UserAdminService {
       targetId: userId,
       ...details,
     });
-  }
-
-  private async withProviders(user: User): Promise<AdminUser> {
-    const providers = await this.signInMethods.providersOf([user.id]);
-    return { ...user, providers: providers.get(user.id) ?? [] };
   }
 }
 

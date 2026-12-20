@@ -7,14 +7,9 @@ import type {
 } from '../model/catalog-cinemas.model';
 import type { CatalogCinemasRepository } from '../model/catalog-cinemas.repository';
 
-export type CatalogCinemasReader = Pick<
-  CatalogCinemasRepository,
-  'list' | 'findBySlug' | 'activeRooms'
->;
-
 /** Public, chain-wide and read-only: never restricted by staff cinema scope. */
 export class CatalogCinemasService {
-  constructor(private readonly repo: CatalogCinemasReader) {}
+  constructor(private readonly repo: CatalogCinemasRepository) {}
 
   list(query: ListCatalogCinemasParams): Promise<Page<CatalogCinema>> {
     const sort: ListCatalogCinemasParams['sort'] = query.sort.length ? query.sort : ['name:asc'];

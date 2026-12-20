@@ -1,17 +1,18 @@
-import { randomUUID } from 'node:crypto';
-import { expect, it } from 'vitest';
-import { createOrderSchema, editOrderSchema } from '@repo/contracts';
 import { orderTotal } from '@/modules/orders/model/order-total';
-import {
-  billDeadline,
-  effectiveStatus,
-  paymentWindow,
-} from '@/modules/orders/services/order.policy';
+import { priceBill } from '@/modules/orders/services/bill.policy';
 import {
   guestOwner,
   newGuestSession,
   orderRequestHash,
 } from '@/modules/orders/services/order-identity';
+import {
+  billDeadline,
+  effectiveStatus,
+  paymentWindow,
+} from '@/modules/orders/services/order.policy';
+import { createOrderSchema, editOrderSchema } from '@repo/contracts';
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
 
 const now = new Date('2026-12-20T03:00Z');
 const later = (minutes: number) => new Date(now.getTime() + minutes * 60000);
@@ -85,6 +86,24 @@ it('normalizes seat order for retries but distinguishes a different request', ()
   expect(orderRequestHash({ ...input, seatIds: [...input.seatIds].reverse() })).toBe(hash);
   expect(orderRequestHash({ ...input, showtimeId: randomUUID() })).not.toBe(hash);
 });
+it('ignores concession order but includes quantities and contact details in the retry key', () => {
+  const concessions = [1, 2].map((quantity) => ({ concessionId: randomUUID(), quantity }));
+  const request = { ...input, concessions };
+  const hash = orderRequestHash(request);
+  expect(orderRequestHash({ ...request, concessions: [...concessions].reverse() })).toBe(hash);
+  expect(
+    orderRequestHash({
+      ...request,
+      concessions: [{ ...concessions[0]!, quantity: 3 }, concessions[1]!],
+    }),
+  ).not.toBe(hash);
+  for (const change of [{ name: 'Another guest' }, { email: 'other@example.com' }]) {
+    expect(orderRequestHash({ ...request, contact: { ...input.contact, ...change } })).not.toBe(
+      hash,
+    );
+  }
+});
+
 it('keeps only a stable session digest for guest ownership', () => {
   const token = newGuestSession();
   expect(guestOwner(token).guestSessionHash).toMatch(/^[a-f0-9]{64}$/);
@@ -131,4 +150,18 @@ it('rejects more than 20 portions across different products on create, edit and 
       }),
     ).toThrow(RangeError);
   }
+});
+
+it('prepares one priced bill from quoted lines without taking a supplied total', () => {
+  const lines = {
+    seats: [seat],
+    concessions: [
+      { concessionId: randomUUID(), concessionName: 'Water', unitAmount: 10000, quantity: 2 },
+    ],
+    totalAmount: 1,
+  };
+  expect(priceBill(lines)).toEqual({ ...lines, totalAmount: 170000 });
+  expect(() => priceBill({ ...lines, seats: [{ ...seat, unitAmount: -1 }] })).toThrow(
+    expect.objectContaining({ code: 'ORDER.INVALID_TOTAL' }),
+  );
 });

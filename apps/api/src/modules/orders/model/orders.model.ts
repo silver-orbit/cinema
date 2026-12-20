@@ -19,6 +19,7 @@ export type OrderConcession = {
   unitAmount: number;
 };
 export type OrderLines = { seats: OrderSeat[]; concessions: OrderConcession[] };
+export type PricedBill = OrderLines & { totalAmount: number };
 export type OrderSnapshot = {
   contactName: string;
   contactEmail: string;
@@ -29,7 +30,7 @@ export type OrderSnapshot = {
 };
 export type NewOrder = OrderOwner &
   OrderSnapshot &
-  OrderLines & {
+  PricedBill & {
     showtimeId: string;
     bookingCode: string;
     idempotencyKey: string;
@@ -40,7 +41,6 @@ export type Order = Omit<NewOrder, 'seats' | 'concessions' | 'userId' | 'guestSe
   OrderOwner & {
     id: string;
     status: OrderStatus;
-    totalAmount: number;
     version: number;
     createdAt: Date;
     updatedAt: Date;

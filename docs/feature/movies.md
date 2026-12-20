@@ -445,7 +445,7 @@ Một suất được hiển thị khi thỏa tất cả điều kiện sau:
 
 Mỗi suất trả kèm `cinema` (id, name, slug, province), `room` (id, name), `movie` (id, title, slug, posterUrl, ageRating, durationMinutes) và `version` (dimension, experience, audioLanguageCode, subtitleLanguageCode). FE hiển thị tiếng thoại và phụ đề để phân biệt các suất cùng phim.
 
-Về module, `showtimes` khai báo hai port trong [catalog-ports.ts](../../apps/api/src/modules/showtimes/services/catalog-ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.
+Về module, `showtimes` khai báo hai port trong [catalog.ports.ts](../../apps/api/src/modules/showtimes/services/catalog.ports.ts). `CatalogVenuesReader` (cinemas) và `CatalogFilmsReader` (movies) trả subquery ID hiển thị được và tóm tắt theo lô ID. Một trang luôn tốn số query cố định, không phụ thuộc số suất.
 
 ### API tra cứu TMDB (#114)
 

@@ -1,7 +1,8 @@
+import { LOCK_MODES, type LockMode } from '@/common/lock-mode';
+import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset } from '@/common/requests';
 import type {
   ListPriceListsParams,
   PriceComponentGroup,
@@ -40,24 +41,32 @@ const GROUPS: Record<PriceComponentGroup, { table: string; key: string; field: s
   weekdaySurcharges: { table: 'weekday_surcharges', key: 'weekday', field: 'weekday' },
 };
 
-export class PriceListsRepository {
-  constructor(private readonly db: Db) {}
+export class PriceListsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  async findById(id: string, db: Db = this.db) {
-    return db('price_lists').where({ id }).first<PriceList | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new PriceListsRepository(trx);
   }
 
-  async lockById(trx: Knex.Transaction, id: string, mode: 'share' | 'update' = 'update') {
-    const query = trx('price_lists').where({ id }).first<PriceList | undefined>(columns);
-    return mode === 'share' ? query.forShare() : query.forUpdate();
+  async findById(id: string) {
+    return this.db('price_lists').where({ id }).first<PriceList | undefined>(columns);
   }
 
-  async findDetailById(id: string, db: Db = this.db) {
-    return this.details(db).where({ id }).first<PriceListDetail | undefined>();
+  async lockById(
+    this: PriceListsRepository<Knex.Transaction>,
+    id: string,
+    mode: LockMode = LOCK_MODES.UPDATE,
+  ) {
+    const query = this.db('price_lists').where({ id }).first<PriceList | undefined>(columns);
+    return mode === LOCK_MODES.SHARE ? query.forShare() : query.forUpdate();
   }
 
-  async findEffective(cinemaId: string, showDate: string, db: Db = this.db) {
-    return this.details(db)
+  async findDetailById(id: string) {
+    return this.details().where({ id }).first<PriceListDetail | undefined>();
+  }
+
+  async findEffective(cinemaId: string, showDate: string) {
+    return this.details()
       .where('active', true)
       .where((q) => q.whereNull('cinema_id').orWhere('cinema_id', cinemaId))
       .whereRaw("daterange(valid_from, valid_to, '[]') @> ?::date", [showDate])
@@ -65,8 +74,8 @@ export class PriceListsRepository {
   }
 
   /** Newest ranges first, chain-wide before cinema lists on the same start date. */
-  async list(query: ListPriceListsParams, db: Db = this.db): Promise<Page<PriceList>> {
-    const filtered = db('price_lists');
+  async list(query: ListPriceListsParams): Promise<Page<PriceList>> {
+    const filtered = this.db('price_lists');
     if (query.cinemaId) filtered.where('cinema_id', query.cinemaId);
     if (query.scope === 'chain') filtered.whereNull('cinema_id');
     if (query.scope === 'cinema') filtered.whereNotNull('cinema_id');
@@ -91,28 +100,31 @@ export class PriceListsRepository {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
 
-  async create(trx: Knex.Transaction, fields: PriceListFieldChanges): Promise<PriceList> {
-    const [row] = await trx('price_lists')
+  async create(
+    this: PriceListsRepository<Knex.Transaction>,
+    fields: PriceListFieldChanges,
+  ): Promise<PriceList> {
+    const [row] = await this.db('price_lists')
       .insert(toColumns(fields))
       .returning<PriceList[]>(columns);
     return row!;
   }
 
   async update(
-    trx: Knex.Transaction,
+    this: PriceListsRepository<Knex.Transaction>,
     id: string,
     fields: PriceListFieldChanges,
   ): Promise<PriceList> {
-    const [row] = await trx('price_lists')
+    const [row] = await this.db('price_lists')
       .where({ id })
-      .update({ ...toColumns(fields), updated_at: trx.fn.now() })
+      .update({ ...toColumns(fields), updated_at: this.db.fn.now() })
       .returning<PriceList[]>(columns);
     return row!;
   }
 
   /** Replaces only the groups present in `components`; `[]` clears a group. */
   async replaceComponents(
-    trx: Knex.Transaction,
+    this: PriceListsRepository<Knex.Transaction>,
     id: string,
     components: Partial<PriceListComponents>,
   ): Promise<void> {
@@ -120,23 +132,23 @@ export class PriceListsRepository {
       const rows = components[group as PriceComponentGroup] as
         ({ amount: number } & Record<string, unknown>)[] | undefined;
       if (rows === undefined) continue;
-      await trx(table).where({ price_list_id: id }).delete();
+      await this.db(table).where({ price_list_id: id }).delete();
       if (rows.length)
-        await trx(table).insert(
+        await this.db(table).insert(
           rows.map((row) => ({ price_list_id: id, [key]: row[field], amount: row.amount })),
         );
     }
   }
 
   /** Child rows go with it through ON DELETE CASCADE. */
-  async delete(trx: Knex.Transaction, id: string): Promise<void> {
-    await trx('price_lists').where({ id }).delete();
+  async delete(this: PriceListsRepository<Knex.Transaction>, id: string): Promise<void> {
+    await this.db('price_lists').where({ id }).delete();
   }
 
   // Aggregate each collection separately in one snapshot to avoid multiplying child rows.
-  private details(db: Db) {
+  private details() {
     const component = (table: string, key: string, field: string, alias: string) =>
-      db.raw(
+      this.db.raw(
         `(SELECT coalesce(jsonb_agg(jsonb_build_object(
             'priceListId', price_list_id, ?::text, ??, 'amount', amount
           ) ORDER BY ??), '[]'::jsonb)
@@ -144,7 +156,7 @@ export class PriceListsRepository {
         [field, key, key, table, alias],
       );
 
-    return db('price_lists').select<PriceListDetail[]>(
+    return this.db('price_lists').select<PriceListDetail[]>(
       ...columns,
       ...Object.entries(GROUPS).map(([alias, { table, key, field }]) =>
         component(table, key, field, alias),

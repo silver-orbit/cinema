@@ -1,8 +1,4 @@
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
-import { CONCESSION_ERROR_CODE } from '@/modules/concessions/concessions.errors';
 import type {
   Concession,
   ConcessionChanges,
@@ -10,6 +6,10 @@ import type {
 } from '@/modules/concessions/model/concessions.model';
 import type { ConcessionsRepository } from '@/modules/concessions/model/concessions.repository';
 import { ConcessionsService } from '@/modules/concessions/services/concessions.service';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 const fakeDb = {
@@ -59,51 +59,47 @@ function setup({
   const rows = new Map<string, Concession>(initial.map((item) => [item.id, { ...item }]));
   let sequence = 1;
 
-  const createSpy = vi.fn(
-    async (_trx: Knex.Transaction, input: NewConcession): Promise<Concession> => {
+  const createSpy = vi.fn(async (input: NewConcession): Promise<Concession> => {
+    for (const existing of rows.values()) {
+      if (existing.code === input.code) {
+        throw pgError('23505', 'concessions_code_key');
+      }
+    }
+    const now = new Date();
+    const created: Concession = {
+      id: `00000000-0000-4000-8000-${String(200 + sequence++).padStart(12, '0')}`,
+      type: input.type ?? 'combo',
+      code: input.code,
+      name: input.name,
+      description: input.description ?? null,
+      imageUrl: input.imageUrl ?? null,
+      price: input.price,
+      status: input.status ?? 'active',
+      createdAt: now,
+      updatedAt: now,
+    };
+    rows.set(created.id, created);
+    return { ...created };
+  });
+
+  const updateSpy = vi.fn(async (id: string, changes: ConcessionChanges): Promise<Concession> => {
+    const current = rows.get(id)!;
+    if (changes.code !== undefined) {
       for (const existing of rows.values()) {
-        if (existing.code === input.code) {
+        if (existing.id !== id && existing.code === changes.code) {
           throw pgError('23505', 'concessions_code_key');
         }
       }
-      const now = new Date();
-      const created: Concession = {
-        id: `00000000-0000-4000-8000-${String(200 + sequence++).padStart(12, '0')}`,
-        type: input.type ?? 'combo',
-        code: input.code,
-        name: input.name,
-        description: input.description ?? null,
-        imageUrl: input.imageUrl ?? null,
-        price: input.price,
-        status: input.status ?? 'active',
-        createdAt: now,
-        updatedAt: now,
-      };
-      rows.set(created.id, created);
-      return { ...created };
-    },
-  );
-
-  const updateSpy = vi.fn(
-    async (_trx: Knex.Transaction, id: string, changes: ConcessionChanges): Promise<Concession> => {
-      const current = rows.get(id)!;
-      if (changes.code !== undefined) {
-        for (const existing of rows.values()) {
-          if (existing.id !== id && existing.code === changes.code) {
-            throw pgError('23505', 'concessions_code_key');
-          }
-        }
-      }
-      // Spread `changes` directly so tests verify ConcessionsService stripped unwhitelisted fields.
-      const updated: Concession = {
-        ...current,
-        ...changes,
-        updatedAt: new Date(),
-      };
-      rows.set(id, updated);
-      return { ...updated };
-    },
-  );
+    }
+    // Spread `changes` directly so tests verify ConcessionsService stripped unwhitelisted fields.
+    const updated: Concession = {
+      ...current,
+      ...changes,
+      updatedAt: new Date(),
+    };
+    rows.set(id, updated);
+    return { ...updated };
+  });
 
   const repo: Pick<
     ConcessionsRepository,
@@ -113,7 +109,7 @@ function setup({
       const found = rows.get(id);
       return found && { ...found };
     },
-    async lockById(_trx, id) {
+    async lockById(id) {
       const found = rows.get(id);
       return found && { ...found };
     },
@@ -123,7 +119,7 @@ function setup({
     },
     create: createSpy,
     update: updateSpy,
-    async delete(_trx, id) {
+    async delete(id) {
       if (referencedIds.has(id)) {
         throw pgError('23503', 'cinema_concessions_concession_id_fkey');
       }
@@ -138,7 +134,11 @@ function setup({
     }),
   };
 
-  const service = new ConcessionsService(fakeDb, repo as unknown as ConcessionsRepository, audit);
+  const service = new ConcessionsService(
+    fakeDb,
+    transactionRepo(fakeTrx, repo, ['findById', 'list']) as unknown as ConcessionsRepository,
+    audit,
+  );
   return { rows, createSpy, updateSpy, audit, recordedAudits, service };
 }
 
@@ -166,7 +166,7 @@ describe('ConcessionsService', () => {
       actor,
     );
 
-    expect(createSpy).toHaveBeenCalledWith(fakeTrx, {
+    expect(createSpy).toHaveBeenCalledWith({
       code: 'CB_COUPLE',
       name: 'Concession Couple',
       price: 129_000,
@@ -209,13 +209,13 @@ describe('ConcessionsService', () => {
     await expect(
       service.create({ code: ' cb-solo ', name: 'Duplicate', price: 50_000 }, actor),
     ).rejects.toMatchObject({
-      code: CONCESSION_ERROR_CODE.CODE_TAKEN,
+      code: 'CONCESSION.CODE_TAKEN',
       details: [expect.objectContaining({ field: 'code' })],
     });
 
     await expect(service.update(CONCESSION_ID_2, { code: 'cb-solo' }, actor)).rejects.toMatchObject(
       {
-        code: CONCESSION_ERROR_CODE.CODE_TAKEN,
+        code: 'CONCESSION.CODE_TAKEN',
         details: [expect.objectContaining({ field: 'code' })],
       },
     );
@@ -233,13 +233,13 @@ describe('ConcessionsService', () => {
 
     const missingId = '00000000-0000-4000-8000-000000000404';
     await expect(service.get(missingId)).rejects.toMatchObject({
-      code: CONCESSION_ERROR_CODE.NOT_FOUND,
+      code: 'CONCESSION.NOT_FOUND',
     });
     await expect(service.update(missingId, { name: 'X' }, actor)).rejects.toMatchObject({
-      code: CONCESSION_ERROR_CODE.NOT_FOUND,
+      code: 'CONCESSION.NOT_FOUND',
     });
     await expect(service.delete(missingId, actor)).rejects.toMatchObject({
-      code: CONCESSION_ERROR_CODE.NOT_FOUND,
+      code: 'CONCESSION.NOT_FOUND',
     });
   });
 
@@ -270,7 +270,7 @@ describe('ConcessionsService', () => {
       actor,
     );
 
-    expect(updateSpy).toHaveBeenCalledWith(fakeTrx, CONCESSION_ID_1, {
+    expect(updateSpy).toHaveBeenCalledWith(CONCESSION_ID_1, {
       name: 'Concession Solo Plus',
       description: null,
       price: 79_000,
@@ -331,7 +331,7 @@ describe('ConcessionsService', () => {
     });
 
     await expect(service.delete(CONCESSION_ID_1, actor)).rejects.toMatchObject({
-      code: CONCESSION_ERROR_CODE.IN_USE,
+      code: 'CONCESSION.IN_USE',
     });
     expect(rows.has(CONCESSION_ID_1)).toBe(true);
     expect(audit.record).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
-import type { Knex } from 'knex';
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
-import { toOffset, toOrderBy } from '@/common/requests';
+import type { Knex } from 'knex';
 import type {
   AdminUpdateUserParams,
   ListUsersParams,
@@ -45,10 +45,10 @@ const SORT_COLUMNS: Record<UserSortField, string> = {
   fullName: 'full_name',
 };
 
-export class UsersRepository {
-  constructor(private readonly db: Db) {}
+export class UsersRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  with(trx: Knex.Transaction): UsersRepository {
+  with(trx: Knex.Transaction): UsersRepository<Knex.Transaction> {
     return new UsersRepository(trx);
   }
 
@@ -99,7 +99,7 @@ export class UsersRepository {
   }
 
   /** Acquire before other auth locks. Requires a transaction. */
-  async lockById(id: string): Promise<User | undefined> {
+  async lockById(this: UsersRepository<Knex.Transaction>, id: string): Promise<User | undefined> {
     const row = await this.users().where({ id }).forUpdate().first(USER_COLUMNS);
     return row && toUser(row);
   }
@@ -111,6 +111,7 @@ export class UsersRepository {
 
   /** A changed email is marked verified at `at`; the same email keeps its verification. */
   async updateByAdmin(
+    this: UsersRepository<Knex.Transaction>,
     id: string,
     { email, ...profile }: AdminUpdateUserParams,
     at: Date,
@@ -129,6 +130,7 @@ export class UsersRepository {
   }
 
   async updateRole(
+    this: UsersRepository<Knex.Transaction>,
     id: string,
     role: User['role'],
     cinemaId: string | null,
@@ -136,12 +138,17 @@ export class UsersRepository {
     return this.update(id, { role, cinema_id: cinemaId });
   }
 
-  async updateStatus(id: string, status: User['status']): Promise<User | undefined> {
+  async updateStatus(
+    this: UsersRepository<Knex.Transaction>,
+    id: string,
+    status: User['status'],
+  ): Promise<User | undefined> {
     return this.update(id, { status });
   }
 
   // Lock the actor up front because inserting the audit log also locks that row.
   async lockForAdminWrite(
+    this: UsersRepository<Knex.Transaction>,
     actorId: string,
     targetId: string,
     includeActiveAdmins = false,
@@ -160,7 +167,10 @@ export class UsersRepository {
     return row && toUser(row);
   }
 
-  async createIfEmailFree(user: NewUser): Promise<User | undefined> {
+  async createIfEmailFree(
+    this: UsersRepository<Knex.Transaction>,
+    user: NewUser,
+  ): Promise<User | undefined> {
     const [row] = await this.users()
       .insert({
         email: user.email,
@@ -176,7 +186,11 @@ export class UsersRepository {
   }
 
   /** Keeps an earlier verification time. */
-  async markEmailVerified(id: string, at: Date): Promise<void> {
+  async markEmailVerified(
+    this: UsersRepository<Knex.Transaction>,
+    id: string,
+    at: Date,
+  ): Promise<void> {
     await this.users()
       .where({ id })
       .whereNull('email_verified_at')
@@ -184,7 +198,11 @@ export class UsersRepository {
   }
 
   /** Email must already be lower case. Writes `email` only and preserves `email_verified_at`. */
-  async updateEmail(id: string, email: string): Promise<User | undefined> {
+  async updateEmail(
+    this: UsersRepository<Knex.Transaction>,
+    id: string,
+    email: string,
+  ): Promise<User | undefined> {
     return this.update(id, { email });
   }
 }

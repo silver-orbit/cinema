@@ -1,15 +1,15 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import { orderTotal } from './order-total';
 import type {
   ConfirmOrderPaymentWindow,
   NewOrder,
   Order,
-  OrderOwner,
+  OrderConcession,
   OrderDetail,
   OrderLines,
+  OrderOwner,
   OrderSeat,
-  OrderConcession,
+  PricedBill,
 } from './orders.model';
 
 const columns = [
@@ -81,36 +81,42 @@ async function readOwned(
   return { ...order, ...(await readLines(trx, id)) };
 }
 
-export class OrdersRepository {
-  constructor(private readonly db: Db) {}
+export class OrdersRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
+
+  with(trx: Knex.Transaction) {
+    return new OrdersRepository(trx);
+  }
 
   // Serialize retries even when two requests with the same key target different screenings.
-  async lockRetry(trx: Knex.Transaction, owner: OrderOwner, key: string) {
-    await trx.raw(
+  async lockRetry(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, key: string) {
+    await this.db.raw(
       "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':orders:' || ?::text),hashtext(?::text))",
       [owner.userId ?? owner.guestSessionHash, key],
     );
   }
 
-  async now(trx: Knex.Transaction) {
-    const { rows } = await trx.raw<{ rows: { now: Date }[] }>('SELECT clock_timestamp() AS now');
+  async now(this: OrdersRepository<Knex.Transaction>) {
+    const { rows } = await this.db.raw<{ rows: { now: Date }[] }>(
+      'SELECT clock_timestamp() AS now',
+    );
     return rows[0]!.now;
   }
 
-  findOpen(trx: Knex.Transaction, owner: OrderOwner, showtimeId: string) {
-    return owned(trx, owner)
+  findOpen(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, showtimeId: string) {
+    return owned(this.db, owner)
       .where({ showtime_id: showtimeId })
       .whereIn('status', ['pending', 'pending_payment'])
       .first<{ id: string } | undefined>('id');
   }
 
   occupiedSeats(
-    trx: Knex.Transaction,
+    this: OrdersRepository<Knex.Transaction>,
     showtimeId: string,
     ids: readonly string[],
     excludeOrderId?: string,
   ) {
-    const query = trx('order_seats')
+    const query = this.db('order_seats')
       .where({ showtime_id: showtimeId })
       .whereNull('released_at')
       .whereIn('seat_id', ids);
@@ -118,82 +124,57 @@ export class OrdersRepository {
     return query.orderBy('seat_id').pluck<string[]>('seat_id');
   }
 
-  findRetry(trx: Knex.Transaction, owner: OrderOwner, key: string) {
-    return owned(trx, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
+  findRetry(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, key: string) {
+    return owned(this.db, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
   }
 
-  findOwned(id: string, owner: OrderOwner): Promise<OrderDetail | undefined> {
-    return this.db.transaction((trx) => readOwned(trx, id, owner), {
-      isolationLevel: 'repeatable read',
-      readOnly: true,
-    });
-  }
-
-  findOwnedInTrx(
-    trx: Knex.Transaction,
+  findOwned(
+    this: OrdersRepository<Knex.Transaction>,
     id: string,
     owner: OrderOwner,
   ): Promise<OrderDetail | undefined> {
-    return readOwned(trx, id, owner);
+    return readOwned(this.db, id, owner);
   }
 
   /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
   async lockOwnedDetail(
-    trx: Knex.Transaction,
+    this: OrdersRepository<Knex.Transaction>,
     id: string,
     owner: OrderOwner,
   ): Promise<OrderDetail | undefined> {
-    const order = await owned(trx, owner)
+    const order = await owned(this.db, owner)
       .where({ id })
       .forUpdate()
       .first<Order | undefined>(columns);
     if (!order) return undefined;
-    return { ...order, ...(await readLines(trx, id)) };
+    return { ...order, ...(await readLines(this.db, id)) };
   }
 
   /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
   async confirmPending(
-    trx: Knex.Transaction,
+    this: OrdersRepository<Knex.Transaction>,
     id: string,
     owner: OrderOwner,
     version: number,
     window: ConfirmOrderPaymentWindow,
   ): Promise<Order | undefined> {
-    const [order] = await owned(trx, owner)
+    const [order] = await owned(this.db, owner)
       .where({ id, version, status: 'pending' })
       .update({
         status: 'pending_payment',
-        version: trx.raw('version + 1'),
+        version: this.db.raw('version + 1'),
         confirmed_at: window.confirmedAt,
         payment_expires_at: window.paymentExpiresAt,
         expires_at: window.expiresAt,
-        updated_at: trx.raw('clock_timestamp()'),
+        updated_at: this.db.raw('clock_timestamp()'),
       })
       .returning<Order[]>(columns);
     return order;
   }
 
-  /**
-   * The bill and the database clock from one read-only snapshot, so the effective status
-   * matches the lines even before cleanup has expired the order. Writes nothing.
-   */
-  findCheckout(
-    id: string,
-    owner: OrderOwner,
-  ): Promise<{ order: OrderDetail; now: Date } | undefined> {
-    return this.db.transaction(
-      async (trx) => {
-        const order = await readOwned(trx, id, owner);
-        if (!order) return undefined;
-        return { order, now: await this.now(trx) };
-      },
-      { isolationLevel: 'repeatable read', readOnly: true },
-    );
-  }
-
   /** Caller locks the screening and resolves prices and snapshot fields inside this transaction. */
-  async create(trx: Knex.Transaction, input: NewOrder) {
-    const [order] = await trx('orders')
+  async create(this: OrdersRepository<Knex.Transaction>, input: NewOrder) {
+    const [order] = await this.db('orders')
       .insert({
         booking_code: input.bookingCode,
         showtime_id: input.showtimeId,
@@ -205,119 +186,74 @@ export class OrdersRepository {
         room_name: input.roomName,
         movie_title: input.movieTitle,
         start_at: input.startAt,
-        total_amount: orderTotal(input),
+        total_amount: input.totalAmount,
         idempotency_key: input.idempotencyKey,
         request_hash: input.requestHash,
         expires_at: input.expiresAt,
-        created_at: trx.raw('clock_timestamp()'),
-        updated_at: trx.raw('clock_timestamp()'),
+        created_at: this.db.raw('clock_timestamp()'),
+        updated_at: this.db.raw('clock_timestamp()'),
       })
       .returning<Order[]>(columns);
     if (!order) throw new Error('Order insert did not return a row');
-    await trx('order_seats').insert(
-      input.seats.map((seat) => ({
-        order_id: order.id,
-        showtime_id: input.showtimeId,
-        seat_id: seat.seatId,
-        layout_id: seat.layoutId,
-        seat_label: seat.seatLabel,
-        seat_type_code: seat.seatTypeCode,
-        max_occupancy: seat.maxOccupancy,
-        unit_amount: seat.unitAmount,
-      })),
-    );
+    await this.db('order_seats').insert(seatRows(order, input.seats));
     if (input.concessions.length)
-      await trx('order_concessions').insert(
-        input.concessions.map((item) => ({
-          order_id: order.id,
-          concession_id: item.concessionId,
-          concession_name: item.concessionName,
-          quantity: item.quantity,
-          unit_amount: item.unitAmount,
-        })),
-      );
+      await this.db('order_concessions').insert(concessionRows(order, input.concessions));
     return order;
-  }
-
-  /** Serialize edits after locking the screening. Stale tabs cannot overwrite a newer bill. */
-  async lockPending(trx: Knex.Transaction, id: string, owner: OrderOwner, version: number) {
-    return owned(trx, owner)
-      .where({ id, version, status: 'pending' })
-      .where('expires_at', '>', trx.raw('clock_timestamp()'))
-      .forUpdate()
-      .first<Order | undefined>(columns);
   }
 
   /** The caller owns the screening and order locks. A failed final guard rolls back line writes. */
   async updateBill(
-    trx: Knex.Transaction,
+    this: OrdersRepository<Knex.Transaction>,
     order: OrderDetail,
-    lines: OrderLines,
-    total: number,
+    lines: PricedBill,
     contact = { name: order.contactName, email: order.contactEmail },
   ) {
     const nextIds = lines.seats.map((s) => s.seatId);
-    await trx('order_seats').where({ order_id: order.id }).whereNotIn('seat_id', nextIds).delete();
-    await trx('order_seats')
-      .insert(
-        lines.seats.map((s) => ({
-          order_id: order.id,
-          showtime_id: order.showtimeId,
-          seat_id: s.seatId,
-          layout_id: s.layoutId,
-          seat_label: s.seatLabel,
-          seat_type_code: s.seatTypeCode,
-          max_occupancy: s.maxOccupancy,
-          unit_amount: s.unitAmount,
-        })),
-      )
+    await this.db('order_seats')
+      .where({ order_id: order.id })
+      .whereNotIn('seat_id', nextIds)
+      .delete();
+    await this.db('order_seats')
+      .insert(seatRows(order, lines.seats))
       .onConflict(['order_id', 'seat_id'])
       .merge(['seat_label', 'seat_type_code', 'max_occupancy', 'unit_amount']);
-    await trx('order_concessions').where({ order_id: order.id }).delete();
+    await this.db('order_concessions').where({ order_id: order.id }).delete();
     if (lines.concessions.length)
-      await trx('order_concessions').insert(
-        lines.concessions.map((c) => ({
-          order_id: order.id,
-          concession_id: c.concessionId,
-          concession_name: c.concessionName,
-          quantity: c.quantity,
-          unit_amount: c.unitAmount,
-        })),
-      );
-    const [saved] = await this.pendingWrite(trx, order)
+      await this.db('order_concessions').insert(concessionRows(order, lines.concessions));
+    const [saved] = await this.pendingWrite(order)
       .update({
         contact_name: contact.name,
         contact_email: contact.email,
-        total_amount: total,
+        total_amount: lines.totalAmount,
         version: order.version + 1,
-        updated_at: trx.raw('clock_timestamp()'),
+        updated_at: this.db.raw('clock_timestamp()'),
       })
       .returning<Order[]>(columns);
-    return saved ? { ...saved, ...(await readLines(trx, order.id)) } : undefined;
+    return saved ? { ...saved, ...(await readLines(this.db, order.id)) } : undefined;
   }
 
-  private pendingWrite(trx: Knex.Transaction, order: Order) {
-    return owned(trx, order)
+  private pendingWrite(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    return owned(this.db, order)
       .where({ id: order.id, status: 'pending', version: order.version })
-      .where('expires_at', '>', trx.raw('clock_timestamp()'));
+      .where('expires_at', '>', this.db.raw('clock_timestamp()'));
   }
 
-  async cancelPending(trx: Knex.Transaction, order: Order) {
-    const changed = await this.pendingWrite(trx, order).update({
+  async cancelPending(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const changed = await this.pendingWrite(order).update({
       status: 'cancelled',
-      cancelled_at: trx.raw('clock_timestamp()'),
-      updated_at: trx.raw('clock_timestamp()'),
+      cancelled_at: this.db.raw('clock_timestamp()'),
+      updated_at: this.db.raw('clock_timestamp()'),
       version: order.version + 1,
     });
-    if (changed) await this.releaseSeats(trx, [order.id]);
+    if (changed) await this.releaseSeats([order.id]);
     return changed;
   }
 
-  private async releaseSeats(trx: Knex.Transaction, ids: readonly string[]) {
-    await trx('order_seats')
+  private async releaseSeats(this: OrdersRepository<Knex.Transaction>, ids: readonly string[]) {
+    await this.db('order_seats')
       .whereIn('order_id', ids)
       .whereNull('released_at')
-      .update({ released_at: trx.raw('clock_timestamp()') });
+      .update({ released_at: this.db.raw('clock_timestamp()') });
   }
 
   dueScreenings(limit: number) {
@@ -331,22 +267,41 @@ export class OrdersRepository {
   }
 
   /** Call under the screening lock. A payment timeout includes the reconciliation window. */
-  async expireForShowtime(trx: Knex.Transaction, showtimeId: string) {
-    const expired = await trx('orders')
+  async expireForShowtime(this: OrdersRepository<Knex.Transaction>, showtimeId: string) {
+    const expired = await this.db('orders')
       .where({ showtime_id: showtimeId })
       .whereIn('status', ['pending', 'pending_payment'])
-      .where('expires_at', '<=', trx.raw('clock_timestamp()'))
+      .where('expires_at', '<=', this.db.raw('clock_timestamp()'))
       .update({
         status: 'expired',
-        updated_at: trx.raw('clock_timestamp()'),
-        version: trx.raw('version + 1'),
+        updated_at: this.db.raw('clock_timestamp()'),
+        version: this.db.raw('version + 1'),
       })
       .returning<{ id: string }[]>('id');
-    if (expired.length)
-      await this.releaseSeats(
-        trx,
-        expired.map((row) => row.id),
-      );
+    if (expired.length) await this.releaseSeats(expired.map((row) => row.id));
     return expired.length;
   }
+}
+
+function seatRows(order: Order, seats: OrderLines['seats']) {
+  return seats.map((seat) => ({
+    order_id: order.id,
+    showtime_id: order.showtimeId,
+    seat_id: seat.seatId,
+    layout_id: seat.layoutId,
+    seat_label: seat.seatLabel,
+    seat_type_code: seat.seatTypeCode,
+    max_occupancy: seat.maxOccupancy,
+    unit_amount: seat.unitAmount,
+  }));
+}
+
+function concessionRows(order: Order, concessions: OrderLines['concessions']) {
+  return concessions.map((item) => ({
+    order_id: order.id,
+    concession_id: item.concessionId,
+    concession_name: item.concessionName,
+    quantity: item.quantity,
+    unit_amount: item.unitAmount,
+  }));
 }

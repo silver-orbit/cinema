@@ -2,11 +2,11 @@ import { defineRoutes, route } from '@/common/http';
 import { z } from '@/openapi/zod';
 import type { CatalogMoviesController } from './catalog-movies.controller';
 import {
-  catalogMovieSuggestionsQuery,
-  listCatalogMoviesQuery,
-  movieCardPageResponse,
-  movieDetailResponse,
-  movieSuggestionsResponse,
+  catalogMovieSuggestionsQuerySchema,
+  listCatalogMoviesQuerySchema,
+  movieCardPageResponseSchema,
+  movieDetailResponseSchema,
+  movieSuggestionsResponseSchema,
 } from './catalog-movies.dto';
 
 // The controller returns the same 404 for malformed and hidden slugs.
@@ -26,8 +26,8 @@ export function catalogMoviesRoutes(controller: CatalogMoviesController) {
         'status splits them by release date in Vietnam: now_showing on and after it, coming_soon before it, with or without screenings. ' +
         'Filters apply before counting. Sort by releaseDate or title.',
       access: 'public',
-      request: { query: listCatalogMoviesQuery },
-      response: movieCardPageResponse,
+      request: { query: listCatalogMoviesQuerySchema },
+      response: movieCardPageResponseSchema,
       handler: ({ query }) => controller.list(query),
     }),
     // Declared before /:slug so "suggestions" is never read as a slug.
@@ -39,8 +39,8 @@ export function catalogMoviesRoutes(controller: CatalogMoviesController) {
       description:
         VISIBILITY + 'Titles that start with q come first. A blank q returns an empty list.',
       access: 'public',
-      request: { query: catalogMovieSuggestionsQuery },
-      response: movieSuggestionsResponse,
+      request: { query: catalogMovieSuggestionsQuerySchema },
+      response: movieSuggestionsResponseSchema,
       handler: ({ query }) => controller.suggestions(query),
     }),
     route({
@@ -53,7 +53,7 @@ export function catalogMoviesRoutes(controller: CatalogMoviesController) {
         'A coming-soon movie has a page before any screening. Returns 404 MOVIE.NOT_FOUND for a hidden or unknown slug.',
       access: 'public',
       request: { params },
-      response: movieDetailResponse,
+      response: movieDetailResponseSchema,
       errors: [404],
       handler: ({ params }) => controller.get(params.slug),
     }),

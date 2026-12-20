@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { EmailLog, EmailsRepositoryPort, OutboxMessage } from '@/modules/emails';
+import type { EmailsRepository } from '@/model/emails.repository';
+import type { EmailLog, OutboxMessage } from '@/model/emails.model';
 
-export type FakeEmailsRepository = EmailsRepositoryPort & {
+export type FakeEmailsRepository = EmailsRepository & {
   readonly messages: OutboxMessage[];
   readonly logs: EmailLog[];
 };
@@ -15,7 +16,7 @@ export function createFakeEmailsRepository(
   }));
   const logs: EmailLog[] = [];
 
-  return {
+  const fake = {
     messages,
     logs,
 
@@ -118,7 +119,8 @@ export function createFakeEmailsRepository(
         });
       }
     },
-  };
+  } satisfies Pick<FakeEmailsRepository, keyof FakeEmailsRepository>;
+  return fake as FakeEmailsRepository;
 }
 
 function cloneMessage(message: OutboxMessage): OutboxMessage {

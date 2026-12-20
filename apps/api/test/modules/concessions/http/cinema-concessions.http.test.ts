@@ -1,8 +1,7 @@
-import { describe, expect, it } from 'vitest';
 import {
   listPublicCinemaConcessionsQuerySchema,
   toPublicCinemaConcessionDto,
-} from '@/modules/concessions/http/catalog-cinema-concessions.dto';
+} from '@/modules/cinemas/http/catalog-cinema-concessions.dto';
 import {
   listCinemaConcessionsQuerySchema,
   toCinemaConcessionDto,
@@ -14,6 +13,7 @@ import {
   type PublicCinemaConcession,
 } from '@/modules/concessions/model/concessions.model';
 import { bearer, createTestApp, serve } from '@test/support/helpers';
+import { describe, expect, it } from 'vitest';
 
 const CINEMA_ID = '00000000-0000-4000-8000-000000000201';
 const CONCESSION_ID = '00000000-0000-4000-8000-000000000101';

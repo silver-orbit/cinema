@@ -460,186 +460,6 @@
           }
         }
       },
-      "CinemaPublicPage": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CinemaPublic"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/PaginationMeta"
-          },
-          "message": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "success",
-          "data",
-          "meta",
-          "message",
-          "timestamp"
-        ]
-      },
-      "CinemaPublic": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "streetAddress": {
-            "type": "string"
-          },
-          "ward": {
-            "type": "string"
-          },
-          "province": {
-            "type": "string"
-          },
-          "phone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "streetAddress",
-          "ward",
-          "province",
-          "phone"
-        ]
-      },
-      "CinemaPublicDetailResponse": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
-          "data": {
-            "$ref": "#/components/schemas/CinemaPublicDetail"
-          },
-          "message": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "success",
-          "data",
-          "message",
-          "timestamp"
-        ]
-      },
-      "CinemaPublicDetail": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "streetAddress": {
-            "type": "string"
-          },
-          "ward": {
-            "type": "string"
-          },
-          "province": {
-            "type": "string"
-          },
-          "phone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "rooms": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CinemaPublicRoom"
-            },
-            "description": "Active auditoriums ordered by name, without seat layouts or internal codes."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "streetAddress",
-          "ward",
-          "province",
-          "phone",
-          "rooms"
-        ]
-      },
-      "CinemaPublicRoom": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "experiences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "STANDARD",
-                "IMAX",
-                "4DX",
-                "SCREENX"
-              ]
-            }
-          },
-          "supports3D": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "experiences",
-          "supports3D"
-        ]
-      },
       "RoomPage": {
         "type": "object",
         "properties": {
@@ -835,6 +655,268 @@
         "required": [
           "code",
           "name"
+        ]
+      },
+      "CinemaPublicPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CinemaPublic"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "CinemaPublic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "streetAddress": {
+            "type": "string"
+          },
+          "ward": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "streetAddress",
+          "ward",
+          "province",
+          "phone"
+        ]
+      },
+      "CinemaPublicDetailResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/CinemaPublicDetail"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "CinemaPublicDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "streetAddress": {
+            "type": "string"
+          },
+          "ward": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CinemaPublicRoom"
+            },
+            "description": "Active auditoriums ordered by name, without seat layouts or internal codes."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "streetAddress",
+          "ward",
+          "province",
+          "phone",
+          "rooms"
+        ]
+      },
+      "CinemaPublicRoom": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "experiences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "STANDARD",
+                "IMAX",
+                "4DX",
+                "SCREENX"
+              ]
+            }
+          },
+          "supports3D": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "experiences",
+          "supports3D"
+        ]
+      },
+      "PublicCinemaConcessionPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCinemaConcession"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "PublicCinemaConcession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "food",
+              "drink",
+              "combo"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectivePrice": {
+            "type": "integer",
+            "description": "Effective selling price in VND (0 is valid)."
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "code",
+          "name",
+          "description",
+          "imageUrl",
+          "effectivePrice"
         ]
       },
       "UpdateRoomRequest": {
@@ -1208,135 +1290,6 @@
         "required": [
           "expectedDraftId",
           "expectedUpdatedAt"
-        ]
-      },
-      "ScreeningSeatInventoryResponse": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
-          "data": {
-            "$ref": "#/components/schemas/ScreeningSeatInventory"
-          },
-          "message": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "success",
-          "data",
-          "message",
-          "timestamp"
-        ]
-      },
-      "ScreeningSeatInventory": {
-        "type": "object",
-        "properties": {
-          "showtimeId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "layoutId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer"
-          },
-          "gridRows": {
-            "type": "integer"
-          },
-          "gridCols": {
-            "type": "integer"
-          },
-          "capacity": {
-            "type": "integer"
-          },
-          "seats": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ScreeningSeat"
-            }
-          }
-        },
-        "required": [
-          "showtimeId",
-          "layoutId",
-          "version",
-          "gridRows",
-          "gridCols",
-          "capacity",
-          "seats"
-        ]
-      },
-      "ScreeningSeat": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "x": {
-            "type": "integer"
-          },
-          "y": {
-            "type": "integer"
-          },
-          "width": {
-            "type": "integer"
-          },
-          "maxOccupancy": {
-            "type": "integer"
-          },
-          "seatTypeCode": {
-            "type": "string"
-          },
-          "rowLabel": {
-            "type": "string"
-          },
-          "columnNumber": {
-            "type": "integer"
-          },
-          "seatCode": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "inactive"
-            ]
-          },
-          "availability": {
-            "type": "string",
-            "enum": [
-              "available",
-              "held",
-              "sold",
-              "unavailable"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "x",
-          "y",
-          "width",
-          "maxOccupancy",
-          "seatTypeCode",
-          "rowLabel",
-          "columnNumber",
-          "seatCode",
-          "status",
-          "availability"
         ]
       },
       "SeatResponse": {
@@ -1998,88 +1951,6 @@
           "priceOverride"
         ]
       },
-      "PublicCinemaConcessionPage": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PublicCinemaConcession"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/PaginationMeta"
-          },
-          "message": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "success",
-          "data",
-          "meta",
-          "message",
-          "timestamp"
-        ]
-      },
-      "PublicCinemaConcession": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "food",
-              "drink",
-              "combo"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "imageUrl": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "effectivePrice": {
-            "type": "integer",
-            "description": "Effective selling price in VND (0 is valid)."
-          }
-        },
-        "required": [
-          "id",
-          "type",
-          "code",
-          "name",
-          "description",
-          "imageUrl",
-          "effectivePrice"
-        ]
-      },
       "MovieAdminPage": {
         "type": "object",
         "properties": {
@@ -2728,48 +2599,6 @@
           "audioLanguageCode"
         ]
       },
-      "UpdateMovieVersionRequest": {
-        "type": "object",
-        "properties": {
-          "dimension": {
-            "type": "string",
-            "enum": [
-              "2D",
-              "3D"
-            ]
-          },
-          "experience": {
-            "type": "string",
-            "enum": [
-              "STANDARD",
-              "IMAX",
-              "4DX",
-              "SCREENX"
-            ]
-          },
-          "audioLanguageCode": {
-            "type": "string",
-            "pattern": "^[a-z]{2}$",
-            "example": "vi"
-          },
-          "subtitleLanguageCode": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^[a-z]{2}$",
-            "example": "vi",
-            "description": "null for no subtitles."
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "inactive"
-            ]
-          }
-        }
-      },
       "TmdbMovieSummaryPage": {
         "type": "object",
         "properties": {
@@ -2983,6 +2812,48 @@
           "directorNames",
           "castNames"
         ]
+      },
+      "UpdateMovieVersionRequest": {
+        "type": "object",
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "enum": [
+              "2D",
+              "3D"
+            ]
+          },
+          "experience": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "IMAX",
+              "4DX",
+              "SCREENX"
+            ]
+          },
+          "audioLanguageCode": {
+            "type": "string",
+            "pattern": "^[a-z]{2}$",
+            "example": "vi"
+          },
+          "subtitleLanguageCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z]{2}$",
+            "example": "vi",
+            "description": "null for no subtitles."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        }
       },
       "MovieCardPage": {
         "type": "object",
@@ -3928,6 +3799,135 @@
           "reason"
         ],
         "additionalProperties": false
+      },
+      "ScreeningSeatInventoryResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScreeningSeatInventory"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "ScreeningSeatInventory": {
+        "type": "object",
+        "properties": {
+          "showtimeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "layoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "gridRows": {
+            "type": "integer"
+          },
+          "gridCols": {
+            "type": "integer"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreeningSeat"
+            }
+          }
+        },
+        "required": [
+          "showtimeId",
+          "layoutId",
+          "version",
+          "gridRows",
+          "gridCols",
+          "capacity",
+          "seats"
+        ]
+      },
+      "ScreeningSeat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "maxOccupancy": {
+            "type": "integer"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "rowLabel": {
+            "type": "string"
+          },
+          "columnNumber": {
+            "type": "integer"
+          },
+          "seatCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "held",
+              "sold",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "maxOccupancy",
+          "seatTypeCode",
+          "rowLabel",
+          "columnNumber",
+          "seatCode",
+          "status",
+          "availability"
+        ]
       },
       "PublicShowtimePricesResponse": {
         "type": "object",
@@ -5525,74 +5525,6 @@
           "code"
         ]
       },
-      "SessionsResponse": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Session"
-            }
-          },
-          "message": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "success",
-          "data",
-          "message",
-          "timestamp"
-        ]
-      },
-      "Session": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "device": {
-            "type": "string",
-            "example": "Chrome on Windows"
-          },
-          "ipAddress": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "lastUsedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "current": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "device",
-          "ipAddress",
-          "createdAt",
-          "lastUsedAt",
-          "current"
-        ]
-      },
       "RegisterResponse": {
         "type": "object",
         "properties": {
@@ -5721,6 +5653,74 @@
         },
         "required": [
           "action"
+        ]
+      },
+      "SessionsResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": "string",
+            "example": "Chrome on Windows"
+          },
+          "ipAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "ipAddress",
+          "createdAt",
+          "lastUsedAt",
+          "current"
         ]
       },
       "AuditLogPage": {
@@ -6550,200 +6550,6 @@
         }
       }
     },
-    "/catalog/cinemas": {
-      "get": {
-        "operationId": "listCatalogCinemas",
-        "summary": "List public cinemas",
-        "description": "Only active cinemas, chain-wide and never restricted by staff cinema scope; draft, inactive and closed cinemas never appear. Filters by q (name, slug, street address, ward or province) and exact province before counting. Sort by name or province (defaults to name:asc).",
-        "tags": [
-          "Cinemas"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
-            },
-            "required": false,
-            "name": "page",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 100,
-              "description": "Matches cinema name, slug, street address, ward or province. Blank lists every active cinema."
-            },
-            "required": false,
-            "description": "Matches cinema name, slug, street address, ward or province. Blank lists every active cinema.",
-            "name": "q",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 100,
-              "description": "Exact province match. Blank lists every province."
-            },
-            "required": false,
-            "description": "Exact province match. Blank lists every province.",
-            "name": "province",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "name:asc",
-                  "name:desc",
-                  "province:asc",
-                  "province:desc"
-                ]
-              },
-              "example": [
-                "name:asc"
-              ],
-              "description": "Sort by name or province. Defaults to name:asc."
-            },
-            "required": false,
-            "description": "Sort by name or province. Defaults to name:asc.",
-            "name": "sort",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CinemaPublicPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/catalog/cinemas/{slug}": {
-      "get": {
-        "operationId": "getCatalogCinema",
-        "summary": "Get a public cinema by slug",
-        "description": "Only active cinemas, chain-wide and never restricted by staff cinema scope; draft, inactive and closed cinemas never appear. Includes address, contact phone, id/slug for screening lookup, and active auditorium summaries without seat layouts or internal codes. Returns 404 CINEMA.NOT_FOUND for hidden or unknown slugs.",
-        "tags": [
-          "Cinemas"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            },
-            "required": true,
-            "name": "slug",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CinemaPublicDetailResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/cinemas/{id}/rooms": {
       "get": {
         "operationId": "listRooms",
@@ -7038,6 +6844,308 @@
           },
           "422": {
             "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/cinemas": {
+      "get": {
+        "operationId": "listCatalogCinemas",
+        "summary": "List public cinemas",
+        "description": "Only active cinemas, chain-wide and never restricted by staff cinema scope; draft, inactive and closed cinemas never appear. Filters by q (name, slug, street address, ward or province) and exact province before counting. Sort by name or province (defaults to name:asc).",
+        "tags": [
+          "Cinemas"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Matches cinema name, slug, street address, ward or province. Blank lists every active cinema."
+            },
+            "required": false,
+            "description": "Matches cinema name, slug, street address, ward or province. Blank lists every active cinema.",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Exact province match. Blank lists every province."
+            },
+            "required": false,
+            "description": "Exact province match. Blank lists every province.",
+            "name": "province",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "name:asc",
+                  "name:desc",
+                  "province:asc",
+                  "province:desc"
+                ]
+              },
+              "example": [
+                "name:asc"
+              ],
+              "description": "Sort by name or province. Defaults to name:asc."
+            },
+            "required": false,
+            "description": "Sort by name or province. Defaults to name:asc.",
+            "name": "sort",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaPublicPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/cinemas/{slug}": {
+      "get": {
+        "operationId": "getCatalogCinema",
+        "summary": "Get a public cinema by slug",
+        "description": "Only active cinemas, chain-wide and never restricted by staff cinema scope; draft, inactive and closed cinemas never appear. Includes address, contact phone, id/slug for screening lookup, and active auditorium summaries without seat layouts or internal codes. Returns 404 CINEMA.NOT_FOUND for hidden or unknown slugs.",
+        "tags": [
+          "Cinemas"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaPublicDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/cinemas/{id}/concessions": {
+      "get": {
+        "operationId": "listCatalogCinemaConcessions",
+        "summary": "List public concession offerings for an active cinema",
+        "description": "Optionally filter by type (food, drink or combo). Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is not active.",
+        "tags": [
+          "Concessions"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "food",
+                "drink",
+                "combo"
+              ]
+            },
+            "required": false,
+            "name": "type",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCinemaConcessionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -8214,80 +8322,6 @@
           },
           "403": {
             "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/catalog/showtimes/{id}/seats": {
-      "get": {
-        "operationId": "getCatalogShowtimeSeats",
-        "summary": "Get seat inventory and availability for a public screening",
-        "description": "Reads the layout version locked on the screening, including inactive seats as unavailable, paid unreleased seats as sold, and unexpired pending/pending_payment holds as held. Returns 404 SEAT.SHOWTIME_NOT_FOUND for hidden or unknown screenings.",
-        "tags": [
-          "Showtimes"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScreeningSeatInventoryResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -10007,114 +10041,6 @@
         }
       }
     },
-    "/catalog/cinemas/{id}/concessions": {
-      "get": {
-        "operationId": "listCatalogCinemaConcessions",
-        "summary": "List public concession offerings for an active cinema",
-        "description": "Optionally filter by type (food, drink or combo). Returns active catalog concessions with active offerings at an active cinema, including server-computed `effectivePrice` (0 is valid; null override inherits catalog price). Returns 404 CONCESSION.NOT_FOUND when the cinema does not exist or is not active.",
-        "tags": [
-          "Concessions"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1
-            },
-            "required": false,
-            "name": "page",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "food",
-                "drink",
-                "combo"
-              ]
-            },
-            "required": false,
-            "name": "type",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicCinemaConcessionPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/movies": {
       "get": {
         "operationId": "listMovies",
@@ -11249,233 +11175,6 @@
         }
       }
     },
-    "/movie-versions/{id}": {
-      "patch": {
-        "operationId": "updateMovieVersion",
-        "summary": "Update a movie version (admin)",
-        "description": "Missing fields are kept; subtitleLanguageCode: null removes the subtitles. Returns 404 MOVIE_VERSION.NOT_FOUND, 409 MOVIE_VERSION.DUPLICATE, 409 MOVIE_VERSION.IN_USE when the format or a language changes after any screening referenced the version, cancelled ones included, and 409 MOVIE_VERSION.SCHEDULED when deactivating it while screenings are running or upcoming. Returns 409 MOVIE_VERSION.LAST_ACTIVE if a published movie would lose its last active version.",
-        "tags": [
-          "Movie versions"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateMovieVersionRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MovieVersionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Payload too large",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "operationId": "deleteMovieVersion",
-        "summary": "Delete an unused movie version (admin)",
-        "description": "Returns 404 MOVIE_VERSION.NOT_FOUND or 409 MOVIE_VERSION.IN_USE when any screening references it, cancelled ones included. Deactivate it instead. Returns 409 MOVIE_VERSION.LAST_ACTIVE if a published movie would lose its last active version.",
-        "tags": [
-          "Movie versions"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No content"
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/movie-imports/tmdb": {
       "get": {
         "operationId": "searchTmdbMovies",
@@ -11756,6 +11455,233 @@
           },
           "504": {
             "description": "Gateway timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movie-versions/{id}": {
+      "patch": {
+        "operationId": "updateMovieVersion",
+        "summary": "Update a movie version (admin)",
+        "description": "Missing fields are kept; subtitleLanguageCode: null removes the subtitles. Returns 404 MOVIE_VERSION.NOT_FOUND, 409 MOVIE_VERSION.DUPLICATE, 409 MOVIE_VERSION.IN_USE when the format or a language changes after any screening referenced the version, cancelled ones included, and 409 MOVIE_VERSION.SCHEDULED when deactivating it while screenings are running or upcoming. Returns 409 MOVIE_VERSION.LAST_ACTIVE if a published movie would lose its last active version.",
+        "tags": [
+          "Movie versions"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMovieVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieVersionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMovieVersion",
+        "summary": "Delete an unused movie version (admin)",
+        "description": "Returns 404 MOVIE_VERSION.NOT_FOUND or 409 MOVIE_VERSION.IN_USE when any screening references it, cancelled ones included. Deactivate it instead. Returns 409 MOVIE_VERSION.LAST_ACTIVE if a published movie would lose its last active version.",
+        "tags": [
+          "Movie versions"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
             "content": {
               "application/json": {
                 "schema": {
@@ -13192,6 +13118,80 @@
         }
       }
     },
+    "/catalog/showtimes/{id}/seats": {
+      "get": {
+        "operationId": "getCatalogShowtimeSeats",
+        "summary": "Get seat inventory and availability for a public screening",
+        "description": "Reads the layout version locked on the screening, including inactive seats as unavailable, paid unreleased seats as sold, and unexpired pending/pending_payment holds as held. Returns 404 SEAT.SHOWTIME_NOT_FOUND for hidden or unknown screenings.",
+        "tags": [
+          "Showtimes"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningSeatInventoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/showtimes/{id}/prices": {
       "get": {
         "operationId": "getPublicShowtimePrices",
@@ -14224,7 +14224,7 @@
     "/orders/{id}/payment": {
       "post": {
         "operationId": "confirmOrderPayment",
-        "summary": "Confirm a pending bill and open PayOS checkout (customer or guest)",
+        "summary": "Confirm a pending bill and open payment checkout (customer or guest)",
         "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. A price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries return the existing payment link without extending paymentExpiresAt and are rejected once the reconciliation minute begins.",
         "tags": [
           "Orders"
@@ -16498,154 +16498,6 @@
         }
       }
     },
-    "/me/sessions": {
-      "get": {
-        "operationId": "listMySessions",
-        "summary": "List my active sessions",
-        "description": "Returns active signed-in devices of the caller, ordered from most recently used to oldest.",
-        "tags": [
-          "Me"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionsResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/me/sessions/{id}": {
-      "delete": {
-        "operationId": "revokeMySession",
-        "summary": "Sign out of another device",
-        "description": "Revokes one active session belonging to the caller. Returns 404 AUTH.SESSION_NOT_FOUND when the session does not exist, belongs to another account or is no longer active, and 422 AUTH.CANNOT_REVOKE_CURRENT_SESSION for the current session (use POST /auth/logout instead).",
-        "tags": [
-          "Me"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No content"
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/register": {
       "post": {
         "operationId": "register",
@@ -17820,6 +17672,154 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/sessions": {
+      "get": {
+        "operationId": "listMySessions",
+        "summary": "List my active sessions",
+        "description": "Returns active signed-in devices of the caller, ordered from most recently used to oldest.",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/sessions/{id}": {
+      "delete": {
+        "operationId": "revokeMySession",
+        "summary": "Sign out of another device",
+        "description": "Revokes one active session belonging to the caller. Returns 404 AUTH.SESSION_NOT_FOUND when the session does not exist, belongs to another account or is no longer active, and 422 AUTH.CANNOT_REVOKE_CURRENT_SESSION for the current session (use POST /auth/logout instead).",
+        "tags": [
+          "Me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
             "content": {
               "application/json": {
                 "schema": {

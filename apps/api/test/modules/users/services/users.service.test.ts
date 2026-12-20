@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import type { UsersRepository } from '@/modules/users';
 import { listUsersQuerySchema } from '@/modules/users/http/users.dto';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
 import { UsersService } from '@/modules/users/services/users.service';
 import { UserNotFoundException } from '@/modules/users/users.errors';
+import { makeUser } from '@test/support/factories/users';
 import { createFakeSignInMethods } from '@test/support/fakes/sign-in-methods';
 import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
-import { makeUser } from '@test/support/factories/users';
+import { describe, expect, it } from 'vitest';
 
 const user = makeUser();
 const googleOnly = makeUser();

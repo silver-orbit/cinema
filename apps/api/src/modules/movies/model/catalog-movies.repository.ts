@@ -1,6 +1,6 @@
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
-import { toOffset, toOrderBy } from '@/common/requests';
 import type {
   CatalogMovieCard,
   CatalogMovieDetail,
@@ -43,12 +43,12 @@ export class CatalogMoviesRepository {
   constructor(private readonly db: Db) {}
 
   /** `movies_catalog_idx (status, release_date, id)` serves the status and date filters. */
-  private visible(db: Db) {
-    return db('movies').where('status', 'published').whereNotNull('release_date');
+  private visible() {
+    return this.db('movies').where('status', 'published').whereNotNull('release_date');
   }
 
   async list(query: ListCatalogMoviesParams, today: string): Promise<Page<CatalogMovieCard>> {
-    const filtered = this.visible(this.db);
+    const filtered = this.visible();
     if (query.status === 'now_showing') filtered.where('release_date', '<=', today);
     if (query.status === 'coming_soon') filtered.where('release_date', '>', today);
     if (query.isFeatured !== undefined) filtered.where('is_featured', query.isFeatured);
@@ -75,7 +75,7 @@ export class CatalogMoviesRepository {
   /** Titles that start with `q` come first, then the newest releases. */
   async suggestions(q: string, limit: number): Promise<CatalogMovieSuggestion[]> {
     const escaped = escapeLike(q);
-    return this.visible(this.db)
+    return this.visible()
       .where((w) =>
         w.whereILike('title', `%${escaped}%`).orWhereILike('original_title', `%${escaped}%`),
       )
@@ -85,9 +85,7 @@ export class CatalogMoviesRepository {
   }
 
   async findBySlug(slug: string): Promise<CatalogMovieDetail | undefined> {
-    return this.visible(this.db)
-      .where({ slug })
-      .first<CatalogMovieDetail | undefined>(detailColumns);
+    return this.visible().where({ slug }).first<CatalogMovieDetail | undefined>(detailColumns);
   }
 
   /** The formats a movie can be screened in, inactive versions left out. */

@@ -1,22 +1,17 @@
 # Payment
 
-Dịch vụ nội bộ tạo link thanh toán PayOS cho đơn hàng, chạy ở cổng `3001`. Xem [hợp đồng API, retry và cách thử link](../../docs/feature/payment.md).
+Payment chạy trên cổng `3001`, quản lý giao dịch và tạo link checkout. [OpenAPI](openapi.json) mô tả hợp đồng nội bộ. Xem [cách thử bằng Postman hoặc cURL](../../docs/feature/payment.md#thử-tích-hợp).
 
 ## Chạy local
 
-Sau khi [cài đặt hạ tầng và tạo khóa](../../docs/infra/local-development.md), cấu hình `.env` theo [file mẫu](.env.example). Đặt `PAYOS_ADAPTER=fake` để chạy không cần tài khoản PayOS. Vẫn cần `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY`, `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`.
+Sau khi [bật PostgreSQL và tạo khóa](../../docs/infra/local-development.md), điền `.env` theo [file mẫu](.env.example). Đặt `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY` và `PAYMENT_PROVIDER=mock`. Chạy `npm run db:setup` rồi `npm run dev` trong `apps/payment`. Kiểm tra [health](http://localhost:3001/health).
 
-Chạy trong `apps/payment`:
-
-```bash
-npm run db:setup
-npm run dev
-```
-
-Kiểm tra [health](http://localhost:3001/health). API chính gọi `POST /api/v1/payments` bằng token Ed25519 có `aud=payment` và `scope=payments:create`.
+- Mock chỉ hoạt động trong development và test. `MOCK_CHECKOUT_BASE_URL` là URL trình duyệt hoặc Postman truy cập được, mặc định dùng localhost và cổng của Payment. Compose local chọn mock.
+- Nếu không cấu hình provider, app dùng PayOS. Cần đủ credential, URL quay về và URL hủy. Trong giai đoạn chuyển tiếp, `PAYOS_ADAPTER=fake` tương ứng mock, `PAYOS_ADAPTER=payos` tương ứng PayOS. App từ chối hai cấu hình mâu thuẫn.
+- Dùng DB local riêng cho mock. Không đổi provider khi còn giao dịch active cần đối soát. Payment trả 503 nếu giao dịch thuộc provider khác. Dữ liệu fake cũ mang nhãn payos không tự động đổi provider.
 
 ## Cấu trúc và kiểm tra
 
-- [src/modules/payments](src/modules/payments) xử lý yêu cầu và giao dịch. [src/payos](src/payos) chứa adapter. [src/db](src/db) quản lý schema `payment`.
-- `npm test` dùng dữ liệu giả. `npm run test:int` cần `TEST_DATABASE_URL` và dùng adapter giả. Xem [fixture thành công, timeout và trùng giao dịch](test/fixtures).
-- Chạy `npm run lint`, `npm run typecheck` và `npm run build` trước khi push.
+[app.module.ts](src/app.module.ts) nối [HTTP](src/http), [nghiệp vụ](src/services), [repository](src/model) và [provider](src/providers). Thêm cổng bằng cách triển khai `PaymentGateway`, khai báo provider trong model, cấu hình và đăng ký tại factory. Giữ quy tắc giao thức trong adapter. Schema `payment` do [migration](src/db/migrations) quản lý.
+
+Chạy `npm test` và `npm run test:int` với `TEST_DATABASE_URL` trỏ đến PostgreSQL test. Test dùng gateway giả và server HTTP local. Chạy thêm `npm run typecheck`, `npm run lint`, `npm run build`, `npm run openapi:generate` và `npm run openapi:lint`.

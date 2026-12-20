@@ -9,7 +9,7 @@ export interface ExpirationScreenings {
 export class OrderExpirationService {
   constructor(
     private readonly db: Db,
-    private readonly orders: Pick<OrdersRepository, 'dueScreenings' | 'expireForShowtime'>,
+    private readonly orders: OrdersRepository,
     private readonly screenings: ExpirationScreenings,
   ) {}
 
@@ -17,7 +17,7 @@ export class OrderExpirationService {
   async expireScreening(id: string) {
     return this.db.transaction(async (trx) => {
       if (!(await this.screenings.tryLock(trx, id))) return null;
-      return this.orders.expireForShowtime(trx, id);
+      return this.orders.with(trx).expireForShowtime(id);
     });
   }
 

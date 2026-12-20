@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
 import { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
-import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { useTestDb } from '@test/support/database';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { expect, it } from 'vitest';
 
 const { db } = useTestDb();
 
@@ -12,7 +12,7 @@ it('reads cinema details and holds a shared lock until the caller commits', asyn
   const cinema = await cinemas.findById(row.id);
   expect(cinema).toMatchObject({ id: row.id, streetAddress: row.street_address });
   await db.transaction(async (trx) => {
-    expect(await cinemas.lockById(trx, row.id, 'share')).toEqual(cinema);
+    expect(await cinemas.with(trx).lockById(row.id, 'share')).toEqual(cinema);
     await expect(db('cinemas').where({ id: row.id }).forUpdate().noWait()).rejects.toMatchObject({
       code: '55P03',
     });

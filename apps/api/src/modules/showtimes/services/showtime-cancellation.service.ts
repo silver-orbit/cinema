@@ -1,11 +1,10 @@
-import type { Db } from '@repo/backend/database';
 import { scopeToCinema } from '@/common/auth';
-import { diffChanges, type AuditLogsService } from '@/modules/audit-logs';
+import { diffChanges, type AuditWriter, type Operator } from '@/modules/audit-logs';
+import type { Db } from '@repo/backend/database';
 import type { Showtime } from '../model/showtimes.model';
 import type { ShowtimesRepository } from '../model/showtimes.repository';
 import { ShowtimeException } from '../showtimes.errors';
-import type { ShowtimeBookings } from './booking-ports';
-import type { Operator } from './showtimes.service';
+import type { ShowtimeBookings } from './schedule.ports';
 
 export type CancelInput = { reason: string; note: string | null };
 
@@ -24,14 +23,15 @@ export class ShowtimeCancellationService {
   constructor(
     private readonly db: Db,
     private readonly repo: ShowtimesRepository,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
     private readonly bookings: ShowtimeBookings,
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  cancel(id: string, input: CancelInput, { auth, actor }: Operator): Promise<Showtime> {
-    return this.db.transaction(async (trx) => {
-      const show = await this.repo.lockById(trx, id, scopeToCinema(auth));
+  async cancel(id: string, input: CancelInput, { auth, actor }: Operator) {
+    const result = await this.db.transaction(async (trx) => {
+      const repo = this.repo.with(trx);
+      const show = await repo.lockById(id, scopeToCinema(auth));
       if (!show) throw new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
       // Checked under the lock, so a second request sees the first cancellation.
       if (show.status === 'cancelled')
@@ -57,7 +57,7 @@ export class ShowtimeCancellationService {
           'Seats are held or sold for this screening',
         );
 
-      const cancelled = await this.repo.cancel(trx, id, input.reason, input.note, now);
+      const cancelled = await repo.cancel(id, input.reason, input.note, now);
       await this.audit.record(trx, {
         ...actor,
         action: 'showtime.cancel',
@@ -68,5 +68,6 @@ export class ShowtimeCancellationService {
       });
       return cancelled;
     });
+    return { show: result, now: this.clock() };
   }
 }

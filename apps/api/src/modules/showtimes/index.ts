@@ -1,27 +1,28 @@
-export type { ShowtimeUsage } from './model/showtime-usage';
-export { ShowtimeUsageReader } from './model/showtime-usage.reader';
-export { PublicScreeningReader } from './model/public-screening.reader';
-export type { Showtime } from './model/showtimes.model';
-export { createShowtimesModule } from './showtimes.module';
-export type {
-  ScheduleRooms,
-  ScheduleVersions,
-  ScheduleRoom,
-  ScheduleVersion,
-  ScheduleSeatType,
-  SchedulePricing,
-  ScreeningPriceInput,
-} from './services/schedule-ports';
+export type { Showtime, ShowtimeUsage } from './model/showtimes.model';
 export type {
   CatalogFilm,
   CatalogFilms,
   CatalogFormat,
+  CatalogSeatInventory,
   CatalogVenue,
   CatalogVenues,
-} from './services/catalog-ports';
-export { isOnSale, isPublicShowtime, screeningPhase } from './services/schedule.policy';
-export { OnSaleScreeningsReader } from './model/on-sale-screenings.reader';
-export type { ShowtimeLabels } from './services/admin-ports';
-export type { ShowtimeBookingClaims, ShowtimeBookings } from './services/booking-ports';
+} from './services/catalog.ports';
+export { isOnSale } from './services/schedule.policy';
+export type {
+  SchedulePricing,
+  ScheduleRoom,
+  ScheduleRooms,
+  ScheduleSeatType,
+  ScheduleVersion,
+  ScheduleVersions,
+  ScreeningPriceInput,
+  ShowtimeBookings,
+  ShowtimeLabels,
+} from './services/schedule.ports';
 export { ShowtimeException } from './showtimes.errors';
-export { ExpirationScreeningsReader } from './model/expiration-screenings.reader';
+export {
+  createShowtimesModule,
+  type ShowtimesModule,
+  type ShowtimesModuleDeps,
+  type ShowtimesModuleFactory,
+} from './showtimes.module';

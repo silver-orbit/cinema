@@ -1,21 +1,19 @@
-import { randomUUID } from 'node:crypto';
-import { createErrorHandler, notFoundHandler } from '@repo/backend';
-import express from 'express';
-import { describe, expect, it } from 'vitest';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
 import { mountRoutes } from '@/common/http';
 import { API_PREFIX } from '@/config';
-import { CINEMA_ERROR_CODE } from '@/modules/cinemas/cinemas.errors';
 import { CatalogCinemasController } from '@/modules/cinemas/http/catalog-cinemas.controller';
 import { catalogCinemasRoutes } from '@/modules/cinemas/http/catalog-cinemas.routes';
+import type { CatalogCinemasRepository } from '@/modules/cinemas/model/catalog-cinemas.repository';
 import type { Cinema } from '@/modules/cinemas/model/cinemas.model';
 import type { Room } from '@/modules/cinemas/model/rooms.model';
-import {
-  CatalogCinemasService,
-  type CatalogCinemasReader,
-} from '@/modules/cinemas/services/catalog-cinemas.service';
+import { CatalogCinemasService } from '@/modules/cinemas/services/catalog-cinemas.service';
+import { createErrorHandler, notFoundHandler } from '@repo/backend';
 import { bearer, serve, testConfig } from '@test/support/helpers';
+import express from 'express';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+type CatalogCinemasReader = Pick<CatalogCinemasRepository, 'list' | 'findBySlug' | 'activeRooms'>;
 
 type PublicCinemaBody = {
   id: string;
@@ -195,8 +193,10 @@ function buildCatalogTestApp() {
   const app = express();
   const accessTokens = new AccessTokenService(testConfig().auth.jwt);
   const authenticate = createAuthenticate(accessTokens);
-  const group = catalogCinemasRoutes(
-    new CatalogCinemasController(new CatalogCinemasService(fakeRepo)),
+  const [group] = catalogCinemasRoutes(
+    new CatalogCinemasController(new CatalogCinemasService(fakeRepo as CatalogCinemasRepository), {
+      listPublic: vi.fn(),
+    }),
   );
   app.use(
     `${API_PREFIX}${group.prefix}`,
@@ -274,7 +274,7 @@ describe('public cinema catalog HTTP routes', () => {
       const res = await fetch(`${origin}/api/v1/catalog/cinemas/${slug}`);
       expect(res.status).toBe(404);
       const body = await readJson<ErrorEnvelope>(res);
-      expect(body.code).toBe(CINEMA_ERROR_CODE.NOT_FOUND);
+      expect(body.code).toBe('CINEMA.NOT_FOUND');
     }
   });
 

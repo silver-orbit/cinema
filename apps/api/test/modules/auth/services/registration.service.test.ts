@@ -1,8 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountBannedException,
   AUTH_ERROR_CODE,
@@ -24,12 +19,20 @@ import {
   RegistrationService,
   type AuthEmailInput,
 } from '@/modules/auth/services/registration.service';
-import { UserEmailTakenException, type User, type UsersRepository } from '@/modules/users';
+import { type User } from '@/modules/users';
 import type { NewUser, UpdateProfileParams } from '@/modules/users/model/users.model';
+import { type UsersRepository } from '@/modules/users/model/users.repository';
+import { UserEmailTakenException } from '@/modules/users/users.errors';
+import type { Db } from '@repo/backend/database';
 import { makeSession } from '@test/support/factories/sessions';
 import { makeUser } from '@test/support/factories/users';
 import { createFakeOtpStore } from '@test/support/fakes/otp.store';
+import { transactionRepo } from '@test/support/fakes/transaction';
 import { createTestApp, TEST_OTP_SECRET } from '@test/support/helpers';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-10T09:00:00.000Z');
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
@@ -43,18 +46,10 @@ function createInMemoryRepos(initialUsers: readonly User[] = []) {
 
   const usersRepo: Pick<
     UsersRepository,
-    | 'with'
-    | 'findByEmail'
-    | 'lockById'
-    | 'createIfEmailFree'
-    | 'updateProfile'
-    | 'markEmailVerified'
+    'findByEmail' | 'lockById' | 'createIfEmailFree' | 'updateProfile' | 'markEmailVerified'
   > & {
     getById(id: string): User | undefined;
   } = {
-    with() {
-      return usersRepo as unknown as UsersRepository;
-    },
     async findByEmail(email) {
       const found = users.find((u) => u.email === email);
       return found && { ...found };
@@ -104,13 +99,10 @@ function createInMemoryRepos(initialUsers: readonly User[] = []) {
 
   const authRepo: Pick<
     AuthRepository,
-    'with' | 'createPasswordIdentity' | 'lockPasswordIdentity' | 'updatePasswordHash'
+    'createPasswordIdentity' | 'lockPasswordIdentity' | 'updatePasswordHash'
   > & {
     getPasswordIdentity(userId: string): AuthIdentity | undefined;
   } = {
-    with() {
-      return authRepo as unknown as AuthRepository;
-    },
     async createPasswordIdentity(userId, secretHash) {
       identities.push({ id: randomUUID(), userId, provider: 'password', secretHash });
     },
@@ -168,8 +160,8 @@ describe('RegistrationService', () => {
 
     const service = new RegistrationService(
       fakeDb,
-      usersRepo as unknown as UsersRepository,
-      authRepo as unknown as AuthRepository,
+      transactionRepo(fakeTrx, usersRepo, ['findByEmail']) as unknown as UsersRepository,
+      transactionRepo(fakeTrx, authRepo, []) as unknown as AuthRepository,
       auth,
       otp,
       mailer,
@@ -322,7 +314,10 @@ describe('RegistrationService', () => {
   it('rejects an OTP whose version does not match the locked password identity', async () => {
     const user = makeUser({ emailVerifiedAt: null });
     const { authRepo, usersRepo, otp, createSession, service } = setup([user]);
-    await authRepo.createPasswordIdentity(user.id, 'stored-password-hash');
+    await (authRepo as unknown as AuthRepository<Knex.Transaction>).createPasswordIdentity(
+      user.id,
+      'stored-password-hash',
+    );
     vi.spyOn(otp, 'verifyCode').mockResolvedValueOnce('other-password-version');
 
     await expect(
@@ -403,7 +398,10 @@ describe('RegistrationService', () => {
       status: 'banned',
     });
     const { authRepo, sentEmails, service } = setup([unverified, verified, banned]);
-    await authRepo.createPasswordIdentity(unverified.id, 'stored-password-hash');
+    await (authRepo as unknown as AuthRepository<Knex.Transaction>).createPasswordIdentity(
+      unverified.id,
+      'stored-password-hash',
+    );
 
     await service.resendVerification({ email: 'unknown@example.com' });
     await service.resendVerification({ email: 'verified@example.com' });

@@ -1,9 +1,12 @@
-import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
-import { resolveOwner } from '@/modules/orders/http/order-owner';
+import { checkoutResponse, toCheckout } from '@/modules/orders/http/checkout.dto';
+import { resolveOwner } from '@/modules/orders/http/order-session';
 import type { OrderDetail } from '@/modules/orders/model/orders.model';
+import type { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { CheckoutService } from '@/modules/orders/services/checkout.service';
 import { newGuestSession } from '@/modules/orders/services/order-identity';
+import type { Db } from '@repo/backend/database';
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 
 const EXPIRES = new Date('2026-12-20T03:05:00Z');
 
@@ -61,29 +64,46 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
 const owner = { userId: null, guestSessionHash: 'hash' } as const;
 
 function service(order: OrderDetail | undefined, now: Date) {
-  const findCheckout = vi.fn().mockResolvedValue(order && { order, now });
-  return { checkout: new CheckoutService({ findCheckout }), findCheckout };
+  const findOwned = vi.fn().mockResolvedValue(order);
+  const trx = {};
+  const transaction = vi.fn((work: (connection: object) => unknown) => work(trx));
+  const db = { transaction } as unknown as Db;
+  const bind = vi.fn(() => ({ findOwned, now: async () => now }));
+  const orders = {
+    with: bind,
+  } as unknown as OrdersRepository;
+  return { checkout: new CheckoutService(db, orders), findOwned, transaction, bind, trx };
 }
 
 describe('CheckoutService.get', () => {
+  it('reads the order and database time in a read-only repeatable snapshot', async () => {
+    const { checkout, transaction, bind, trx } = service(detail(), EXPIRES);
+    await checkout.get('id', owner);
+    expect(transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), {
+      isolationLevel: 'repeatable read',
+      readOnly: true,
+    });
+    expect(bind).toHaveBeenCalledExactlyOnceWith(trx);
+  });
+
   it('returns 404 ORDER.NOT_FOUND without an owner and never reads', async () => {
-    const { checkout, findCheckout } = service(detail(), EXPIRES);
+    const { checkout, findOwned } = service(detail(), EXPIRES);
     await expect(checkout.get('id', undefined)).rejects.toMatchObject({ code: 'ORDER.NOT_FOUND' });
-    expect(findCheckout).not.toHaveBeenCalled();
+    expect(findOwned).not.toHaveBeenCalled();
   });
 
   it('returns the same 404 when the owner has no such order', async () => {
-    const { checkout, findCheckout } = service(undefined, EXPIRES);
+    const { checkout, findOwned } = service(undefined, EXPIRES);
     await expect(checkout.get('id', owner)).rejects.toMatchObject({
       code: 'ORDER.NOT_FOUND',
       message: 'Order not found',
     });
-    expect(findCheckout).toHaveBeenCalledWith('id', owner);
+    expect(findOwned).toHaveBeenCalledWith('id', owner);
   });
 
   it('builds the bill from the saved lines without contact or session data', async () => {
     const { checkout } = service(detail(), new Date(EXPIRES.getTime() - 60_000));
-    const bill = await checkout.get('id', owner);
+    const bill = toCheckout(await checkout.get('id', owner));
 
     expect(bill).toMatchObject({
       status: 'pending',
@@ -120,9 +140,12 @@ describe('resolveOwner', () => {
 
   it('uses the signed-in account and ignores a guest cookie', () => {
     expect(
-      resolveOwner({ userId: 'u1', sessionId: 's1', role: 'customer' } as never, {
-        guest_session: token,
-      }),
+      resolveOwner(
+        { userId: 'u1', sessionId: 's1', role: 'customer' },
+        {
+          guest_session: token,
+        },
+      ),
     ).toEqual({ userId: 'u1', guestSessionHash: null });
   });
 
@@ -138,4 +161,14 @@ describe('resolveOwner', () => {
   it('returns no owner without a session', () => {
     expect(resolveOwner(undefined, {})).toBeUndefined();
   });
+});
+
+it('returns the same checkout fields on read and edit for a valid bill', async () => {
+  const { checkout } = service(detail(), new Date(EXPIRES.getTime() - 1));
+  const bill = await checkout.get('id', owner);
+  const read = checkoutResponse(bill, { validate: true });
+  const edit = checkoutResponse(bill, { validate: false });
+  expect(edit.data).toEqual(read.data);
+  expect(edit.data).not.toHaveProperty('guestSessionHash');
+  expect(edit.data).not.toHaveProperty('contactEmail');
 });

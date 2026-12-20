@@ -1,7 +1,7 @@
+import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset } from '@/common/requests';
 import type {
   DraftInput,
   LabelledSeat,
@@ -33,13 +33,10 @@ export class LayoutRepository<T extends Db = Db> {
     return new LayoutRepository(trx);
   }
 
-  async findPublishedByRoomIds(
-    roomIds: readonly string[],
-    db: Db = this.db,
-  ): Promise<Map<string, PublishedLayout>> {
+  async findPublishedByRoomIds(roomIds: readonly string[]): Promise<Map<string, PublishedLayout>> {
     if (!roomIds.length) return new Map();
 
-    const rows = await this.summaries(db)
+    const rows = await this.summaries()
       .where('layout.status', 'published')
       .whereIn('layout.room_id', roomIds);
     return new Map(
@@ -50,15 +47,15 @@ export class LayoutRepository<T extends Db = Db> {
     );
   }
 
-  async find(roomId: string, version: LayoutStatus | number, db: Db = this.db) {
-    const query = db('room_layouts').where({ room_id: roomId });
+  async find(roomId: string, version: LayoutStatus | number) {
+    const query = this.db('room_layouts').where({ room_id: roomId });
     if (typeof version === 'number') query.where({ version });
     else query.where({ status: version }).orderBy('version', 'desc');
     return query.first<RoomLayout | undefined>(columns);
   }
 
-  async listSummaries(roomId: string, offset: number, limit: number, db: Db = this.db) {
-    return this.summaries(db)
+  async listSummaries(roomId: string, offset: number, limit: number) {
+    return this.summaries()
       .where('layout.room_id', roomId)
       .orderBy([
         { column: 'layout.version', order: 'desc' },
@@ -68,56 +65,56 @@ export class LayoutRepository<T extends Db = Db> {
       .limit(limit);
   }
 
-  async listPage(params: ListLayoutsParams, db: Db = this.db): Promise<Page<LayoutSummary>> {
+  async listPage(params: ListLayoutsParams): Promise<Page<LayoutSummary>> {
     const { limit, offset } = toOffset(params);
-    const items = await this.listSummaries(params.roomId, offset, limit, db);
-    const total = await db('room_layouts')
+    const items = await this.listSummaries(params.roomId, offset, limit);
+    const total = await this.db('room_layouts')
       .where({ room_id: params.roomId })
       .count<{ count: string }>({ count: '*' })
       .first();
     return { items, page: params.page, limit: params.limit, total: Number(total?.count ?? 0) };
   }
 
-  async findHeaderById(id: string, db: Db = this.db) {
-    return db('room_layouts').where({ id }).first<RoomLayout | undefined>(columns);
+  async findHeaderById(id: string) {
+    return this.db('room_layouts').where({ id }).first<RoomLayout | undefined>(columns);
   }
 
-  async findLayoutById(id: string, db: Db = this.db): Promise<Layout | undefined> {
-    const header = await this.findHeaderById(id, db);
-    return header && this.detail(header, db);
+  async findLayoutById(id: string): Promise<Layout | undefined> {
+    const header = await this.findHeaderById(id);
+    return header && this.detail(header);
   }
 
-  private summaries(db: Db) {
-    return db('room_layouts as layout')
+  private summaries() {
+    return this.db('room_layouts as layout')
       .leftJoin('seats as seat', 'seat.layout_id', 'layout.id')
       .leftJoin('seat_types as type', 'type.code', 'seat.seat_type_code')
       .groupBy('layout.id')
       .select<LayoutSummary[]>(
         ...columns.map((column) => 'layout.' + column),
-        db.raw(`(count(*) FILTER (WHERE seat.status = 'active'))::int AS "seatCount"`),
-        db.raw(
+        this.db.raw(`(count(*) FILTER (WHERE seat.status = 'active'))::int AS "seatCount"`),
+        this.db.raw(
           `coalesce(sum(type.max_occupancy) FILTER (WHERE seat.status = 'active'), 0)::int AS capacity`,
         ),
       );
   }
 
-  async findById(roomId: string, id: string, db: Db = this.db) {
-    const header = await db('room_layouts')
+  async findById(roomId: string, id: string) {
+    const header = await this.db('room_layouts')
       .where({ room_id: roomId, id })
       .first<RoomLayout | undefined>(columns);
-    return header && this.detail(header, db);
+    return header && this.detail(header);
   }
 
-  async countSeats(layoutId: string, db: Db = this.db) {
-    const row = await db('seats')
+  async countSeats(layoutId: string) {
+    const row = await this.db('seats')
       .where({ layout_id: layoutId })
       .count<{ count: string }[]>({ count: '*' })
       .first();
     return Number(row?.count ?? 0);
   }
 
-  async detail(header: RoomLayout, db: Db = this.db): Promise<Layout> {
-    const seats = await db('seats as s')
+  async detail(header: RoomLayout): Promise<Layout> {
+    const seats = await this.db('seats as s')
       .join('seat_types as t', 't.code', 's.seat_type_code')
       .where('s.layout_id', header.id)
       .orderBy(['s.y', 's.x'])

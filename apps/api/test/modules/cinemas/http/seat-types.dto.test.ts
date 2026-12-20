@@ -1,6 +1,5 @@
-import { can } from '@repo/contracts';
-import { describe, expect, it } from 'vitest';
-import type { SeatTypesController } from '@/modules/cinemas/http/seat-types.controller';
+import type { AdminSeatTypesController } from '@/modules/cinemas/http/admin-seat-types.controller';
+import { adminSeatTypesRoutes } from '@/modules/cinemas/http/admin-seat-types.routes';
 import {
   createSeatTypeBodySchema,
   listSeatTypesQuerySchema,
@@ -8,7 +7,8 @@ import {
   toSeatTypeDto,
   updateSeatTypeBodySchema,
 } from '@/modules/cinemas/http/seat-types.dto';
-import { seatTypesRoutes } from '@/modules/cinemas/http/seat-types.routes';
+import { can } from '@repo/contracts';
+import { describe, expect, it } from 'vitest';
 
 describe('seat-types.dto', () => {
   it('normalizes code to upper case and keeps width and maxOccupancy independent on create', () => {
@@ -129,9 +129,9 @@ describe('seat-types.dto', () => {
   });
 });
 
-describe('seatTypesRoutes access control', () => {
+describe('adminSeatTypesRoutes access control', () => {
   it('restricts write routes to admin (seat-types:manage) and read route to staff+ (seat-types:read)', () => {
-    const group = seatTypesRoutes({} as SeatTypesController);
+    const group = adminSeatTypesRoutes({} as AdminSeatTypesController);
     const byOp = new Map(group.routes.map((r) => [r.operationId, r.access]));
 
     expect(byOp.get('listSeatTypes')).toEqual({

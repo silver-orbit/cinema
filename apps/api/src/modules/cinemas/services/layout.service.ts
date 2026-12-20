@@ -1,10 +1,10 @@
+import { inCinemaScope, type AuthContext } from '@/common/auth';
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import type { AuditContext, AuditWriter } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { inCinemaScope, type AuthContext } from '@/common/auth';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import type { AuditContext, AuditLogsService } from '@/modules/audit-logs';
-import { LayoutException, type LayoutErrorCode } from '../layout.errors';
+import { LayoutException, type LayoutErrorCode } from '../cinemas.errors';
 import type { CinemasRepository } from '../model/cinemas.repository';
 import type {
   DraftExpectation,
@@ -14,7 +14,7 @@ import type {
   ListLayoutsParams,
   RoomLayout,
 } from '../model/layout.model';
-import { LayoutRepository } from '../model/layout.repository';
+import type { LayoutRepository } from '../model/layout.repository';
 import type { RoomsRepository } from '../model/rooms.repository';
 import type { SeatTypesRepository } from '../model/seat-types.repository';
 import { labelSeats } from './layout.policy';
@@ -28,14 +28,7 @@ const CONSTRAINT_ERRORS = {
   },
 } as const satisfies ConstraintErrors<LayoutErrorCode>;
 
-function assertCurrentDraft(draft: RoomLayout | undefined, expected: DraftExpectation) {
-  if (
-    (draft?.id ?? null) !== expected.expectedDraftId ||
-    (draft?.updatedAt.toISOString() ?? null) !== expected.expectedUpdatedAt
-  ) {
-    throw new LayoutException('LAYOUT.CHANGED', 'The draft changed. Reload it before continuing.');
-  }
-}
+const write = constraintTransaction(CONSTRAINT_ERRORS, LayoutException);
 
 export class LayoutService {
   constructor(
@@ -43,8 +36,8 @@ export class LayoutService {
     private readonly rooms: RoomsRepository,
     private readonly cinemas: CinemasRepository,
     private readonly seatTypes: SeatTypesRepository,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
-    private readonly layouts: LayoutRepository = new LayoutRepository(db),
+    private readonly audit: AuditWriter,
+    private readonly layouts: LayoutRepository,
   ) {}
 
   listVersions(
@@ -53,11 +46,14 @@ export class LayoutService {
     auth: AuthContext,
   ): Promise<Page<LayoutSummary>> {
     return this.db.transaction(async (trx) => {
-      const room = await this.rooms.lockById(trx, roomId, 'share');
+      const room = await this.rooms.with(trx).lockById(roomId, 'share');
       if (!room || !inCinemaScope(auth, room.cinemaId)) {
         throw new LayoutException('LAYOUT.ROOM_NOT_FOUND', 'Room not found');
       }
-      return this.layouts.with(trx).listPage({ ...query, roomId });
+      return this.layouts
+        .with(trx)
+
+        .listPage({ ...query, roomId });
     });
   }
 
@@ -66,7 +62,7 @@ export class LayoutService {
       const repo = this.layouts.with(trx);
       const header = await repo.findHeaderById(layoutId);
       if (!header) throw new LayoutException('LAYOUT.NOT_FOUND', 'Room layout not found');
-      const room = await this.rooms.lockById(trx, header.roomId, 'share');
+      const room = await this.rooms.with(trx).lockById(header.roomId, 'share');
       if (!room || !inCinemaScope(auth, room.cinemaId)) {
         throw new LayoutException('LAYOUT.NOT_FOUND', 'Room layout not found');
       }
@@ -78,7 +74,7 @@ export class LayoutService {
 
   readDraft(roomId: string) {
     return this.db.transaction(async (trx) => {
-      const room = await this.rooms.lockById(trx, roomId, 'share');
+      const room = await this.rooms.with(trx).lockById(roomId, 'share');
       if (!room) throw new LayoutException('LAYOUT.ROOM_NOT_FOUND', 'Room not found');
       const repo = this.layouts.with(trx);
       const draft = await repo.find(roomId, 'draft');
@@ -86,11 +82,11 @@ export class LayoutService {
     });
   }
 
-  async lockRoom(trx: Knex.Transaction, roomId: string) {
-    const initial = await this.rooms.findById(roomId, trx);
+  private async lockRoom(trx: Knex.Transaction, roomId: string) {
+    const initial = await this.rooms.with(trx).findById(roomId);
     if (!initial) throw new LayoutException('LAYOUT.ROOM_NOT_FOUND', 'Room not found');
-    const cinema = await this.cinemas.lockById(trx, initial.cinemaId, 'share');
-    const room = await this.rooms.lockById(trx, roomId, 'update');
+    const cinema = await this.cinemas.with(trx).lockById(initial.cinemaId, 'share');
+    const room = await this.rooms.with(trx).lockById(roomId, 'update');
     if (!room) throw new LayoutException('LAYOUT.ROOM_NOT_FOUND', 'Room not found');
     if (
       !cinema ||
@@ -109,7 +105,7 @@ export class LayoutService {
     });
   }
 
-  async saveLocked(
+  private async saveLocked(
     trx: Knex.Transaction,
     roomId: string,
     cinemaId: string,
@@ -119,10 +115,9 @@ export class LayoutService {
     const repo = this.layouts.with(trx);
     const draft = await repo.find(roomId, 'draft');
     assertCurrentDraft(draft, input);
-    const widths = await this.seatTypes.lockWidths(
-      trx,
-      input.seats.map((s) => s.seatTypeCode),
-    );
+    const widths = await this.seatTypes
+      .with(trx)
+      .lockWidths(input.seats.map((s) => s.seatTypeCode));
     const seats = labelSeats(input, widths);
     const previousCount = draft ? await repo.countSeats(draft.id) : null;
     const saved = await repo.save(roomId, input, seats, draft);
@@ -153,10 +148,7 @@ export class LayoutService {
         throw new LayoutException('LAYOUT.EMPTY', 'At least one usable seat is required');
       labelSeats(
         layout,
-        await this.seatTypes.lockWidths(
-          trx,
-          layout.seats.map((s) => s.seatTypeCode),
-        ),
+        await this.seatTypes.with(trx).lockWidths(layout.seats.map((s) => s.seatTypeCode)),
       );
       const { layout: result, previousId } = await repo.publish(draft);
       await this.audit.record(trx, {
@@ -172,7 +164,7 @@ export class LayoutService {
   }
 
   copyDraft(roomId: string, sourceLayoutId: string, actor: AuditContext): Promise<Layout> {
-    return this.write(async (trx) => {
+    return write(this.db, async (trx) => {
       const room = await this.lockRoom(trx, roomId);
       const repo = this.layouts.with(trx);
       const existing = await repo.find(roomId, 'draft');
@@ -207,7 +199,7 @@ export class LayoutService {
   }
 
   deleteDraft(roomId: string, expected: DraftExpectation, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
+    return write(this.db, async (trx) => {
       const { cinemaId } = await this.lockRoom(trx, roomId);
       const repo = this.layouts.with(trx);
       const draft = await repo.find(roomId, 'draft');
@@ -229,12 +221,13 @@ export class LayoutService {
       });
     });
   }
+}
 
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, LayoutException) ?? err;
-    }
+function assertCurrentDraft(draft: RoomLayout | undefined, expected: DraftExpectation) {
+  if (
+    (draft?.id ?? null) !== expected.expectedDraftId ||
+    (draft?.updatedAt.toISOString() ?? null) !== expected.expectedUpdatedAt
+  ) {
+    throw new LayoutException('LAYOUT.CHANGED', 'The draft changed. Reload it before continuing.');
   }
 }

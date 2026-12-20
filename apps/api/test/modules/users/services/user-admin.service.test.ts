@@ -1,12 +1,14 @@
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { describe, expect, it } from 'vitest';
 import type { NewAuditLog } from '@/modules/audit-logs';
-import type { User, UsersRepository } from '@/modules/users';
+import type { User } from '@/modules/users';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
 import { UserAdminService } from '@/modules/users/services/user-admin.service';
+import type { Db } from '@repo/backend/database';
 import { makeUser } from '@test/support/factories/users';
 import { createFakeSignInMethods } from '@test/support/fakes/sign-in-methods';
+import { transactionRepo } from '@test/support/fakes/transaction';
 import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
+import type { Knex } from 'knex';
+import { describe, expect, it } from 'vitest';
 
 const trx = {} as Knex.Transaction;
 const fakeDb = {
@@ -23,7 +25,7 @@ function setup(extra: User[] = []) {
   const passwords: { trx: Knex.Transaction; userId: string; secretHash: string }[] = [];
   const service = new UserAdminService(
     fakeDb,
-    users as unknown as UsersRepository,
+    transactionRepo(trx, users, []) as unknown as UsersRepository,
     createFakeSignInMethods({ [customer.id]: ['password'] }),
     { revokeSessions: async (trx, userId, reason) => void revoked.push({ trx, userId, reason }) },
     {

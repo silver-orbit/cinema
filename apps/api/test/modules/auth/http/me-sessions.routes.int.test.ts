@@ -1,15 +1,15 @@
-import request from 'supertest';
-import { describe, expect, it } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
 import { REFRESH_COOKIE } from '@/modules/auth';
 import { AUTH_ERROR_CODE } from '@/modules/auth/auth.errors';
 import type { ClientInfo } from '@/modules/auth/model/auth.model';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { AuthService } from '@/modules/auth/services/auth.service';
-import { UsersRepository } from '@/modules/users';
+import { UsersRepository } from '@/modules/users/model/users.repository';
 import { useTestDb } from '@test/support/database';
 import { makeUserRow } from '@test/support/factories/users';
 import { createTestApp, testConfig } from '@test/support/helpers';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
 
 const WEB_ORIGIN = 'http://localhost:5173';
 const CHROME_WINDOWS_UA =

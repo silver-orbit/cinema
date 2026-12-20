@@ -1,15 +1,16 @@
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
+import { createApp } from '@/app';
+import { createAppModule } from '@/app.module';
+import { AccessTokenService } from '@/common/auth';
+import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME, type Env } from '@/config';
 import { createLogger, type RateLimitStore } from '@repo/backend';
-import type { Express } from 'express';
-import type { Logger } from 'pino';
-import { afterAll } from 'vitest';
 import { createDb, type Db } from '@repo/backend/database';
 import { createRedis, type RedisClient } from '@repo/backend/redis';
 import { isCinemaRole, type Role } from '@repo/contracts';
-import { createApp } from '@/app';
-import { AccessTokenService } from '@/common/auth';
-import { ConfigService, DB_SCHEMA, loadEnv, SERVICE_NAME, type Env } from '@/config';
+import type { Express } from 'express';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import type { Logger } from 'pino';
+import { afterAll } from 'vitest';
 
 export const TEST_JWT_SECRET = 'test-only-jwt-key-with-at-least-32-characters';
 export const TEST_OTP_SECRET = 'test-only-otp-key-with-at-least-32-characters';
@@ -53,13 +54,18 @@ export function createTestApp({
 } = {}) {
   const parsedEnv = testEnv(env);
   const resolvedLogger = logger ?? createLogger(parsedEnv, SERVICE_NAME);
-  return createApp({
-    config: new ConfigService(parsedEnv),
-    db: db ?? createDb(DB_SCHEMA, parsedEnv),
-    redis: redis ?? createRedis(parsedEnv, resolvedLogger),
-    logger: resolvedLogger,
-    rateLimitStore,
-  });
+  const config = new ConfigService(parsedEnv);
+  return createApp(
+    config,
+    resolvedLogger,
+    createAppModule(
+      config,
+      db ?? createDb(DB_SCHEMA, parsedEnv),
+      redis ?? createRedis(parsedEnv, resolvedLogger),
+      resolvedLogger,
+      rateLimitStore,
+    ),
+  );
 }
 
 export async function bearer(role: Role, userId = TEST_USER_ID): Promise<string> {

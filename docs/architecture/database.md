@@ -23,7 +23,7 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | Bảng | Schema | Ai viết migration |
 | --- | --- | --- |
 | `users` (sửa), `auth_identities`, `auth_sessions`, `auth_refresh_tokens` | `api` | #37 |
-| `cinemas`, `users.cinema_id` | `api` | `20261207000000_create_cinemas.ts` (lead) |
+| `cinemas`, `users.cinema_id` | `api` | `20261215000000_create_cinemas.ts` (lead) |
 | `audit_logs` | `api` | `20261213000000_create_audit_logs.ts` (#53) |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
@@ -71,6 +71,10 @@ erDiagram
 ```
 
 ## Schema payment
+
+Migration `20261221000000_scope_payment_references` chuyển mã giao dịch sang chuỗi, giữ giá trị PayOS cũ và cho phép null. `provider_order_code` và `provider_ref` dài tối đa 255 ký tự, mỗi cột unique theo provider. Index partial trên `order_id` bảo đảm chỉ có một giao dịch pending hoặc succeeded trên mọi cổng cho cùng đơn.
+
+Migration lấy khóa độc quyền và viết lại bảng. Chạy trong thời gian bảo trì khi có nhiều dữ liệu. Chỉ rollback về image cũ khi dữ liệu vẫn tương thích PayOS và không có giao dịch mock. `down()` từ chối mã vượt miền bigint, mã mất định dạng khi chuyển kiểu, ref dài hơn 100 ký tự hoặc giá trị trùng xuyên provider. Không xóa dữ liệu để ép rollback.
 
 `payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
 

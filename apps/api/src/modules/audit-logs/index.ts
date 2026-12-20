@@ -1,10 +1,10 @@
-export { createAuditLogsModule, type AuditLogsModule } from './audit-logs.module';
-export type {
-  AuditAction,
-  AuditChanges,
-  AuditContext,
-  NewAuditLog,
-} from './model/audit-logs.model';
-export type { AuditActor, AuditActors } from './services/audit-actors';
-export type { AuditLogsService } from './services/audit-logs.service';
+export {
+  createAuditLogsModule,
+  type AuditLogsModule,
+  type AuditLogsModuleDeps,
+  type AuditLogsModuleFactory,
+} from './audit-logs.module';
+export { auditContext, operator } from './http/audit-context';
+export type { AuditAction, AuditContext, NewAuditLog, Operator } from './model/audit-logs.model';
+export type { AuditActor, AuditActors, AuditWriter } from './services/audit-logs.service';
 export { diffChanges } from './services/diff-changes';

@@ -1,17 +1,19 @@
+import { ShowtimeUsageReader } from '@/modules/showtimes/model/showtime-usage.reader';
+import { useTestDb } from '@test/support/database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { ShowtimeUsageReader } from '@/modules/showtimes';
-import { createCatalogFixture } from '@test/support/factories/catalog';
-import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 
 describe('ShowtimeUsageReader', () => {
   it('reads historical, running and future usage for each resource in batches', async () => {
     const { screening, cinemaId, roomId, movieId, versionId } = await createCatalogFixture(db);
-    const showtimeUsage = new ShowtimeUsageReader(db);
-    expect(await showtimeUsage.byMovieIds([])).toEqual(new Map());
-    expect(await showtimeUsage.byRoomIds([roomId])).toEqual(new Map());
+    const showtimeUsage = new ShowtimeUsageReader();
+    expect(await db.transaction((trx) => showtimeUsage.byMovieIds(trx, []))).toEqual(new Map());
+    expect(await db.transaction((trx) => showtimeUsage.byRoomIds(trx, [roomId]))).toEqual(
+      new Map(),
+    );
     await db('showtimes').insert({
       ...screening,
       start_at: db.raw("now() + interval '1 day'"),
@@ -22,7 +24,9 @@ describe('ShowtimeUsageReader', () => {
       cancelled_at: db.fn.now(),
       cancel_reason: 'Closed',
     });
-    expect((await showtimeUsage.byCinemaIds([cinemaId])).get(cinemaId)).toEqual({
+    expect(
+      (await db.transaction((trx) => showtimeUsage.byCinemaIds(trx, [cinemaId]))).get(cinemaId),
+    ).toEqual({
       hasHistory: true,
       hasRunning: false,
       hasUpcoming: false,
@@ -38,9 +42,7 @@ describe('ShowtimeUsageReader', () => {
         sales_open_at: db.raw("now() - interval '1 day'"),
         sales_close_at: db.fn.now(),
       });
-      expect((await showtimeUsage.with(trx).byRoomIds([roomId])).get(roomId)?.hasRunning).toBe(
-        true,
-      );
+      expect((await showtimeUsage.byRoomIds(trx, [roomId])).get(roomId)?.hasRunning).toBe(true);
     });
     await db('showtimes').insert({
       ...screening,
@@ -50,11 +52,15 @@ describe('ShowtimeUsageReader', () => {
       blocked_until: db.raw("now() + interval '1 day' + interval '90 minutes'"),
     });
     const usage = { hasHistory: true, hasRunning: true, hasUpcoming: true };
-    expect(await showtimeUsage.byMovieIds([movieId, randomUUID()])).toEqual(
-      new Map([[movieId, usage]]),
-    );
-    expect((await showtimeUsage.byVersionIds([versionId])).get(versionId)).toEqual(usage);
-    expect((await showtimeUsage.byRoomIds([roomId])).get(roomId)).toEqual(usage);
+    expect(
+      await db.transaction((trx) => showtimeUsage.byMovieIds(trx, [movieId, randomUUID()])),
+    ).toEqual(new Map([[movieId, usage]]));
+    expect(
+      (await db.transaction((trx) => showtimeUsage.byVersionIds(trx, [versionId]))).get(versionId),
+    ).toEqual(usage);
+    expect(
+      (await db.transaction((trx) => showtimeUsage.byRoomIds(trx, [roomId]))).get(roomId),
+    ).toEqual(usage);
   });
 
   it('classifies a stale draft separately from a scheduled screening in the same batch', async () => {
@@ -87,7 +93,9 @@ describe('ShowtimeUsageReader', () => {
         blocked_until: db.raw("now() + interval '1 day' + interval '90 minutes'"),
       },
     ]);
-    const usage = await new ShowtimeUsageReader(db).byMovieIds([movieId, other]);
+    const usage = await db.transaction((trx) =>
+      new ShowtimeUsageReader().byMovieIds(trx, [movieId, other]),
+    );
     expect(usage.get(movieId)).toEqual({ hasHistory: true, hasRunning: false, hasUpcoming: false });
     expect(usage.get(other)).toEqual({ hasHistory: false, hasRunning: false, hasUpcoming: true });
   });
