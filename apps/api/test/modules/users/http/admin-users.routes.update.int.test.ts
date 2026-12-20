@@ -1,11 +1,13 @@
+import { type User } from '@/modules/users';
+import { UsersRepository } from '@/modules/users/model/users.repository';
+import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { makeUserRow } from '@test/support/factories/users';
+import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
+import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type User, UsersRepository } from '@/modules/users';
-import { useTestDb } from '@test/support/database';
-import { makeUserRow } from '@test/support/factories/users';
-import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
 
 const { db } = useTestDb();
 const cinema = makeCinemaRow();
@@ -76,7 +78,10 @@ describe('admin changes users', () => {
     const updateByAdmin = UsersRepository.prototype.updateByAdmin;
     const lockedIds: string[] = [];
     const update = vi.spyOn(UsersRepository.prototype, 'updateByAdmin');
-    update.mockImplementationOnce(async function (this: UsersRepository, ...args) {
+    update.mockImplementationOnce(async function (
+      this: UsersRepository<Knex.Transaction>,
+      ...args
+    ) {
       for (const id of [admin.id, target.id]) {
         try {
           await db('users').where({ id }).forUpdate().noWait().first('id');

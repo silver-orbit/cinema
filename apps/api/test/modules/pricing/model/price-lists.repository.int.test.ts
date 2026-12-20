@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { expect, it } from 'vitest';
-import { calculateSeatPrice } from '@/modules/pricing';
 import { PriceListsRepository } from '@/modules/pricing/model/price-lists.repository';
+import { effectivePricesFor } from '@/modules/pricing/services/effective-prices';
+import { calculateSeatPrice } from '@/modules/pricing/services/pricing.policy';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { randomUUID } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
 
 const { db } = useTestDb();
 const prices = new PriceListsRepository(db);
@@ -76,13 +77,34 @@ it('locks inactive lists for editing and reads changes in the same transaction',
   await db('price_lists').insert({ ...chain, active: false });
   expect(await prices.findDetailById(randomUUID())).toBeUndefined();
   await db.transaction(async (trx) => {
-    expect(await prices.lockById(trx, chain.id)).toEqual(await prices.findById(chain.id));
+    const bound = prices.with(trx);
+    expect(await bound.lockById(chain.id)).toEqual(await prices.findById(chain.id));
     await expect(
       db('price_lists').where({ id: chain.id }).forUpdate().noWait(),
     ).rejects.toMatchObject({ code: '55P03' });
     await trx('price_lists').update({ active: true });
-    expect((await prices.findDetailById(chain.id, trx))?.active).toBe(true);
+    expect((await bound.findDetailById(chain.id))?.active).toBe(true);
     expect((await prices.findDetailById(chain.id))?.active).toBe(false);
-    expect(await prices.findEffective(cinema.id, '2026-12-20', trx)).toHaveLength(1);
+    expect(await bound.findEffective(cinema.id, '2026-12-20')).toHaveLength(1);
+  });
+});
+
+it('reuses effective prices only for the same cinema and date in one lookup', async () => {
+  const key = { cinemaId: cinema.id, showDate: chain.valid_from };
+  await db.transaction(async (trx) => {
+    const bound = prices.with(trx);
+    const query = vi.spyOn(bound, 'findEffective');
+    const lookup = effectivePricesFor(bound);
+    await lookup(key);
+    await lookup({ ...key });
+    expect(query).toHaveBeenCalledTimes(1);
+    await lookup({ ...key, cinemaId: randomUUID() });
+    await lookup({ ...key, showDate: '2026-12-21' });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+  await db('price_lists').insert(chain);
+  await db.transaction(async (trx) => {
+    const lookup = effectivePricesFor(prices.with(trx));
+    expect(await lookup(key)).toMatchObject([{ id: chain.id }]);
   });
 });

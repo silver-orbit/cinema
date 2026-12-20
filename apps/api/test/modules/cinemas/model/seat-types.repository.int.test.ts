@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
 import { SeatTypesRepository } from '@/modules/cinemas/model/seat-types.repository';
 import { useTestDb } from '@test/support/database';
+import { expect, it } from 'vitest';
 
 const { db } = useTestDb();
 
@@ -11,7 +11,7 @@ it('keeps width separate from capacity and protects the dimensions used by a dra
   expect(rows.size).toBe(1);
   expect(rows.get('SOFA')).toMatchObject({ width: 3, maxOccupancy: 2 });
   await db.transaction(async (trx) => {
-    expect(await types.lockWidths(trx, ['SOFA'])).toEqual(new Map([['SOFA', 3]]));
+    expect(await types.with(trx).lockWidths(['SOFA'])).toEqual(new Map([['SOFA', 3]]));
     await expect(
       db('seat_types').where({ code: 'SOFA' }).forUpdate().noWait(),
     ).rejects.toMatchObject({ code: '55P03' });

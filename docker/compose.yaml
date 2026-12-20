@@ -110,14 +110,13 @@ services:
       dockerfile: apps/payment/Dockerfile
     environment:
       PORT: 3001
-      DATABASE_URL: postgres://payment:${PAYMENT_DB_PASSWORD:-payment}@postgres:5432/${POSTGRES_DB:-cinema}
-      # `payos` requires real credentials; `fake` keeps the local stack and the e2e smoke self-contained.
-      PAYOS_ADAPTER: ${PAYOS_ADAPTER:-fake}
-      PAYOS_RETURN_URL: ${PAYOS_RETURN_URL:-http://localhost:8080/checkout/return}
-      PAYOS_CANCEL_URL: ${PAYOS_CANCEL_URL:-http://localhost:8080/checkout/cancel}
+      NODE_ENV: development
       API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
+      PAYMENT_PROVIDER: mock
+      MOCK_CHECKOUT_BASE_URL: http://localhost:3001
+      DATABASE_URL: postgres://payment:${PAYMENT_DB_PASSWORD:-payment}@postgres:5432/${POSTGRES_DB:-cinema}
     ports:
-      - '3001:3001'
+      - '127.0.0.1:3001:3001'
 
   notification:
     <<: *backend

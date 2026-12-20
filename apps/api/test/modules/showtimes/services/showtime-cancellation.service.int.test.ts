@@ -1,11 +1,11 @@
-import { OrderClaimsReader } from '@/modules/orders';
-import { randomUUID } from 'node:crypto';
-import { beforeEach, expect, it } from 'vitest';
+import { OrderClaimsReader } from '@/modules/orders/model/order-claims.reader';
 import type { ShowtimeBookings } from '@/modules/showtimes';
 import { ShowtimesRepository } from '@/modules/showtimes/model/showtimes.repository';
 import { ShowtimeCancellationService } from '@/modules/showtimes/services/showtime-cancellation.service';
 import { useTestDb } from '@test/support/database';
 import { createCatalogFixture } from '@test/support/factories/catalog';
+import { randomUUID } from 'node:crypto';
+import { beforeEach, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const operator = {
@@ -93,4 +93,24 @@ it('rolls the cancellation back when the audit log cannot be written', async () 
     cancel_reason: null,
     cancelled_at: null,
   });
+});
+
+it('reads the clock again after recording the audit for presentation without changing the cancellation timestamp', async () => {
+  const cancelledAt = new Date(START.getTime() - 1000);
+  const afterCommit = new Date(START.getTime() + 1000);
+  let now = cancelledAt;
+  const service = new ShowtimeCancellationService(
+    db,
+    new ShowtimesRepository(db),
+    {
+      record: async () => {
+        now = afterCommit;
+      },
+    },
+    new OrderClaimsReader(),
+    () => now,
+  );
+  const result = await service.cancel(id, input, operator);
+  expect(result.show.cancelledAt).toEqual(cancelledAt);
+  expect(result.now).toEqual(afterCommit);
 });

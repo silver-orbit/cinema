@@ -1,8 +1,8 @@
+import { MoviesRepository } from '@/modules/movies/model/movies.repository';
+import { useTestDb } from '@test/support/database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { MoviesRepository } from '@/modules/movies/model/movies.repository';
-import { createCatalogFixture } from '@test/support/factories/catalog';
-import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 const movies = new MoviesRepository(db);
@@ -32,7 +32,7 @@ it('reads calendar dates, ordered arrays and nullable draft fields by id', async
 it('holds the movie lock until the caller commits', async () => {
   const { movieId } = await createCatalogFixture(db);
   await db.transaction(async (trx) => {
-    expect((await movies.lockById(trx, movieId))?.title).toBe('Movie');
+    expect((await movies.with(trx).lockById(movieId))?.title).toBe('Movie');
     await expect(db('movies').where({ id: movieId }).forShare().noWait()).rejects.toMatchObject({
       code: '55P03',
     });

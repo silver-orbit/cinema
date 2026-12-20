@@ -1,9 +1,9 @@
-import { UnauthorizedException } from '@repo/backend';
-import { describe, expect, it } from 'vitest';
-import type { UsersRepository } from '@/modules/users';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
 import { ProfileService } from '@/modules/users/services/profile.service';
-import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
+import { UnauthorizedException } from '@repo/backend';
 import { makeUser } from '@test/support/factories/users';
+import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
+import { describe, expect, it } from 'vitest';
 
 const customer = makeUser({ phone: '0901234567', dateOfBirth: '2000-02-29' });
 const unknownId = '00000000-0000-4000-8000-000000000099';

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { SignInMethodsReader } from '@/modules/auth';
+import { SignInMethodsReader } from '@/modules/auth/model/sign-in-methods.reader';
 import { useTestDb } from '@test/support/database';
 import { makeUserRow } from '@test/support/factories/users';
+import { describe, expect, it } from 'vitest';
 
 describe('SignInMethodsReader', () => {
   const ctx = useTestDb();

@@ -1,5 +1,5 @@
 import type { SeatAvailability, SeatStatus } from '../model/layout.model';
-import type { SeatClaimStatus } from './seat-ports';
+import type { SeatClaimStatus } from './cinemas.ports';
 
 /** Inactive physical seats are never sellable; active seats reflect live order claims. */
 export function resolveSeatAvailability(

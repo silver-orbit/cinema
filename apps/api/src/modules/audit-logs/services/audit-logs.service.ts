@@ -2,7 +2,18 @@ import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { AuditLog, ListAuditLogsParams, NewAuditLog } from '../model/audit-logs.model';
 import type { AuditLogsRepository } from '../model/audit-logs.repository';
-import type { AuditActor, AuditActors } from './audit-actors';
+
+export type AuditActor = {
+  id: string;
+  email: string;
+  fullName: string;
+};
+
+/** Who did the logged actions, owned by the users module. */
+export interface AuditActors {
+  /** Actors by user id; unknown ids are missing from the map. */
+  byIds(userIds: string[]): Promise<Map<string, AuditActor>>;
+}
 
 export type AuditLogWithActor = AuditLog & { actor: AuditActor };
 
@@ -32,3 +43,5 @@ export class AuditLogsService {
     };
   }
 }
+
+export type AuditWriter = Pick<AuditLogsService, 'record'>;

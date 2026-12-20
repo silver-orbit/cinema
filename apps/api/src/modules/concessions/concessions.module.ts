@@ -1,32 +1,43 @@
+import type { RouteGroup } from '@/common/http';
+import type { AuditWriter } from '@/modules/audit-logs';
+import type { CatalogConcessions } from '@/modules/cinemas';
+import type { OrderProducts } from '@/modules/orders';
 import type { Db } from '@repo/backend/database';
-import type { AuditLogsService } from '@/modules/audit-logs';
-import { CatalogCinemaConcessionsController } from './http/catalog-cinema-concessions.controller';
-import { catalogCinemaConcessionsRoutes } from './http/catalog-cinema-concessions.routes';
-import { CinemaConcessionsController } from './http/cinema-concessions.controller';
-import { cinemaConcessionsRoutes } from './http/cinema-concessions.routes';
-import { ConcessionsController } from './http/concessions.controller';
-import { concessionsRoutes } from './http/concessions.routes';
+import { AdminCinemaConcessionsController } from './http/admin-cinema-concessions.controller';
+import { adminCinemaConcessionsRoutes } from './http/admin-cinema-concessions.routes';
+import { AdminConcessionsController } from './http/admin-concessions.controller';
+import { adminConcessionsRoutes } from './http/admin-concessions.routes';
 import { ConcessionsRepository } from './model/concessions.repository';
-import type { ConcessionCinemas } from './services/cinema-reader';
-import { CinemaConcessionsService } from './services/cinema-concessions.service';
+import { OrderProductsReader } from './model/order-products.reader';
+import {
+  CinemaConcessionsService,
+  type ConcessionCinemas,
+} from './services/cinema-concessions.service';
 import { ConcessionsService } from './services/concessions.service';
 
-export function createConcessionsModule(
-  db: Db,
-  cinemas: ConcessionCinemas,
-  audit: Pick<AuditLogsService, 'record'>,
-  repository = new ConcessionsRepository(db),
-) {
-  const concessions = new ConcessionsService(db, repository, audit);
-  const cinemaConcessions = new CinemaConcessionsService(db, repository, cinemas, audit);
+export type ConcessionsModuleDeps = { cinemas: ConcessionCinemas; audit: AuditWriter };
+
+export type ConcessionsModule = { routes: RouteGroup[]; catalog: CatalogConcessions };
+
+export type ConcessionsModuleFactory = {
+  products: OrderProducts;
+  wire(deps: ConcessionsModuleDeps): ConcessionsModule;
+};
+
+export function createConcessionsModule(db: Db): ConcessionsModuleFactory {
+  const repository = new ConcessionsRepository(db);
   return {
-    concessions,
-    cinemaConcessions,
-    repository,
-    routes: concessionsRoutes(new ConcessionsController(concessions)),
-    cinemaRoutes: cinemaConcessionsRoutes(new CinemaConcessionsController(cinemaConcessions)),
-    catalogRoutes: catalogCinemaConcessionsRoutes(
-      new CatalogCinemaConcessionsController(cinemaConcessions),
-    ),
+    products: new OrderProductsReader(),
+    wire({ cinemas, audit }: ConcessionsModuleDeps): ConcessionsModule {
+      const concessions = new ConcessionsService(db, repository, audit);
+      const cinemaConcessions = new CinemaConcessionsService(db, repository, cinemas, audit);
+      return {
+        catalog: cinemaConcessions,
+        routes: [
+          adminConcessionsRoutes(new AdminConcessionsController(concessions)),
+          adminCinemaConcessionsRoutes(new AdminCinemaConcessionsController(cinemaConcessions)),
+        ],
+      };
+    },
   };
 }

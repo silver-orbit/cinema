@@ -1,13 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { ForbiddenException } from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/common/auth';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
 import type { Cinema } from '@/modules/cinemas/model/cinemas.model';
 import type { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
 import type { PublishedLayout } from '@/modules/cinemas/model/layout.model';
+import type { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
 import type {
   ListRoomsParams,
   NewRoom,
@@ -15,10 +11,15 @@ import type {
   RoomStatus,
 } from '@/modules/cinemas/model/rooms.model';
 import type { RoomsRepository } from '@/modules/cinemas/model/rooms.repository';
-import { ROOM_ERROR_CODE } from '@/modules/cinemas/rooms.errors';
+import type { RoomShowtimeUsage } from '@/modules/cinemas/services/cinemas.ports';
 import { RoomsService } from '@/modules/cinemas/services/rooms.service';
-import type { RoomShowtimeUsage } from '@/modules/cinemas/services/showtime-usage';
 import type { ShowtimeUsage } from '@/modules/showtimes';
+import { ForbiddenException } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 const fakeDb = {
@@ -96,7 +97,7 @@ function setup({
       const found = cinemaRows.get(id);
       return found && { ...found };
     },
-    async lockById(_trx, id) {
+    async lockById(id) {
       const found = cinemaRows.get(id);
       return found && { ...found };
     },
@@ -110,7 +111,7 @@ function setup({
       const found = roomRows.get(id);
       return found && { ...found, experiences: [...found.experiences] };
     },
-    async lockById(_trx, id) {
+    async lockById(id) {
       const found = roomRows.get(id);
       return found && { ...found, experiences: [...found.experiences] };
     },
@@ -118,7 +119,7 @@ function setup({
       const items = [...roomRows.values()].filter((r) => r.cinemaId === query.cinemaId);
       return { items, page: query.page, limit: query.limit, total: items.length };
     },
-    async create(_trx, cinemaId, input: NewRoom) {
+    async create(cinemaId, input: NewRoom) {
       for (const existing of roomRows.values()) {
         if (
           existing.cinemaId === cinemaId &&
@@ -136,7 +137,7 @@ function setup({
       roomRows.set(created.id, created);
       return { ...created, experiences: [...created.experiences] };
     },
-    async update(_trx, id, changes) {
+    async update(id, changes) {
       const current = roomRows.get(id)!;
       const nextCode = changes.code ?? current.code;
       const nextStatus = changes.status ?? current.status;
@@ -164,7 +165,7 @@ function setup({
       roomRows.set(id, updated);
       return { ...updated, experiences: [...updated.experiences] };
     },
-    async delete(_trx, id) {
+    async delete(id) {
       if (deleteConstraint) throw pgError('23503', deleteConstraint);
       roomRows.delete(id);
     },
@@ -182,14 +183,11 @@ function setup({
   };
 
   const showtimeUsage: RoomShowtimeUsage = {
-    with() {
-      return showtimeUsage;
-    },
-    async scheduledVersionIds(id) {
+    async scheduledVersionIds(_trx, id) {
       const usage = usages.get(id);
       return usage?.hasRunning || usage?.hasUpcoming ? ['imax-3d'] : [];
     },
-    async byRoomIds(ids) {
+    async byRoomIds(_trx, ids) {
       const result = new Map<string, ShowtimeUsage>();
       for (const id of ids) {
         const usage = usages.get(id);
@@ -208,9 +206,9 @@ function setup({
 
   const service = new RoomsService(
     fakeDb,
-    roomsRepo as unknown as RoomsRepository,
-    cinemasRepo as unknown as CinemasRepository,
-    layouts,
+    transactionRepo(fakeTrx, roomsRepo, ['listByCinema', 'findById']) as unknown as RoomsRepository,
+    transactionRepo(fakeTrx, cinemasRepo, ['findById']) as unknown as CinemasRepository,
+    transactionRepo(fakeTrx, layouts, ['findPublishedByRoomIds']) as unknown as LayoutRepository,
     showtimeUsage,
     {
       async findVersions() {
@@ -238,8 +236,7 @@ describe('RoomsService', () => {
         experiences: ['STANDARD', 'IMAX'],
         supports3D: true,
       },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
 
     expect(created).toMatchObject({
@@ -278,27 +275,25 @@ describe('RoomsService', () => {
       service.create(
         cinemaA.id,
         { code: 'p01', name: 'Dup', experiences: ['STANDARD'], supports3D: false },
-        admin,
-        actor,
+        { auth: admin, actor },
       ),
     ).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.CODE_TAKEN,
+      code: 'ROOM.CODE_TAKEN',
       details: [expect.objectContaining({ field: 'code' })],
     });
 
-    await expect(service.update(otherRoom.id, { code: 'p01' }, admin, actor)).rejects.toMatchObject(
-      {
-        code: ROOM_ERROR_CODE.CODE_TAKEN,
-        details: [expect.objectContaining({ field: 'code' })],
-      },
-    );
+    await expect(
+      service.update(otherRoom.id, { code: 'p01' }, { auth: admin, actor }),
+    ).rejects.toMatchObject({
+      code: 'ROOM.CODE_TAKEN',
+      details: [expect.objectContaining({ field: 'code' })],
+    });
 
     // Different cinema with same code is valid
     const inCinemaB = await service.create(
       cinemaB.id,
       { code: 'p01', name: 'Hall 1', experiences: ['STANDARD'], supports3D: false },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
     expect(inCinemaB.code).toBe('P01');
 
@@ -306,8 +301,7 @@ describe('RoomsService', () => {
     const reused = await service.create(
       cinemaA.id,
       { code: 'p99', name: 'Rebuilt Hall', experiences: ['STANDARD'], supports3D: false },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
     expect(reused.code).toBe('P99');
   });
@@ -333,22 +327,21 @@ describe('RoomsService', () => {
     });
 
     await expect(
-      service.update(noLayoutRoom.id, { status: 'active' }, admin, actor),
+      service.update(noLayoutRoom.id, { status: 'active' }, { auth: admin, actor }),
     ).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.NO_PUBLISHED_LAYOUT,
+      code: 'ROOM.NO_PUBLISHED_LAYOUT',
     });
 
     await expect(
-      service.update(emptyLayoutRoom.id, { status: 'active' }, admin, actor),
+      service.update(emptyLayoutRoom.id, { status: 'active' }, { auth: admin, actor }),
     ).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.EMPTY_LAYOUT,
+      code: 'ROOM.EMPTY_LAYOUT',
     });
 
     const activatedSellable = await service.update(
       readyRoom.id,
       { status: 'active' },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
     expect(activatedSellable.status).toBe('active');
     expect(activatedSellable.sellable).toBe(true);
@@ -357,8 +350,7 @@ describe('RoomsService', () => {
     const activatedNotSellable = await service.update(
       inactiveCinemaRoom.id,
       { status: 'active' },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
     expect(activatedNotSellable.status).toBe('active');
     expect(activatedNotSellable.sellable).toBe(false);
@@ -385,20 +377,20 @@ describe('RoomsService', () => {
     });
 
     await expect(
-      service.update(activeRoom.id, { status: 'inactive' }, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.SCHEDULED });
+      service.update(activeRoom.id, { status: 'inactive' }, { auth: admin, actor }),
+    ).rejects.toMatchObject({ code: 'ROOM.SCHEDULED' });
 
     await expect(
-      service.update(inactiveRoom.id, { status: 'closed' }, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.SCHEDULED });
+      service.update(inactiveRoom.id, { status: 'closed' }, { auth: admin, actor }),
+    ).rejects.toMatchObject({ code: 'ROOM.SCHEDULED' });
 
     await expect(
-      service.update(activeRoom.id, { experiences: ['STANDARD'] }, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.SCHEDULED });
+      service.update(activeRoom.id, { experiences: ['STANDARD'] }, { auth: admin, actor }),
+    ).rejects.toMatchObject({ code: 'ROOM.SCHEDULED' });
 
     await expect(
-      service.update(activeRoom.id, { supports3D: false }, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.SCHEDULED });
+      service.update(activeRoom.id, { supports3D: false }, { auth: admin, actor }),
+    ).rejects.toMatchObject({ code: 'ROOM.SCHEDULED' });
 
     expect(audit.record).not.toHaveBeenCalled();
 
@@ -406,8 +398,7 @@ describe('RoomsService', () => {
     const expanded = await service.update(
       activeRoom.id,
       { name: 'IMAX & 4DX', experiences: ['STANDARD', 'IMAX', '4DX'] },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
     expect(expanded.experiences).toEqual(['STANDARD', 'IMAX', '4DX']);
   });
@@ -431,8 +422,7 @@ describe('RoomsService', () => {
     const updated = await service.update(
       activeRoom.id,
       { experiences: ['STANDARD'], supports3D: false, status: 'inactive' },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
 
     expect(updated.status).toBe('inactive');
@@ -468,22 +458,23 @@ describe('RoomsService', () => {
       service.create(
         closedCinema.id,
         { code: 'P02', name: 'New', experiences: ['STANDARD'], supports3D: false },
-        admin,
-        actor,
+        { auth: admin, actor },
       ),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.CLOSED });
+    ).rejects.toMatchObject({ code: 'ROOM.CLOSED' });
 
     await expect(
-      service.update(draftInClosedCinema.id, { name: 'Edit' }, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.CLOSED });
+      service.update(draftInClosedCinema.id, { name: 'Edit' }, { auth: admin, actor }),
+    ).rejects.toMatchObject({ code: 'ROOM.CLOSED' });
 
-    await expect(service.delete(draftInClosedCinema.id, admin, actor)).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.CLOSED,
+    await expect(
+      service.delete(draftInClosedCinema.id, { auth: admin, actor }),
+    ).rejects.toMatchObject({
+      code: 'ROOM.CLOSED',
     });
 
     await expect(
-      service.update(closedRoom.id, { name: 'Reopen' }, admin, actor),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.CLOSED });
+      service.update(closedRoom.id, { name: 'Reopen' }, { auth: admin, actor }),
+    ).rejects.toMatchObject({ code: 'ROOM.CLOSED' });
   });
 
   it.each<RoomStatus>(['active', 'inactive', 'closed'])(
@@ -493,8 +484,8 @@ describe('RoomsService', () => {
       const room = makeRoom(cinema.id, { status });
       const { service, audit } = setup({ cinemas: [cinema], rooms: [room] });
 
-      await expect(service.delete(room.id, admin, actor)).rejects.toMatchObject({
-        code: ROOM_ERROR_CODE.NOT_DRAFT,
+      await expect(service.delete(room.id, { auth: admin, actor })).rejects.toMatchObject({
+        code: 'ROOM.NOT_DRAFT',
       });
       expect(audit.record).not.toHaveBeenCalled();
     },
@@ -511,8 +502,8 @@ describe('RoomsService', () => {
         deleteConstraint: constraint,
       });
 
-      await expect(service.delete(draft.id, admin, actor)).rejects.toMatchObject({
-        code: ROOM_ERROR_CODE.IN_USE,
+      await expect(service.delete(draft.id, { auth: admin, actor })).rejects.toMatchObject({
+        code: 'ROOM.IN_USE',
       });
       expect(audit.record).not.toHaveBeenCalled();
     },
@@ -531,11 +522,11 @@ describe('RoomsService', () => {
       usages,
     });
 
-    await expect(service.delete(referenced.id, admin, actor)).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.IN_USE,
+    await expect(service.delete(referenced.id, { auth: admin, actor })).rejects.toMatchObject({
+      code: 'ROOM.IN_USE',
     });
 
-    await service.delete(clean.id, admin, actor);
+    await service.delete(clean.id, { auth: admin, actor });
     expect(roomRows.has(clean.id)).toBe(false);
     expect(recordedAudits).toEqual([
       expect.objectContaining({
@@ -582,10 +573,10 @@ describe('RoomsService', () => {
 
     await expect(
       service.list(other.id, { page: 1, limit: 20, sort: ['createdAt:desc'] }, staff),
-    ).rejects.toMatchObject({ code: ROOM_ERROR_CODE.NOT_FOUND });
+    ).rejects.toMatchObject({ code: 'ROOM.NOT_FOUND' });
 
     await expect(service.get(otherRoom.id, staff)).rejects.toMatchObject({
-      code: ROOM_ERROR_CODE.NOT_FOUND,
+      code: 'ROOM.NOT_FOUND',
     });
 
     const customer = makeAuth('customer');

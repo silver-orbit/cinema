@@ -12,7 +12,7 @@ flowchart LR
 
 - Mỗi endpoint khai báo một lần trong `<module>.routes.ts` bằng `route({...})` (`src/common/http/`). Từ khai báo đó, `mountRoutes` dựng [route Express](backend.md#một-request-đi-qua-đâu) và `registerRoutes` sinh path OpenAPI, nên route và spec không lệch nhau. Schema zod của request và response nằm ở `<module>.dto.ts`.
 - `registerRoutes` tự thêm `security` và các response lỗi suy ra được: 400 khi có schema đầu vào, 413 khi có body JSON, 401 khi không `public`, 403 khi cần quyền, 429 cho mọi route (rate limit chung), cùng 500 cho lỗi nội bộ. Lỗi khác (404, 409…) khai báo trong `errors` của route.
-- `npm run openapi:generate` dùng chung `createRouteGroups` với app. Khi sinh spec, handler không chạy. Generator dùng Knex lazy, cấu hình JWT fixture và bộ đếm trong bộ nhớ. Lệnh chạy độc lập với Postgres, Redis và cấu hình runtime.
+- `npm run openapi:generate` dùng chung `composeApi` với app. Khi sinh spec, handler không chạy. Generator dùng Knex lazy, cấu hình JWT fixture và bộ đếm trong bộ nhớ. Lệnh chạy độc lập với Postgres, Redis và cấu hình runtime.
 - Khai báo sai thì app báo lỗi ngay khi khởi động (và khi sinh spec): `defineRoutes` kiểm cú pháp path, route 204 có schema body (hoặc route khác thiếu), tham số trên path không khớp schema `params`; `checkRouteGroups` kiểm trùng route (cùng method và path, bất kể tên tham số) và trùng `operationId` trên toàn API.
 - Import `z` từ `src/openapi/zod.ts` để dùng được `.openapi(...)`. Mô tả trong spec và thông báo lỗi viết tiếng Anh như mọi phần code khác.
 - `access` của route quyết định `security`: `public` không cần token; `optional` là `[{}, { bearerAuth: [] }]` (có hoặc không token); `authenticated` hoặc một quyền (`users:read`) cần `bearerAuth`.
@@ -27,3 +27,9 @@ flowchart LR
 - `orval.config.ts` đọc `../api/openapi.json` và sinh schema zod cùng hook TanStack Query vào `src/api/generated/`.
 - `dev`, `build`, `typecheck` và `test` tự chạy `npm run api:generate` trước, nên không cần commit code sinh ra.
 - Khi backend đổi spec, chỉ cần pull về rồi chạy lại lệnh đang dùng.
+
+## Payment và Notification
+
+[Payment](../../apps/payment/openapi.json) và [Notification](../../apps/notification/openapi.json) có spec OpenAPI 3.1 riêng. Mỗi khai báo route dùng chung cho Express và generator, gồm method, path, scope của service token, schema và status. Spec Payment ghi rõ các endpoint mock chỉ dùng cho development. Orval chỉ đọc spec Core.
+
+Chạy `npm run openapi:generate` và `npm run openapi:lint` trong app tương ứng, không cần kết nối DB hoặc credential. Ở gốc, `npm run openapi:check` sinh lại và so sánh các spec với Git. CI kiểm tra từng app liên quan.

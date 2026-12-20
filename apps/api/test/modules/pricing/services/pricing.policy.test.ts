@@ -1,5 +1,6 @@
+import { type PriceListDetail } from '@/modules/pricing/model/price-lists.model';
+import { calculateSeatPrice } from '@/modules/pricing/services/pricing.policy';
 import { describe, expect, it } from 'vitest';
-import { calculateSeatPrice, type PriceListDetail } from '@/modules/pricing';
 
 const screening = {
   cinemaId: 'A',

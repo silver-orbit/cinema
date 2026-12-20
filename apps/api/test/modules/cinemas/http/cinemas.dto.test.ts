@@ -1,13 +1,13 @@
-import { can } from '@repo/contracts';
-import { describe, expect, it } from 'vitest';
-import type { CinemasController } from '@/modules/cinemas/http/cinemas.controller';
+import type { AdminCinemasController } from '@/modules/cinemas/http/admin-cinemas.controller';
+import { adminCinemasRoutes } from '@/modules/cinemas/http/admin-cinemas.routes';
 import {
   createCinemaBodySchema,
   listCinemasQuerySchema,
   toCinemaAdminDto,
   updateCinemaBodySchema,
 } from '@/modules/cinemas/http/cinemas.dto';
-import { cinemasRoutes } from '@/modules/cinemas/http/cinemas.routes';
+import { can } from '@repo/contracts';
+import { describe, expect, it } from 'vitest';
 
 describe('cinemas.dto', () => {
   it('trims create payload, omits status/unknown keys, and validates slug format', () => {
@@ -112,9 +112,9 @@ describe('cinemas.dto', () => {
   });
 });
 
-describe('cinemasRoutes access control', () => {
+describe('adminCinemasRoutes access control', () => {
   it('restricts write routes to admin (cinemas:manage) and read routes to staff+ (cinemas:read)', () => {
-    const group = cinemasRoutes({} as CinemasController);
+    const [group] = adminCinemasRoutes({} as AdminCinemasController);
     const byOp = new Map(group.routes.map((r) => [r.operationId, r.access]));
 
     expect(byOp.get('listCinemas')).toEqual({ mode: 'authenticated', permission: 'cinemas:read' });

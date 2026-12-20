@@ -1,4 +1,4 @@
-import { RoomException } from '../rooms.errors';
+import { RoomException } from '../cinemas.errors';
 import type { Room, RoomChanges, RoomStatus } from '../model/rooms.model';
 
 /** Draft → active ↔ inactive → closed; closed is terminal. */

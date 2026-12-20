@@ -1,12 +1,12 @@
-import { createHash, randomUUID } from 'node:crypto';
 import {
   ConflictException,
   ServiceUnavailableException,
-  type OtpEmailData,
+  type SendEmailBody,
   type SendEmailDto,
 } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
-import type { UsersRepository } from '@/modules/users';
+import { createHash, randomUUID } from 'node:crypto';
+import type { AuthUsers } from './auth.ports';
 // Direct import to avoid an auth ↔ users cycle through the users barrel.
 import { UserEmailTakenException } from '@/modules/users/users.errors';
 import { AccountBannedException, OtpInvalidException } from '../auth.errors';
@@ -18,11 +18,7 @@ import { hashPassword } from './password';
 
 export type AuthEmailTemplate = 'email-verification' | 'password-reset';
 
-export type AuthEmailInput = {
-  template: AuthEmailTemplate;
-  to: string;
-  data: OtpEmailData;
-  idempotencyKey: string;
+export type AuthEmailInput = Extract<SendEmailBody, { template: AuthEmailTemplate }> & {
   requestId?: string;
 };
 
@@ -66,11 +62,12 @@ function passwordVersion(secretHash: string): string {
 export class RegistrationService {
   constructor(
     private readonly db: Db,
-    private readonly users: UsersRepository,
+    private readonly users: AuthUsers,
     private readonly repository: AuthRepository,
     private readonly auth: AuthService,
     private readonly otp: AuthOtp,
     private readonly mailer: AuthMailer,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   async register({ email, password, fullName, requestId }: RegisterInput): Promise<RegisterResult> {
@@ -108,7 +105,7 @@ export class RegistrationService {
       await users.updateProfile(lockedUser.id, { fullName });
       const lockedIdentity = await repo.lockPasswordIdentity(lockedUser.id);
       if (lockedIdentity) {
-        await repo.updatePasswordHash(lockedIdentity.id, secretHash, new Date());
+        await repo.updatePasswordHash(lockedIdentity.id, secretHash, this.clock());
       } else {
         await repo.createPasswordIdentity(lockedUser.id, secretHash);
       }
@@ -150,7 +147,7 @@ export class RegistrationService {
         throw new OtpInvalidException();
       }
 
-      await users.markEmailVerified(lockedUser.id, new Date());
+      await users.markEmailVerified(lockedUser.id, this.clock());
       return this.auth.createSession(trx, lockedUser.id, { remember: false, client });
     });
   }

@@ -1,27 +1,30 @@
-import { ForbiddenException, UnauthorizedException } from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import type { Role } from '@repo/contracts';
-import type { Knex } from 'knex';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OTP_CODE_PATTERN, OTP_TTL_MINUTES, OtpService } from '@/modules/auth';
+import { OTP_TTL_MINUTES } from '@/modules/auth';
 import {
   OtpAttemptsExceededException,
   OtpInvalidException,
   OtpResendTooSoonException,
 } from '@/modules/auth/auth.errors';
-import type { UsersRepository } from '@/modules/users';
+import { OTP_CODE_PATTERN, OtpService } from '@/modules/auth/services/otp.service';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
 import {
   EmailChangeService,
   type EmailChangeEmailInput,
 } from '@/modules/users/services/email-change.service';
 import { UserEmailTakenException, UserEmailUnchangedException } from '@/modules/users/users.errors';
+import { ForbiddenException, UnauthorizedException } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
+import type { Role } from '@repo/contracts';
 import { makeUser } from '@test/support/factories/users';
 import { createFakeOtpStore } from '@test/support/fakes/otp.store';
+import { transactionRepo } from '@test/support/fakes/transaction';
 import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
 import { TEST_OTP_SECRET } from '@test/support/helpers';
+import type { Knex } from 'knex';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const fakeTrx = {} as Knex.Transaction;
 const fakeDb = {
-  transaction: <T>(fn: (trx: Knex.Transaction) => Promise<T>) => fn({} as Knex.Transaction),
+  transaction: <T>(fn: (trx: Knex.Transaction) => Promise<T>) => fn(fakeTrx),
 } as unknown as Db;
 
 const VERIFIED_AT = new Date('2026-12-01T08:00:00.000Z');
@@ -64,7 +67,7 @@ describe('EmailChangeService', () => {
 
     const service = new EmailChangeService(
       fakeDb,
-      users as unknown as UsersRepository,
+      transactionRepo(fakeTrx, users, ['findById']) as unknown as UsersRepository,
       otp,
       mailer,
     );
@@ -237,9 +240,6 @@ describe('EmailChangeService', () => {
     const { customer, users, otp } = setup();
     const racingUsers = {
       ...users,
-      with() {
-        return racingUsers as unknown as UsersRepository;
-      },
       async updateEmail() {
         throw Object.assign(new Error('duplicate key value violates unique constraint'), {
           code: '23505',
@@ -248,7 +248,7 @@ describe('EmailChangeService', () => {
     };
     const racingService = new EmailChangeService(
       fakeDb,
-      racingUsers as unknown as UsersRepository,
+      transactionRepo(fakeTrx, racingUsers, ['findById']) as unknown as UsersRepository,
       otp,
       { send: async () => undefined },
     );

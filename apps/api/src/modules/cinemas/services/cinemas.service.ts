@@ -1,8 +1,7 @@
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
 import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import { diffChanges, type AuditContext, type AuditWriter } from '@/modules/audit-logs';
+import type { Db } from '@repo/backend/database';
 import { CinemaException, type CinemaErrorCode } from '../cinemas.errors';
 import {
   CINEMA_EDITABLE_FIELDS,
@@ -12,9 +11,8 @@ import {
   type NewCinema,
 } from '../model/cinemas.model';
 import type { CinemasRepository } from '../model/cinemas.repository';
-import type { CinemaEmployees } from './cinema-employees';
 import { assertCinemaTransition, requiresShowtimeCheck } from './cinemas.policy';
-import type { CinemaShowtimeUsage } from './showtime-usage';
+import type { CinemaEmployees, CinemaShowtimeUsage } from './cinemas.ports';
 
 /** Constraint names from the catalog and cinema-scope migrations. */
 const CONSTRAINT_ERRORS = {
@@ -34,13 +32,15 @@ const CONSTRAINT_ERRORS = {
   },
 } as const satisfies ConstraintErrors<CinemaErrorCode>;
 
+const write = constraintTransaction(CONSTRAINT_ERRORS, CinemaException);
+
 export class CinemasService {
   constructor(
     private readonly db: Db,
     private readonly cinemas: CinemasRepository,
     private readonly showtimeUsage: CinemaShowtimeUsage,
     private readonly employees: CinemaEmployees,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
   ) {}
 
   list(query: Omit<ListCinemasParams, 'cinemaId'>, auth: AuthContext) {
@@ -55,8 +55,8 @@ export class CinemasService {
   }
 
   create(input: NewCinema, actor: AuditContext): Promise<Cinema> {
-    return this.write(async (trx) => {
-      const cinema = await this.cinemas.create(trx, input);
+    return write(this.db, async (trx) => {
+      const cinema = await this.cinemas.with(trx).create(input);
       await this.audit.record(trx, {
         ...actor,
         action: 'cinema.create',
@@ -69,8 +69,9 @@ export class CinemasService {
   }
 
   update(id: string, changes: CinemaChanges, actor: AuditContext): Promise<Cinema> {
-    return this.write(async (trx) => {
-      const before = await this.cinemas.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const cinemas = this.cinemas.with(trx);
+      const before = await cinemas.lockById(id);
       if (!before) throw notFound();
 
       if (before.status === 'closed') {
@@ -80,7 +81,7 @@ export class CinemasService {
       if (changes.status !== undefined && changes.status !== before.status) {
         assertCinemaTransition(before.status, changes.status);
         if (requiresShowtimeCheck(before.status, changes.status)) {
-          const usage = (await this.showtimeUsage.with(trx).byCinemaIds([id])).get(id);
+          const usage = (await this.showtimeUsage.byCinemaIds(trx, [id])).get(id);
           if (usage?.hasRunning || usage?.hasUpcoming) {
             throw new CinemaException(
               'CINEMA.SCHEDULED',
@@ -91,7 +92,7 @@ export class CinemasService {
         }
         if (
           changes.status === 'closed' &&
-          (await this.employees.with(trx).assignedCinemaIds([id])).has(id)
+          (await this.employees.assignedCinemaIds(trx, [id])).has(id)
         ) {
           throw new CinemaException(
             'CINEMA.IN_USE',
@@ -101,7 +102,7 @@ export class CinemasService {
         }
       }
 
-      const after = await this.cinemas.update(trx, id, changes);
+      const after = await cinemas.update(id, changes);
 
       const fieldDiff = diffChanges(before, after, CINEMA_EDITABLE_FIELDS);
       if (Object.keys(fieldDiff).length) {
@@ -133,17 +134,18 @@ export class CinemasService {
    * Table-level references are enforced by Postgres ON DELETE RESTRICT and mapped to CINEMA.IN_USE.
    */
   delete(id: string, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
-      const cinema = await this.cinemas.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const cinemas = this.cinemas.with(trx);
+      const cinema = await cinemas.lockById(id);
       if (!cinema) throw notFound();
       if (cinema.status !== 'draft') {
         throw new CinemaException('CINEMA.NOT_DRAFT', 'Only draft cinemas can be deleted');
       }
-      if ((await this.showtimeUsage.with(trx).byCinemaIds([id])).has(id)) {
+      if ((await this.showtimeUsage.byCinemaIds(trx, [id])).has(id)) {
         throw new CinemaException('CINEMA.IN_USE', 'Screenings reference this cinema');
       }
 
-      await this.cinemas.delete(trx, id);
+      await cinemas.delete(id);
       await this.audit.record(trx, {
         ...actor,
         action: 'cinema.delete',
@@ -152,14 +154,6 @@ export class CinemasService {
         changes: diffChanges<Partial<Cinema>>(cinema, {}, ['name', 'slug', 'province']),
       });
     });
-  }
-
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, CinemaException) ?? err;
-    }
   }
 }
 

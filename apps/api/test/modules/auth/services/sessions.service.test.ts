@@ -1,6 +1,3 @@
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CannotRevokeCurrentSessionException,
   SessionNotFoundException,
@@ -8,14 +5,19 @@ import {
 import type { AuthSession } from '@/modules/auth/model/auth.model';
 import type { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { SessionsService } from '@/modules/auth/services/sessions.service';
-import type { UsersRepository } from '@/modules/users';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
+import type { Db } from '@repo/backend/database';
 import { makeSession } from '@test/support/factories/sessions';
 import { makeUser } from '@test/support/factories/users';
 import { createFakeAuthRepository } from '@test/support/fakes/auth.repository';
+import { transactionRepo } from '@test/support/fakes/transaction';
 import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
+import type { Knex } from 'knex';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const fakeTrx = {} as Knex.Transaction;
 const fakeDb = {
-  transaction: <T>(fn: (trx: Knex.Transaction) => Promise<T>) => fn({} as Knex.Transaction),
+  transaction: <T>(fn: (trx: Knex.Transaction) => Promise<T>) => fn(fakeTrx),
 } as unknown as Db;
 
 const NOW = new Date('2026-12-10T12:00:00.000Z');
@@ -28,8 +30,8 @@ function setup(initialSessions: readonly AuthSession[]) {
   const auth = createFakeAuthRepository(initialSessions);
   const service = new SessionsService(
     fakeDb,
-    users as unknown as UsersRepository,
-    auth as unknown as AuthRepository,
+    transactionRepo(fakeTrx, users, []) as unknown as UsersRepository,
+    transactionRepo(fakeTrx, auth, ['listActiveSessions']) as unknown as AuthRepository,
   );
   return { auth, service };
 }

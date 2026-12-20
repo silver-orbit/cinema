@@ -324,3 +324,10 @@ Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vites
 ## Scheduler
 
 `@repo/backend/jobs` xuất `startScheduler(jobs, logger)`, kiểu `JobDefinition` gồm name, intervalMs, run và kiểu `Scheduler` với stop(). Mỗi tên job phải duy nhất. Mỗi chu kỳ chỉ chạy nếu lượt trước đã kết thúc. Scheduler ghi log lỗi và tiếp tục ở chu kỳ sau. Gọi `await scheduler.stop()` trước khi đóng kết nối để chờ các lượt đang chạy. Cơ chế này chỉ ngăn chạy chồng trong cùng process. Từng ứng dụng tự xử lý đồng thời giữa nhiều instance bằng khóa DB.
+
+## Entry cho dịch vụ nội bộ
+
+- `@repo/backend/env` cung cấp schema DB, public key của API và hàm parse env. CLI migrate chỉ cần phần DB.
+- `@repo/backend/internal-http` mount endpoint theo khai báo method, path và scope. `@repo/backend/openapi` dùng cùng khai báo để sinh spec trong môi trường development và CI.
+- `@repo/backend/test-database` chỉ dành cho Vitest. `databaseTests(service, root)` nhận tên app và đường dẫn tuyệt đối tới thư mục app, cung cấp `testDatabase()` và `useTestDb()`. Mỗi file dùng schema ngẫu nhiên và dọn schema khi kết thúc.
+- Contract thanh toán giữ status và DTO liên dịch vụ. Danh sách provider do Payment quản lý.

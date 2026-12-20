@@ -1,14 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import type { Db } from '@repo/backend/database';
-import { OrdersRepository } from '@/modules/orders/model/orders.repository';
-import { GUEST_SESSION_COOKIE } from '@/modules/orders';
+import { GUEST_SESSION_COOKIE } from '@/modules/orders/http/order-session';
 import type { NewOrder } from '@/modules/orders/model/orders.model';
+import { OrdersRepository } from '@/modules/orders/model/orders.repository';
+import { priceBill } from '@/modules/orders/services/bill.policy';
 import {
   guestOwner,
   newBookingCode,
   newGuestSession,
   orderRequestHash,
 } from '@/modules/orders/services/order-identity';
+import type { Db } from '@repo/backend/database';
+import { randomUUID } from 'node:crypto';
 import { createCatalogFixture } from './catalog';
 
 /** Isolated DB fixture shared by order creation, checkout and payment tests. */
@@ -70,17 +71,19 @@ export async function createOrderFixture(db: Db) {
     movieTitle: 'Movie',
     startAt,
     expiresAt: new Date(Date.now() + 300000),
-    seats: [
-      {
-        seatId,
-        layoutId: catalog.layoutId,
-        seatLabel: 'A1',
-        seatTypeCode: 'COUPLE',
-        maxOccupancy: 2,
-        unitAmount: 150000,
-      },
-    ],
-    concessions: [{ concessionId, concessionName: 'Cola', quantity: 2, unitAmount: 30000 }],
+    ...priceBill({
+      seats: [
+        {
+          seatId,
+          layoutId: catalog.layoutId,
+          seatLabel: 'A1',
+          seatTypeCode: 'COUPLE',
+          maxOccupancy: 2,
+          unitAmount: 150000,
+        },
+      ],
+      concessions: [{ concessionId, concessionName: 'Cola', quantity: 2, unitAmount: 30000 }],
+    }),
   };
   return { order, token, input };
 }
@@ -94,9 +97,10 @@ export function guestCookie(token: string) {
 export async function seedCheckout(db: Db, order: NewOrder, status: 'pending' | 'expired') {
   const repo = new OrdersRepository(db);
   return db.transaction(async (trx) => {
-    const existing = await repo.findRetry(trx, order, order.idempotencyKey);
+    const orders = repo.with(trx);
+    const existing = await orders.findRetry(order, order.idempotencyKey);
     if (existing) return existing.id;
-    const created = await repo.create(trx, order);
+    const created = await orders.create(order);
     if (status === 'expired') {
       await trx('orders')
         .where({ id: created.id })
@@ -104,7 +108,7 @@ export async function seedCheckout(db: Db, order: NewOrder, status: 'pending' | 
           created_at: trx.raw("now() - interval '6 minutes'"),
           expires_at: trx.raw("now() - interval '1 minute'"),
         });
-      await repo.expireForShowtime(trx, order.showtimeId);
+      await orders.expireForShowtime(order.showtimeId);
     }
     return created.id;
   });

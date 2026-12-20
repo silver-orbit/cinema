@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
 import { MovieVersionsRepository } from '@/modules/movies/model/movie-versions.repository';
-import { createCatalogFixture } from '@test/support/factories/catalog';
 import { useTestDb } from '@test/support/database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
+import { expect, it } from 'vitest';
 
 const { db } = useTestDb();
 
@@ -16,11 +16,11 @@ it('reads the version and rechecks subtitle changes in the caller transaction', 
     experience: 'STANDARD',
   });
   await db.transaction(async (trx) => {
-    expect((await versions.lockById(trx, versionId, 'share'))?.movieId).toBe(movieId);
+    expect((await versions.with(trx).lockById(versionId, 'share'))?.movieId).toBe(movieId);
     await expect(
       db('movie_versions').where({ id: versionId }).forUpdate().noWait(),
     ).rejects.toMatchObject({ code: '55P03' });
     await trx('movie_versions').where({ id: versionId }).update({ subtitle_language_code: 'vi' });
-    expect((await versions.findById(versionId, trx))?.subtitleLanguageCode).toBe('vi');
+    expect((await versions.with(trx).findById(versionId))?.subtitleLanguageCode).toBe('vi');
   });
 });

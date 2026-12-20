@@ -1,11 +1,13 @@
-import { makeCinemaRow } from '@test/support/factories/cinemas';
-import bcrypt from 'bcrypt';
-import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type User, UsersRepository } from '@/modules/users';
+import { type User } from '@/modules/users';
+import { UsersRepository } from '@/modules/users/model/users.repository';
 import { useTestDb } from '@test/support/database';
+import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
 import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
+import bcrypt from 'bcrypt';
+import type { Knex } from 'knex';
+import request from 'supertest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const PASSWORD = 'correct horse battery';
 const WEB_ORIGIN = 'http://localhost:5173';
@@ -46,6 +48,68 @@ describe('ban and unban', () => {
       .send(body);
   const login = (email: string) =>
     request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
+
+  it.each(['ban', 'refresh'] as const)(
+    'revokes the session when %s obtains the user lock first',
+    async (first) => {
+      const user = await insertUser('customer');
+      const signedIn = await login(user.email).expect(200);
+      const cookie = (signedIn.headers['set-cookie'] as unknown as string[])
+        .map((value) => value.split(';')[0])
+        .join('; ');
+      const refresh = () =>
+        request(app)
+          .post('/api/v1/auth/refresh')
+          .set('origin', WEB_ORIGIN)
+          .set('cookie', cookie)
+          .then((res) => res);
+      const ban = () => post(user.id + '/ban', { reason: 'Spam bookings' });
+      const { lockById, lockForAdminWrite } = UsersRepository.prototype;
+      const refreshLock = vi.spyOn(UsersRepository.prototype, 'lockById');
+      const banLock = vi.spyOn(UsersRepository.prototype, 'lockForAdminWrite');
+      let banning: Promise<request.Response> | undefined;
+      let refreshing: Promise<request.Response> | undefined;
+      try {
+        // Start the competing request only after PostgreSQL has granted the first lock.
+        if (first === 'ban') {
+          banLock.mockImplementationOnce(async function (
+            this: UsersRepository<Knex.Transaction>,
+            ...args
+          ) {
+            const rows = await lockForAdminWrite.call(this, ...args);
+            refreshing = refresh();
+            await vi.waitFor(() => expect(refreshLock).toHaveBeenCalledWith(user.id));
+            return rows;
+          });
+          banning = ban();
+          await banning;
+        } else {
+          refreshLock.mockImplementationOnce(async function (
+            this: UsersRepository<Knex.Transaction>,
+            ...args
+          ) {
+            const row = await lockById.call(this, ...args);
+            banning = ban();
+            await vi.waitFor(() => expect(banLock).toHaveBeenCalledWith(admin.id, user.id, true));
+            return row;
+          });
+          refreshing = refresh();
+          await refreshing;
+        }
+        expect((await banning)?.status).toBe(200);
+        const res = await refreshing;
+        expect(res?.status).toBe(first === 'ban' ? 401 : 200);
+        if (first === 'ban') expect(res?.body.code).toBe('AUTH.INVALID_REFRESH_TOKEN');
+        expect(
+          await db('auth_sessions').where({ user_id: user.id }).pluck('revoked_reason'),
+        ).toEqual(['account_banned']);
+      } finally {
+        await Promise.allSettled([banning, refreshing]);
+        refreshLock.mockRestore();
+        banLock.mockRestore();
+      }
+    },
+  );
 
   it('blocks refresh and login while banned, and allows login after unban', async () => {
     const user = await insertUser('customer');
@@ -96,7 +160,10 @@ describe('ban and unban', () => {
     const updateStatus = UsersRepository.prototype.updateStatus;
     const lockedIds: string[] = [];
     const update = vi.spyOn(UsersRepository.prototype, 'updateStatus');
-    update.mockImplementationOnce(async function (this: UsersRepository, ...args) {
+    update.mockImplementationOnce(async function (
+      this: UsersRepository<Knex.Transaction>,
+      ...args
+    ) {
       for (const id of [admin.id, user.id]) {
         try {
           await db('users').where({ id }).forUpdate().noWait().first('id');

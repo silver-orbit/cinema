@@ -17,9 +17,11 @@ Kiểm tra [health](http://localhost:3002/health). Để xem các mẫu email, c
 
 ## Cấu trúc và kiểm tra
 
-- [src/modules/emails](src/modules/emails) xử lý `POST /api/v1/emails`. Xem [xác thực, payload và retry](../../docs/feature/notification.md).
+- [app.module.ts](src/app.module.ts) nối [HTTP](src/http), [service](src/services) và [repository](src/model) cho `POST /api/v1/emails`. Xem [xác thực, payload và retry](../../docs/feature/notification.md).
 - [src/mail](src/mail) gửi SMTP. [src/jobs](src/jobs) chạy lại các lần gửi lỗi. Đặt `JOBS_ENABLED=false` để tắt scheduler.
 - [src/db](src/db) quản lý schema `notification`. `npm test` dùng repository và mailer giả, không cần PostgreSQL hoặc Mailpit.
 - Chạy `npm run lint`, `npm run typecheck` và `npm run build` trước khi push.
+
+Chạy `npm run test:int` với `TEST_DATABASE_URL` để kiểm tra outbox trên PostgreSQL. [OpenAPI](openapi.json) được sinh bằng `npm run openapi:generate` và kiểm tra bằng `npm run openapi:lint`.
 
 Job retry dùng [scheduler chung](../../packages/backend/README.md#scheduler). Cấu hình riêng của API không ảnh hưởng đến lịch gửi email.

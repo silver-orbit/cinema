@@ -1,7 +1,7 @@
-import { DIMENSIONS, EXPERIENCES, MOVIE_GENRES } from '@repo/contracts';
 import { pageQuerySchema, sortQuerySchema } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
+import { DIMENSIONS, EXPERIENCES, MOVIE_GENRES } from '@repo/contracts';
 import {
   CATALOG_MOVIE_SORT_FIELDS,
   CATALOG_MOVIE_STATUSES,
@@ -15,7 +15,7 @@ import { catalogStatus } from '../services/catalog-movies.policy';
 const noNul = (value: string) => !value.includes('\0');
 const search = z.string().trim().max(100).refine(noNul, 'Must not contain a NUL character');
 
-export const listCatalogMoviesQuery = pageQuerySchema.extend({
+export const listCatalogMoviesQuerySchema = pageQuerySchema.extend({
   q: search.optional().describe('Matches title or original title. Blank lists every movie.'),
   genre: z.enum(MOVIE_GENRES).optional().describe('One genre name. Omit to list every genre.'),
   status: z
@@ -35,13 +35,13 @@ export const listCatalogMoviesQuery = pageQuerySchema.extend({
     'Defaults to releaseDate:asc for coming_soon and releaseDate:desc otherwise.',
   ),
 });
-export type ListCatalogMoviesQuery = z.infer<typeof listCatalogMoviesQuery>;
+export type ListCatalogMoviesQuery = z.infer<typeof listCatalogMoviesQuerySchema>;
 
-export const catalogMovieSuggestionsQuery = z.object({
+export const catalogMovieSuggestionsQuerySchema = z.object({
   q: search.describe('Matches title or original title. Blank returns an empty list.'),
   limit: z.coerce.number().int().min(1).max(10).default(5),
 });
-export type CatalogMovieSuggestionsQuery = z.infer<typeof catalogMovieSuggestionsQuery>;
+export type CatalogMovieSuggestionsQuery = z.infer<typeof catalogMovieSuggestionsQuerySchema>;
 
 const cardFields = {
   id: z.uuid(),
@@ -92,15 +92,21 @@ const movieSuggestionSchema = z
   })
   .openapi('MovieSuggestion');
 
-export const movieCardPageResponse = paginatedResponseSchema(movieCardSchema, 'MovieCardPage');
-export const movieDetailResponse = successResponseSchema(movieDetailSchema, 'MovieDetailResponse');
-export const movieSuggestionsResponse = successResponseSchema(
+export const movieCardPageResponseSchema = paginatedResponseSchema(
+  movieCardSchema,
+  'MovieCardPage',
+);
+export const movieDetailResponseSchema = successResponseSchema(
+  movieDetailSchema,
+  'MovieDetailResponse',
+);
+export const movieSuggestionsResponseSchema = successResponseSchema(
   z.array(movieSuggestionSchema),
   'MovieSuggestionsResponse',
 );
-export type MovieCardPageResponse = z.infer<typeof movieCardPageResponse>;
-export type MovieDetailResponse = z.infer<typeof movieDetailResponse>;
-export type MovieSuggestionsResponse = z.infer<typeof movieSuggestionsResponse>;
+export type MovieCardPageResponse = z.infer<typeof movieCardPageResponseSchema>;
+export type MovieDetailResponse = z.infer<typeof movieDetailResponseSchema>;
+export type MovieSuggestionsResponse = z.infer<typeof movieSuggestionsResponseSchema>;
 
 /** Whitelists the card fields; `today` is the Vietnam date the status is read against. */
 export function toMovieCardDto(movie: CatalogMovieCard, today: string): MovieCardDto {

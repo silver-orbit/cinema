@@ -3,7 +3,7 @@ import nodemailer from 'nodemailer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadEnv } from '@/config';
 import { createMailer, SMTP_TIMEOUT_MS } from '@/mail';
-import { SEND_LEASE_MS } from '@/modules/emails';
+import { SEND_LEASE_MS } from '@/services/emails.policy';
 
 const publicKey = generateKeyPairSync('ed25519')
   .publicKey.export({ type: 'spki', format: 'der' })

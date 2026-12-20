@@ -1,6 +1,6 @@
 import axios, { isAxiosError, type AxiosInstance } from 'axios';
 import { z } from 'zod';
-import { MOVIE_ERROR_CODE, MovieException, type MovieErrorCode } from '../movies.errors';
+import { MovieException, type MovieErrorCode } from '../movies.errors';
 
 /** The only host the client calls; callers pass ids and search text, never URLs. */
 export const TMDB_API_URL = 'https://api.themoviedb.org/3';
@@ -114,7 +114,7 @@ export class TmdbClient {
     params: Record<string, string | number | boolean>,
   ): Promise<z.output<S>> {
     if (!this.http) {
-      throw new MovieException(MOVIE_ERROR_CODE.IMPORT_NOT_CONFIGURED, 'TMDB is not configured');
+      throw new MovieException('MOVIE_IMPORT.NOT_CONFIGURED', 'TMDB is not configured');
     }
 
     let data: unknown;
@@ -127,7 +127,7 @@ export class TmdbClient {
 
     const parsed = schema.safeParse(data);
     if (!parsed.success) {
-      throw importError(MOVIE_ERROR_CODE.IMPORT_BAD_GATEWAY, 'TMDB sent an unexpected response', {
+      throw importError('MOVIE_IMPORT.BAD_GATEWAY', 'TMDB sent an unexpected response', {
         reason: 'invalid_response',
       });
     }
@@ -136,10 +136,10 @@ export class TmdbClient {
 }
 
 const MESSAGES: Partial<Record<MovieErrorCode, string>> = {
-  [MOVIE_ERROR_CODE.IMPORT_NOT_FOUND]: 'Movie not found on TMDB',
-  [MOVIE_ERROR_CODE.IMPORT_UNAVAILABLE]: 'TMDB is unavailable, try again later',
-  [MOVIE_ERROR_CODE.IMPORT_BAD_GATEWAY]: 'TMDB returned an error',
-  [MOVIE_ERROR_CODE.IMPORT_TIMEOUT]: 'TMDB did not answer in time',
+  ['MOVIE_IMPORT.NOT_FOUND']: 'Movie not found on TMDB',
+  ['MOVIE_IMPORT.UNAVAILABLE']: 'TMDB is unavailable, try again later',
+  ['MOVIE_IMPORT.BAD_GATEWAY']: 'TMDB returned an error',
+  ['MOVIE_IMPORT.TIMEOUT']: 'TMDB did not answer in time',
 };
 
 /**
@@ -148,24 +148,22 @@ const MESSAGES: Partial<Record<MovieErrorCode, string>> = {
  */
 function toImportException(error: unknown): MovieException {
   if (!isAxiosError(error)) {
-    return importError(MOVIE_ERROR_CODE.IMPORT_UNAVAILABLE, undefined, { reason: 'unknown' });
+    return importError('MOVIE_IMPORT.UNAVAILABLE', undefined, { reason: 'unknown' });
   }
 
   const status = error.response?.status;
   if (status === undefined) {
     const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
-    return importError(
-      timedOut ? MOVIE_ERROR_CODE.IMPORT_TIMEOUT : MOVIE_ERROR_CODE.IMPORT_UNAVAILABLE,
-      undefined,
-      { reason: error.code ?? 'network' },
-    );
+    return importError(timedOut ? 'MOVIE_IMPORT.TIMEOUT' : 'MOVIE_IMPORT.UNAVAILABLE', undefined, {
+      reason: error.code ?? 'network',
+    });
   }
-  if (status === 404) return importError(MOVIE_ERROR_CODE.IMPORT_NOT_FOUND, undefined, { status });
+  if (status === 404) return importError('MOVIE_IMPORT.NOT_FOUND', undefined, { status });
   if (status === 429 || status === 503) {
-    return importError(MOVIE_ERROR_CODE.IMPORT_UNAVAILABLE, undefined, { status });
+    return importError('MOVIE_IMPORT.UNAVAILABLE', undefined, { status });
   }
   // 401 means our token is wrong, 5xx and the rest are TMDB failures: neither is the caller's fault.
-  return importError(MOVIE_ERROR_CODE.IMPORT_BAD_GATEWAY, undefined, { status });
+  return importError('MOVIE_IMPORT.BAD_GATEWAY', undefined, { status });
 }
 
 function importError(

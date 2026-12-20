@@ -1,7 +1,7 @@
+import type { AccessTokenService } from '@/common/auth';
+import type { User } from '@/modules/users';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import type { AccessTokenService } from '@/common/auth';
-import type { User, UsersRepository } from '@/modules/users';
 import {
   AccountBannedException,
   EmailNotVerifiedException,
@@ -16,6 +16,7 @@ import {
   newSessionExpiry,
   nextIdleExpiry,
 } from './auth.policy';
+import type { AuthUsers } from './auth.ports';
 import { verifyPassword } from './password';
 import { digestRefreshToken, newRefreshToken } from './refresh-token';
 
@@ -46,9 +47,10 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 export class AuthService {
   constructor(
     private readonly db: Db,
-    private readonly users: UsersRepository,
+    private readonly users: AuthUsers,
     private readonly repository: AuthRepository,
     private readonly accessTokens: AccessTokenService,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** Runs bcrypt before taking locks, then checks the same credentials inside the transaction. */
@@ -69,7 +71,7 @@ export class AuthService {
       }
       assertCanSignIn(lockedUser);
 
-      const now = new Date();
+      const now = this.clock();
       await auth.markIdentityUsed(lockedIdentity.id, now);
       return this.openSession(auth, lockedUser, { remember, client }, now);
     });
@@ -91,7 +93,7 @@ export class AuthService {
 
       const storedToken = await auth.lockRefreshToken(digest);
       if (!storedToken || storedToken.sessionId !== session.id) return null;
-      const now = new Date();
+      const now = this.clock();
 
       // Commit the revocation before throwing the HTTP error.
       if (storedToken.consumedAt) {
@@ -126,7 +128,9 @@ export class AuthService {
     await this.db.transaction(async (trx) => {
       const user = await this.users.with(trx).lockById(owner.userId);
       if (!user) return;
-      await this.repository.with(trx).revokeSessionsByIds([owner.sessionId], 'logout', new Date());
+      await this.repository
+        .with(trx)
+        .revokeSessionsByIds([owner.sessionId], 'logout', this.clock());
     });
   }
 
@@ -149,7 +153,7 @@ export class AuthService {
     const user = await this.users.with(trx).lockById(userId);
     if (!user) throw new InvalidCredentialsException();
     assertCanSignIn(user);
-    return this.openSession(this.repository.with(trx), user, options, new Date());
+    return this.openSession(this.repository.with(trx), user, options, this.clock());
   }
 
   async revokeSessions(
@@ -161,12 +165,12 @@ export class AuthService {
     await this.users.with(trx).lockById(userId);
     return this.repository
       .with(trx)
-      .revokeActiveSessionsOf(userId, reason, new Date(), exceptSessionId);
+      .revokeActiveSessionsOf(userId, reason, this.clock(), exceptSessionId);
   }
 
   /** The user row is already locked. */
   private async openSession(
-    auth: AuthRepository,
+    auth: AuthRepository<Knex.Transaction>,
     user: User,
     { remember, client }: CreateSessionOptions,
     now: Date,

@@ -1,5 +1,5 @@
-import { MAX_GRID_ROWS, MAX_GRID_COLS, MAX_LAYOUT_SEATS } from '@repo/contracts';
-import { LayoutException } from '../layout.errors';
+import { MAX_GRID_COLS, MAX_GRID_ROWS, MAX_LAYOUT_SEATS } from '@repo/contracts';
+import { LayoutException } from '../cinemas.errors';
 import type { DraftInput, LabelledSeat } from '../model/layout.model';
 
 function rowName(n: number) {

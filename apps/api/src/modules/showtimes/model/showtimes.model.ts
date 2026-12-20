@@ -37,3 +37,12 @@ export type ListShowtimesParams = {
   movieId?: string;
   status?: ShowtimeStatus;
 };
+
+export type ShowtimeUsage = {
+  hasHistory: boolean;
+  hasRunning: boolean;
+  hasUpcoming: boolean;
+};
+
+/** A business day runs 05:00–05:00 in Vietnam, like the generated `show_date` column. */
+export const BUSINESS_DAY_START_MINUTES = 5 * 60;

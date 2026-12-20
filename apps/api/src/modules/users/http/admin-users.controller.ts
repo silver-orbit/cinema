@@ -1,29 +1,21 @@
+import type { AuthContext } from '@/common/auth';
+import { auditContext } from '@/modules/audit-logs';
 import { PaginatedResponse, SuccessResponse } from '@repo/contracts';
 import type { Request } from 'express';
-import type { AuthContext } from '@/common/auth';
-import type { AuditContext } from '@/modules/audit-logs';
+import type { UserAdminService } from '../services/user-admin.service';
+import type { UsersService } from '../services/users.service';
 import {
   toUserAdminDto,
   type BanUserBody,
-  type ChangeUserRoleBody,
   type ChangeUserCinemaBody,
+  type ChangeUserRoleBody,
   type CreateUserBody,
+  type ListUsersQuery,
   type ResetUserPasswordBody,
   type UpdateUserBody,
-  type ListUsersQuery,
   type UserAdminPageResponse,
   type UserAdminResponse,
 } from './users.dto';
-import type { UserAdminService } from '../services/user-admin.service';
-import type { UsersService } from '../services/users.service';
-
-function auditContext({ userId }: AuthContext, req: Request): AuditContext {
-  return {
-    actorId: userId,
-    ipAddress: req.ip,
-    requestId: req.id ? String(req.id) : undefined,
-  };
-}
 
 export class AdminUsersController {
   constructor(

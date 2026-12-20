@@ -1,9 +1,5 @@
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/common/auth';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
-import { CONCESSION_ERROR_CODE } from '@/modules/concessions/concessions.errors';
 import type {
   CinemaConcession,
   CinemaConcessionOffering,
@@ -15,8 +11,12 @@ import type { ConcessionsRepository } from '@/modules/concessions/model/concessi
 import type {
   ConcessionCinema,
   ConcessionCinemas,
-} from '@/modules/concessions/services/cinema-reader';
+} from '@/modules/concessions/services/cinema-concessions.service';
 import { CinemaConcessionsService } from '@/modules/concessions/services/cinema-concessions.service';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 
@@ -141,7 +141,6 @@ function setup({
 
   const upsertSpy = vi.fn(
     async (
-      _trx: Knex.Transaction,
       cinemaId: string,
       concessionId: string,
       input: UpsertCinemaConcessionInput,
@@ -172,7 +171,7 @@ function setup({
     | 'upsertOffering'
     | 'deleteOffering'
   > = {
-    async lockById(_trx, id, mode = 'update') {
+    async lockById(id, mode = 'update') {
       lockOrder.push(`concession:${id}:${mode}`);
       const found = concessionRows.get(id);
       return found && { ...found };
@@ -227,13 +226,13 @@ function setup({
       const concession = concessionRows.get(concessionId);
       return concession ? toOffering({ ...row }, concession) : undefined;
     },
-    async lockOffering(_trx, cinemaId, concessionId) {
+    async lockOffering(cinemaId, concessionId) {
       lockOrder.push(`offering:${cinemaId}:${concessionId}`);
       const found = offeringRows.get(offeringKey(cinemaId, concessionId));
       return found && { ...found };
     },
     upsertOffering: upsertSpy,
-    async deleteOffering(_trx, cinemaId, concessionId) {
+    async deleteOffering(cinemaId, concessionId) {
       const key = offeringKey(cinemaId, concessionId);
       offeringRows.delete(key);
     },
@@ -249,7 +248,11 @@ function setup({
 
   const service = new CinemaConcessionsService(
     fakeDb,
-    repo as unknown as ConcessionsRepository,
+    transactionRepo(fakeTrx, repo, [
+      'listOfferingsByCinema',
+      'findOffering',
+      'listAvailableByCinema',
+    ]) as unknown as ConcessionsRepository,
     cinemas,
     audit,
   );
@@ -384,12 +387,12 @@ describe('CinemaConcessionsService', () => {
 
         await expect(service.listPublic(CINEMA_ID_1, { page: 1, limit: 20 })).rejects.toMatchObject(
           {
-            code: CONCESSION_ERROR_CODE.NOT_FOUND,
+            code: 'CONCESSION.NOT_FOUND',
           },
         );
         await expect(service.listPublic(CINEMA_ID_2, { page: 1, limit: 20 })).rejects.toMatchObject(
           {
-            code: CONCESSION_ERROR_CODE.NOT_FOUND,
+            code: 'CONCESSION.NOT_FOUND',
           },
         );
       },
@@ -411,11 +414,10 @@ describe('CinemaConcessionsService', () => {
           priceOverride: null,
           ...({ cinemaId: CINEMA_ID_2, effectivePrice: 1 } as Record<string, unknown>),
         } as UpsertCinemaConcessionInput,
-        adminAuth,
-        actor,
+        { auth: adminAuth, actor },
       );
 
-      expect(upsertSpy).toHaveBeenCalledWith(fakeTrx, CINEMA_ID_1, CONCESSION_ID_1, {
+      expect(upsertSpy).toHaveBeenCalledWith(CINEMA_ID_1, CONCESSION_ID_1, {
         active: true,
         priceOverride: null,
       });
@@ -439,8 +441,7 @@ describe('CinemaConcessionsService', () => {
         CINEMA_ID_1,
         CONCESSION_ID_1,
         { active: true, priceOverride: null },
-        adminAuth,
-        actor,
+        { auth: adminAuth, actor },
       );
       expect(offeringRows.size).toBe(1);
       expect(repeated.effectivePrice).toBe(89_000);
@@ -452,8 +453,7 @@ describe('CinemaConcessionsService', () => {
         CINEMA_ID_1,
         CONCESSION_ID_1,
         { active: true, priceOverride: 0 },
-        adminAuth,
-        actor,
+        { auth: adminAuth, actor },
       );
       expect(zeroed.priceOverride).toBe(0);
       expect(zeroed.effectivePrice).toBe(0);
@@ -497,14 +497,13 @@ describe('CinemaConcessionsService', () => {
           CINEMA_ID_1,
           CONCESSION_ID_1,
           { active: false, priceOverride: null },
-          adminAuth,
-          actor,
+          { auth: adminAuth, actor },
         ),
-      ).rejects.toMatchObject({ code: CONCESSION_ERROR_CODE.CINEMA_CLOSED });
+      ).rejects.toMatchObject({ code: 'CONCESSION.CINEMA_CLOSED' });
 
       await expect(
-        service.delete(CINEMA_ID_1, CONCESSION_ID_1, adminAuth, actor),
-      ).rejects.toMatchObject({ code: CONCESSION_ERROR_CODE.CINEMA_CLOSED });
+        service.delete(CINEMA_ID_1, CONCESSION_ID_1, { auth: adminAuth, actor }),
+      ).rejects.toMatchObject({ code: 'CONCESSION.CINEMA_CLOSED' });
 
       expect(audit.record).not.toHaveBeenCalled();
     });
@@ -551,34 +550,32 @@ describe('CinemaConcessionsService', () => {
       // Staff assigned to CINEMA_ID_2 gets 404 when probing CINEMA_ID_1
       await expect(
         service.list(CINEMA_ID_1, { page: 1, limit: 20 }, staffAuth(CINEMA_ID_2)),
-      ).rejects.toMatchObject({ code: CONCESSION_ERROR_CODE.NOT_FOUND });
+      ).rejects.toMatchObject({ code: 'CONCESSION.NOT_FOUND' });
       await expect(
         service.get(CINEMA_ID_1, CONCESSION_ID_1, staffAuth(CINEMA_ID_2)),
-      ).rejects.toMatchObject({ code: CONCESSION_ERROR_CODE.NOT_FOUND });
+      ).rejects.toMatchObject({ code: 'CONCESSION.NOT_FOUND' });
       await expect(
         service.upsert(
           CINEMA_ID_1,
           CONCESSION_ID_1,
           { active: true, priceOverride: null },
-          staffAuth(CINEMA_ID_2),
-          actor,
+          { auth: staffAuth(CINEMA_ID_2), actor },
         ),
-      ).rejects.toMatchObject({ code: CONCESSION_ERROR_CODE.NOT_FOUND });
+      ).rejects.toMatchObject({ code: 'CONCESSION.NOT_FOUND' });
       expect(transactionSpy).not.toHaveBeenCalled();
 
       // Missing concession or missing offering returns 404 CONCESSION.NOT_FOUND
       await expect(service.get(CINEMA_ID_1, CONCESSION_ID_2, adminAuth)).rejects.toMatchObject({
-        code: CONCESSION_ERROR_CODE.NOT_FOUND,
+        code: 'CONCESSION.NOT_FOUND',
       });
       await expect(
         service.upsert(
           CINEMA_ID_1,
           CONCESSION_ID_2,
           { active: true, priceOverride: null },
-          adminAuth,
-          actor,
+          { auth: adminAuth, actor },
         ),
-      ).rejects.toMatchObject({ code: CONCESSION_ERROR_CODE.NOT_FOUND });
+      ).rejects.toMatchObject({ code: 'CONCESSION.NOT_FOUND' });
     });
 
     it('deletes only the cinema offering without deleting the catalog concession', async () => {
@@ -601,7 +598,7 @@ describe('CinemaConcessionsService', () => {
         ],
       });
 
-      await service.delete(CINEMA_ID_1, CONCESSION_ID_1, adminAuth, actor);
+      await service.delete(CINEMA_ID_1, CONCESSION_ID_1, { auth: adminAuth, actor });
 
       expect(offeringRows.has(offeringKey(CINEMA_ID_1, CONCESSION_ID_1))).toBe(false);
       expect(concessionRows.has(CONCESSION_ID_1)).toBe(true);
@@ -621,9 +618,9 @@ describe('CinemaConcessionsService', () => {
 
       // Deleting again returns 404
       await expect(
-        service.delete(CINEMA_ID_1, CONCESSION_ID_1, adminAuth, actor),
+        service.delete(CINEMA_ID_1, CONCESSION_ID_1, { auth: adminAuth, actor }),
       ).rejects.toMatchObject({
-        code: CONCESSION_ERROR_CODE.NOT_FOUND,
+        code: 'CONCESSION.NOT_FOUND',
       });
 
       expect(offeringRows.has(offeringKey(CINEMA_ID_2, CONCESSION_ID_1))).toBe(true);

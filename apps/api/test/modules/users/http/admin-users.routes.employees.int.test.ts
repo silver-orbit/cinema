@@ -1,11 +1,12 @@
+import { AuthRepository } from '@/modules/auth/model/auth.repository';
+import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { makeUserRow } from '@test/support/factories/users';
+import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
+import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthRepository } from '@/modules/auth/model/auth.repository';
-import { useTestDb } from '@test/support/database';
-import { makeUserRow } from '@test/support/factories/users';
-import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
 
 const { db } = useTestDb();
 const cinema = makeCinemaRow();
@@ -117,7 +118,7 @@ describe('employee accounts', () => {
     const lockPasswordIdentity = AuthRepository.prototype.lockPasswordIdentity;
     const lockedIds: string[] = [];
     const probe = vi.spyOn(AuthRepository.prototype, 'lockPasswordIdentity');
-    probe.mockImplementationOnce(async function (this: AuthRepository, ...args) {
+    probe.mockImplementationOnce(async function (this: AuthRepository<Knex.Transaction>, ...args) {
       for (const id of [admin.id, staff.id]) {
         try {
           await db('users').where({ id }).forUpdate().noWait().first('id');

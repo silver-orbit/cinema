@@ -65,3 +65,7 @@ Xem thêm [Docker](docker.md) và [CI](../workflow/ci.md).
 - Đặt `SEED_DEMO_PASSWORD` để tạo bốn tài khoản `demo-<role>@cinema.local` với role là customer, staff, manager hoặc admin. Seed bắp nước cũng dùng biến này. Staging phải dùng mật khẩu riêng. **Không đặt biến này ở production.**
 - Để thử đăng nhập Google, tạo OAuth client loại Web application trong Google Cloud Console. Khi ứng dụng ở trạng thái Testing, thêm email thử vào Test users. Khai báo JavaScript origins `http://localhost:5173` và `http://localhost:8080` nếu chạy Docker. Nút đăng nhập dùng ID token, không cần redirect URI.
 - Dùng cùng Client ID cho `GOOGLE_CLIENT_ID` phía API và `VITE_GOOGLE_CLIENT_ID` phía web. Không đưa client secret vào web. Thiếu Client ID thì nút Google bị vô hiệu hóa và API Google trả 503.
+
+## Thanh toán giả lập
+
+Compose local chọn `mock`, dùng chung public key của API với Notification và mở Payment ở `127.0.0.1:3001`. Khi chạy bằng npm, cấu hình [Payment](../../apps/payment/README.md) theo file mẫu. Xem [hướng dẫn Postman và cURL](../feature/payment.md#thử-tích-hợp) để tạo giao dịch và mô phỏng kết quả.

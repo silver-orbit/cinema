@@ -37,6 +37,15 @@ const service = new UsersService(repository as unknown as UsersRepository);
 await expect(service.get(unknownId)).rejects.toBeInstanceOf(UserNotFoundException);
 ```
 
+Với repository cần `.with(trx)`, dùng [transactionRepo](../../apps/api/test/support/fakes/transaction.ts). Truyền cùng đối tượng transaction mà DB giả đưa cho callback. Chỉ liệt kê các method được gọi ngoài transaction ở tham số thứ ba.
+
+```ts
+const rooms = transactionRepo(fakeTrx, roomsRepo, ['findById', 'listByCinema']);
+expect(rooms.with(fakeTrx)).toBe(roomsRepo);
+```
+
+Fake kiểm tra đúng transaction khi bind. Kiểm tra rollback và cạnh tranh bằng PostgreSQL trong integration test.
+
 Ví dụ [test component web](../../apps/web/test/render.test.tsx) truyền đường dẫn cho router rồi kiểm tra liên kết hiển thị.
 
 ```tsx
@@ -58,3 +67,5 @@ Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dù
 Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt qua env. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
 
 Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần. Test e2e trên trình duyệt để sau.
+
+Test cho client Core nằm trong `test/clients/`. Payment và Notification đặt test theo tầng, ví dụ `test/services/` và `test/http/`. Dùng `@repo/backend/test-database` từ helper của mỗi app để cấp schema PostgreSQL riêng cho từng file integration. Chỉ truyền URL của database test qua `TEST_DATABASE_URL`.

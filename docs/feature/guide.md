@@ -3,9 +3,17 @@
 ## Thêm module backend
 
 1. Tạo thư mục trong `apps/api/src/modules/`. Đặt route, controller và DTO trong `http/`, use case trong `services/`, entity và repository trong `model/`. Xem [cấu trúc module](../architecture/backend.md#cấu-trúc-module) và [module users](../../apps/api/src/modules/users/).
-2. Thêm `<module>.module.ts` với factory `create<Module>Module`. Nối repository, service, controller và hàm khai báo route. Trả `routes` và các thành phần app hoặc module khác cần dùng.
-3. Re-export factory và kiểu module qua `index.ts`. Chỉ export thêm những thành phần cần dùng từ bên ngoài. Xem [quy ước import](../convention/code-style.md#import).
-4. Trong [`app.module.ts`](../../apps/api/src/app.module.ts), gọi factory trong `createRouteGroups` sau các module mà nó cần và đưa `module.routes` vào `routeGroups`. Ví dụ module auth nhận `UsersRepository` khi gọi `createAuthModule`. Nếu module cần dữ liệu của module khác, khai báo [port](../architecture/backend.md#port), tạo phần thực thi trước rồi truyền vào factory, ví dụ `createUsersModule(db, { signInMethods: new SignInMethodsReader(db), ... })`. Nếu có mã lỗi, đăng ký theo [hợp đồng API](../architecture/api-contract.md#exception-trong-code).
+2. Trong `<module>.module.ts`, khai báo `XModuleDeps` cho đầu vào của `wire` và `XModule` cho kết quả gồm `routes: RouteGroup[]` cùng những service module khác cần. Tạo repository trong factory, triển khai adapter ngay trong module cung cấp.
+3. Re-export factory, kiểu module và các hợp đồng dùng bên ngoài qua `index.ts`. Xem [quy ước import](../convention/code-style.md#import).
+4. Trong [composeApi](../../apps/api/src/app.module.ts), tạo factory cùng các module khác rồi gọi `wire` khi đã có đủ dependency. Thêm module đã nối vào danh sách ghép route. Ví dụ với AuditLogs, Users đã cung cấp reader actor ở bước đầu.
+
+```ts
+const users = createUsersModule(db);
+const auditLogs = createAuditLogsModule(db);
+const auditModule = auditLogs.wire({ actors: users.actors });
+const audit = auditModule.writer;
+```
+
 5. Khai báo route và sinh lại spec theo [hướng dẫn thêm endpoint](#thêm-endpoint).
 
 ## Thêm endpoint
@@ -94,9 +102,9 @@ Trong cùng module, service gọi trực tiếp repository. Với dữ liệu c�
 | `PriceListsRepository` | `findById`, `lockById`, `findDetailById`, `findEffective`, `list`, `create`, `update`, `replaceComponents`, `delete` | #108 tính giá, #118 cấu hình bảng giá |
 | `ConcessionsRepository` | `findById`, `lockById`, `findAvailableByCinema` | #125 danh mục, #126 bán theo rạp |
 
-Các hàm đọc nhận transaction ở tham số cuối, ví dụ `findById(id, trx)`, `findPublishedByRoomIds(ids, trx)`, `findDetailById(id, trx)` và `findEffective(cinemaId, showDate, trx)`. Khi bỏ qua `trx`, phương thức dùng kết nối truyền vào constructor. `lockById(trx, id)` mặc định dùng `FOR UPDATE`. Dùng `'share'` khi cần giữ dữ liệu ổn định cho các bước đọc tiếp theo. Cả hai trả về `undefined` khi thiếu dòng.
+Đọc độc lập qua repository nhận kết nối ở constructor. Bên trong transaction, service lấy `const rooms = this.rooms.with(trx)` rồi dùng `rooms.findById(id)` hoặc `rooms.lockById(id)`. Khóa mặc định là `FOR UPDATE`. Dùng `rooms.lockById(id, 'share')` khi cần giữ dữ liệu ổn định trong lúc đọc. Cả hai trả về `undefined` khi thiếu dòng.
 
-Khi đọc lịch sử (#122), truyền cùng `trx` ở cuối `find`, `findById`, `countSeats` và `detail` nếu cần đọc dữ liệu trong transaction. `findById` dùng cùng kết nối cho cả layout và ghế. Tạo `new LayoutRepository(trx)` để lưu hoặc publish trong cùng transaction với audit.
+Với lịch sử layout, dùng `const layouts = this.layouts.with(trx)` cho cả header và chi tiết ghế. Khi lưu hoặc publish, ghi audit trong cùng transaction. Với Pricing, dùng `this.priceLists.with(trx).findEffective(cinemaId, showDate)`.
 
 ### Reader cho các module
 
@@ -104,7 +112,7 @@ Khi chuyển rạp sang `closed` (#119), khóa dòng rạp bằng `FOR UPDATE`, 
 
 `CinemasRepository` thực thi port `AssignmentCinemas` của `users`. Khi phân rạp, `lockAssignable(trx, ids)` khóa chia sẻ các rạp chưa đóng theo thứ tự ID. Các route có permission kiểm tra lại phiên, vai trò và phạm vi qua [middleware vận hành](auth.md#áp-dụng-cho-route-vận-hành).
 
-Khi triển khai CRUD, truyền `new ShowtimeUsageReader(db)` cho các service kiểm tra lịch qua port tương ứng. Khi ghi, gọi `.with(trx)` sau khi khóa tài nguyên. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
+Khi triển khai CRUD, truyền `showtimes.usage` cho các service kiểm tra lịch qua port tương ứng. Khi ghi, truyền transaction hiện tại ở tham số đầu của reader sau khi khóa tài nguyên. Thứ tự khóa dùng chung là rạp → phòng → layout → phim → phiên bản → suất, sắp ID tăng dần trong mỗi nhóm. Đọc lại điều kiện khi đã giữ khóa.
 
 - `LayoutRepository.findPublishedByRoomIds(ids)` trả Map theo phòng, gồm layoutId, version, số ghế dùng được và tổng sức chứa. Phòng thiếu bản published vắng mặt trong Map. #120 cần kiểm cả số ghế khi kích hoạt phòng.
 - `showtimeUsage.byCinemaIds/byRoomIds/byMovieIds/byVersionIds` trả Map theo ID tài nguyên. Có key nghĩa là đã có suất tham chiếu và cần bảo vệ khi xóa. `hasHistory` gồm suất đã kết thúc, đã hủy hoặc draft đã qua giờ bắt đầu, `hasRunning` là suất published đang chiếu, `hasUpcoming` gồm cả draft tương lai chưa hủy. Các cờ có thể cùng đúng với các suất khác nhau. Dùng hai cờ cuối khi kiểm tra ngừng hoạt động.
@@ -118,8 +126,8 @@ Khi triển khai CRUD, truyền `new ShowtimeUsageReader(db)` cho các service k
 Ví dụ trong transaction của service phòng, sau khi đã khóa phòng và kiểm tra quyền, dùng cùng transaction cho cả hai truy vấn.
 
 ```ts
-const usage = await this.showtimeUsage.with(trx).byRoomIds([roomId]);
-const layout = (await this.layouts.findPublishedByRoomIds([roomId], trx)).get(roomId);
+const usage = await this.showtimeUsage.byRoomIds(trx, [roomId]);
+const layout = (await this.layouts.with(trx).findPublishedByRoomIds([roomId])).get(roomId);
 const referenced = usage.has(roomId);
 const usable = (layout?.seatCount ?? 0) > 0;
 ```

@@ -1,13 +1,13 @@
-import { createHash } from 'node:crypto';
+import { AccessTokenService } from '@/common/auth';
+import { REFRESH_COOKIE } from '@/modules/auth';
+import { UsersRepository } from '@/modules/users/model/users.repository';
+import { useTestDb } from '@test/support/database';
+import { createTestApp, testConfig } from '@test/support/helpers';
 import bcrypt from 'bcrypt';
+import { createHash } from 'node:crypto';
 import { pino, type Logger } from 'pino';
 import request from 'supertest';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { AccessTokenService } from '@/common/auth';
-import { REFRESH_COOKIE } from '@/modules/auth';
-import { UsersRepository } from '@/modules/users';
-import { useTestDb } from '@test/support/database';
-import { createTestApp, testConfig } from '@test/support/helpers';
 
 const PASSWORD = 'correct horse battery';
 const EMAIL = 'an@example.com';

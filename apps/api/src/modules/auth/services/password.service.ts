@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import type { PasswordCredentials } from '@/modules/users';
 import { UnauthorizedException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import type { PasswordCredentials, UsersRepository } from '@/modules/users';
+import { randomUUID } from 'node:crypto';
 import {
   CurrentPasswordInvalidException,
   OtpInvalidException,
@@ -11,6 +11,7 @@ import {
   PasswordUnchangedException,
 } from '../auth.errors';
 import type { AuthRepository } from '../model/auth.repository';
+import type { AuthUsers } from './auth.ports';
 import type { AuthService } from './auth.service';
 import { hashPassword, verifyPassword } from './password';
 import type { AuthMailer, AuthOtp } from './registration.service';
@@ -46,11 +47,12 @@ export type ResetPasswordInput = {
 export class PasswordService implements PasswordCredentials {
   constructor(
     private readonly db: Db,
-    private readonly users: UsersRepository,
+    private readonly users: AuthUsers,
     private readonly repository: AuthRepository,
     private readonly auth: AuthService,
     private readonly otp: AuthOtp,
     private readonly mailer: AuthMailer,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   async getOptions(userId: string): Promise<PasswordOptionsResult> {
@@ -88,7 +90,7 @@ export class PasswordService implements PasswordCredentials {
         throw new CurrentPasswordInvalidException();
       }
 
-      await repo.updatePasswordHash(lockedIdentity.id, nextHash, new Date());
+      await repo.updatePasswordHash(lockedIdentity.id, nextHash, this.clock());
       await this.auth.revokeSessions(trx, lockedUser.id, 'password_changed', {
         exceptSessionId: sessionId,
       });
@@ -148,7 +150,7 @@ export class PasswordService implements PasswordCredentials {
       await this.setPasswordHash(trx, lockedUser.id, secretHash);
 
       if (lockedUser.emailVerifiedAt === null) {
-        await users.markEmailVerified(lockedUser.id, new Date());
+        await users.markEmailVerified(lockedUser.id, this.clock());
       }
 
       await this.auth.revokeSessions(trx, lockedUser.id, 'password_reset');
@@ -163,7 +165,7 @@ export class PasswordService implements PasswordCredentials {
   async setPasswordHash(trx: Knex.Transaction, userId: string, secretHash: string): Promise<void> {
     const repo = this.repository.with(trx);
     const identity = await repo.lockPasswordIdentity(userId);
-    if (identity) await repo.updatePasswordHash(identity.id, secretHash, new Date());
+    if (identity) await repo.updatePasswordHash(identity.id, secretHash, this.clock());
     else await repo.createPasswordIdentity(userId, secretHash);
   }
 }

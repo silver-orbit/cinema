@@ -1,25 +1,22 @@
-import { randomUUID } from 'node:crypto';
-import {
-  GatewayTimeoutException,
-  MAX_PAYMENT_AMOUNT_VND,
-  PAYMENT_ERROR_CODE,
-  ServiceCallException,
-} from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { describe, expect, it, vi } from 'vitest';
 import type {
   ConfirmOrderPaymentWindow,
   Order,
   OrderDetail,
   OrderOwner,
+  PricedBill,
 } from '@/modules/orders/model/orders.model';
 import type { OrdersRepository } from '@/modules/orders/model/orders.repository';
-import { OrderException, OrderNotFoundException } from '@/modules/orders/orders.errors';
+import { OrderNotFoundException } from '@/modules/orders/orders.errors';
 import { OrderPaymentService } from '@/modules/orders/services/order-payment.service';
-import type { OrderPaymentRequest, OrderPayments } from '@/modules/orders/services/order-ports';
 import type { OrderSelectionService } from '@/modules/orders/services/order-selection.service';
+import type { OrderPaymentRequest, OrderPayments } from '@/modules/orders/services/orders.ports';
 import { ShowtimeException, type Showtime } from '@/modules/showtimes';
+import { GatewayTimeoutException, MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 
 const baseNow = new Date('2026-12-20T10:00:00.000Z');
 const minutesFromNow = (minutes: number) => new Date(baseNow.getTime() + minutes * 60_000);
@@ -118,6 +115,7 @@ function createHarness(options?: {
   quotedSeats?: OrderDetail['seats'];
   quotedConcessions?: OrderDetail['concessions'];
 }) {
+  const trx = {} as Knex.Transaction;
   let inTransaction = false;
   let currentNow = options?.now ?? baseNow;
   let stored = options?.initialOrder ?? makeOrderDetail();
@@ -128,7 +126,7 @@ function createHarness(options?: {
     transaction: vi.fn(async <T>(fn: (trx: Knex.Transaction) => Promise<T>) => {
       inTransaction = true;
       try {
-        return await fn({} as Knex.Transaction);
+        return await fn(trx);
       } finally {
         inTransaction = false;
       }
@@ -139,30 +137,22 @@ function createHarness(options?: {
 
   const orders = {
     now: vi.fn(async () => currentNow),
-    findOwnedInTrx: vi.fn(async (_trx: Knex.Transaction, id: string, caller: OrderOwner) => {
+    findOwned: vi.fn(async (id: string, caller: OrderOwner) => {
       if (id !== stored.id || caller.userId !== stored.userId) return undefined;
       return stored;
     }),
-    lockOwnedDetail: vi.fn(async (_trx: Knex.Transaction, id: string, caller: OrderOwner) => {
+    lockOwnedDetail: vi.fn(async (id: string, caller: OrderOwner) => {
       const target = lockedOverride ?? stored;
       if (id !== target.id || caller.userId !== target.userId) return undefined;
       stored = target;
       return stored;
     }),
-    updateBill: vi.fn(
-      async (
-        _trx: Knex.Transaction,
-        current: OrderDetail,
-        lines: Pick<OrderDetail, 'seats' | 'concessions'>,
-        totalAmount: number,
-      ) => {
-        stored = { ...current, ...lines, totalAmount, version: current.version + 1 };
-        return stored;
-      },
-    ),
+    updateBill: vi.fn(async (current: OrderDetail, bill: PricedBill) => {
+      stored = { ...current, ...bill, version: current.version + 1 };
+      return stored;
+    }),
     confirmPending: vi.fn(
       async (
-        _trx: Knex.Transaction,
         id: string,
         _caller: OrderOwner,
         version: number,
@@ -184,7 +174,7 @@ function createHarness(options?: {
         return stored;
       },
     ),
-  } as unknown as OrdersRepository;
+  };
 
   const selection = {
     lockScreening: vi.fn(async () => ({
@@ -192,16 +182,16 @@ function createHarness(options?: {
       venue: { cinemaName: stored.cinemaName, roomName: stored.roomName },
       movieTitle: stored.movieTitle,
       dimension: '2D' as const,
-      experience: 'standard' as const,
+      experience: 'STANDARD' as const,
     })),
     quote: vi.fn(async () => ({
       seats: options?.quotedSeats ?? stored.seats,
       concessions: options?.quotedConcessions ?? stored.concessions,
     })),
-  } as unknown as OrderSelectionService;
+  };
 
   const paymentCalls: { input: OrderPaymentRequest; duringTransaction: boolean }[] = [];
-  const createLink = vi.fn(async (input: OrderPaymentRequest) => {
+  const createLink = vi.fn<OrderPayments['createLink']>(async (input) => {
     paymentCalls.push({ input, duringTransaction: inTransaction });
     return {
       paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
@@ -211,7 +201,12 @@ function createHarness(options?: {
   });
   const payments: OrderPayments = { createLink };
 
-  const service = new OrderPaymentService(db, orders, selection, payments);
+  const service = new OrderPaymentService(
+    db,
+    transactionRepo(trx, orders) as unknown as OrdersRepository,
+    selection as unknown as OrderSelectionService,
+    payments,
+  );
 
   return {
     service,
@@ -267,7 +262,7 @@ describe('OrderPaymentService', () => {
         input: {
           orderId: saved.id,
           amount: 210_000,
-          expiresAt: minutesFromNow(3).toISOString(),
+          expiresAt: minutesFromNow(3),
           requestId: 'req-confirm-1',
         },
       },
@@ -275,7 +270,7 @@ describe('OrderPaymentService', () => {
     expect(result).toEqual({
       paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
       checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
-      paymentExpiresAt: minutesFromNow(3).toISOString(),
+      paymentExpiresAt: minutesFromNow(3),
     });
   });
 
@@ -297,8 +292,8 @@ describe('OrderPaymentService', () => {
     const result = await harness.service.confirm(owner, confirmedOrder.id, 1);
 
     expect(harness.confirmCalls).toHaveLength(0);
-    expect(harness.paymentCalls[0]?.input.expiresAt).toBe(minutesFromNow(5).toISOString());
-    expect(result.paymentExpiresAt).toBe(minutesFromNow(5).toISOString());
+    expect(harness.paymentCalls[0]?.input.expiresAt).toEqual(minutesFromNow(5));
+    expect(result.paymentExpiresAt).toEqual(minutesFromNow(5));
   });
 
   it('allows retries after an upstream timeout with either the previous pending version or confirmed version without extending time', async () => {
@@ -321,8 +316,8 @@ describe('OrderPaymentService', () => {
     const retryWithNewVersion = await harness.service.confirm(owner, harness.getStored().id, 2);
 
     expect(harness.confirmCalls).toHaveLength(1);
-    expect(retryWithOldVersion.paymentExpiresAt).toBe(committedWindow.toISOString());
-    expect(retryWithNewVersion.paymentExpiresAt).toBe(committedWindow.toISOString());
+    expect(retryWithOldVersion.paymentExpiresAt).toEqual(committedWindow);
+    expect(retryWithNewVersion.paymentExpiresAt).toEqual(committedWindow);
   });
 
   it('rejects opening a link once in the 1-minute reconciliation window', async () => {
@@ -434,20 +429,22 @@ describe('OrderPaymentService', () => {
     ).rejects.toMatchObject({ code: 'ORDER.SALES_CLOSED' });
 
     const upstreamExpiredHarness = createHarness();
-    upstreamExpiredHarness.createLink.mockRejectedValueOnce(
-      new ServiceCallException(
-        409,
-        {
-          success: false,
-          code: PAYMENT_ERROR_CODE.ORDER_EXPIRED,
-          message: 'Expired',
-          timestamp: baseNow.toISOString(),
-        },
-        new Error('upstream'),
-      ),
-    );
+    upstreamExpiredHarness.createLink.mockResolvedValueOnce({ status: 'expired' });
     await expect(
       upstreamExpiredHarness.service.confirm(owner, upstreamExpiredHarness.getStored().id, 1),
-    ).rejects.toEqual(expect.any(OrderException));
+    ).rejects.toMatchObject({ code: 'ORDER.PAYMENT_EXPIRED' });
+  });
+
+  it('keeps the committed payment window on an upstream amount conflict', async () => {
+    const h = createHarness();
+    h.createLink.mockResolvedValueOnce({ status: 'amount_mismatch' });
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({
+      code: 'ORDER.INVALID_STATUS',
+    });
+    const saved = h.getStored();
+    expect(saved.status).toBe('pending_payment');
+    const result = await h.service.confirm(owner, saved.id, 1);
+    expect(result.paymentExpiresAt).toEqual(saved.paymentExpiresAt);
+    expect(h.confirmCalls).toHaveLength(1);
   });
 });

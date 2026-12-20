@@ -4,7 +4,7 @@ import { isSessionActive } from '@/modules/auth/services/auth.policy';
 
 export type FakeAuthRepository = Pick<
   AuthRepository,
-  'with' | 'listActiveSessions' | 'lockSession' | 'revokeSessionsByIds'
+  'listActiveSessions' | 'lockSession' | 'revokeSessionsByIds'
 > & {
   getSession(id: string): AuthSession | undefined;
 };
@@ -15,10 +15,6 @@ export function createFakeAuthRepository(
   const sessions = initialSessions.map((session) => ({ ...session }));
 
   const repo: FakeAuthRepository = {
-    with() {
-      return repo as unknown as AuthRepository;
-    },
-
     async listActiveSessions(userId, now, order = 'asc') {
       const direction = order === 'asc' ? 1 : -1;
       return sessions

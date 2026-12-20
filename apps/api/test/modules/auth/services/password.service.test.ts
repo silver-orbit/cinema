@@ -1,10 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import { ServiceUnavailableException, UnauthorizedException } from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import bcrypt from 'bcrypt';
-import type { Knex } from 'knex';
-import request from 'supertest';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_ERROR_CODE,
   CurrentPasswordInvalidException,
@@ -24,10 +17,18 @@ import type { AuthService } from '@/modules/auth/services/auth.service';
 import { verifyPassword } from '@/modules/auth/services/password';
 import { PasswordService } from '@/modules/auth/services/password.service';
 import type { AuthMailer, AuthOtp } from '@/modules/auth/services/registration.service';
-import type { UsersRepository } from '@/modules/users';
+import type { UsersRepository } from '@/modules/users/model/users.repository';
+import { ServiceUnavailableException, UnauthorizedException } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
 import { makeUser } from '@test/support/factories/users';
+import { transactionRepo } from '@test/support/fakes/transaction';
 import { createFakeUsersRepository } from '@test/support/fakes/users.repository';
 import { bearer, createTestApp } from '@test/support/helpers';
+import bcrypt from 'bcrypt';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const OLD_PASSWORD = 'old-password-123';
 const NEW_PASSWORD = 'new-password-456';
@@ -50,19 +51,12 @@ function createFakePasswordRepo(initial: AuthIdentity | undefined) {
 
   const repo: Pick<
     AuthRepository,
-    | 'with'
-    | 'findIdentity'
-    | 'lockPasswordIdentity'
-    | 'createPasswordIdentity'
-    | 'updatePasswordHash'
+    'findIdentity' | 'lockPasswordIdentity' | 'createPasswordIdentity' | 'updatePasswordHash'
   > & {
     current(): AuthIdentity | undefined;
     onLock(hook: () => void): void;
     set(next: AuthIdentity | undefined): void;
   } = {
-    with() {
-      return repo as unknown as AuthRepository;
-    },
     async findIdentity(userId, provider) {
       if (!stored || stored.userId !== userId || stored.provider !== provider) return undefined;
       return { ...stored };
@@ -131,8 +125,8 @@ function setup({
   };
   const service = new PasswordService(
     fakeDb,
-    users as unknown as UsersRepository,
-    repo as unknown as AuthRepository,
+    transactionRepo(fakeTrx, users, ['findByEmail']) as unknown as UsersRepository,
+    transactionRepo(fakeTrx, repo, ['findIdentity']) as unknown as AuthRepository,
     auth,
     otp as unknown as AuthOtp,
     mailer as unknown as AuthMailer,
@@ -259,8 +253,8 @@ describe('PasswordService', () => {
     const revokeSessions = vi.fn();
     const service = new PasswordService(
       fakeDb,
-      users as unknown as UsersRepository,
-      repo as unknown as AuthRepository,
+      transactionRepo(fakeTrx, users, ['findByEmail']) as unknown as UsersRepository,
+      transactionRepo(fakeTrx, repo, ['findIdentity']) as unknown as AuthRepository,
       { revokeSessions } as unknown as AuthService,
       { issueCode: vi.fn(), verifyCode: vi.fn(), ttlMinutes: 10 } as unknown as AuthOtp,
       { send: vi.fn() } as unknown as AuthMailer,

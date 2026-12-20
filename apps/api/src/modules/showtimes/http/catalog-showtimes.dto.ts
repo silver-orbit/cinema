@@ -1,17 +1,21 @@
-import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { pageQuerySchema } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
+import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import type { CatalogShowtime } from '../services/catalog-showtimes.service';
-import { businessMinute } from '../services/catalog.policy';
-import { isOnSale, SCREENING_PHASES, screeningPhase } from '../services/schedule.policy';
+import {
+  businessMinute,
+  isOnSale,
+  SCREENING_PHASES,
+  screeningPhase,
+} from '../services/schedule.policy';
 
 const localTime = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM in Vietnam time')
   .openapi({ type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', example: '18:00' });
 
-export const listCatalogShowtimesQuery = pageQuerySchema
+export const listCatalogShowtimesQuerySchema = pageQuerySchema
   .extend({
     movieId: z.uuid().toLowerCase().optional(),
     cinemaId: z.uuid().toLowerCase().optional(),
@@ -40,7 +44,7 @@ export const listCatalogShowtimesQuery = pageQuerySchema
       businessMinute(timeFrom) < businessMinute(timeTo, true),
     { message: 'timeFrom must come before timeTo within the business day', path: ['timeTo'] },
   );
-export type ListCatalogShowtimesQuery = z.infer<typeof listCatalogShowtimesQuery>;
+export type ListCatalogShowtimesQuery = z.infer<typeof listCatalogShowtimesQuerySchema>;
 
 const timestamp = z.iso.datetime();
 const showtimePublicSchema = z
@@ -74,11 +78,11 @@ const showtimePublicSchema = z
   .openapi('ShowtimePublic');
 type ShowtimePublicDto = z.infer<typeof showtimePublicSchema>;
 
-export const catalogShowtimeResponse = successResponseSchema(
+export const catalogShowtimeResponseSchema = successResponseSchema(
   showtimePublicSchema,
   'ShowtimePublicResponse',
 );
-export const catalogShowtimePageResponse = paginatedResponseSchema(
+export const catalogShowtimePageResponseSchema = paginatedResponseSchema(
   showtimePublicSchema,
   'ShowtimePublicPage',
 );
@@ -100,3 +104,6 @@ export function toShowtimePublicDto(s: CatalogShowtime, now: Date): ShowtimePubl
     version: s.version,
   };
 }
+
+export type CatalogShowtimeResponse = z.infer<typeof catalogShowtimeResponseSchema>;
+export type CatalogShowtimePageResponse = z.infer<typeof catalogShowtimePageResponseSchema>;

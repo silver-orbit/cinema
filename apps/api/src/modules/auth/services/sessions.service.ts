@@ -1,9 +1,9 @@
 import type { Db } from '@repo/backend/database';
-import type { UsersRepository } from '@/modules/users';
 import { CannotRevokeCurrentSessionException, SessionNotFoundException } from '../auth.errors';
 import type { AuthSession } from '../model/auth.model';
 import type { AuthRepository } from '../model/auth.repository';
 import { isSessionActive } from './auth.policy';
+import type { AuthUsers } from './auth.ports';
 
 export type RevokeSessionInput = {
   userId: string;
@@ -15,13 +15,14 @@ export type RevokeSessionInput = {
 export class SessionsService {
   constructor(
     private readonly db: Db,
-    private readonly users: UsersRepository,
+    private readonly users: AuthUsers,
     private readonly repository: AuthRepository,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** Returns active sessions of the caller, newest refresh first. */
   async list(userId: string): Promise<AuthSession[]> {
-    return this.repository.listActiveSessions(userId, new Date(), 'desc');
+    return this.repository.listActiveSessions(userId, this.clock(), 'desc');
   }
 
   /** Revokes one active session belonging to the caller (never the current session). */
@@ -34,7 +35,7 @@ export class SessionsService {
 
       const auth = this.repository.with(trx);
       const session = await auth.lockSession(sessionId);
-      const now = new Date();
+      const now = this.clock();
       if (!session || session.userId !== user.id || !isSessionActive(session, now)) {
         throw new SessionNotFoundException();
       }

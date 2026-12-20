@@ -43,11 +43,15 @@ export type LockedSeatParents = {
   layoutStatus: LayoutStatus;
 };
 
-export class SeatsRepository {
-  constructor(private readonly db: Db) {}
+export class SeatsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  findWithScope(id: string, db: Db = this.db): Promise<SeatWithScope | undefined> {
-    return db('seats as s')
+  with(trx: Knex.Transaction) {
+    return new SeatsRepository(trx);
+  }
+
+  findWithScope(id: string): Promise<SeatWithScope | undefined> {
+    return this.db('seats as s')
       .join('seat_types as t', 't.code', 's.seat_type_code')
       .join('room_layouts as l', 'l.id', 's.layout_id')
       .join('rooms as r', 'r.id', 'l.room_id')
@@ -58,22 +62,22 @@ export class SeatsRepository {
 
   /** Locks cinema -> room -> layout in shared parent-to-child order. */
   async lockParents(
-    trx: Knex.Transaction,
+    this: SeatsRepository<Knex.Transaction>,
     ids: { cinemaId: string; roomId: string; layoutId: string },
   ): Promise<LockedSeatParents | undefined> {
-    const cinema = await trx('cinemas')
+    const cinema = await this.db('cinemas')
       .where({ id: ids.cinemaId })
       .forShare()
       .first<{ status: CinemaStatus } | undefined>('status');
     if (!cinema) return undefined;
 
-    const room = await trx('rooms')
+    const room = await this.db('rooms')
       .where({ id: ids.roomId, cinema_id: ids.cinemaId })
       .forShare()
       .first<{ status: RoomStatus } | undefined>('status');
     if (!room) return undefined;
 
-    const layout = await trx('room_layouts')
+    const layout = await this.db('room_layouts')
       .where({ id: ids.layoutId, room_id: ids.roomId })
       .forShare()
       .first<{ status: LayoutStatus } | undefined>('status');
@@ -86,14 +90,18 @@ export class SeatsRepository {
     };
   }
 
-  lockById(trx: Knex.Transaction, id: string): Promise<Seat | undefined> {
-    return trx('seats').where({ id }).forUpdate().first<Seat | undefined>(seatColumns);
+  lockById(this: SeatsRepository<Knex.Transaction>, id: string): Promise<Seat | undefined> {
+    return this.db('seats').where({ id }).forUpdate().first<Seat | undefined>(seatColumns);
   }
 
-  async updateStatus(trx: Knex.Transaction, id: string, status: SeatStatus): Promise<Seat> {
-    const [row] = await trx('seats')
+  async updateStatus(
+    this: SeatsRepository<Knex.Transaction>,
+    id: string,
+    status: SeatStatus,
+  ): Promise<Seat> {
+    const [row] = await this.db('seats')
       .where({ id })
-      .update({ status, updated_at: trx.fn.now() })
+      .update({ status, updated_at: this.db.fn.now() })
       .returning<Seat[]>(seatColumns);
     return row!;
   }

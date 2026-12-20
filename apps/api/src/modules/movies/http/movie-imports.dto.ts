@@ -1,6 +1,6 @@
-import { MOVIE_GENRES } from '@repo/contracts';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
+import { MOVIE_GENRES } from '@repo/contracts';
 import { TMDB_LANGUAGES, TMDB_MAX_PAGE } from '../model/tmdb.client';
 import type { TmdbMovieDraft, TmdbMovieSummary } from '../services/movie-imports.service';
 
@@ -9,7 +9,7 @@ const language = z
   .default('vi-VN')
   .describe('Language of titles and the synopsis. TMDB falls back to the original when missing.');
 
-export const searchTmdbMoviesQuery = z.object({
+export const searchTmdbMoviesQuerySchema = z.object({
   q: z
     .string()
     .trim()
@@ -20,12 +20,12 @@ export const searchTmdbMoviesQuery = z.object({
   page: z.coerce.number().int().min(1).max(TMDB_MAX_PAGE).default(1),
   language,
 });
-export type SearchTmdbMoviesQuery = z.infer<typeof searchTmdbMoviesQuery>;
+export type SearchTmdbMoviesQuery = z.infer<typeof searchTmdbMoviesQuerySchema>;
 
-export const tmdbMovieQuery = z.object({ language });
-export type TmdbMovieQuery = z.infer<typeof tmdbMovieQuery>;
+export const tmdbMovieQuerySchema = z.object({ language });
+export type TmdbMovieQuery = z.infer<typeof tmdbMovieQuerySchema>;
 
-export const tmdbMovieParams = z.object({
+export const tmdbMovieParamsSchema = z.object({
   tmdbId: z.coerce.number().int().min(1).max(2_147_483_647),
 });
 
@@ -55,16 +55,16 @@ const tmdbMovieDraftDto = z
   })
   .openapi('TmdbMovieDraft');
 
-export const tmdbMoviePageResponse = paginatedResponseSchema(
+export const tmdbMoviePageResponseSchema = paginatedResponseSchema(
   tmdbMovieSummaryDto,
   'TmdbMovieSummaryPage',
 );
-export const tmdbMovieDraftResponse = successResponseSchema(
+export const tmdbMovieDraftResponseSchema = successResponseSchema(
   tmdbMovieDraftDto,
   'TmdbMovieDraftResponse',
 );
-export type TmdbMoviePageResponse = z.infer<typeof tmdbMoviePageResponse>;
-export type TmdbMovieDraftResponse = z.infer<typeof tmdbMovieDraftResponse>;
+export type TmdbMoviePageResponse = z.infer<typeof tmdbMoviePageResponseSchema>;
+export type TmdbMovieDraftResponse = z.infer<typeof tmdbMovieDraftResponseSchema>;
 
 /** Whitelists the response fields. */
 export function toTmdbMovieSummaryDto(movie: TmdbMovieSummary): TmdbMovieSummary {

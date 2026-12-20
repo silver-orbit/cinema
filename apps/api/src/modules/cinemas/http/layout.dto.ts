@@ -1,19 +1,19 @@
-import {
-  MAX_GRID_ROWS,
-  MAX_GRID_COLS,
-  MAX_LAYOUT_SEATS,
-  seatTypeCodeSchema,
-} from '@repo/contracts';
 import { pageQuerySchema, type PageQuery } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
 import {
-  buildSeatCode,
+  MAX_GRID_COLS,
+  MAX_GRID_ROWS,
+  MAX_LAYOUT_SEATS,
+  seatTypeCodeSchema,
+} from '@repo/contracts';
+import {
   LAYOUT_STATUSES,
   SEAT_STATUSES,
   type Layout,
   type LayoutSummary,
 } from '../model/layout.model';
+import { toSeatBaseDto } from './seats.dto';
 
 const seat = z.object({
   x: z
@@ -28,17 +28,19 @@ const seat = z.object({
 });
 const expectedDraftId = z.uuid().toLowerCase();
 const expectedUpdatedAt = z.iso.datetime({ precision: 3 });
-export const deleteDraftQuery = z.object({ expectedDraftId, expectedUpdatedAt });
-export type DeleteDraftQuery = z.infer<typeof deleteDraftQuery>;
-export const publishBody = deleteDraftQuery.openapi('PublishLayoutDraftRequest');
-export type PublishBody = z.infer<typeof publishBody>;
-export const copyBody = z
+export const deleteLayoutDraftQuerySchema = z.object({ expectedDraftId, expectedUpdatedAt });
+export type DeleteLayoutDraftQuery = z.infer<typeof deleteLayoutDraftQuerySchema>;
+export const publishLayoutDraftBodySchema = deleteLayoutDraftQuerySchema.openapi(
+  'PublishLayoutDraftRequest',
+);
+export type PublishLayoutDraftBody = z.infer<typeof publishLayoutDraftBodySchema>;
+export const copyLayoutDraftBodySchema = z
   .object({ sourceLayoutId: z.uuid().toLowerCase() })
   .openapi('CopyLayoutDraftRequest');
-export type CopyBody = z.infer<typeof copyBody>;
-export const listLayoutsQuery = pageQuerySchema;
+export type CopyLayoutDraftBody = z.infer<typeof copyLayoutDraftBodySchema>;
+export const listLayoutsQuerySchema = pageQuerySchema;
 export type ListLayoutsQuery = PageQuery;
-export const draftBody = z
+export const saveLayoutDraftBodySchema = z
   .object({
     expectedDraftId: expectedDraftId.nullable(),
     expectedUpdatedAt: expectedUpdatedAt.nullable(),
@@ -51,9 +53,9 @@ export const draftBody = z
     message: 'Provide both draft fields or set both to null.',
   })
   .openapi('SaveLayoutDraftRequest');
-export type DraftBody = z.infer<typeof draftBody>;
+export type SaveLayoutDraftBody = z.infer<typeof saveLayoutDraftBodySchema>;
 
-export const layoutSummary = z
+export const layoutSummaryDtoSchema = z
   .object({
     id: z.uuid(),
     roomId: z.uuid(),
@@ -69,7 +71,7 @@ export const layoutSummary = z
   })
   .openapi('RoomLayoutSummary');
 
-const layout = layoutSummary
+const layout = layoutSummaryDtoSchema
   .extend({
     seats: z.array(
       seat.extend({
@@ -85,15 +87,18 @@ const layout = layoutSummary
   })
   .openapi('RoomLayout');
 
-export const layoutResponse = successResponseSchema(layout, 'RoomLayoutResponse');
-export const layoutPageResponse = paginatedResponseSchema(layoutSummary, 'RoomLayoutPage');
-export type LayoutPageResponse = z.infer<typeof layoutPageResponse>;
-export const draftResponse = successResponseSchema(
+export const layoutResponseSchema = successResponseSchema(layout, 'RoomLayoutResponse');
+export const layoutPageResponseSchema = paginatedResponseSchema(
+  layoutSummaryDtoSchema,
+  'RoomLayoutPage',
+);
+export type LayoutPageResponse = z.infer<typeof layoutPageResponseSchema>;
+export const draftResponseSchema = successResponseSchema(
   z.object({ draft: layout.nullable() }),
   'RoomLayoutDraftResponse',
 );
 
-export function toLayoutSummaryDto(value: LayoutSummary): z.infer<typeof layoutSummary> {
+export function toLayoutSummaryDto(value: LayoutSummary): z.infer<typeof layoutSummaryDtoSchema> {
   return {
     id: value.id,
     roomId: value.roomId,
@@ -112,19 +117,9 @@ export function toLayoutSummaryDto(value: LayoutSummary): z.infer<typeof layoutS
 export function toLayoutDto(value: Layout): z.infer<typeof layout> {
   return {
     ...toLayoutSummaryDto(value),
-    seats: value.seats.map(
-      ({ id, x, y, width, maxOccupancy, seatTypeCode, rowLabel, columnNumber, status }) => ({
-        id,
-        x,
-        y,
-        width,
-        maxOccupancy,
-        seatTypeCode,
-        rowLabel,
-        columnNumber,
-        status,
-        seatCode: buildSeatCode(rowLabel, columnNumber),
-      }),
-    ),
+    seats: value.seats.map(toSeatBaseDto),
   };
 }
+
+export type LayoutResponse = z.infer<typeof layoutResponseSchema>;
+export type DraftResponse = z.infer<typeof draftResponseSchema>;

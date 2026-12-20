@@ -1,7 +1,8 @@
+import { LOCK_MODES, type LockMode } from '@/common/lock-mode';
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset, toOrderBy } from '@/common/requests';
 import type {
   CinemaConcession,
   CinemaConcessionOffering,
@@ -56,27 +57,33 @@ const SORT_COLUMNS: Record<ConcessionSortField, string> = {
   price: 'price',
 };
 
-export class ConcessionsRepository {
-  constructor(private readonly db: Db) {}
+export class ConcessionsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  private byId(id: string, db: Db) {
-    return db('concessions').where({ id }).first<Concession | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new ConcessionsRepository(trx);
   }
 
-  async findById(id: string, db: Db = this.db) {
-    return this.byId(id, db);
+  private byId(id: string) {
+    return this.db('concessions').where({ id }).first<Concession | undefined>(columns);
   }
 
-  async lockById(trx: Knex.Transaction, id: string, mode: 'share' | 'update' = 'update') {
-    const query = this.byId(id, trx);
-    return mode === 'share' ? query.forShare() : query.forUpdate();
+  async findById(id: string) {
+    return this.byId(id);
+  }
+
+  async lockById(
+    this: ConcessionsRepository<Knex.Transaction>,
+    id: string,
+    mode: LockMode = LOCK_MODES.UPDATE,
+  ) {
+    const query = this.byId(id);
+    return mode === LOCK_MODES.SHARE ? query.forShare() : query.forUpdate();
   }
 
   /** Price is the selling price at this cinema, including a possible zero override. */
-  async findAvailableByCinema(cinemaId: string, db: Db = this.db) {
-    return db('concessions as c')
-      .join('cinema_concessions as cc', 'cc.concession_id', 'c.id')
-      .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' })
+  async findAvailableByCinema(cinemaId: string) {
+    return availableConcessions(this.db, cinemaId)
       .orderBy([
         { column: 'c.code', order: 'asc' },
         { column: 'c.id', order: 'asc' },
@@ -88,7 +95,7 @@ export class ConcessionsRepository {
         'c.type',
         'c.description',
         'c.image_url as imageUrl',
-        db.raw('coalesce(cc.price_override, c.price) as price'),
+        this.db.raw('coalesce(cc.price_override, c.price) as price'),
         'c.status',
         'c.created_at as createdAt',
         'c.updated_at as updatedAt',
@@ -99,11 +106,8 @@ export class ConcessionsRepository {
   async listAvailableByCinema(
     cinemaId: string,
     query: ListPublicCinemaConcessionsParams,
-    db: Db = this.db,
   ): Promise<Page<PublicCinemaConcession>> {
-    const filtered = db('concessions as c')
-      .join('cinema_concessions as cc', 'cc.concession_id', 'c.id')
-      .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' });
+    const filtered = availableConcessions(this.db, cinemaId);
     if (query.type) filtered.where('c.type', query.type);
     const { limit, offset } = toOffset(query);
 
@@ -117,7 +121,7 @@ export class ConcessionsRepository {
           'c.type',
           'c.description',
           'c.image_url as imageUrl',
-          db.raw('coalesce(cc.price_override, c.price) as "effectivePrice"'),
+          this.db.raw('coalesce(cc.price_override, c.price) as "effectivePrice"'),
         )
         .orderBy([
           { column: 'c.code', order: 'asc' },
@@ -130,13 +134,13 @@ export class ConcessionsRepository {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
 
-  private offeringQuery(cinemaId: string, db: Db) {
-    return db('cinema_concessions as cc')
+  private offeringQuery(cinemaId: string) {
+    return this.db('cinema_concessions as cc')
       .join('concessions as c', 'c.id', 'cc.concession_id')
       .where('cc.cinema_id', cinemaId);
   }
 
-  private offeringSelect(db: Db) {
+  private offeringSelect() {
     return [
       'cc.cinema_id as cinemaId',
       'cc.concession_id as concessionId',
@@ -151,22 +155,21 @@ export class ConcessionsRepository {
       'c.image_url as imageUrl',
       'c.price as catalogPrice',
       'c.status as concessionStatus',
-      db.raw('coalesce(cc.price_override, c.price) as "effectivePrice"'),
+      this.db.raw('coalesce(cc.price_override, c.price) as "effectivePrice"'),
     ];
   }
 
   async listOfferingsByCinema(
     cinemaId: string,
     query: ListCinemaConcessionsParams,
-    db: Db = this.db,
   ): Promise<Page<CinemaConcessionOffering>> {
-    const filtered = this.offeringQuery(cinemaId, db);
+    const filtered = this.offeringQuery(cinemaId);
     const { limit, offset } = toOffset(query);
 
     const [items, total] = await Promise.all([
       filtered
         .clone()
-        .select<CinemaConcessionOffering[]>(...this.offeringSelect(db))
+        .select<CinemaConcessionOffering[]>(...this.offeringSelect())
         .orderBy([
           { column: 'c.code', order: 'asc' },
           { column: 'c.id', order: 'asc' },
@@ -181,31 +184,30 @@ export class ConcessionsRepository {
   async findOffering(
     cinemaId: string,
     concessionId: string,
-    db: Db = this.db,
   ): Promise<CinemaConcessionOffering | undefined> {
-    return this.offeringQuery(cinemaId, db)
+    return this.offeringQuery(cinemaId)
       .where('cc.concession_id', concessionId)
-      .first<CinemaConcessionOffering | undefined>(...this.offeringSelect(db));
+      .first<CinemaConcessionOffering | undefined>(...this.offeringSelect());
   }
 
   async lockOffering(
-    trx: Knex.Transaction,
+    this: ConcessionsRepository<Knex.Transaction>,
     cinemaId: string,
     concessionId: string,
   ): Promise<CinemaConcession | undefined> {
-    return trx('cinema_concessions')
+    return this.db('cinema_concessions')
       .where({ cinema_id: cinemaId, concession_id: concessionId })
       .forUpdate()
       .first<CinemaConcession | undefined>(cinemaConcessionColumns);
   }
 
   async upsertOffering(
-    trx: Knex.Transaction,
+    this: ConcessionsRepository<Knex.Transaction>,
     cinemaId: string,
     concessionId: string,
     input: UpsertCinemaConcessionInput,
   ): Promise<CinemaConcession> {
-    const [row] = await trx('cinema_concessions')
+    const [row] = await this.db('cinema_concessions')
       .insert({
         cinema_id: cinemaId,
         concession_id: concessionId,
@@ -216,24 +218,24 @@ export class ConcessionsRepository {
       .merge({
         active: input.active,
         price_override: input.priceOverride,
-        updated_at: trx.fn.now(),
+        updated_at: this.db.fn.now(),
       })
       .returning<CinemaConcession[]>(cinemaConcessionColumns);
     return row!;
   }
 
   async deleteOffering(
-    trx: Knex.Transaction,
+    this: ConcessionsRepository<Knex.Transaction>,
     cinemaId: string,
     concessionId: string,
   ): Promise<void> {
-    await trx('cinema_concessions')
+    await this.db('cinema_concessions')
       .where({ cinema_id: cinemaId, concession_id: concessionId })
       .delete();
   }
 
-  async list(query: ListConcessionsParams, db: Db = this.db): Promise<Page<Concession>> {
-    const filtered = db('concessions');
+  async list(query: ListConcessionsParams): Promise<Page<Concession>> {
+    const filtered = this.db('concessions');
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filtered.where((w) => w.whereILike('code', pattern).orWhereILike('name', pattern));
@@ -255,25 +257,32 @@ export class ConcessionsRepository {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
 
-  async create(trx: Knex.Transaction, concession: NewConcession): Promise<Concession> {
-    const [row] = await trx('concessions')
+  async create(
+    this: ConcessionsRepository<Knex.Transaction>,
+    concession: NewConcession,
+  ): Promise<Concession> {
+    const [row] = await this.db('concessions')
       .insert({ ...toColumns(concession), status: concession.status ?? 'active' })
       .returning<Concession[]>(columns);
     return row!;
   }
 
-  async update(trx: Knex.Transaction, id: string, changes: ConcessionChanges): Promise<Concession> {
+  async update(
+    this: ConcessionsRepository<Knex.Transaction>,
+    id: string,
+    changes: ConcessionChanges,
+  ): Promise<Concession> {
     const patch = toColumns(changes);
     if (changes.status !== undefined) patch.status = changes.status;
-    const [row] = await trx('concessions')
+    const [row] = await this.db('concessions')
       .where({ id })
-      .update({ ...patch, updated_at: trx.fn.now() })
+      .update({ ...patch, updated_at: this.db.fn.now() })
       .returning<Concession[]>(columns);
     return row!;
   }
 
-  async delete(trx: Knex.Transaction, id: string): Promise<void> {
-    await trx('concessions').where({ id }).delete();
+  async delete(this: ConcessionsRepository<Knex.Transaction>, id: string): Promise<void> {
+    await this.db('concessions').where({ id }).delete();
   }
 }
 
@@ -290,4 +299,10 @@ function toColumns(values: Partial<Record<ConcessionEditableField, unknown>>) {
 
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, '\\$&');
+}
+
+export function availableConcessions(db: Db, cinemaId: string) {
+  return db('concessions as c')
+    .join('cinema_concessions as cc', 'cc.concession_id', 'c.id')
+    .where({ 'cc.cinema_id': cinemaId, 'cc.active': true, 'c.status': 'active' });
 }

@@ -1,8 +1,9 @@
+import { LOCK_MODES, type LockMode } from '@/common/lock-mode';
+import { toOffset, toOrderBy } from '@/common/requests';
+import type { AssignmentCinemas } from '@/modules/users';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset, toOrderBy } from '@/common/requests';
-import type { AssignmentCinemas } from '@/modules/users';
 import type {
   Cinema,
   CinemaChanges,
@@ -41,20 +42,28 @@ const SORT_COLUMNS: Record<CinemaSortField, string> = {
   province: 'province',
 };
 
-export class CinemasRepository implements AssignmentCinemas {
-  constructor(private readonly db: Db) {}
+export class CinemasRepository<T extends Db = Db> implements AssignmentCinemas {
+  constructor(private readonly db: T) {}
 
-  private byId(id: string, db: Db) {
-    return db('cinemas').where({ id }).first<Cinema | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new CinemasRepository(trx);
   }
 
-  async findById(id: string, db: Db = this.db) {
-    return this.byId(id, db);
+  private byId(id: string) {
+    return this.db('cinemas').where({ id }).first<Cinema | undefined>(columns);
   }
 
-  async lockById(trx: Knex.Transaction, id: string, mode: 'share' | 'update' = 'update') {
-    const query = this.byId(id, trx);
-    return mode === 'share' ? query.forShare() : query.forUpdate();
+  async findById(id: string) {
+    return this.byId(id);
+  }
+
+  async lockById(
+    this: CinemasRepository<Knex.Transaction>,
+    id: string,
+    mode: LockMode = LOCK_MODES.UPDATE,
+  ) {
+    const query = this.byId(id);
+    return mode === LOCK_MODES.SHARE ? query.forShare() : query.forUpdate();
   }
 
   async lockAssignable(trx: Knex.Transaction, ids: readonly string[]) {
@@ -68,8 +77,8 @@ export class CinemasRepository implements AssignmentCinemas {
     return new Set(rows);
   }
 
-  async list(query: ListCinemasParams, db: Db = this.db): Promise<Page<Cinema>> {
-    const filtered = db('cinemas');
+  async list(query: ListCinemasParams): Promise<Page<Cinema>> {
+    const filtered = this.db('cinemas');
     if (query.cinemaId) filtered.where('id', query.cinemaId);
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
@@ -100,25 +109,29 @@ export class CinemasRepository implements AssignmentCinemas {
   }
 
   /** Always creates a draft cinema. */
-  async create(trx: Knex.Transaction, cinema: NewCinema): Promise<Cinema> {
-    const [row] = await trx('cinemas')
+  async create(this: CinemasRepository<Knex.Transaction>, cinema: NewCinema): Promise<Cinema> {
+    const [row] = await this.db('cinemas')
       .insert({ ...toColumns(cinema), status: 'draft' })
       .returning<Cinema[]>(columns);
     return row!;
   }
 
-  async update(trx: Knex.Transaction, id: string, changes: CinemaChanges): Promise<Cinema> {
+  async update(
+    this: CinemasRepository<Knex.Transaction>,
+    id: string,
+    changes: CinemaChanges,
+  ): Promise<Cinema> {
     const patch = toColumns(changes);
     if (changes.status !== undefined) patch.status = changes.status;
-    const [row] = await trx('cinemas')
+    const [row] = await this.db('cinemas')
       .where({ id })
-      .update({ ...patch, updated_at: trx.fn.now() })
+      .update({ ...patch, updated_at: this.db.fn.now() })
       .returning<Cinema[]>(columns);
     return row!;
   }
 
-  async delete(trx: Knex.Transaction, id: string): Promise<void> {
-    await trx('cinemas').where({ id }).delete();
+  async delete(this: CinemasRepository<Knex.Transaction>, id: string): Promise<void> {
+    await this.db('cinemas').where({ id }).delete();
   }
 }
 

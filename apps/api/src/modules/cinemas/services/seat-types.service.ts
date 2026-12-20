@@ -1,8 +1,7 @@
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import { diffChanges, type AuditContext, type AuditWriter } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import { SeatTypeException, type SeatTypeErrorCode } from '../seat-types.errors';
+import { SeatTypeException, type SeatTypeErrorCode } from '../cinemas.errors';
 import {
   SEAT_TYPE_EDITABLE_FIELDS,
   type ListSeatTypesParams,
@@ -23,11 +22,13 @@ const CONSTRAINT_ERRORS = {
   },
 } as const satisfies ConstraintErrors<SeatTypeErrorCode>;
 
+const write = constraintTransaction(CONSTRAINT_ERRORS, SeatTypeException);
+
 export class SeatTypesService {
   constructor(
     private readonly db: Db,
     private readonly seatTypes: SeatTypesRepository,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
   ) {}
 
   list(query: ListSeatTypesParams) {
@@ -35,8 +36,8 @@ export class SeatTypesService {
   }
 
   create(input: NewSeatType, actor: AuditContext): Promise<SeatType> {
-    return this.write(async (trx) => {
-      const created = await this.seatTypes.create(trx, input);
+    return write(this.db, async (trx) => {
+      const created = await this.seatTypes.with(trx).create(input);
       await this.audit.record(trx, {
         ...actor,
         action: 'seat_type.create',
@@ -52,15 +53,16 @@ export class SeatTypesService {
   }
 
   update(code: string, changes: SeatTypeChanges, actor: AuditContext): Promise<SeatType> {
-    return this.write(async (trx) => {
-      const before = await this.seatTypes.lockByCode(trx, code);
+    return write(this.db, async (trx) => {
+      const seatTypes = this.seatTypes.with(trx);
+      const before = await seatTypes.lockByCode(code);
       if (!before) throw notFound();
 
       const widthChanged = changes.width !== undefined && changes.width !== before.width;
       const occupancyChanged =
         changes.maxOccupancy !== undefined && changes.maxOccupancy !== before.maxOccupancy;
 
-      if ((widthChanged || occupancyChanged) && (await this.seatTypes.hasSeats(trx, code))) {
+      if ((widthChanged || occupancyChanged) && (await seatTypes.hasSeats(code))) {
         throw new SeatTypeException(
           'SEAT_TYPE.IN_USE',
           'Cannot change width or maxOccupancy while seats use this seat type',
@@ -68,7 +70,7 @@ export class SeatTypesService {
         );
       }
 
-      const after = await this.seatTypes.update(trx, code, changes);
+      const after = await seatTypes.update(code, changes);
       const diff = diffChanges(before, after, SEAT_TYPE_EDITABLE_FIELDS);
       if (Object.keys(diff).length) {
         await this.audit.record(trx, {
@@ -88,11 +90,12 @@ export class SeatTypesService {
    * Both constraints are enforced by Postgres ON DELETE RESTRICT and mapped to SEAT_TYPE.IN_USE.
    */
   delete(code: string, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
-      const seatType = await this.seatTypes.lockByCode(trx, code);
+    return write(this.db, async (trx) => {
+      const seatTypes = this.seatTypes.with(trx);
+      const seatType = await seatTypes.lockByCode(code);
       if (!seatType) throw notFound();
 
-      await this.seatTypes.delete(trx, code);
+      await seatTypes.delete(code);
       await this.audit.record(trx, {
         ...actor,
         action: 'seat_type.delete',
@@ -101,14 +104,6 @@ export class SeatTypesService {
         changes: diffChanges<Partial<SeatType>>(seatType, {}, SEAT_TYPE_EDITABLE_FIELDS),
       });
     });
-  }
-
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, SeatTypeException) ?? err;
-    }
   }
 }
 

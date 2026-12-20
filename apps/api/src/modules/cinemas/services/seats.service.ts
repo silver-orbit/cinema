@@ -1,6 +1,7 @@
+import { inCinemaScope } from '@/common/auth';
+import { diffChanges, type AuditWriter, type Operator } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
-import { inCinemaScope, type AuthContext } from '@/common/auth';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
+import { SeatException } from '../cinemas.errors';
 import type {
   ScreeningSeatInventory,
   SeatStatusChanges,
@@ -8,25 +9,24 @@ import type {
 } from '../model/layout.model';
 import type { LayoutRepository } from '../model/layout.repository';
 import type { SeatsRepository } from '../model/seats.repository';
-import { SeatException } from '../seats.errors';
 import type {
   OrderSeatClaims,
   PublicScreeningReader,
   SeatPricingCoverage,
   SeatShowtimeUsage,
-} from './seat-ports';
+} from './cinemas.ports';
 import { resolveSeatAvailability } from './seats.policy';
 
 export class SeatsService {
   constructor(
     private readonly db: Db,
     private readonly seats: SeatsRepository,
-    private readonly layouts: Pick<LayoutRepository, 'findLayoutById'>,
+    private readonly layouts: LayoutRepository,
     private readonly screenings: PublicScreeningReader,
     private readonly showtimes: SeatShowtimeUsage,
     private readonly claims: OrderSeatClaims,
     private readonly pricing: SeatPricingCoverage,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
@@ -38,7 +38,7 @@ export class SeatsService {
         if (!screening) {
           throw new SeatException('SEAT.SHOWTIME_NOT_FOUND', 'Screening not found');
         }
-        const layout = await this.layouts.findLayoutById(screening.layoutId, trx);
+        const layout = await this.layouts.with(trx).findLayoutById(screening.layoutId);
         if (!layout) {
           throw new SeatException('SEAT.SHOWTIME_NOT_FOUND', 'Screening not found');
         }
@@ -67,8 +67,7 @@ export class SeatsService {
   async updateStatus(
     id: string,
     input: SeatStatusChanges,
-    auth: AuthContext,
-    actor: AuditContext,
+    { auth, actor }: Operator,
   ): Promise<SeatWithDetails> {
     const scoped = await this.seats.findWithScope(id);
     if (!scoped || !inCinemaScope(auth, scoped.cinemaId)) {
@@ -76,7 +75,8 @@ export class SeatsService {
     }
 
     return this.db.transaction(async (trx) => {
-      const parents = await this.seats.lockParents(trx, {
+      const seats = this.seats.with(trx);
+      const parents = await seats.lockParents({
         cinemaId: scoped.cinemaId,
         roomId: scoped.roomId,
         layoutId: scoped.layoutId,
@@ -94,7 +94,7 @@ export class SeatsService {
           ? await this.showtimes.lockActiveShowtimeIdsByLayout(trx, scoped.layoutId, this.clock())
           : [];
 
-      const before = await this.seats.lockById(trx, id);
+      const before = await seats.lockById(id);
       if (!before) {
         throw new SeatException('SEAT.NOT_FOUND', 'Seat not found');
       }
@@ -133,7 +133,7 @@ export class SeatsService {
         }
       }
 
-      const after = await this.seats.updateStatus(trx, id, input.status);
+      const after = await seats.updateStatus(id, input.status);
       await this.audit.record(trx, {
         ...actor,
         cinemaId: scoped.cinemaId,

@@ -1,5 +1,3 @@
-import type { Knex } from 'knex';
-import type { Db } from '@repo/backend/database';
 import type {
   CinemaShowtimeUsage,
   OnSaleScreeningDate,
@@ -7,7 +5,8 @@ import type {
   SeatShowtimeUsage,
 } from '@/modules/cinemas';
 import type { MovieShowtimeUsage } from '@/modules/movies';
-import type { ShowtimeUsage } from './showtime-usage';
+import type { Knex } from 'knex';
+import type { ShowtimeUsage } from './showtimes.model';
 
 const RESOURCE_COLUMNS = {
   cinema: 'cinema_id',
@@ -23,22 +22,16 @@ type UsageRow = ShowtimeUsage & { resourceId: string };
 export class ShowtimeUsageReader
   implements CinemaShowtimeUsage, RoomShowtimeUsage, MovieShowtimeUsage, SeatShowtimeUsage
 {
-  constructor(private readonly db: Db) {}
-
-  with(trx: Knex.Transaction): ShowtimeUsageReader {
-    return new ShowtimeUsageReader(trx);
+  byCinemaIds(trx: Knex.Transaction, ids: readonly string[]) {
+    return this.byResource(trx, RESOURCE_COLUMNS.cinema, ids);
   }
 
-  byCinemaIds(ids: readonly string[]) {
-    return this.byResource(RESOURCE_COLUMNS.cinema, ids);
+  byRoomIds(trx: Knex.Transaction, ids: readonly string[]) {
+    return this.byResource(trx, RESOURCE_COLUMNS.room, ids);
   }
 
-  byRoomIds(ids: readonly string[]) {
-    return this.byResource(RESOURCE_COLUMNS.room, ids);
-  }
-
-  async scheduledVersionIds(roomId: string): Promise<string[]> {
-    const rows = await this.db('showtimes')
+  async scheduledVersionIds(trx: Knex.Transaction, roomId: string): Promise<string[]> {
+    const rows = await trx('showtimes')
       .where('room_id', roomId)
       .whereNot('status', 'cancelled')
       .whereRaw(
@@ -49,12 +42,12 @@ export class ShowtimeUsageReader
     return rows.map((row) => row.movie_version_id);
   }
 
-  byMovieIds(ids: readonly string[]) {
-    return this.byResource(RESOURCE_COLUMNS.movie, ids);
+  byMovieIds(trx: Knex.Transaction, ids: readonly string[]) {
+    return this.byResource(trx, RESOURCE_COLUMNS.movie, ids);
   }
 
-  byVersionIds(ids: readonly string[]) {
-    return this.byResource(RESOURCE_COLUMNS.version, ids);
+  byVersionIds(trx: Knex.Transaction, ids: readonly string[]) {
+    return this.byResource(trx, RESOURCE_COLUMNS.version, ids);
   }
 
   lockActiveShowtimeIdsByLayout(
@@ -82,21 +75,21 @@ export class ShowtimeUsageReader
       .distinct<OnSaleScreeningDate[]>('cinema_id as cinemaId', 'show_date as showDate');
   }
 
-  private async byResource(column: ResourceColumn, ids: readonly string[]) {
+  private async byResource(trx: Knex.Transaction, column: ResourceColumn, ids: readonly string[]) {
     if (!ids.length) return new Map<string, ShowtimeUsage>();
 
-    const rows = await this.db('showtimes')
+    const rows = await trx('showtimes')
       .whereIn(column, ids)
       .groupBy(column)
       .select<UsageRow[]>(
         { resourceId: column },
-        this.db.raw(
+        trx.raw(
           `bool_or(status = 'cancelled' OR end_at <= statement_timestamp()
           OR (status = 'draft' AND start_at <= statement_timestamp())) AS "hasHistory"`,
         ),
-        this.db.raw(`bool_or(status = 'published' AND start_at <= statement_timestamp()
+        trx.raw(`bool_or(status = 'published' AND start_at <= statement_timestamp()
           AND end_at > statement_timestamp()) AS "hasRunning"`),
-        this.db.raw(
+        trx.raw(
           `bool_or(status <> 'cancelled' AND start_at > statement_timestamp()) AS "hasUpcoming"`,
         ),
       );

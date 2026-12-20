@@ -1,7 +1,7 @@
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset, toOrderBy } from '@/common/requests';
 import type {
   ListSeatTypesParams,
   NewSeatType,
@@ -35,32 +35,32 @@ const SORT_COLUMNS: Record<SeatTypeSortField, string> = {
   createdAt: 'created_at',
 };
 
-export class SeatTypesRepository {
-  constructor(private readonly db: Db) {}
+export class SeatTypesRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  private byCode(code: string, db: Db) {
-    return db('seat_types').where({ code }).first<SeatType | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new SeatTypesRepository(trx);
   }
 
-  async findByCode(code: string, db: Db = this.db) {
-    return this.byCode(code, db);
+  private byCode(code: string) {
+    return this.db('seat_types').where({ code }).first<SeatType | undefined>(columns);
   }
 
   /** Acquires FOR UPDATE so concurrent layout saves (`lockWidths` FOR SHARE) serialize cleanly. */
-  async lockByCode(trx: Knex.Transaction, code: string) {
-    return this.byCode(code, trx).forUpdate();
+  async lockByCode(this: SeatTypesRepository<Knex.Transaction>, code: string) {
+    return this.byCode(code).forUpdate();
   }
 
-  async findByCodes(codes: readonly string[], db: Db = this.db) {
-    const rows = await db('seat_types')
+  async findByCodes(codes: readonly string[]) {
+    const rows = await this.db('seat_types')
       .whereIn('code', codes)
       .orderBy('code')
       .select<SeatType[]>(columns);
     return new Map(rows.map((row) => [row.code, row]));
   }
 
-  async lockWidths(trx: Knex.Transaction, codes: readonly string[]) {
-    const types = await trx('seat_types')
+  async lockWidths(this: SeatTypesRepository<Knex.Transaction>, codes: readonly string[]) {
+    const types = await this.db('seat_types')
       .whereIn('code', [...new Set(codes)])
       .orderBy('code')
       .forShare()
@@ -69,13 +69,13 @@ export class SeatTypesRepository {
   }
 
   /** Checks whether any seat in any room layout (draft, published, or retired) uses this code. */
-  async hasSeats(trx: Knex.Transaction, code: string): Promise<boolean> {
-    const row = await trx('seats').where({ seat_type_code: code }).first<{ id: string }>('id');
+  async hasSeats(this: SeatTypesRepository<Knex.Transaction>, code: string): Promise<boolean> {
+    const row = await this.db('seats').where({ seat_type_code: code }).first<{ id: string }>('id');
     return Boolean(row);
   }
 
-  async list(query: ListSeatTypesParams, db: Db = this.db): Promise<Page<SeatType>> {
-    const filtered = db('seat_types');
+  async list(query: ListSeatTypesParams): Promise<Page<SeatType>> {
+    const filtered = this.db('seat_types');
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filtered.where((w) => w.whereILike('code', pattern).orWhereILike('name', pattern));
@@ -96,8 +96,8 @@ export class SeatTypesRepository {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
 
-  async create(trx: Knex.Transaction, input: NewSeatType): Promise<SeatType> {
-    const [row] = await trx('seat_types')
+  async create(this: SeatTypesRepository<Knex.Transaction>, input: NewSeatType): Promise<SeatType> {
+    const [row] = await this.db('seat_types')
       .insert({
         code: input.code,
         ...toColumns(input),
@@ -106,16 +106,20 @@ export class SeatTypesRepository {
     return row!;
   }
 
-  async update(trx: Knex.Transaction, code: string, changes: SeatTypeChanges): Promise<SeatType> {
-    const [row] = await trx('seat_types')
+  async update(
+    this: SeatTypesRepository<Knex.Transaction>,
+    code: string,
+    changes: SeatTypeChanges,
+  ): Promise<SeatType> {
+    const [row] = await this.db('seat_types')
       .where({ code })
-      .update({ ...toColumns(changes), updated_at: trx.fn.now() })
+      .update({ ...toColumns(changes), updated_at: this.db.fn.now() })
       .returning<SeatType[]>(columns);
     return row!;
   }
 
-  async delete(trx: Knex.Transaction, code: string): Promise<void> {
-    await trx('seat_types').where({ code }).delete();
+  async delete(this: SeatTypesRepository<Knex.Transaction>, code: string): Promise<void> {
+    await this.db('seat_types').where({ code }).delete();
   }
 }
 

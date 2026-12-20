@@ -1,3 +1,4 @@
+import type { AuthContext } from '@/common/auth';
 /** A new action also needs a migration: `audit_logs.action` has a CHECK. */
 const CATALOG_TARGETS = [
   'cinema',
@@ -124,3 +125,5 @@ export type ListAuditLogsParams = {
   /** Inclusive. */
   to?: Date;
 };
+
+export type Operator = { auth: AuthContext; actor: AuditContext };

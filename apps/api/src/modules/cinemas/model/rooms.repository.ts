@@ -1,7 +1,8 @@
+import { LOCK_MODES, type LockMode } from '@/common/lock-mode';
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset, toOrderBy } from '@/common/requests';
 import type {
   ListRoomsParams,
   NewRoom,
@@ -37,29 +38,37 @@ const SORT_COLUMNS: Record<RoomSortField, string> = {
   name: 'name',
 };
 
-export class RoomsRepository {
-  constructor(private readonly db: Db) {}
+export class RoomsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  private byId(id: string, db: Db) {
-    return db('rooms').where({ id }).first<Room | undefined>(columns);
+  with(trx: Knex.Transaction) {
+    return new RoomsRepository(trx);
   }
 
-  async findById(id: string, db: Db = this.db) {
-    return this.byId(id, db);
+  private byId(id: string) {
+    return this.db('rooms').where({ id }).first<Room | undefined>(columns);
   }
 
-  async findByIds(ids: readonly string[], db: Db = this.db): Promise<Room[]> {
+  async findById(id: string) {
+    return this.byId(id);
+  }
+
+  async findByIds(ids: readonly string[]): Promise<Room[]> {
     if (!ids.length) return [];
-    return db('rooms').whereIn('id', ids).orderBy('id', 'asc').select<Room[]>(columns);
+    return this.db('rooms').whereIn('id', ids).orderBy('id', 'asc').select<Room[]>(columns);
   }
 
-  async lockById(trx: Knex.Transaction, id: string, mode: 'share' | 'update' = 'update') {
-    const query = this.byId(id, trx);
-    return mode === 'share' ? query.forShare() : query.forUpdate();
+  async lockById(
+    this: RoomsRepository<Knex.Transaction>,
+    id: string,
+    mode: LockMode = LOCK_MODES.UPDATE,
+  ) {
+    const query = this.byId(id);
+    return mode === LOCK_MODES.SHARE ? query.forShare() : query.forUpdate();
   }
 
-  async listByCinema(query: ListRoomsParams, db: Db = this.db): Promise<Page<Room>> {
-    const filtered = db('rooms').where('cinema_id', query.cinemaId);
+  async listByCinema(query: ListRoomsParams): Promise<Page<Room>> {
+    const filtered = this.db('rooms').where('cinema_id', query.cinemaId);
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filtered.where((w) => w.whereILike('code', pattern).orWhereILike('name', pattern));
@@ -83,25 +92,33 @@ export class RoomsRepository {
   }
 
   /** Always creates a draft room. */
-  async create(trx: Knex.Transaction, cinemaId: string, room: NewRoom): Promise<Room> {
-    const [row] = await trx('rooms')
+  async create(
+    this: RoomsRepository<Knex.Transaction>,
+    cinemaId: string,
+    room: NewRoom,
+  ): Promise<Room> {
+    const [row] = await this.db('rooms')
       .insert({ cinema_id: cinemaId, ...toColumns(room), status: 'draft' })
       .returning<Room[]>(columns);
     return row!;
   }
 
-  async update(trx: Knex.Transaction, id: string, changes: RoomChanges): Promise<Room> {
+  async update(
+    this: RoomsRepository<Knex.Transaction>,
+    id: string,
+    changes: RoomChanges,
+  ): Promise<Room> {
     const patch = toColumns(changes);
     if (changes.status !== undefined) patch.status = changes.status;
-    const [row] = await trx('rooms')
+    const [row] = await this.db('rooms')
       .where({ id })
-      .update({ ...patch, updated_at: trx.fn.now() })
+      .update({ ...patch, updated_at: this.db.fn.now() })
       .returning<Room[]>(columns);
     return row!;
   }
 
-  async delete(trx: Knex.Transaction, id: string): Promise<void> {
-    await trx('rooms').where({ id }).delete();
+  async delete(this: RoomsRepository<Knex.Transaction>, id: string): Promise<void> {
+    await this.db('rooms').where({ id }).delete();
   }
 }
 

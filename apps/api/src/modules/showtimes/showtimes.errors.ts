@@ -21,7 +21,8 @@ export class ShowtimeException extends AppException {
     readonly code: keyof typeof SHOWTIME_ERROR_HTTP_STATUS,
     message: string,
     field?: string,
+    cause?: unknown,
   ) {
-    super(message, { details: field ? [{ field, message, code }] : undefined });
+    super(message, { cause, details: field ? [{ field, message, code }] : undefined });
   }
 }

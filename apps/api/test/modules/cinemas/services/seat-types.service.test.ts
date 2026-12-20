@@ -1,11 +1,11 @@
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { describe, expect, it, vi } from 'vitest';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
 import type { NewSeatType, SeatType } from '@/modules/cinemas/model/seat-types.model';
 import type { SeatTypesRepository } from '@/modules/cinemas/model/seat-types.repository';
-import { SEAT_TYPE_ERROR_CODE } from '@/modules/cinemas/seat-types.errors';
 import { SeatTypesService } from '@/modules/cinemas/services/seat-types.service';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 const fakeDb = {
@@ -49,18 +49,18 @@ function setup({
     SeatTypesRepository,
     'lockByCode' | 'hasSeats' | 'list' | 'create' | 'update' | 'delete'
   > = {
-    async lockByCode(_trx, code) {
+    async lockByCode(code) {
       const found = rows.get(code);
       return found && { ...found };
     },
-    async hasSeats(_trx, code) {
+    async hasSeats(code) {
       return inUseBySeats.has(code);
     },
     async list(query) {
       const items = [...rows.values()];
       return { items, page: query.page, limit: query.limit, total: items.length };
     },
-    async create(_trx, input: NewSeatType) {
+    async create(input: NewSeatType) {
       if (rows.has(input.code)) {
         throw pgError('23505', 'seat_types_pkey');
       }
@@ -68,7 +68,7 @@ function setup({
       rows.set(created.code, created);
       return { ...created };
     },
-    async update(_trx, code, changes) {
+    async update(code, changes) {
       const current = rows.get(code)!;
       const updated: SeatType = {
         ...current,
@@ -80,7 +80,7 @@ function setup({
       rows.set(code, updated);
       return { ...updated };
     },
-    async delete(_trx, code) {
+    async delete(code) {
       if (deleteConstraint) {
         throw pgError('23503', deleteConstraint);
       }
@@ -95,7 +95,11 @@ function setup({
     }),
   };
 
-  const service = new SeatTypesService(fakeDb, repo as unknown as SeatTypesRepository, audit);
+  const service = new SeatTypesService(
+    fakeDb,
+    transactionRepo(fakeTrx, repo, ['list']) as unknown as SeatTypesRepository,
+    audit,
+  );
   return { rows, audit, recordedAudits, service };
 }
 
@@ -125,7 +129,7 @@ describe('SeatTypesService', () => {
     await expect(
       service.create({ code: 'VIP', name: 'Another VIP', width: 1, maxOccupancy: 1 }, actor),
     ).rejects.toMatchObject({
-      code: SEAT_TYPE_ERROR_CODE.CODE_TAKEN,
+      code: 'SEAT_TYPE.CODE_TAKEN',
       details: [expect.objectContaining({ field: 'code' })],
     });
     expect(audit.record).not.toHaveBeenCalled();
@@ -138,11 +142,11 @@ describe('SeatTypesService', () => {
     });
 
     await expect(service.update('COUPLE', { width: 3 }, actor)).rejects.toMatchObject({
-      code: SEAT_TYPE_ERROR_CODE.IN_USE,
+      code: 'SEAT_TYPE.IN_USE',
       details: [expect.objectContaining({ field: 'width' })],
     });
     await expect(service.update('COUPLE', { maxOccupancy: 3 }, actor)).rejects.toMatchObject({
-      code: SEAT_TYPE_ERROR_CODE.IN_USE,
+      code: 'SEAT_TYPE.IN_USE',
       details: [expect.objectContaining({ field: 'maxOccupancy' })],
     });
     expect(audit.record).not.toHaveBeenCalled();
@@ -187,10 +191,10 @@ describe('SeatTypesService', () => {
     const { service } = setup();
 
     await expect(service.update('MISSING', { name: 'X' }, actor)).rejects.toMatchObject({
-      code: SEAT_TYPE_ERROR_CODE.NOT_FOUND,
+      code: 'SEAT_TYPE.NOT_FOUND',
     });
     await expect(service.delete('MISSING', actor)).rejects.toMatchObject({
-      code: SEAT_TYPE_ERROR_CODE.NOT_FOUND,
+      code: 'SEAT_TYPE.NOT_FOUND',
     });
   });
 
@@ -212,7 +216,7 @@ describe('SeatTypesService', () => {
       });
 
       await expect(service.delete('VIP', actor)).rejects.toMatchObject({
-        code: SEAT_TYPE_ERROR_CODE.IN_USE,
+        code: 'SEAT_TYPE.IN_USE',
       });
       expect(audit.record).not.toHaveBeenCalled();
     },

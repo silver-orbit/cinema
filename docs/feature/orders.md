@@ -204,18 +204,18 @@ Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, ph
 
 - **Owner:** có Bearer token hợp lệ thì owner là user đó, cookie guest bị bỏ qua. Không có token thì đọc cookie `guest_session` (hằng `GUEST_SESSION_COOKIE`), băm SHA-256 bằng `guestOwner`. Không nhận owner từ URL hay query.
 - **404 đồng nhất:** không có phiên, cookie sai dạng, đơn của người khác và ID không tồn tại đều trả `404 ORDER.NOT_FOUND` với cùng message. ID sai định dạng UUID trả 400. Mọi response, kể cả lỗi, có `Cache-Control: no-store`.
-- **Đọc nhất quán:** [OrdersRepository.findCheckout](../../apps/api/src/modules/orders/model/orders.repository.ts) đọc đơn, dòng ghế, dòng bắp nước và `clock_timestamp()` trong cùng một transaction `repeatable read` chỉ đọc. `toCheckout` tính trạng thái theo giờ DB đó, nên đơn `pending` hoặc `pending_payment` quá `expiresAt` đọc là `expired` ngay cả khi cleanup chưa chạy. Đơn `paid` giữ nguyên. GET không ghi DB và không gọi Payment.
+- **Đọc nhất quán:** [CheckoutService.get](../../apps/api/src/modules/orders/services/checkout.service.ts) đọc đơn, dòng ghế, dòng bắp nước và `clock_timestamp()` trong cùng một transaction `repeatable read` chỉ đọc. `checkoutBill` tính trạng thái theo giờ DB đó, nên đơn `pending` hoặc `pending_payment` quá `expiresAt` đọc là `expired` ngay cả khi cleanup chưa chạy. Đơn `paid` giữ nguyên. GET không ghi DB và không gọi Payment.
 - **Snapshot:** số tiền và tên lấy từ dòng đã lưu, không đọc lại giá hiện hành.
 - **Giới hạn:** 120 lần mỗi phút theo user hoặc IP.
-- **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/checkout.routes.int.test.ts).
+- **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/orders.routes.checkout.int.test.ts).
 
 ## Giá thay đổi khi xác nhận
 
-Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link PayOS trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
+Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link thanh toán trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
 
 ## Tích hợp Payment và nhận tại quầy
 
-Gọi Payment sau khi commit, dùng `paymentExpiresAt` cho hạn link. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
+[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, dùng `paymentExpiresAt` cho hạn link. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Thao tác mock local chỉ cập nhật giao dịch Payment. Phần nhận kết quả ở Core thuộc sprint sau. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
 
 Sprint 3 dùng mã hóa đơn để tra cứu tại quầy. Hai thao tác giao toàn bộ vé và giao toàn bộ bắp nước độc lập. Mỗi thao tác chỉ cho phép một lần trên đơn paid, đúng nhân viên thuộc rạp, ghi cùng lúc thời điểm và người giao. Check-in tại cửa phòng thuộc từng vé. Cách mã hóa QR hay barcode có thể chọn sau.
 
@@ -235,11 +235,11 @@ Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm
 
 ## Smoke test đặt vé guest (e2e)
 
-Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận PayOS. Payment dùng `PAYOS_ADAPTER=fake`. Hai ca lỗi mạng thay đổi phản hồi mà trình duyệt nhận được. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
+Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận thanh toán. Payment dùng `PAYMENT_PROVIDER=mock`. Hai ca lỗi mạng thay đổi phản hồi mà trình duyệt nhận được. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
 
 ### Chạy local
 
-Cần API (3000), payment (3001, `PAYOS_ADAPTER=fake`) và web (5173) đang chạy, cùng tài khoản admin trong seed:
+Cần API (3000), payment (3001, `PAYMENT_PROVIDER=mock`) và web (5173) đang chạy, cùng tài khoản admin trong seed:
 
 ```bash
 E2E_ADMIN_EMAIL=admin@cinema.local E2E_ADMIN_PASSWORD=... npm run e2e:smoke
@@ -252,7 +252,7 @@ Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `
 - Chỉ đặt `E2E_REDIS_URL` khi API và suite dùng chung một Redis dành riêng cho E2E. Đặt thêm `E2E_ISOLATED_REDIS=1` để cho phép xóa toàn bộ counter `api:rl:orders-*` trước mỗi test như trong CI. Nếu bỏ cả hai biến, suite có thể gặp giới hạn 10 đơn/5 phút/IP.
 - Postgres (`e2e/support/db.ts`): dịch mốc thời gian server không thể tạo qua HTTP (sales close và hạn giữ ghế có cửa sổ tối thiểu). Thiếu `E2E_DATABASE_URL`: test `[db fixture]` bị skip local, fail trên CI.
 
-Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout fake.
+Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/model/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout theo phản hồi từ Core và ID giao dịch mock.
 
 Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất — chạy được lặp lại, idempotent. Report HTML ở `apps/web/playwright-report`.
 
@@ -262,4 +262,4 @@ Mỗi lần chạy cũng tạo một suất published thứ hai (~4 giờ sau su
 
 ### CI
 
-Workflow `.github/workflows/e2e.yml` chạy khi PR vào `develop` đổi `apps/web/e2e/**`, `playwright.config.ts`, `docker/**` hoặc chính workflow (hoặc `workflow_dispatch`). Job dựng stack bằng `docker compose -f docker/compose.yaml up -d --build --wait` với secret sinh ngẫu nhiên, payment chạy adapter fake (mặc định `PAYOS_ADAPTER:-fake` trong compose; set `PAYOS_ADAPTER=payos` + 3 khóa PayOS để dùng cổng thật), rồi `npm run e2e:smoke` với `E2E_BASE_URL=http://localhost:8080`. Report và trace upload làm artifact; `down -v` luôn chạy.
+Workflow `.github/workflows/e2e.yml` chạy khi PR vào `develop` đổi `apps/web/e2e/**`, `playwright.config.ts`, `docker/**` hoặc chính workflow (hoặc `workflow_dispatch`). Job dựng stack bằng `docker compose -f docker/compose.yaml up -d --build --wait` với secret sinh ngẫu nhiên, Payment dùng `PAYMENT_PROVIDER=mock`, rồi `npm run e2e:smoke` với `E2E_BASE_URL=http://localhost:8080`. Report và trace upload làm artifact; `down -v` luôn chạy.

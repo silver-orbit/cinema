@@ -18,7 +18,9 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/cli.ts migrate",
     "db:rollback": "tsx --env-file-if-exists=.env src/db/cli.ts rollback",
     "db:seed": "tsx --env-file-if-exists=.env src/db/cli.ts seed",
-    "db:setup": "tsx --env-file-if-exists=.env src/db/cli.ts setup"
+    "db:setup": "tsx --env-file-if-exists=.env src/db/cli.ts setup",
+    "openapi:generate": "tsx src/openapi/generate.ts",
+    "openapi:lint": "redocly lint openapi.json"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -29,13 +31,13 @@
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.14.0",
-    "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@redocly/cli": "^2.84.0"
   },
   "dependencies": {
     "@repo/backend": "*",
@@ -49,6 +51,7 @@
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "pino-pretty": "^13.2.0",
     "zod": "^4.6.7"
   }
 }

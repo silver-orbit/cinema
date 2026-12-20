@@ -1,8 +1,13 @@
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import {
+  diffChanges,
+  type AuditAction,
+  type AuditContext,
+  type AuditWriter,
+} from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
-import { MovieException, type MovieErrorCode } from '../movies.errors';
+import type { MovieVersionsRepository } from '../model/movie-versions.repository';
 import {
   MOVIE_EDITABLE_FIELDS,
   PUBLISH_REQUIRED_FIELDS,
@@ -11,9 +16,9 @@ import {
   type MovieChanges,
   type NewMovie,
 } from '../model/movies.model';
-import type { MovieVersionsRepository } from '../model/movie-versions.repository';
 import type { MoviesRepository } from '../model/movies.repository';
-import type { MovieShowtimeUsage } from './showtime-usage';
+import { MovieException, type MovieErrorCode } from '../movies.errors';
+import type { MovieShowtimeUsage } from './movies.ports';
 
 /** Constraint names from the catalog migration, mapped to the error a client can act on. */
 const CONSTRAINT_ERRORS = {
@@ -28,13 +33,15 @@ const CONSTRAINT_ERRORS = {
   },
 } as const satisfies ConstraintErrors<MovieErrorCode>;
 
+const write = constraintTransaction(CONSTRAINT_ERRORS, MovieException);
+
 export class MoviesService {
   constructor(
     private readonly db: Db,
     private readonly movies: MoviesRepository,
     private readonly versions: MovieVersionsRepository,
     private readonly showtimeUsage: MovieShowtimeUsage,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
   ) {}
 
   list(query: ListMoviesParams) {
@@ -48,8 +55,8 @@ export class MoviesService {
   }
 
   create(input: NewMovie, actor: AuditContext): Promise<Movie> {
-    return this.write(async (trx) => {
-      const movie = await this.movies.create(trx, input);
+    return write(this.db, async (trx) => {
+      const movie = await this.movies.with(trx).create(input);
       await this.audit.record(trx, {
         ...actor,
         action: 'movie.create',
@@ -62,8 +69,9 @@ export class MoviesService {
   }
 
   update(id: string, changes: MovieChanges, actor: AuditContext): Promise<Movie> {
-    return this.write(async (trx) => {
-      const before = await this.movies.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const movies = this.movies.with(trx);
+      const before = await movies.lockById(id);
       if (!before) throw notFound();
 
       if (before.status === 'published') {
@@ -80,7 +88,7 @@ export class MoviesService {
         changes.durationMinutes !== undefined &&
         changes.durationMinutes !== before.durationMinutes
       ) {
-        const usage = (await this.showtimeUsage.with(trx).byMovieIds([id])).get(id);
+        const usage = (await this.showtimeUsage.byMovieIds(trx, [id])).get(id);
         if (usage?.hasRunning || usage?.hasUpcoming)
           throw new MovieException(
             'MOVIE.SCHEDULED',
@@ -89,7 +97,7 @@ export class MoviesService {
           );
       }
 
-      const after = await this.movies.update(trx, id, changes);
+      const after = await movies.update(id, changes);
       const diff = diffChanges(before, after, MOVIE_EDITABLE_FIELDS);
       if (Object.keys(diff).length)
         await this.audit.record(trx, {
@@ -108,18 +116,19 @@ export class MoviesService {
    * The version check is left to the foreign key, which maps to MOVIE.IN_USE.
    */
   delete(id: string, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
-      const movie = await this.movies.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const movies = this.movies.with(trx);
+      const movie = await movies.lockById(id);
       if (!movie) throw notFound();
       if (movie.status !== 'draft')
         throw new MovieException(
           'MOVIE.NOT_DRAFT',
           'Archive a published movie instead of deleting it',
         );
-      if ((await this.showtimeUsage.with(trx).byMovieIds([id])).has(id))
+      if ((await this.showtimeUsage.byMovieIds(trx, [id])).has(id))
         throw new MovieException('MOVIE.IN_USE', 'Screenings reference this movie');
 
-      await this.movies.delete(trx, id);
+      await movies.delete(id);
       await this.audit.record(trx, {
         ...actor,
         action: 'movie.delete',
@@ -136,14 +145,14 @@ export class MoviesService {
    * Publishing a published movie returns it unchanged and writes no audit entry.
    */
   publish(id: string, actor: AuditContext): Promise<Movie> {
-    return this.write(async (trx) => {
+    return write(this.db, async (trx) => {
       // FOR UPDATE also waits out version writes, which lock the parent movie.
-      const movie = await this.movies.lockById(trx, id);
+      const movie = await this.movies.with(trx).lockById(id);
       if (!movie) throw notFound();
       if (movie.status === 'published') return movie;
 
       const missing: string[] = PUBLISH_REQUIRED_FIELDS.filter((field) => movie[field] === null);
-      if (!(await this.versions.countActive(id, trx))) missing.push('versions');
+      if (!(await this.versions.with(trx).countActive(id))) missing.push('versions');
       if (missing.length)
         throw new MovieException(
           'MOVIE.INCOMPLETE',
@@ -159,9 +168,9 @@ export class MoviesService {
    * block it; screenings are never cancelled here. Archiving an archived movie is a no-op.
    */
   archive(id: string, actor: AuditContext): Promise<Movie> {
-    return this.write(async (trx) => {
+    return write(this.db, async (trx) => {
       // Scheduling holds the movie FOR SHARE until it commits, so the usage read below is final.
-      const movie = await this.movies.lockById(trx, id);
+      const movie = await this.movies.with(trx).lockById(id);
       if (!movie) throw notFound();
       if (movie.status === 'archived') return movie;
       if (movie.status !== 'published')
@@ -169,7 +178,7 @@ export class MoviesService {
           'MOVIE.NOT_PUBLISHED',
           'Only a published movie can be archived. Delete the draft instead',
         );
-      const usage = (await this.showtimeUsage.with(trx).byMovieIds([id])).get(id);
+      const usage = (await this.showtimeUsage.byMovieIds(trx, [id])).get(id);
       if (usage?.hasRunning || usage?.hasUpcoming)
         throw new MovieException(
           'MOVIE.SCHEDULED',
@@ -183,10 +192,10 @@ export class MoviesService {
     trx: Knex.Transaction,
     movie: Movie,
     status: Movie['status'],
-    action: 'movie.publish' | 'movie.archive',
+    action: Extract<AuditAction, `movie.${'publish' | 'archive'}`>,
     actor: AuditContext,
   ): Promise<Movie> {
-    const after = await this.movies.updateStatus(trx, movie.id, status);
+    const after = await this.movies.with(trx).updateStatus(movie.id, status);
     await this.audit.record(trx, {
       ...actor,
       action,
@@ -195,14 +204,6 @@ export class MoviesService {
       changes: { status: [movie.status, status] },
     });
     return after;
-  }
-
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, MovieException) ?? err;
-    }
   }
 }
 

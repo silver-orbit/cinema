@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-export const PAYMENT_PROVIDERS = ['payos'] as const;
-export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
-
 export const PAYMENT_STATUSES = ['pending', 'succeeded', 'failed', 'expired'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 

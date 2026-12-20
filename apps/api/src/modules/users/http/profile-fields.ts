@@ -4,11 +4,7 @@ import { z } from '@/openapi/zod';
 const VIETNAMESE_PHONE = /^(0|\+84)\d{9}$/;
 const MIN_DATE_OF_BIRTH = '1900-01-01';
 
-/** Today as a `YYYY-MM-DD` date in Vietnam, where users enter their birthday. */
-export function todayInVietnam(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
-}
-
+import { todayInVietnam } from '@/common/calendar';
 /** Profile fields of a PATCH body, the same rules for `/me` and for admins. */
 export const profileFields = {
   fullName: z.string().trim().min(1).max(100).optional(),

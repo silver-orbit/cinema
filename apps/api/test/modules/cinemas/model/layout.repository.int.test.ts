@@ -1,8 +1,8 @@
+import { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
+import { useTestDb } from '@test/support/database';
+import { createCatalogFixture } from '@test/support/factories/catalog';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
-import { createCatalogFixture } from '@test/support/factories/catalog';
-import { useTestDb } from '@test/support/database';
 
 const { db } = useTestDb();
 
@@ -39,15 +39,15 @@ describe('LayoutRepository.findPublishedByRoomIds', () => {
       ]);
       const repo = new LayoutRepository(db);
       await trx('room_layouts').where({ id: layoutId }).update({ grid_rows: 8 });
-      const header = await repo.find(roomId, 'published', trx);
+      const header = await repo.with(trx).find(roomId, 'published');
       expect(header?.gridRows).toBe(8);
-      expect(await repo.countSeats(layoutId, trx)).toBe(2);
-      expect(await repo.findById(roomId, layoutId, trx)).toMatchObject({
+      expect(await repo.with(trx).countSeats(layoutId)).toBe(2);
+      expect(await repo.with(trx).findById(roomId, layoutId)).toMatchObject({
         gridRows: 8,
         seatCount: 1,
       });
       expect(await repo.countSeats(layoutId)).toBe(0);
-      expect(await repo.findPublishedByRoomIds([roomId, randomUUID()], trx)).toEqual(
+      expect(await repo.with(trx).findPublishedByRoomIds([roomId, randomUUID()])).toEqual(
         new Map([[roomId, { layoutId, version: 1, seatCount: 1, capacity: 2 }]]),
       );
     });

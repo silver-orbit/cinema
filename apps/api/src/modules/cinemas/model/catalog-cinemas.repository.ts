@@ -1,6 +1,6 @@
+import { toOffset, toOrderBy } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
-import { toOffset, toOrderBy } from '@/common/requests';
 import type {
   CatalogCinema,
   CatalogCinemaRoom,
@@ -30,12 +30,12 @@ const SORT_COLUMNS: Record<CatalogCinemaSortField, string> = {
 export class CatalogCinemasRepository {
   constructor(private readonly db: Db) {}
 
-  private visible(db: Db) {
-    return db('cinemas').where('status', 'active');
+  private visible() {
+    return this.db('cinemas').where('status', 'active');
   }
 
   async list(query: ListCatalogCinemasParams): Promise<Page<CatalogCinema>> {
-    const filtered = this.visible(this.db);
+    const filtered = this.visible();
     if (query.province) filtered.where('province', query.province);
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
@@ -64,7 +64,7 @@ export class CatalogCinemasRepository {
   }
 
   async findBySlug(slug: string): Promise<CatalogCinema | undefined> {
-    return this.visible(this.db).where({ slug }).first<CatalogCinema | undefined>(cinemaColumns);
+    return this.visible().where({ slug }).first<CatalogCinema | undefined>(cinemaColumns);
   }
 
   /** Active auditoriums only, without internal room codes or full seat layouts. */

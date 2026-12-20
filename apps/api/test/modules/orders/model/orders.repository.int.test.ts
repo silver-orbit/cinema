@@ -1,19 +1,20 @@
-import { randomUUID } from 'node:crypto';
-import { expect, it, beforeEach } from 'vitest';
-import { checkoutSchema } from '@repo/contracts';
-import { OrderClaimsReader } from '@/modules/orders';
-import { OrdersRepository } from '@/modules/orders/model/orders.repository';
+import * as migration from '@/db/migrations/20261218000100_create_orders';
+import { toCheckout } from '@/modules/orders/http/checkout.dto';
+import { OrderClaimsReader } from '@/modules/orders/model/order-claims.reader';
 import type { NewOrder } from '@/modules/orders/model/orders.model';
-import { toCheckout } from '@/modules/orders/services/order.policy';
+import { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import {
   guestOwner,
-  newGuestSession,
   newBookingCode,
+  newGuestSession,
 } from '@/modules/orders/services/order-identity';
-import * as migration from '@/db/migrations/20261218000100_create_orders';
+import { checkoutBill } from '@/modules/orders/services/order.policy';
+import { checkoutSchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture, seedCheckout } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
+import { randomUUID } from 'node:crypto';
+import { beforeEach, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const repo = new OrdersRepository(db);
@@ -21,7 +22,9 @@ let data: NewOrder;
 beforeEach(async () => {
   data = (await createOrderFixture(db)).order;
 });
-const create = (order = data) => db.transaction((trx) => repo.create(trx, order));
+const create = (order = data) => db.transaction((trx) => repo.with(trx).create(order));
+const readOwned = (id: string, owner: NewOrder) =>
+  db.transaction((trx) => repo.with(trx).findOwned(id, owner));
 const another = () => ({
   ...data,
   ...guestOwner(newGuestSession()),
@@ -40,8 +43,8 @@ const past = async (id: string) =>
 it('reads the original bill for its owner only and excludes private fields', async () => {
   const order = await create();
   await db('concessions').update({ name: 'New name', price: 0 });
-  expect(await repo.findOwned(order.id, another())).toBeUndefined();
-  const bill = toCheckout((await repo.findOwned(order.id, data))!, new Date());
+  expect(await readOwned(order.id, another())).toBeUndefined();
+  const bill = toCheckout(checkoutBill((await readOwned(order.id, data))!, new Date()));
   expect(checkoutSchema.parse(bill)).toEqual(bill);
   expect(bill).toMatchObject({
     totalAmount: 210000,
@@ -53,7 +56,7 @@ it('reads the original bill for its owner only and excludes private fields', asy
     ],
   });
   expect(
-    await db.transaction((trx) => repo.findRetry(trx, data, data.idempotencyKey)),
+    await db.transaction((trx) => repo.with(trx).findRetry(data, data.idempotencyKey)),
   ).toMatchObject({ id: order.id });
   await expect(db.transaction(migration.down)).rejects.toThrow('Cannot downgrade');
 });
@@ -73,12 +76,12 @@ it('releases expired seats atomically, keeping history and retry keys', async ()
   expect(await claims()).toEqual({ activeHolds: 1, activeOrders: 0 });
   await past(id);
   expect(await claims()).toEqual({ activeHolds: 0, activeOrders: 0 });
-  const original = (await repo.findOwned(id, data))!;
-  expect(toCheckout(original, new Date()).status).toBe('expired');
+  const original = (await readOwned(id, data))!;
+  expect(checkoutBill(original, new Date()).status).toBe('expired');
   expect(original.status).toBe('pending');
   await db.transaction(async (trx) => {
-    expect(await repo.expireForShowtime(trx, data.showtimeId)).toBe(1);
-    expect(await repo.expireForShowtime(trx, data.showtimeId)).toBe(0);
+    expect(await repo.with(trx).expireForShowtime(data.showtimeId)).toBe(1);
+    expect(await repo.with(trx).expireForShowtime(data.showtimeId)).toBe(0);
   });
   await expect(create({ ...data, bookingCode: newBookingCode() })).rejects.toMatchObject({
     constraint: 'orders_guest_retry_key',
@@ -106,7 +109,7 @@ it('protects pending payments through reconciliation and paid seats beyond expir
       paid_at: db.raw("now()-interval '5 seconds'"),
       expires_at: db.fn.now(),
     });
-  expect(await db.transaction((trx) => repo.expireForShowtime(trx, data.showtimeId))).toBe(0);
+  expect(await db.transaction((trx) => repo.with(trx).expireForShowtime(data.showtimeId))).toBe(0);
   expect(await claims()).toEqual({ activeHolds: 0, activeOrders: 1 });
   await expect(create(another())).rejects.toMatchObject({ constraint: 'order_seats_occupied_key' });
 });
@@ -151,20 +154,23 @@ it('rejects invalid state transitions and unpaired collection fields', async () 
     await expect(db('orders').update(patch)).rejects.toMatchObject({ code: '23514' });
 });
 
-it('guards an edit by version, owner, status and deadline', async () => {
+it('guards a pending write by owner, version and deadline', async () => {
   const order = await create();
-  const lock = (owner: NewOrder, version: number) =>
-    db.transaction((trx) => repo.lockPending(trx, order.id, owner, version));
-  expect(await lock(data, 1)).toMatchObject({ id: order.id });
-  expect(await lock(another(), 1)).toBeUndefined();
-  expect(await lock(data, 2)).toBeUndefined();
+  const cancel = (version: number) =>
+    db.transaction(async (trx) => {
+      const orders = repo.with(trx);
+      expect(await orders.lockOwnedDetail(order.id, another())).toBeUndefined();
+      const locked = await orders.lockOwnedDetail(order.id, data);
+      expect(locked).toMatchObject({ id: order.id });
+      return orders.cancelPending({ ...locked!, version });
+    });
+  expect(await cancel(2)).toBe(0);
   await past(order.id);
-  expect(await lock(data, 1)).toBeUndefined();
+  expect(await cancel(1)).toBe(0);
 });
-
 it.each(['pending', 'expired'] as const)('reuses the same %s checkout fixture', async (status) => {
   const id = await seedCheckout(db, data, status);
   expect(await seedCheckout(db, data, status)).toBe(id);
-  expect(await repo.findOwned(id, data)).toMatchObject({ status });
+  expect(await readOwned(id, data)).toMatchObject({ status });
   expect(await db('orders')).toHaveLength(1);
 });

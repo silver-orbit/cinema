@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { expect, it } from 'vitest';
 import { ConcessionsRepository } from '@/modules/concessions/model/concessions.repository';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const concessions = new ConcessionsRepository(db);
@@ -46,7 +46,7 @@ it('locks the catalog price and keeps cinema-specific prices separate', async ()
   await db('cinemas').insert(cinema);
   await db('concessions').insert(concession);
   await db.transaction(async (trx) => {
-    expect(await concessions.lockById(trx, concession.id)).toEqual(
+    expect(await concessions.with(trx).lockById(concession.id)).toEqual(
       await concessions.findById(concession.id),
     );
     await expect(
@@ -76,21 +76,23 @@ it('upserts idempotently on (cinema_id, concession_id), paginates public/staff o
   await db('concessions').insert([c1, c2, c3]);
 
   await db.transaction(async (trx) => {
-    const first = await concessions.upsertOffering(trx, cinema.id, c1.id, {
+    const first = await concessions.with(trx).upsertOffering(cinema.id, c1.id, {
       active: true,
       priceOverride: null,
     });
     expect(first).toMatchObject({ cinemaId: cinema.id, concessionId: c1.id, priceOverride: null });
 
     // Upsert again with 0 override -> updates in place without duplicate rows
-    const updatedToZero = await concessions.upsertOffering(trx, cinema.id, c1.id, {
+    const updatedToZero = await concessions.with(trx).upsertOffering(cinema.id, c1.id, {
       active: true,
       priceOverride: 0,
     });
     expect(updatedToZero.priceOverride).toBe(0);
 
-    await concessions.upsertOffering(trx, cinema.id, c2.id, { active: true, priceOverride: null });
-    await concessions.upsertOffering(trx, cinema.id, c3.id, {
+    await concessions
+      .with(trx)
+      .upsertOffering(cinema.id, c2.id, { active: true, priceOverride: null });
+    await concessions.with(trx).upsertOffering(cinema.id, c3.id, {
       active: true,
       priceOverride: 75_000,
     });
@@ -117,7 +119,7 @@ it('upserts idempotently on (cinema_id, concession_id), paginates public/staff o
 
   // Lock offering FOR UPDATE and delete only the link, keeping catalog concession intact
   await db.transaction(async (trx) => {
-    const locked = await concessions.lockOffering(trx, cinema.id, c1.id);
+    const locked = await concessions.with(trx).lockOffering(cinema.id, c1.id);
     expect(locked?.priceOverride).toBe(0);
     await expect(
       db('cinema_concessions')
@@ -126,7 +128,7 @@ it('upserts idempotently on (cinema_id, concession_id), paginates public/staff o
         .noWait(),
     ).rejects.toMatchObject({ code: '55P03' });
 
-    await concessions.deleteOffering(trx, cinema.id, c1.id);
+    await concessions.with(trx).deleteOffering(cinema.id, c1.id);
   });
 
   expect(await concessions.findOffering(cinema.id, c1.id)).toBeUndefined();

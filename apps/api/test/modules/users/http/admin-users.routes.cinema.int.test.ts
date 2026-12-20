@@ -1,8 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import { createErrorHandler, ResourceNotFoundException } from '@repo/backend';
-import express from 'express';
-import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AccessTokenService,
   createAuthenticate,
@@ -10,13 +5,20 @@ import {
   scopeToCinema,
 } from '@/common/auth';
 import { defineRoutes, mountRoutes, route } from '@/common/http';
-import { createCheckAccess } from '@/modules/auth';
-import { AccessScopesReader } from '@/modules/users';
+import { checkAccess } from '@/modules/auth/http/check-access';
+import { AuthRepository } from '@/modules/auth/model/auth.repository';
+import { hasCurrentAccess } from '@/modules/auth/services/check-access';
+import { AccessScopesReader } from '@/modules/users/model/access-scopes.reader';
 import { z } from '@/openapi';
+import { createErrorHandler, ResourceNotFoundException } from '@repo/backend';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
 import { adminBearer, createTestApp, testConfig } from '@test/support/helpers';
+import express from 'express';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const a = makeCinemaRow();
@@ -66,7 +68,9 @@ operational.use(
   mountRoutes(
     routes,
     createAuthenticate(tokens),
-    createCheckAccess(db, new AccessScopesReader(db)),
+    checkAccess((ctx) =>
+      hasCurrentAccess(ctx, new AccessScopesReader(db), new AuthRepository(db), () => new Date()),
+    ),
   ),
 );
 operational.use(createErrorHandler());

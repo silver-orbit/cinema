@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
 import { AccessTokenService } from '@/common/auth';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { AuthService } from '@/modules/auth/services/auth.service';
-import { UsersRepository } from '@/modules/users';
+import { hasCurrentAccess } from '@/modules/auth/services/check-access';
+import { AccessScopesReader } from '@/modules/users/model/access-scopes.reader';
+import { UsersRepository } from '@/modules/users/model/users.repository';
 import { useTestDb } from '@test/support/database';
 import { makeUserRow } from '@test/support/factories/users';
 import { testConfig } from '@test/support/helpers';
+import { describe, expect, it } from 'vitest';
 
 describe('session service', () => {
   const { db } = useTestDb();
@@ -89,4 +91,23 @@ describe('session service', () => {
     expect(sessions[0]).toMatchObject({ id: initial.session.id, revoked_at: null });
     expect(await db('auth_refresh_tokens')).toHaveLength(1);
   });
+
+  it.each([
+    [-1, true],
+    [0, false],
+    [1, false],
+  ] as const)(
+    'checks session expiry at offset %i using the access clock',
+    async (offset, expected) => {
+      const user = await insertUser();
+      const { session } = await db.transaction((trx) => auth.createSession(trx, user.id, options));
+      const current = await hasCurrentAccess(
+        { userId: user.id, sessionId: session.id, role: 'customer' },
+        new AccessScopesReader(db),
+        new AuthRepository(db),
+        () => new Date(session.idleExpiresAt.getTime() + offset),
+      );
+      expect(current).toBe(expected);
+    },
+  );
 });

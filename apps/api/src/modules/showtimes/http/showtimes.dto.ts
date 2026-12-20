@@ -1,15 +1,16 @@
-import { z } from '@/openapi/zod';
-import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { pageQuerySchema } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
+import { z } from '@/openapi/zod';
+import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { SHOWTIME_STATUSES, type Showtime } from '../model/showtimes.model';
-import type { CatalogFilm, CatalogVenue } from '../services/catalog-ports';
+import type { CatalogFilm, CatalogVenue } from '../services/catalog.ports';
 import {
   isOnSale,
   MAX_PREROLL_MINUTES,
   SCREENING_PHASES,
   screeningPhase,
 } from '../services/schedule.policy';
+import type { ScreeningPrice } from '../services/schedule.ports';
 
 const instant = z.iso
   .datetime({ offset: true })
@@ -17,7 +18,7 @@ const instant = z.iso
     (value) => Number.isFinite(Date.parse(value)) && !value.startsWith('0000'),
     'Invalid timestamp',
   );
-export const createShowtimeBody = z
+export const createShowtimeBodySchema = z
   .object({
     roomId: z.uuid().toLowerCase(),
     movieVersionId: z.uuid().toLowerCase(),
@@ -26,19 +27,19 @@ export const createShowtimeBody = z
     salesOpenAt: instant.nullable().optional(),
   })
   .openapi('CreateShowtimeRequest');
-export const salesWindowBody = z
+export const salesWindowBodySchema = z
   .object({ salesOpenAt: instant.nullable() })
   .openapi('UpdateSalesWindowRequest');
-export type CreateShowtimeBody = z.infer<typeof createShowtimeBody>;
+export type CreateShowtimeBody = z.infer<typeof createShowtimeBodySchema>;
 
 /** Linked IDs and times are derived again; status changes go through publish and cancel. */
-export const updateShowtimeBody = createShowtimeBody
+export const updateShowtimeBodySchema = createShowtimeBodySchema
   .partial()
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: 'Send at least one field',
   })
   .openapi('UpdateShowtimeRequest');
-export type UpdateShowtimeBody = z.infer<typeof updateShowtimeBody>;
+export type UpdateShowtimeBody = z.infer<typeof updateShowtimeBodySchema>;
 
 export const MAX_SCHEDULE_DAYS = 31;
 const DAY = 86_400_000;
@@ -46,7 +47,7 @@ const businessDate = z.iso
   .date()
   .refine((value) => !value.startsWith('0000'), 'Year must be 0001 or later');
 
-export const listShowtimesQuery = pageQuerySchema
+export const listShowtimesQuerySchema = pageQuerySchema
   .extend({
     from: businessDate.describe('First business date, inclusive.'),
     to: businessDate.describe('Last business date, inclusive. At most 31 days after from.'),
@@ -62,7 +63,7 @@ export const listShowtimesQuery = pageQuerySchema
     },
     { message: 'to must be on or after from and within 31 days', path: ['to'] },
   );
-export type ListShowtimesQuery = z.infer<typeof listShowtimesQuery>;
+export type ListShowtimesQuery = z.infer<typeof listShowtimesQuerySchema>;
 
 const timestamp = z.iso.datetime();
 export const showtimeAdminSchema = z
@@ -92,7 +93,10 @@ export const showtimeAdminSchema = z
     updatedAt: timestamp,
   })
   .openapi('ShowtimeAdmin');
-export const showtimeResponse = successResponseSchema(showtimeAdminSchema, 'ShowtimeAdminResponse');
+export const showtimeResponseSchema = successResponseSchema(
+  showtimeAdminSchema,
+  'ShowtimeAdminResponse',
+);
 export type ShowtimeAdminDto = z.infer<typeof showtimeAdminSchema>;
 
 const showtimeScheduleSchema = showtimeAdminSchema
@@ -116,11 +120,11 @@ const showtimeScheduleSchema = showtimeAdminSchema
   })
   .openapi('ShowtimeSchedule');
 type ShowtimeScheduleDto = z.infer<typeof showtimeScheduleSchema>;
-export const showtimeSchedulePageResponse = paginatedResponseSchema(
+export const showtimeSchedulePageResponseSchema = paginatedResponseSchema(
   showtimeScheduleSchema,
   'ShowtimeSchedulePage',
 );
-export const showtimeScheduleResponse = successResponseSchema(
+export const showtimeScheduleResponseSchema = successResponseSchema(
   showtimeScheduleSchema,
   'ShowtimeScheduleResponse',
 );
@@ -135,7 +139,7 @@ export type ScheduledShowtime = {
 /** Whitelists the names shown next to a screening. */
 export function toShowtimeScheduleDto(
   { show, venue, film, layoutVersion }: ScheduledShowtime,
-  now = new Date(),
+  now: Date,
 ): ShowtimeScheduleDto {
   return {
     ...toShowtimeAdminDto(show, now),
@@ -157,7 +161,8 @@ export function toShowtimeScheduleDto(
     layoutVersion,
   };
 }
-export function toShowtimeAdminDto(s: Showtime, now = new Date()): ShowtimeAdminDto {
+
+export function toShowtimeAdminDto(s: Showtime, now: Date): ShowtimeAdminDto {
   return {
     id: s.id,
     cinemaId: s.cinemaId,
@@ -192,8 +197,11 @@ const prices = z.object({
   currency: z.literal('VND'),
   prices: z.array(seatPrice),
 });
-export const publicPricesResponse = successResponseSchema(prices, 'PublicShowtimePricesResponse');
-export const previewPricesResponse = successResponseSchema(
+export const publicPricesResponseSchema = successResponseSchema(
+  prices,
+  'PublicShowtimePricesResponse',
+);
+export const previewPricesResponseSchema = successResponseSchema(
   prices.extend({
     prices: z.array(
       seatPrice.extend({
@@ -208,3 +216,46 @@ export const previewPricesResponse = successResponseSchema(
   }),
   'PreviewShowtimePricesResponse',
 );
+
+export function toPreviewPricesDto(showtimeId: string, prices: ScreeningPrice[]) {
+  return { showtimeId, currency: 'VND' as const, prices };
+}
+
+export function toPublicPricesDto(showtimeId: string, rows: ScreeningPrice[]) {
+  const prices = rows.map(({ seatTypeCode, amount, maxOccupancy }) => ({
+    seatTypeCode,
+    amount,
+    maxOccupancy,
+  }));
+  return { showtimeId, currency: 'VND' as const, prices };
+}
+
+const noNul = (value: string) => !value.includes('\0');
+
+/** Unknown keys are rejected so a client cannot believe it changed anything else. */
+export const cancelShowtimeBodySchema = z
+  .strictObject({
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .refine(noNul, 'Must not contain a NUL character')
+      .describe('Shown to staff and kept with the screening, for example "Projector failure".'),
+    note: z
+      .string()
+      .trim()
+      .max(2000)
+      .refine(noNul, 'Must not contain a NUL character')
+      .nullable()
+      .optional()
+      .describe('Internal detail. Blank is stored as null.'),
+  })
+  .openapi('CancelShowtimeRequest');
+export type CancelShowtimeBody = z.infer<typeof cancelShowtimeBodySchema>;
+
+export type ShowtimeResponse = z.infer<typeof showtimeResponseSchema>;
+export type ShowtimeScheduleResponse = z.infer<typeof showtimeScheduleResponseSchema>;
+export type ShowtimeSchedulePageResponse = z.infer<typeof showtimeSchedulePageResponseSchema>;
+export type PreviewPricesResponse = z.infer<typeof previewPricesResponseSchema>;
+export type PublicPricesResponse = z.infer<typeof publicPricesResponseSchema>;

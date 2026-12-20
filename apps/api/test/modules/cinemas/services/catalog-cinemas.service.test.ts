@@ -1,6 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
-import { CINEMA_ERROR_CODE } from '@/modules/cinemas/cinemas.errors';
 import {
   toCinemaPublicDetailDto,
   toCinemaPublicDto,
@@ -9,12 +6,13 @@ import type {
   CatalogCinemaDetail,
   ListCatalogCinemasParams,
 } from '@/modules/cinemas/model/catalog-cinemas.model';
+import type { CatalogCinemasRepository } from '@/modules/cinemas/model/catalog-cinemas.repository';
 import type { Cinema, CinemaStatus } from '@/modules/cinemas/model/cinemas.model';
 import type { Room, RoomStatus } from '@/modules/cinemas/model/rooms.model';
-import {
-  CatalogCinemasService,
-  type CatalogCinemasReader,
-} from '@/modules/cinemas/services/catalog-cinemas.service';
+import { CatalogCinemasService } from '@/modules/cinemas/services/catalog-cinemas.service';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+type CatalogCinemasReader = Pick<CatalogCinemasRepository, 'list' | 'findBySlug' | 'activeRooms'>;
 
 function makeCinema(overrides: Partial<Cinema> = {}): Cinema {
   const now = new Date('2026-12-17T00:00:00.000Z');
@@ -110,7 +108,7 @@ function setup({
 
   return {
     repo,
-    service: new CatalogCinemasService(repo),
+    service: new CatalogCinemasService(repo as CatalogCinemasRepository),
     getLastQuery: () => lastQuery,
   };
 }
@@ -181,7 +179,7 @@ describe('CatalogCinemasService', () => {
       });
 
       await expect(service.getBySlug(hidden.slug)).rejects.toMatchObject({
-        code: CINEMA_ERROR_CODE.NOT_FOUND,
+        code: 'CINEMA.NOT_FOUND',
       });
       expect(repo.activeRooms).not.toHaveBeenCalled();
     },
@@ -191,7 +189,7 @@ describe('CatalogCinemasService', () => {
     const { service, repo } = setup();
 
     await expect(service.getBySlug('missing-cinema')).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.NOT_FOUND,
+      code: 'CINEMA.NOT_FOUND',
     });
     expect(repo.activeRooms).not.toHaveBeenCalled();
   });

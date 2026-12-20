@@ -1,7 +1,13 @@
+import { constraintTransaction, type ConstraintErrors } from '@/common/errors';
+import {
+  diffChanges,
+  type AuditAction,
+  type AuditContext,
+  type AuditWriter,
+} from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import { fromConstraint, type ConstraintErrors } from '@/common/errors';
-import { diffChanges, type AuditContext, type AuditLogsService } from '@/modules/audit-logs';
+import { lockPriceCoverage } from '../model/price-coverage.lock';
 import {
   PRICE_COMPONENT_GROUPS,
   PRICE_LIST_FIELDS,
@@ -12,10 +18,11 @@ import {
   type PriceListDetail,
   type PriceListFieldChanges,
 } from '../model/price-lists.model';
-import { lockPriceCoverage } from '../model/price-coverage.lock';
 import type { PriceListsRepository } from '../model/price-lists.repository';
+import { effectivePricesFor } from './effective-prices';
+
 import { PriceListException, type PriceListErrorCode } from '../pricing.errors';
-import type { OnSaleScreenings, PriceListReferences } from './price-list-ports';
+import type { OnSaleScreenings, PriceListReferences } from './price-lists.ports';
 import { calculateSeatPrice } from './pricing.policy';
 
 /** Constraint names from the catalog migration. */
@@ -45,13 +52,15 @@ const CONSTRAINT_ERRORS = {
 
 const AUDIT_FIELDS = [...PRICE_LIST_FIELDS, ...PRICE_COMPONENT_GROUPS] as const;
 
+const write = constraintTransaction(CONSTRAINT_ERRORS, PriceListException);
+
 export class PriceListsService {
   constructor(
     private readonly db: Db,
     private readonly priceLists: PriceListsRepository,
     private readonly references: PriceListReferences,
     private readonly screenings: OnSaleScreenings,
-    private readonly audit: Pick<AuditLogsService, 'record'>,
+    private readonly audit: AuditWriter,
   ) {}
 
   list(query: ListPriceListsParams) {
@@ -66,7 +75,8 @@ export class PriceListsService {
 
   create(input: NewPriceList, actor: AuditContext): Promise<PriceListDetail> {
     checkDates(input.validFrom, input.validTo);
-    return this.write(async (trx) => {
+    return write(this.db, async (trx) => {
+      const repo = this.priceLists.with(trx);
       await this.checkReferences(trx, input.cinemaId, input);
       await lockPriceCoverage(trx);
       const {
@@ -76,14 +86,14 @@ export class PriceListsService {
         weekdaySurcharges,
         ...fields
       } = input;
-      const list = await this.priceLists.create(trx, fields);
-      await this.priceLists.replaceComponents(trx, list.id, {
+      const list = await repo.create(fields);
+      await repo.replaceComponents(list.id, {
         seatPrices: seatPrices ?? [],
         dimensionSurcharges: dimensionSurcharges ?? [],
         experienceSurcharges: experienceSurcharges ?? [],
         weekdaySurcharges: weekdaySurcharges ?? [],
       });
-      const created = (await this.priceLists.findDetailById(list.id, trx))!;
+      const created = (await repo.findDetailById(list.id))!;
       await this.record(trx, actor, 'price_list.create', {}, created);
       return created;
     });
@@ -91,10 +101,11 @@ export class PriceListsService {
 
   /** Checks the list as it will be after the patch, then every screening it could stop pricing. */
   update(id: string, changes: PriceListChanges, actor: AuditContext): Promise<PriceListDetail> {
-    return this.write(async (trx) => {
-      const locked = await this.priceLists.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const repo = this.priceLists.with(trx);
+      const locked = await repo.lockById(id);
       if (!locked) throw notFound();
-      const before = (await this.priceLists.findDetailById(id, trx))!;
+      const before = (await repo.findDetailById(id))!;
 
       const fields = pickFields(changes);
       const next = { ...locked, ...fields };
@@ -104,9 +115,9 @@ export class PriceListsService {
       // Before writing: a concurrent writer or publish must commit first, so the check below sees it.
       await lockPriceCoverage(trx);
 
-      if (Object.keys(fields).length) await this.priceLists.update(trx, id, fields);
-      await this.priceLists.replaceComponents(trx, id, changes);
-      const after = (await this.priceLists.findDetailById(id, trx))!;
+      if (Object.keys(fields).length) await repo.update(id, fields);
+      await repo.replaceComponents(id, changes);
+      const after = (await repo.findDetailById(id))!;
 
       if (locked.active) await this.assertOnSalePriced(trx, [locked]);
       const changed = diffChanges<Partial<PriceListDetail>>(before, after, AUDIT_FIELDS);
@@ -118,12 +129,13 @@ export class PriceListsService {
 
   /** Refused while an on-sale screening has no other base price to fall back on. */
   delete(id: string, actor: AuditContext): Promise<void> {
-    return this.write(async (trx) => {
-      const locked = await this.priceLists.lockById(trx, id);
+    return write(this.db, async (trx) => {
+      const repo = this.priceLists.with(trx);
+      const locked = await repo.lockById(id);
       if (!locked) throw notFound();
-      const before = (await this.priceLists.findDetailById(id, trx))!;
+      const before = (await repo.findDetailById(id))!;
       await lockPriceCoverage(trx);
-      await this.priceLists.delete(trx, id);
+      await repo.delete(id);
       if (locked.active) await this.assertOnSalePriced(trx, [locked]);
       await this.record(trx, actor, 'price_list.delete', before, {});
     });
@@ -157,14 +169,9 @@ export class PriceListsService {
       trx,
       before.map((list) => ({ cinemaId: list.cinemaId, from: list.validFrom, to: list.validTo })),
     );
-    const effective = new Map<string, PriceListDetail[]>();
+    const effective = effectivePricesFor(this.priceLists.with(trx));
     for (const screening of screenings) {
-      const key = `${screening.cinemaId}|${screening.showDate}`;
-      let lists = effective.get(key);
-      if (!lists) {
-        lists = await this.priceLists.findEffective(screening.cinemaId, screening.showDate, trx);
-        effective.set(key, lists);
-      }
+      const lists = await effective(screening);
       const unpriced = screening.seatTypes.find(
         (seat) => calculateSeatPrice(screening, seat, lists) === null,
       );
@@ -180,7 +187,7 @@ export class PriceListsService {
   private record(
     trx: Knex.Transaction,
     actor: AuditContext,
-    action: 'price_list.create' | 'price_list.update' | 'price_list.delete',
+    action: Extract<AuditAction, `price_list.${string}`>,
     before: Partial<PriceListDetail>,
     after: Partial<PriceListDetail>,
   ) {
@@ -193,14 +200,6 @@ export class PriceListsService {
       cinemaId: list.cinemaId,
       changes: diffChanges(withoutParentIds(before), withoutParentIds(after), AUDIT_FIELDS),
     });
-  }
-
-  private async write<T>(work: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
-    try {
-      return await this.db.transaction(work);
-    } catch (err) {
-      throw fromConstraint(err, CONSTRAINT_ERRORS, PriceListException) ?? err;
-    }
   }
 }
 

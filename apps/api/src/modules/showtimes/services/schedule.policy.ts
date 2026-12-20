@@ -1,6 +1,6 @@
-import type { Showtime } from '../model/showtimes.model';
+import { BUSINESS_DAY_START_MINUTES, type Showtime } from '../model/showtimes.model';
 import { ShowtimeException } from '../showtimes.errors';
-import type { ScheduleRoom, ScheduleVersion } from './schedule-ports';
+import type { ScheduleRoom, ScheduleVersion } from './schedule.ports';
 
 const MINUTE = 60_000;
 export const SLOT_MINUTES = 5;
@@ -93,7 +93,9 @@ export function scheduleTimes(
 }
 
 export function defaultSalesOpenAt(showDate: string) {
-  const open = new Date(showDate + 'T05:00:00+07:00');
+  const open = new Date(
+    Date.parse(showDate + 'T00:00:00+07:00') + BUSINESS_DAY_START_MINUTES * MINUTE,
+  );
   open.setUTCDate(open.getUTCDate() - 3);
   return open;
 }
@@ -131,4 +133,16 @@ export function screeningPhase(
   if (show.status !== 'published') return show.status;
   if (now >= show.endAt) return 'completed';
   return now >= show.startAt ? 'started' : 'scheduled';
+}
+
+const DAY_MINUTES = 24 * 60;
+
+/**
+ * Minutes since the business day began for a local `HH:MM`, so 00:30 sorts after 23:00.
+ * `end` maps 05:00 to the end of the day rather than its start.
+ */
+export function businessMinute(time: string, end = false): number {
+  const [hours, minutes] = time.split(':').map(Number) as [number, number];
+  const minute = (hours * 60 + minutes - BUSINESS_DAY_START_MINUTES + DAY_MINUTES) % DAY_MINUTES;
+  return end && minute === 0 ? DAY_MINUTES : minute;
 }

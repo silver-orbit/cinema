@@ -1,21 +1,28 @@
-import type { OrderDetail, OrderLines } from '../model/orders.model';
 import { orderTotal, OrderTotalError } from '../model/order-total';
+import type { OrderDetail, OrderLines, PricedBill } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
 
-export function checkedTotal(lines: OrderLines) {
+export function invalidTotal() {
+  return new OrderException('ORDER.INVALID_TOTAL', 'Order exceeds the supported payment amount');
+}
+
+function checkedTotal(lines: OrderLines) {
   try {
     return orderTotal(lines);
   } catch (error) {
-    if (error instanceof OrderTotalError)
-      throw new OrderException('ORDER.INVALID_TOTAL', 'Order exceeds the supported payment amount');
+    if (error instanceof OrderTotalError) throw invalidTotal();
     throw error;
   }
 }
 
+export function priceBill(lines: OrderLines): PricedBill {
+  return { seats: lines.seats, concessions: lines.concessions, totalAmount: checkedTotal(lines) };
+}
+
 /** Compare by item identity, not request order or total alone. */
-export function billChanged(current: OrderDetail, next: OrderLines, total: number) {
+export function billChanged(current: OrderDetail, next: PricedBill) {
   if (
-    current.totalAmount !== total ||
+    current.totalAmount !== next.totalAmount ||
     current.seats.length !== next.seats.length ||
     current.concessions.length !== next.concessions.length
   )
@@ -43,4 +50,12 @@ export function billChanged(current: OrderDetail, next: OrderLines, total: numbe
         ),
     )
   );
+}
+
+/** Reprice the stored selection without carrying forward its original prices. */
+export function billSelection({ seats, concessions }: OrderLines) {
+  return {
+    seatIds: seats.map(({ seatId }) => seatId),
+    concessions: concessions.map(({ concessionId, quantity }) => ({ concessionId, quantity })),
+  };
 }

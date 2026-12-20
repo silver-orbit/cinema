@@ -1,33 +1,32 @@
-import { randomUUID } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  CatalogVenuesReader,
-  OrderVenuesReader,
-  PriceListReferencesReader,
-  ScheduleRoomsReader,
-} from '@/modules/cinemas';
+import { CatalogVenuesReader } from '@/modules/cinemas/model/catalog-venues.reader';
 import { LayoutRepository } from '@/modules/cinemas/model/layout.repository';
+import { OrderVenuesReader } from '@/modules/cinemas/model/order-venues.reader';
+import { PriceListReferencesReader } from '@/modules/cinemas/model/price-list-references.reader';
+import { ScheduleRoomsReader } from '@/modules/cinemas/model/schedule-rooms.reader';
 import { SeatsRepository } from '@/modules/cinemas/model/seats.repository';
 import { SeatsService } from '@/modules/cinemas/services/seats.service';
-import { OrderProductsReader } from '@/modules/concessions';
-import { CatalogFilmsReader, ScheduleVersionsReader } from '@/modules/movies';
-import { OrderSeatClaimsReader } from '@/modules/orders';
+import { OrderProductsReader } from '@/modules/concessions/model/order-products.reader';
+import { CatalogFilmsReader } from '@/modules/movies/model/catalog-films.reader';
+import { ScheduleVersionsReader } from '@/modules/movies/model/schedule-versions.reader';
+import { OrderSeatClaimsReader } from '@/modules/orders/model/order-seat-claims.reader';
 import { OrdersRepository } from '@/modules/orders/model/orders.repository';
-import { guestOwner, newGuestSession } from '@/modules/orders/services/order-identity';
 import { CreateOrderService } from '@/modules/orders/services/create-order.service';
+import { guestOwner, newGuestSession } from '@/modules/orders/services/order-identity';
 import { OrderSelectionService } from '@/modules/orders/services/order-selection.service';
-import { calculateSeatPrice, SchedulePricingReader } from '@/modules/pricing';
 import { PriceListsRepository } from '@/modules/pricing/model/price-lists.repository';
 import { PriceListsService } from '@/modules/pricing/services/price-lists.service';
-import {
-  OnSaleScreeningsReader,
-  PublicScreeningReader,
-  ShowtimeUsageReader,
-} from '@/modules/showtimes';
+import { calculateSeatPrice } from '@/modules/pricing/services/pricing.policy';
+import { SchedulePricingReader } from '@/modules/pricing/services/schedule-pricing.reader';
+import { CatalogShowtimesRepository } from '@/modules/showtimes/model/catalog-showtimes.repository';
+import { ShowtimeUsageReader } from '@/modules/showtimes/model/showtime-usage.reader';
 import { ShowtimesRepository } from '@/modules/showtimes/model/showtimes.repository';
+import { OnSaleScreeningsReader } from '@/modules/showtimes/services/on-sale-screenings.reader';
+import { PublicScreeningReader } from '@/modules/showtimes/services/public-screening.reader';
 import { ShowtimesService } from '@/modules/showtimes/services/showtimes.service';
 import { useTestDb } from '@test/support/database';
 import { createScreeningSeatGridFixture } from '@test/support/factories/seats';
+import { randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const actor = { actorId: randomUUID() };
@@ -40,14 +39,14 @@ const rooms = new ScheduleRoomsReader();
 const versions = new ScheduleVersionsReader();
 const catalogVenues = new CatalogVenuesReader();
 const catalogFilms = new CatalogFilmsReader();
-const pricingReader = new SchedulePricingReader();
+const pricingReader = new SchedulePricingReader(new PriceListsRepository(db));
 
 const seatsService = new SeatsService(
   db,
   new SeatsRepository(db),
   new LayoutRepository(db),
-  new PublicScreeningReader(catalogVenues, catalogFilms),
-  new ShowtimeUsageReader(db),
+  new PublicScreeningReader(new CatalogShowtimesRepository(db), catalogVenues, catalogFilms),
+  new ShowtimeUsageReader(),
   new OrderSeatClaimsReader(),
   pricingReader,
   slowAudit,
@@ -59,8 +58,8 @@ const showtimesService = new ShowtimesService(db, showtimesRepo, {
   versions,
   pricing: pricingReader,
   labels: {
-    venues: async () => new Map(),
-    films: async () => new Map(),
+    venues: { venues: async () => new Map() },
+    films: { films: async () => new Map() },
     layoutVersions: async () => new Map(),
   },
   audit: slowAudit,
@@ -80,7 +79,10 @@ const createOrderService = new CreateOrderService(
   ordersRepo,
   new OrderSelectionService(
     {
-      screenings: showtimesRepo,
+      screenings: {
+        findById: (trx, id) => showtimesRepo.with(trx).findById(id),
+        lockById: (trx, id) => showtimesRepo.with(trx).lockById(id),
+      },
       venues: new OrderVenuesReader(),
       products: new OrderProductsReader(),
       films: catalogFilms,
@@ -141,8 +143,7 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
     const deactivatePromise = seatsService.updateStatus(
       fixture.seats.singleSeatId,
       { status: 'inactive' },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
 
     const results = await Promise.allSettled([holdPromise, deactivatePromise]);
@@ -162,8 +163,7 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
     const deactivatePromise = seatsService.updateStatus(
       fixture.seats.singleSeatId,
       { status: 'inactive' },
-      admin,
-      actor,
+      { auth: admin, actor },
     );
 
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -209,7 +209,7 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
 
       const publish = () => showtimesService.publish(fixture.showtimeId, { auth: admin, actor });
       const activate = () =>
-        seatsService.updateStatus(tripleSeatId, { status: 'active' }, admin, actor);
+        seatsService.updateStatus(tripleSeatId, { status: 'active' }, { auth: admin, actor });
       const [first, second] = order === 'publish first' ? [publish, activate] : [activate, publish];
 
       const running = first();
@@ -260,7 +260,11 @@ describe('seats concurrency & lock synchronization (PostgreSQL)', () => {
 
       const remove = () => priceListsService.delete(listId, actor);
       const activate = () =>
-        seatsService.updateStatus(fixture.seats.tripleSeatId, { status: 'active' }, admin, actor);
+        seatsService.updateStatus(
+          fixture.seats.tripleSeatId,
+          { status: 'active' },
+          { auth: admin, actor },
+        );
       const [first, second] = order === 'delete first' ? [remove, activate] : [activate, remove];
 
       const running = first();

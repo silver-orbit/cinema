@@ -1,13 +1,15 @@
-import { can } from '@repo/contracts';
-import { describe, expect, it } from 'vitest';
-import type { RoomsController } from '@/modules/cinemas/http/rooms.controller';
+import type { AdminCinemasController } from '@/modules/cinemas/http/admin-cinemas.controller';
+import { adminCinemasRoutes } from '@/modules/cinemas/http/admin-cinemas.routes';
+import type { AdminRoomsController } from '@/modules/cinemas/http/admin-rooms.controller';
+import { adminRoomsRoutes } from '@/modules/cinemas/http/admin-rooms.routes';
 import {
   createRoomBodySchema,
   listRoomsQuerySchema,
   toRoomDto,
   updateRoomBodySchema,
 } from '@/modules/cinemas/http/rooms.dto';
-import { roomsRoutes } from '@/modules/cinemas/http/rooms.routes';
+import { can } from '@repo/contracts';
+import { describe, expect, it } from 'vitest';
 
 describe('rooms.dto', () => {
   it('trims create payload, applies defaults, strips cinemaId/status, and rejects duplicate experiences', () => {
@@ -133,9 +135,12 @@ describe('rooms.dto', () => {
   });
 });
 
-describe('roomsRoutes access control', () => {
+describe('adminRoomsRoutes access control', () => {
   it('restricts write routes to admin (rooms:manage) and read routes to staff+ (rooms:read)', () => {
-    const groups = roomsRoutes({} as RoomsController);
+    const groups = [
+      ...adminRoomsRoutes({} as AdminRoomsController),
+      ...adminCinemasRoutes({} as AdminCinemasController),
+    ];
     const byOp = new Map(groups.flatMap((g) => g.routes).map((r) => [r.operationId, r.access]));
 
     expect(byOp.get('listRooms')).toEqual({ mode: 'authenticated', permission: 'rooms:read' });

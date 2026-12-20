@@ -1,11 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { ForbiddenException } from '@repo/backend';
-import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
-import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/common/auth';
 import type { AuditContext, NewAuditLog } from '@/modules/audit-logs';
-import { CINEMA_ERROR_CODE } from '@/modules/cinemas/cinemas.errors';
 import type {
   Cinema,
   CinemaStatus,
@@ -13,10 +7,18 @@ import type {
   NewCinema,
 } from '@/modules/cinemas/model/cinemas.model';
 import type { CinemasRepository } from '@/modules/cinemas/model/cinemas.repository';
-import type { CinemaEmployees } from '@/modules/cinemas/services/cinema-employees';
+import type {
+  CinemaEmployees,
+  CinemaShowtimeUsage,
+} from '@/modules/cinemas/services/cinemas.ports';
 import { CinemasService } from '@/modules/cinemas/services/cinemas.service';
-import type { CinemaShowtimeUsage } from '@/modules/cinemas/services/showtime-usage';
 import type { ShowtimeUsage } from '@/modules/showtimes';
+import { ForbiddenException } from '@repo/backend';
+import type { Db } from '@repo/backend/database';
+import { transactionRepo } from '@test/support/fakes/transaction';
+import type { Knex } from 'knex';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 
 const fakeTrx = { __fakeTrx: true } as unknown as Knex.Transaction;
 const fakeDb = {
@@ -80,7 +82,7 @@ function setup({
       const found = rows.get(id);
       return found && { ...found };
     },
-    async lockById(_trx, id) {
+    async lockById(id) {
       const found = rows.get(id);
       return found && { ...found };
     },
@@ -89,7 +91,7 @@ function setup({
       const items = [...rows.values()].filter((c) => !query.cinemaId || c.id === query.cinemaId);
       return { items, page: query.page, limit: query.limit, total: items.length };
     },
-    async create(_trx, input: NewCinema) {
+    async create(input: NewCinema) {
       for (const existing of rows.values()) {
         if (existing.slug === input.slug) {
           throw pgError('23505', 'cinemas_slug_key');
@@ -103,7 +105,7 @@ function setup({
       rows.set(created.id, created);
       return { ...created };
     },
-    async update(_trx, id, changes) {
+    async update(id, changes) {
       const current = rows.get(id)!;
       if (changes.slug !== undefined) {
         for (const existing of rows.values()) {
@@ -126,7 +128,7 @@ function setup({
       rows.set(id, updated);
       return { ...updated };
     },
-    async delete(_trx, id) {
+    async delete(id) {
       if (deleteConstraint) {
         throw pgError('23503', deleteConstraint);
       }
@@ -135,10 +137,7 @@ function setup({
   };
 
   const showtimeUsage: CinemaShowtimeUsage = {
-    with() {
-      return showtimeUsage;
-    },
-    async byCinemaIds(ids) {
+    async byCinemaIds(_trx, ids) {
       const result = new Map<string, ShowtimeUsage>();
       for (const id of ids) {
         const usage = usages.get(id);
@@ -149,10 +148,7 @@ function setup({
   };
 
   const employees: CinemaEmployees = {
-    with() {
-      return employees;
-    },
-    async assignedCinemaIds(ids) {
+    async assignedCinemaIds(_trx, ids) {
       return new Set(ids.filter((id) => assignedEmployees.has(id)));
     },
   };
@@ -166,7 +162,7 @@ function setup({
 
   const service = new CinemasService(
     fakeDb,
-    repo as unknown as CinemasRepository,
+    transactionRepo(fakeTrx, repo, ['findById', 'list']) as unknown as CinemasRepository,
     showtimeUsage,
     employees,
     audit,
@@ -225,12 +221,12 @@ describe('CinemasService', () => {
         actor,
       ),
     ).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.SLUG_TAKEN,
+      code: 'CINEMA.SLUG_TAKEN',
       details: [expect.objectContaining({ field: 'slug' })],
     });
 
     await expect(service.update(other.id, { slug: 'cts-center' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.SLUG_TAKEN,
+      code: 'CINEMA.SLUG_TAKEN',
       details: [expect.objectContaining({ field: 'slug' })],
     });
   });
@@ -240,10 +236,10 @@ describe('CinemasService', () => {
     const { service, audit } = setup({ initial: [closed] });
 
     await expect(service.update(closed.id, { name: 'Reopened' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.CLOSED,
+      code: 'CINEMA.CLOSED',
     });
     await expect(service.update(closed.id, { status: 'active' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.CLOSED,
+      code: 'CINEMA.CLOSED',
     });
     expect(audit.record).not.toHaveBeenCalled();
   });
@@ -254,10 +250,10 @@ describe('CinemasService', () => {
     const { service, rows, audit } = setup({ initial: [draft, active] });
 
     await expect(service.update(draft.id, { status: 'closed' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.INVALID_STATUS_TRANSITION,
+      code: 'CINEMA.INVALID_STATUS_TRANSITION',
     });
     await expect(service.update(active.id, { status: 'closed' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.INVALID_STATUS_TRANSITION,
+      code: 'CINEMA.INVALID_STATUS_TRANSITION',
     });
     expect(rows.get(active.id)?.status).toBe('active');
     expect(audit.record).not.toHaveBeenCalled();
@@ -273,10 +269,10 @@ describe('CinemasService', () => {
     const { service, audit } = setup({ initial: [active, inactive], usages });
 
     await expect(service.update(active.id, { status: 'inactive' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.SCHEDULED,
+      code: 'CINEMA.SCHEDULED',
     });
     await expect(service.update(inactive.id, { status: 'closed' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.SCHEDULED,
+      code: 'CINEMA.SCHEDULED',
     });
     expect(audit.record).not.toHaveBeenCalled();
   });
@@ -289,7 +285,7 @@ describe('CinemasService', () => {
     });
 
     await expect(service.update(inactive.id, { status: 'closed' }, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.IN_USE,
+      code: 'CINEMA.IN_USE',
       details: [expect.objectContaining({ field: 'status' })],
     });
     expect(rows.get(inactive.id)?.status).toBe('inactive');
@@ -332,7 +328,7 @@ describe('CinemasService', () => {
       const { service, audit } = setup({ initial: [cinema] });
 
       await expect(service.delete(cinema.id, actor)).rejects.toMatchObject({
-        code: CINEMA_ERROR_CODE.NOT_DRAFT,
+        code: 'CINEMA.NOT_DRAFT',
       });
       expect(audit.record).not.toHaveBeenCalled();
     },
@@ -354,7 +350,7 @@ describe('CinemasService', () => {
       const { service, audit } = setup({ initial: [draft], deleteConstraint: constraint });
 
       await expect(service.delete(draft.id, actor)).rejects.toMatchObject({
-        code: CINEMA_ERROR_CODE.IN_USE,
+        code: 'CINEMA.IN_USE',
       });
       expect(audit.record).not.toHaveBeenCalled();
     },
@@ -368,7 +364,7 @@ describe('CinemasService', () => {
     const { service, audit } = setup({ initial: [draft], usages });
 
     await expect(service.delete(draft.id, actor)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.IN_USE,
+      code: 'CINEMA.IN_USE',
     });
     expect(audit.record).not.toHaveBeenCalled();
   });
@@ -413,7 +409,7 @@ describe('CinemasService', () => {
 
     await expect(service.get(assigned.id, staffAuth)).resolves.toMatchObject({ id: assigned.id });
     await expect(service.get(other.id, staffAuth)).rejects.toMatchObject({
-      code: CINEMA_ERROR_CODE.NOT_FOUND,
+      code: 'CINEMA.NOT_FOUND',
     });
 
     const customerAuth = makeAuth('customer');

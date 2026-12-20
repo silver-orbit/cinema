@@ -42,10 +42,10 @@ type RefreshTokenRow = {
 };
 
 /** `lock…` methods need a transaction (`with(trx)`). */
-export class AuthRepository {
-  constructor(private readonly db: Db) {}
+export class AuthRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  with(trx: Knex.Transaction): AuthRepository {
+  with(trx: Knex.Transaction): AuthRepository<Knex.Transaction> {
     return new AuthRepository(trx);
   }
 
@@ -68,7 +68,10 @@ export class AuthRepository {
     return row && toIdentity(row);
   }
 
-  async lockPasswordIdentity(userId: string): Promise<AuthIdentity | undefined> {
+  async lockPasswordIdentity(
+    this: AuthRepository<Knex.Transaction>,
+    userId: string,
+  ): Promise<AuthIdentity | undefined> {
     const row = await this.identities()
       .where({ user_id: userId, provider: 'password' })
       .forUpdate()
@@ -76,7 +79,11 @@ export class AuthRepository {
     return row && toIdentity(row);
   }
 
-  async createPasswordIdentity(userId: string, secretHash: string): Promise<void> {
+  async createPasswordIdentity(
+    this: AuthRepository<Knex.Transaction>,
+    userId: string,
+    secretHash: string,
+  ): Promise<void> {
     await this.identities().insert({
       user_id: userId,
       provider: 'password',
@@ -85,12 +92,21 @@ export class AuthRepository {
     });
   }
 
-  async markIdentityUsed(id: string, at: Date): Promise<void> {
+  async markIdentityUsed(
+    this: AuthRepository<Knex.Transaction>,
+    id: string,
+    at: Date,
+  ): Promise<void> {
     await this.identities().where({ id }).update({ last_used_at: at });
   }
 
   /** The user row must be locked first. */
-  async updatePasswordHash(id: string, secretHash: string, at: Date): Promise<void> {
+  async updatePasswordHash(
+    this: AuthRepository<Knex.Transaction>,
+    id: string,
+    secretHash: string,
+    at: Date,
+  ): Promise<void> {
     await this.identities().where({ id }).update({ secret_hash: secretHash, updated_at: at });
   }
 
@@ -105,6 +121,7 @@ export class AuthRepository {
 
   /** Undefined when the Google account or the user is already linked (a concurrent request). */
   async createGoogleIdentityIfFree(
+    this: AuthRepository<Knex.Transaction>,
     userId: string,
     subject: string,
     at: Date,
@@ -118,13 +135,19 @@ export class AuthRepository {
   }
 
   /** The user row must be locked first. */
-  async deletePasswordIdentity(userId: string): Promise<void> {
+  async deletePasswordIdentity(
+    this: AuthRepository<Knex.Transaction>,
+    userId: string,
+  ): Promise<void> {
     await this.identities().where({ user_id: userId, provider: 'password' }).delete();
   }
 
   // Sessions
 
-  async createSession(session: NewSession): Promise<AuthSession> {
+  async createSession(
+    this: AuthRepository<Knex.Transaction>,
+    session: NewSession,
+  ): Promise<AuthSession> {
     const [row] = await this.sessions()
       .insert({
         user_id: session.userId,
@@ -140,11 +163,14 @@ export class AuthRepository {
     return toSession(row);
   }
 
-  async hasActiveSession(userId: string, sessionId: string): Promise<boolean> {
-    return !!(await this.activeSessionsOf(userId, new Date()).where({ id: sessionId }).first('id'));
+  async hasActiveSession(userId: string, sessionId: string, now: Date): Promise<boolean> {
+    return !!(await this.activeSessionsOf(userId, now).where({ id: sessionId }).first('id'));
   }
 
-  async lockSession(id: string): Promise<AuthSession | undefined> {
+  async lockSession(
+    this: AuthRepository<Knex.Transaction>,
+    id: string,
+  ): Promise<AuthSession | undefined> {
     const row = await this.sessions().where({ id }).forUpdate().first();
     return row && toSession(row);
   }
@@ -162,13 +188,23 @@ export class AuthRepository {
     return rows.map(toSession);
   }
 
-  async markSessionRefreshed(id: string, at: Date, idleExpiresAt: Date): Promise<void> {
+  async markSessionRefreshed(
+    this: AuthRepository<Knex.Transaction>,
+    id: string,
+    at: Date,
+    idleExpiresAt: Date,
+  ): Promise<void> {
     await this.sessions()
       .where({ id })
       .update({ last_refreshed_at: at, idle_expires_at: idleExpiresAt });
   }
 
-  async revokeSessionsByIds(ids: string[], reason: SessionRevokedReason, at: Date): Promise<void> {
+  async revokeSessionsByIds(
+    this: AuthRepository<Knex.Transaction>,
+    ids: string[],
+    reason: SessionRevokedReason,
+    at: Date,
+  ): Promise<void> {
     if (ids.length === 0) return;
     await this.sessions()
       .whereIn('id', ids)
@@ -177,6 +213,7 @@ export class AuthRepository {
   }
 
   async revokeActiveSessionsOf(
+    this: AuthRepository<Knex.Transaction>,
     userId: string,
     reason: SessionRevokedReason,
     at: Date,
@@ -197,7 +234,12 @@ export class AuthRepository {
 
   // Refresh tokens
 
-  async addRefreshToken(sessionId: string, digest: string, at: Date): Promise<void> {
+  async addRefreshToken(
+    this: AuthRepository<Knex.Transaction>,
+    sessionId: string,
+    digest: string,
+    at: Date,
+  ): Promise<void> {
     await this.tokens().insert({ session_id: sessionId, token_digest: digest, created_at: at });
   }
 
@@ -216,6 +258,7 @@ export class AuthRepository {
   }
 
   async lockRefreshToken(
+    this: AuthRepository<Knex.Transaction>,
     digest: string,
   ): Promise<{ id: string; sessionId: string; consumedAt: Date | null } | undefined> {
     const row = await this.tokens()
@@ -225,7 +268,11 @@ export class AuthRepository {
     return row && { id: row.id, sessionId: row.session_id, consumedAt: row.consumed_at };
   }
 
-  async consumeRefreshToken(id: string, at: Date): Promise<void> {
+  async consumeRefreshToken(
+    this: AuthRepository<Knex.Transaction>,
+    id: string,
+    at: Date,
+  ): Promise<void> {
     await this.tokens().where({ id }).update({ consumed_at: at });
   }
 }

@@ -1,3 +1,4 @@
+import { confirmViaUi } from './support/checkout';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { closeSalesSoon, enterReconciliationMinute, passExpiresAt, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
@@ -19,11 +20,6 @@ interface CheckoutData {
   version: number;
   expiresAt: string;
   paymentExpiresAt: string | null;
-}
-interface PaymentResponse {
-  paymentId: string;
-  checkoutUrl: string;
-  paymentExpiresAt: string;
 }
 interface Envelope<T> {
   success: boolean;
@@ -100,21 +96,6 @@ async function createOrder(page: Page, context: BrowserContext, showtimeId: stri
   const body = (await (await created).json()) as Envelope<CheckoutData>;
   await expect(page).toHaveURL(/\/checkout\//);
   return { seat: seats[0]!, order: body.data };
-}
-
-async function confirmViaUi(page: Page, orderId: string) {
-  await page.context().route('https://pay.payos.vn/**', (route) => route.abort());
-  const paid = page.waitForResponse(
-    (r) =>
-      new URL(r.url()).pathname === `/api/v1/orders/${orderId}/payment` &&
-      r.request().method() === 'POST',
-  );
-  const payosRequest = page.waitForRequest('https://pay.payos.vn/**');
-  await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
-  const body = (await (await paid).json()) as Envelope<PaymentResponse>;
-  await payosRequest;
-  await page.context().unroute('https://pay.payos.vn/**');
-  return body.data;
 }
 
 test.describe('guest booking expiry', () => {

@@ -1,12 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { todayInVietnam } from '@/common/calendar';
 import {
   confirmEmailChangeBodySchema,
   requestEmailChangeBodySchema,
   toMeDto,
   updateMeBodySchema,
 } from '@/modules/users/http/me.dto';
-import { todayInVietnam } from '@/modules/users/http/profile-fields';
 import { makeUser } from '@test/support/factories/users';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const parse = (body: unknown) => updateMeBodySchema.safeParse(body);
 

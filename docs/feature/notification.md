@@ -16,3 +16,9 @@ HTTP 202 kèm `data.id` xác nhận đã tiếp nhận yêu cầu. Khi gửi l�
 2. Nếu lỗi, tăng `attempts` và đặt `available_at` để thử lại sau 1, 5, 15 rồi 60 phút. [Job nền](../../apps/notification/src/jobs) lấy các bản ghi đến hạn bằng `FOR UPDATE SKIP LOCKED`.
 3. Dừng với trạng thái failed sau lần thử thứ năm hoặc khi mã OTP đã hết hạn. Trường hợp hết hạn ghi lý do expired.
 4. Khi kết thúc, xóa mã OTP khỏi payload. Bảng `email_logs` lưu kết quả theo `message_id` duy nhất, gồm mẫu, người nhận, mã nhà cung cấp và lỗi nếu có.
+
+## Ghi kết quả
+
+Worker claim tối đa 20 dòng theo hạn và ID bằng `FOR UPDATE SKIP LOCKED`, dời hạn 60 giây rồi commit trước khi gửi tuần tự. Hết lease trong lúc gửi có thể dẫn đến giao trùng. Trạng thái cuối và email log được ghi trong cùng transaction. Nếu ghi sent lỗi sau khi SMTP đã nhận, dịch vụ vẫn lên lịch thử lại.
+
+`last_error` và log dùng lý do `invalid_payload`, `render`, `smtp`, `mark_sent` hoặc `expired` để tránh lưu nội dung thư từ lỗi gốc. Hết hạn không tăng attempts. Client Core trả undefined khi chưa xác nhận tiếp nhận. Đăng ký và đổi email kiểm tra kết quả này, còn gửi lại mã và quên mật khẩu giữ phản hồi hiện hành.

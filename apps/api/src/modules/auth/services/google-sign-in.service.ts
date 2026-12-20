@@ -1,10 +1,10 @@
 import { ConflictException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import type { UsersRepository } from '@/modules/users';
 import { AccountBannedException } from '../auth.errors';
 import type { ClientInfo } from '../model/auth.model';
 import type { AuthRepository } from '../model/auth.repository';
+import type { AuthUsers } from './auth.ports';
 import type { AuthService, SignInResult } from './auth.service';
 import type { GoogleProfile } from './google-id-token.verifier';
 
@@ -26,10 +26,11 @@ const FULL_NAME_MAX = 100;
 export class GoogleSignInService {
   constructor(
     private readonly db: Db,
-    private readonly users: UsersRepository,
+    private readonly users: AuthUsers,
     private readonly repository: AuthRepository,
     private readonly sessions: AuthService,
     private readonly verifier: GoogleTokenVerifier,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** Verifies the token outside the transaction, then finds, links or creates the user. */
@@ -37,7 +38,7 @@ export class GoogleSignInService {
     const google = await this.verifier.verify(credential);
 
     return this.db.transaction(async (trx) => {
-      const userId = await this.resolveUser(trx, google, new Date());
+      const userId = await this.resolveUser(trx, google, this.clock());
       // Linking and the session commit together: a failed session leaves no new link.
       return this.sessions.createSession(trx, userId, { remember, client });
     });
@@ -92,7 +93,7 @@ export class GoogleSignInService {
   }
 
   private async link(
-    auth: AuthRepository,
+    auth: AuthRepository<Knex.Transaction>,
     userId: string,
     google: GoogleProfile,
     now: Date,

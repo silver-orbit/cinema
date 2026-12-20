@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
 import { RoomsRepository } from '@/modules/cinemas/model/rooms.repository';
 import { ScheduleRoomsReader } from '@/modules/cinemas/model/schedule-rooms.reader';
 import { useTestDb } from '@test/support/database';
 import { createCatalogFixture } from '@test/support/factories/catalog';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 
@@ -15,7 +15,7 @@ describe('RoomsRepository and ScheduleRoomsReader with Postgres', () => {
     const room = await rooms.findById(roomId);
     expect(room).toMatchObject({ cinemaId, supports3D: false, experiences: ['STANDARD'] });
     await db.transaction(async (trx) => {
-      expect(await rooms.lockById(trx, roomId, 'share')).toEqual(room);
+      expect(await rooms.with(trx).lockById(roomId, 'share')).toEqual(room);
       await db('rooms').where({ id: roomId }).forShare().noWait();
       await expect(db('rooms').where({ id: roomId }).forUpdate().noWait()).rejects.toMatchObject({
         code: '55P03',
@@ -30,7 +30,7 @@ describe('RoomsRepository and ScheduleRoomsReader with Postgres', () => {
     const rooms = new RoomsRepository(db);
 
     const createdA = await db.transaction((trx) =>
-      rooms.create(trx, cinemaA.id, {
+      rooms.with(trx).create(cinemaA.id, {
         code: 'P01',
         name: 'IMAX Room',
         experiences: ['STANDARD', 'IMAX'],
@@ -41,7 +41,7 @@ describe('RoomsRepository and ScheduleRoomsReader with Postgres', () => {
     // Duplicate open code in same cinema violates rooms_open_code_idx
     await expect(
       db.transaction((trx) =>
-        rooms.create(trx, cinemaA.id, {
+        rooms.with(trx).create(cinemaA.id, {
           code: 'P01',
           name: 'Duplicate',
           experiences: ['STANDARD'],
@@ -52,7 +52,7 @@ describe('RoomsRepository and ScheduleRoomsReader with Postgres', () => {
 
     // Same code in another cinema succeeds
     const createdB = await db.transaction((trx) =>
-      rooms.create(trx, cinemaB.id, {
+      rooms.with(trx).create(cinemaB.id, {
         code: 'P01',
         name: 'Standard Room',
         experiences: ['STANDARD'],
@@ -62,9 +62,9 @@ describe('RoomsRepository and ScheduleRoomsReader with Postgres', () => {
     expect(createdB.code).toBe('P01');
 
     // Closing the room in cinemaA frees the code P01 for a new draft room
-    await db.transaction((trx) => rooms.update(trx, createdA.id, { status: 'closed' }));
+    await db.transaction((trx) => rooms.with(trx).update(createdA.id, { status: 'closed' }));
     const replacementA = await db.transaction((trx) =>
-      rooms.create(trx, cinemaA.id, {
+      rooms.with(trx).create(cinemaA.id, {
         code: 'P01',
         name: 'Rebuilt IMAX',
         experiences: ['IMAX'],

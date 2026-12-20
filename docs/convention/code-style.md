@@ -6,10 +6,17 @@ Format do Prettier lo, lỗi thường gặp do ESLint bắt. File này ghi nh�
 
 - Tên file viết `kebab-case`: `page-loading.tsx`, `query-client.ts`.
 - Trong một module backend, tên file theo vai trò, có tiền tố là tên module (`users.service.ts`). File chứa một class thì tên file là tên class viết kebab-case (`AccessTokenService` → `access-token.service.ts`, `AdminUsersController` → `admin-users.controller.ts`, `SignInMethodsReader` → `sign-in-methods.reader.ts`). File route đi theo controller (`admin-users.routes.ts`).
+- Đặt port liên module cạnh service sử dụng hoặc trong `<resource>.ports.ts` nếu có nhiều port liên quan. Trong cùng module, service nhận repository trực tiếp qua constructor.
 - Class có phụ thuộc hoặc giữ cấu hình mang hậu tố theo vai trò (`Controller`, `Service`, `Repository`). Mapper và helper thuần viết bằng hàm.
 - Trong file có class, đặt import, kiểu và hằng trước class. Đặt helper nội bộ phía sau và khai báo bằng `function`.
 
 Xem [kiến trúc backend](../architecture/backend.md) để biết trách nhiệm của từng lớp và cách nối phụ thuộc.
+
+## Module backend
+
+- Factory `createXModule` trả những thành phần độc lập và hàm `wire(deps: XModuleDeps): XModule`. Đặt type và factory trong `x.module.ts`. Xem [cách nối module](../architecture/backend.md#làm-việc-giữa-các-module).
+- Mã lỗi của resource lấy từ khóa của bảng HTTP status `as const`. Giữ `cause` khi chuyển lỗi constraint thành exception của module. Mã lạ đi tiếp đến middleware lỗi chung.
+- Dùng `LockMode` từ `@/common/lock-mode` cho tham số chọn khóa. Các hàm bắt buộc transaction nhận repository đã gắn transaction hoặc nhận `trx` đầu tiên nếu là port đơn thao tác.
 
 ## Giá trị cố định
 
@@ -72,3 +79,7 @@ Nhờ vậy, nhìn tên file là biết code nằm ở đâu, và import từ th
 ## Comment
 
 Viết comment bằng tiếng Anh. Giải thích lý do khó thấy từ code, chẳng hạn thứ tự khóa hay một ràng buộc bảo mật.
+
+## Dịch vụ có một domain
+
+Payment và Notification đặt ba tầng `http/`, `services/`, `model/` trực tiếp trong `src/`. Nối dependency trong `app.module.ts`. Client HTTP tích hợp của Core đặt tại `src/clients/`, port đặt ở module sử dụng. Chỉ dùng `index.ts` cho re-export.

@@ -1,7 +1,7 @@
+import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import { toOffset } from '@/common/requests';
 import type { AuditLog, ListAuditLogsParams, NewAuditLog } from './audit-logs.model';
 
 type AuditLogRow = {
@@ -20,10 +20,10 @@ type AuditLogRow = {
 };
 
 /** Append-only: no update or delete. */
-export class AuditLogsRepository {
-  constructor(private readonly db: Db) {}
+export class AuditLogsRepository<T extends Db = Db> {
+  constructor(private readonly db: T) {}
 
-  with(trx: Knex.Transaction): AuditLogsRepository {
+  with(trx: Knex.Transaction): AuditLogsRepository<Knex.Transaction> {
     return new AuditLogsRepository(trx);
   }
 
@@ -31,7 +31,7 @@ export class AuditLogsRepository {
     return this.db<AuditLogRow>('audit_logs');
   }
 
-  async create(log: NewAuditLog): Promise<void> {
+  async create(this: AuditLogsRepository<Knex.Transaction>, log: NewAuditLog): Promise<void> {
     await this.logs().insert({
       actor_id: log.actorId,
       action: log.action,

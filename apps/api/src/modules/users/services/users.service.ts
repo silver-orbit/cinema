@@ -1,10 +1,10 @@
 import type { Page } from '@repo/contracts';
 // Type-only: no runtime import, so users does not depend on auth when the app starts.
 import type { AuthProvider } from '@/modules/auth';
-import { UserNotFoundException } from '../users.errors';
 import type { ListUsersParams, User } from '../model/users.model';
 import type { UsersRepository } from '../model/users.repository';
-import type { SignInMethods } from './sign-in-methods';
+import { UserNotFoundException } from '../users.errors';
+import type { SignInMethods } from './users.ports';
 
 /** A user as admins see them. */
 export type AdminUser = User & {
@@ -31,7 +31,11 @@ export class UsersService {
   async get(id: string): Promise<AdminUser> {
     const user = await this.users.findById(id);
     if (!user) throw new UserNotFoundException();
-    const providers = await this.signInMethods.providersOf([id]);
-    return { ...user, providers: providers.get(id) ?? [] };
+    return withProviders(user, this.signInMethods);
   }
+}
+
+export async function withProviders(user: User, methods: SignInMethods): Promise<AdminUser> {
+  const providers = await methods.providersOf([user.id]);
+  return { ...user, providers: providers.get(user.id) ?? [] };
 }

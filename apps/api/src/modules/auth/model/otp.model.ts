@@ -6,7 +6,7 @@ export type SaveOtpParams = {
   purpose: OtpPurpose;
   /** HMAC-SHA256 hex digest; the store never sees the raw code. */
   codeHash: string;
-  /** New email address for `email_change`. */
+  /** Recipient for email change/reset, or password version for verification. */
   target?: string;
   ttlSeconds: number;
   cooldownSeconds: number;
