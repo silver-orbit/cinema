@@ -28,7 +28,20 @@ Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`
 
 ## Dữ liệu và retry
 
-Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. Mỗi lần thử có `provider_order_code` duy nhất trong phạm vi provider. PayOS dùng 13 chữ số sinh từ orderId và số lần thử. Mock dùng chuỗi có tiền tố `mock-`. Khi tiếp tục một giao dịch pending, luôn tra cứu lại provider dù DB đã có `checkout_url`. Nếu kết quả chưa rõ hoặc đã nhận một phần tiền, giữ `provider_ref` đã xác minh và đặt URL về null. Với PayOS, nếu timeout trước khi lưu kết quả, retry cùng orderId để dịch vụ tra `GET /v2/payment-requests/{orderCode}` trước khi tạo link mới. Bảng `provider_events` dành cho sự kiện từ cổng thanh toán, khóa theo ID sự kiện.
+Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. Mỗi lần thử có `provider_order_code` duy nhất trong phạm vi provider. PayOS dùng 13 chữ số sinh từ orderId và số lần thử. Mock dùng chuỗi có tiền tố `mock-`. Khi tiếp tục một giao dịch pending, luôn tra cứu lại provider dù DB đã có `checkout_url`. Nếu kết quả chưa rõ hoặc đã nhận một phần tiền, giữ `provider_ref` đã xác minh và đặt URL về null. Với PayOS, nếu timeout trước khi lưu kết quả, retry cùng orderId để dịch vụ tra `GET /v2/payment-requests/{orderCode}` trước khi tạo link mới. Bảng `provider_events` lưu sự kiện chuẩn hóa từ cổng thanh toán, khóa duy nhất theo `(provider, provider_event_id)` và tách riêng `occurred_at` (thời điểm giao dịch phía provider) với `received_at` (thời điểm Payment tiếp nhận).
+
+## Webhook PayOS (`POST /webhooks/payos`)
+
+Khi `PAYMENT_PROVIDER=payos`, Payment mở route ngoài `POST /webhooks/payos` (không yêu cầu service token hay header nội bộ, không tin tham số `returnUrl`/`cancelUrl` từ trình duyệt).
+
+- **Xác minh chữ ký:** Adapter PayOS kiểm tra HMAC-SHA256 của `data` bằng `PAYOS_CHECKSUM_KEY` theo chuẩn sắp xếp key tăng dần của PayOS và đối chiếu `code`/`success` với dữ liệu đã ký. Payload sai chữ ký trả `401`, thiếu/sai cấu trúc trả `400`, đều dừng trước khi ghi DB.
+- **Phân biệt probe và giao dịch thật:** Thông báo kiểm tra kết nối từ PayOS (`orderCode=123` kèm dấu hiệu mẫu `VQRIO123` hoặc link/reference mẫu) trả `200` (`kind: "probe"`) và không ghi/đổi trạng thái `payments`.
+- **Chống phát lại & đối soát:** `ProviderEventsService.ingest` thực hiện trong một transaction PostgreSQL (không gọi mạng trong transaction):
+  - Cùng `(provider, provider_event_id)` và cùng `fingerprint`: trả `200` (`kind: "duplicate"`), không tạo hiệu ứng lặp.
+  - Cùng `(provider, provider_event_id)` nhưng khác `fingerprint`: tăng `conflict_count`, lưu `last_conflict_fingerprint`/`last_conflict_payload` và trả `409`.
+  - Đối chiếu `provider`, `provider_order_code`/`provider_ref`, `amount`, `currency=VND` để phân loại `reconciliation_status` (`verified`, `missing_data`, `partial_payment`, `needs_reconciliation`, `ignored_stale`). Không hạ `succeeded` bởi sự kiện cũ; tiền đến muộn sau `succeeded`/`expired` vẫn lưu dấu vết `needs_reconciliation`.
+  - Giao dịch hợp lệ chuyển `payments.status` sang `succeeded` và đặt `relay_status='pending'` cùng `next_payment_status` để bộ chuyển tiếp xử lý sau restart.
+  - Chỉ trả `200` sau khi commit DB; lỗi ghi DB trả `500` và rollback toàn bộ để PayOS gửi lại an toàn.
 
 | Kết quả tra cứu | Hành vi |
 | --- | --- |
@@ -73,3 +86,10 @@ curl -sS "$url"
 Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Thao tác này chỉ cập nhật Payment. Đơn ở Core chưa được đồng bộ và chưa phát vé.
 
 Với PayOS, cấu hình `PAYMENT_PROVIDER=payos`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem [fixture PayOS](../../apps/payment/test/fixtures). Luôn đối soát đúng provider đã lưu. Nếu provider chưa được cấu hình, giữ nguyên giao dịch và trả 503. Không ghi credential, chữ ký hoặc payload thanh toán vào log.
+
+### Các ca cần thử trên staging với PayOS thật
+
+1. Đăng ký webhook URL `https://<staging-host>/webhooks/payos` trên kênh PayOS (`confirm-webhook`) và xác nhận probe trả `200` mà không tạo bản ghi `provider_events`.
+2. Thanh toán thành công một đơn thật qua QR sandbox/staging: kiểm tra `payments.status='succeeded'`, `provider_events.reconciliation_status='verified'`, `relay_status='pending'`.
+3. Gửi lại cùng webhook (hoặc kích hoạt retry từ dashboard PayOS) và xác nhận không nhân đôi hiệu ứng.
+4. Thử đóng/chỉnh query trên URL `returnUrl`/`cancelUrl` ở trình duyệt để xác nhận trạng thái đơn không bị thay đổi bởi trình duyệt.
