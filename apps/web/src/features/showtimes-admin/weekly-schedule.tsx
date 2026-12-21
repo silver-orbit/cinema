@@ -229,25 +229,30 @@ export function WeeklySchedule({
             </option>
           ))}
         </select>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Zoom out"
-          disabled={zoom === 1}
-          onClick={() => setZoom(zoom / 2)}
-        >
-          <Minus />
-        </Button>
-        <span className="text-sm tabular-nums">{zoom}×</span>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Zoom in"
-          disabled={zoom === 16}
-          onClick={() => setZoom(zoom * 2)}
-        >
-          <Plus />
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Zoom out"
+            disabled={zoom === 1}
+            onClick={() => setZoom(zoom / 2)}
+          >
+            <Minus />
+          </Button>
+          <span className="text-sm tabular-nums">{zoom}×</span>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Zoom in"
+            disabled={zoom === 16}
+            onClick={() => setZoom(zoom * 2)}
+          >
+            <Plus />
+          </Button>
+          <Button variant="ghost" size="sm" disabled={zoom === 1} onClick={() => setZoom(1)}>
+            Fit week
+          </Button>
+        </div>
         {manage && (
           <Button
             disabled={!ready || !rooms.length}
@@ -408,6 +413,7 @@ export function WeeklySchedule({
             rows={rows}
             pending={pending}
             zoom={zoom}
+            setZoom={setZoom}
             filter={filter}
             selected={selected}
             add={ready && manage && adding && canPlace ? add : undefined}

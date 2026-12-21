@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Room, ShowtimeSchedule as Show } from '@/api/generated/model';
 import { formatScreeningVersion } from '@/lib/format';
 import { formatScreeningDateTime } from './format';
@@ -17,6 +17,7 @@ export function WeekGrid({
   rows,
   pending,
   zoom,
+  setZoom,
   filter,
   selected,
   add,
@@ -27,15 +28,39 @@ export function WeekGrid({
   rows: Show[];
   pending: Show[];
   zoom: number;
+  setZoom: (zoom: number) => void;
   filter: string;
   selected: Show[];
   add?: (room: Room, start: string) => void;
   pick: (row: Show) => void;
 }) {
   const [hover, setHover] = useState('');
+  const viewport = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const gutter = useRef<HTMLSpanElement>(null);
+  const target = useRef<number | null>(null);
+  const week = days[0];
+  const previous = useRef({ width: 0, week });
+  function center(fraction: number) {
+    const el = viewport.current!;
+    const label = gutter.current!.offsetWidth;
+    el.scrollLeft = fraction * (track.current!.offsetWidth - label) - (el.clientWidth - label) / 2;
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current!;
+    const label = gutter.current!.offsetWidth;
+    const width = track.current!.offsetWidth - label;
+    const old = previous.current;
+    if (zoom === 1 || old.week !== week) el.scrollLeft = 0;
+    else if (target.current !== null) center(target.current);
+    else if (old.width && el.scrollLeft > 0)
+      center((el.scrollLeft + (el.clientWidth - label) / 2) / old.width);
+    target.current = null;
+    previous.current = { width, week };
+  }, [zoom, week]);
   const start = dayStart(days[0]);
   const percent = (value: string) => (100 * (Date.parse(value) - start)) / (7 * DAY);
-  const ticks = zoom >= 4 ? 8 : zoom >= 2 ? 4 : 1;
+  const ticks = zoom >= 16 ? 24 : zoom >= 8 ? 12 : zoom >= 4 ? 8 : zoom >= 2 ? 4 : 1;
   const visible = [...rows, ...pending].filter(
     (s) => s.status !== 'cancelled' && percent(s.endAt) > 0 && percent(s.startAt) < 100,
   );
@@ -46,7 +71,7 @@ export function WeekGrid({
   const active = visible.find((s) => s.id === hover);
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-panel">
-      <div className="flex flex-wrap items-center gap-4 px-4 py-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-xs">
         {Object.entries(colors).map(([name, color]) => (
           <span key={name} className="flex items-center gap-2 capitalize">
             <span className={`size-2.5 rounded-sm ${color}`} />
@@ -56,20 +81,43 @@ export function WeekGrid({
         <span className="ml-auto text-muted-foreground">Vietnam time · 05:00 to 05:00</span>
       </div>
       <div
-        className="max-h-[55vh] overflow-auto border-y border-border"
+        ref={viewport}
+        className="max-h-[max(15rem,calc(100dvh-27rem))] overflow-auto border-y border-border"
         role="region"
         aria-label="Screenings by room"
         tabIndex={0}
       >
-        <div style={{ width: `${zoom * 100}%`, minWidth: zoom === 1 ? '100%' : `${zoom * 640}px` }}>
+        <div
+          ref={track}
+          style={{ width: `${zoom * 100}%`, minWidth: zoom === 1 ? '100%' : `${zoom * 640}px` }}
+        >
           <div className="sticky top-0 z-20 flex bg-panel text-center text-xs font-semibold">
-            <span className="sticky left-0 z-10 w-20 shrink-0 bg-panel py-4 sm:w-32">Room</span>
+            <span ref={gutter} className="sticky left-0 z-10 w-20 shrink-0 bg-panel py-3 sm:w-32">
+              Room
+            </span>
             {days.map((date, i) => (
               <div key={date} className="min-w-0 flex-1 border-l border-border py-2">
-                <span className="hidden sm:inline">
-                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}{' '}
-                </span>
-                {date.slice(-2)}
+                <button
+                  type="button"
+                  aria-label={`Zoom to ${date}`}
+                  className="w-full hover:underline focus-visible:ring-2"
+                  onClick={() => {
+                    const fraction = (i + 0.5) / 7;
+                    if (zoom >= 8) center(fraction);
+                    else {
+                      target.current = fraction;
+                      setZoom(8);
+                    }
+                  }}
+                >
+                  <span className="hidden sm:inline">
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}{' '}
+                  </span>
+                  {date.slice(-2)}
+                  <span className="ml-2 hidden font-normal text-muted-foreground lg:inline">
+                    {visible.filter((s) => s.showDate === date).length} shows
+                  </span>
+                </button>
                 {zoom > 1 && (
                   <div className="mt-1 flex text-[10px] font-normal text-muted-foreground">
                     {Array.from({ length: ticks }, (_, j) => (
@@ -83,7 +131,11 @@ export function WeekGrid({
             ))}
           </div>
           {rooms.map((room) => (
-            <div key={room.id} className="flex min-h-16 border-t border-border">
+            <div
+              key={room.id}
+              className="flex border-t border-border"
+              style={{ minHeight: `clamp(2.5rem,calc((100dvh - 31rem) / ${rooms.length}),4rem)` }}
+            >
               <div className="sticky left-0 z-10 flex w-20 shrink-0 flex-col justify-center break-words bg-panel px-2 text-xs font-semibold sm:w-32 sm:px-4">
                 {room.name}
                 <span className="text-[10px] font-normal text-muted-foreground">
@@ -137,11 +189,12 @@ export function WeekGrid({
                           pick(s);
                         }}
                         style={{ left: `${left}%`, width: `${width}%` }}
-                        className={`absolute inset-y-3 min-w-px overflow-hidden rounded-sm text-left text-xs font-semibold ring-offset-1 ring-offset-black hover:z-[1] hover:ring-2 focus-visible:ring-2 ${colors[status(s)]} ${chosen ? 'ring-2 ring-white' : ''} ${filter && s.movieId !== filter ? 'opacity-30' : ''}`}
+                        className={`absolute inset-y-[12%] min-w-px overflow-hidden rounded-sm text-left text-xs font-semibold leading-tight ring-offset-1 ring-offset-black hover:z-[1] hover:ring-2 focus-visible:ring-2 ${colors[status(s)]} ${chosen ? 'ring-2 ring-white' : ''} ${filter && s.movieId !== filter ? 'opacity-30' : ''}`}
                       >
                         {width * zoom > 5 && (
                           <span className="block truncate px-1">
                             {toVnTime(s.startAt)}
+                            {width * zoom > 13 && ` - ${toVnTime(s.endAt)}`}
                             <br />
                             {s.movie.title}
                           </span>
@@ -159,7 +212,7 @@ export function WeekGrid({
           ? describe(active)
           : add
             ? 'Click an open slot to add a screening. Use the exact time field for finer control.'
-            : 'Focus or tap a screening to inspect it. Cleanup time is not drawn.'}
+            : 'Select a day to zoom in. Focus or tap a screening for details.'}
       </p>
     </div>
   );
