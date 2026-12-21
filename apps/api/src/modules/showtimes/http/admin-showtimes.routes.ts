@@ -19,7 +19,7 @@ import {
 
 import { lowercaseIdParamsSchema as params } from '@/common/requests';
 
-const batchDescription = `Atomic batch of up to ${MAX_BULK_SHOWTIMES} screenings. IDs follow input order. Error fields use zero-based indices. Missing or inaccessible resources return 404. `;
+const batchDescription = `Atomic batch of up to ${MAX_BULK_SHOWTIMES} screenings. IDs follow input order. Error fields use zero-based indices. Missing or inaccessible resources return 404 without resourceId. `;
 
 export function adminShowtimesRoutes(controller: AdminShowtimesController) {
   return defineRoutes('/showtimes', 'Showtimes', [
@@ -30,7 +30,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       summary: 'Create draft screenings',
       description:
         batchDescription +
-        'Send one item per screening. Room overlaps and duplicate starts return 409.',
+        'Send one item per screening. Room overlaps and duplicate starts return 409. Preflight errors identify items.i.startAt. A database conflict during insertion targets items.0.startAt for one item or items for multiple items.',
       access: 'showtimes:manage',
       request: { body: bulkCreateShowtimesBodySchema },
       response: bulkShowtimesResponseSchema,
@@ -45,7 +45,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       summary: 'Publish drafts with complete pricing',
       description:
         batchDescription +
-        'Only future drafts with prices for every active seat type can be published.',
+        'Only future drafts with prices for every active seat type can be published. Changes to the room, movie version, start time, preroll or sales opening between the initial read and the lock reject the batch with SHOWTIME.INVALID_STATUS at ids.i.',
       access: 'showtimes:manage',
       request: { body: bulkShowtimeIdsBodySchema },
       response: bulkShowtimesResponseSchema,
@@ -167,7 +167,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       operationId: 'publishShowtime',
       summary: 'Publish a draft with the latest room layout',
       description:
-        'Check all active seat prices. Default sales opening is 05:00 in Vietnam three days before the business date. Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS or 422 for invalid resources, time or SHOWTIME.MISSING_PRICE.',
+        'Check all active seat prices. Default sales opening is 05:00 in Vietnam three days before the business date. Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS if the draft status or schedule changes while acquiring locks, or 422 for invalid resources, time or SHOWTIME.MISSING_PRICE.',
       access: 'showtimes:manage',
       request: { params },
       response: showtimeResponseSchema,

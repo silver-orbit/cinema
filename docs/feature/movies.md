@@ -296,6 +296,8 @@ Admin hoặc manager có `showtimes:manage` gửi từ 1 đến 100 suất trong
 
 Cả bốn trả `data.ids` theo thứ tự gửi, ví dụ `{"success":true,"data":{"ids":["S1","S2"]},"message":"OK","timestamp":"2027-01-02T03:00:00.000Z"}`. Tải lại lịch để lấy tên phòng, phim và các mốc giờ server tính. Khi mất phản hồi, kiểm tra lại lịch trước khi gửi lại. Không tự chia một lô thành nhiều request vì mỗi request commit độc lập.
 
+Khi publish, API đọc draft rồi kiểm tra lại sau khi lấy khóa. Nếu phòng, phiên bản phim, giờ chiếu, thời lượng quảng cáo hoặc giờ mở bán thay đổi giữa hai lần đọc, API từ chối cả lô với `SHOWTIME.INVALID_STATUS` tại `ids.i`. Tải lại lịch để xác nhận trước khi gửi lại. Kiểm tra này cũng áp dụng cho publish đơn và chỉ phát hiện thay đổi trong lúc xử lý request. API vẫn chốt layout mới nhất.
+
 Mỗi dòng dùng nghiệp vụ của API đơn. Lý do và ghi chú hủy áp dụng cho cả lô. Nếu một suất còn đơn trong phút đối soát thì mọi suất giữ nguyên trạng thái. Mỗi suất có một audit trong cùng transaction. Lỗi ghi audit cũng rollback toàn bộ.
 
 Ví dụ khi dòng thứ hai còn khách giữ ghế, HTTP 409 trả về
@@ -319,7 +321,7 @@ Ví dụ khi dòng thứ hai còn khách giữ ghế, HTTP 409 trả về
 
 - Schema sai hoặc UUID lặp sau khi chuẩn hóa trả 400. Thiếu tài nguyên hoặc ngoài quyền trả 404, không kèm `resourceId` hay thông tin lịch khác.
 - Đọc từng `errors[].code` và đối chiếu `field` với mảng đã gửi, bắt đầu từ 0. Khi tạo, `items.2.startAt` chỉ giờ chiếu của dòng thứ ba. Hai dòng xung đột trong lô đều được đánh dấu.
-- Lô có cả lỗi 409 và 422 trả 422. Mã chung lấy từ lỗi đầu tiên của nhóm HTTP được chọn. Nếu DB phát hiện tranh chấp lúc ghi, có thể chỉ nhận một lỗi chung.
+- Lô có cả lỗi 409 và 422 trả 422. Mã chung lấy từ lỗi đầu tiên của nhóm HTTP được chọn. Khi DB phát hiện xung đột lịch lúc ghi, API tạo lô trả `items.0.startAt` nếu chỉ có một dòng và `items` nếu có nhiều dòng. Với `items`, hiển thị lỗi chung cho cả lô. API tạo và sửa đơn lẻ vẫn trả `startAt`.
 
 #### Dùng lại trong các issue sau
 

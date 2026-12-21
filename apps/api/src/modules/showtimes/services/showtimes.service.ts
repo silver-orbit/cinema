@@ -56,25 +56,30 @@ type ScheduleChange =
   | { action: 'showtime.delete'; before: Showtime }
   | { action: 'showtime.publish' | 'showtime.update'; before: Showtime; after: Showtime };
 
-const writeDraft = constraintTransaction(
-  {
-    '23505': {
-      showtimes_cinema_version_start_key: [
-        'SHOWTIME.DUPLICATE_START',
-        'Movie version already starts at this cinema at this time',
-        'startAt',
-      ],
+const draftWriter = (field: string) =>
+  constraintTransaction(
+    {
+      '23505': {
+        showtimes_cinema_version_start_key: [
+          'SHOWTIME.DUPLICATE_START',
+          'Movie version already starts at this cinema at this time',
+          field,
+        ],
+      },
+      '23P01': {
+        showtimes_room_overlap: [
+          'SHOWTIME.SCHEDULE_CONFLICT',
+          'Room is occupied during this time',
+          field,
+        ],
+      },
     },
-    '23P01': {
-      showtimes_room_overlap: [
-        'SHOWTIME.SCHEDULE_CONFLICT',
-        'Room is occupied during this time',
-        'startAt',
-      ],
-    },
-  },
-  ShowtimeException,
-);
+    ShowtimeException,
+  );
+
+const writeDraft = draftWriter('startAt');
+const writeBatch = draftWriter('items');
+const writeOneItem = draftWriter('items.0.startAt');
 
 export class ShowtimesService {
   constructor(
@@ -151,7 +156,9 @@ export class ShowtimesService {
   }
 
   createMany(inputs: CreateDraft[], { auth, actor }: Operator) {
-    return writeDraft(this.db, async (trx) => {
+    // A constraint failure identifies the statement, not the offending row.
+    const write = inputs.length === 1 ? writeOneItem : writeBatch;
+    return write(this.db, async (trx) => {
       const repo = this.repo.with(trx);
       const failures = new ScreeningFailures();
       const { rooms, versions } = await this.resources(trx, inputs, auth);
@@ -255,7 +262,10 @@ export class ShowtimesService {
           if (
             show.status !== 'draft' ||
             before.roomId !== show.roomId ||
-            before.movieVersionId !== show.movieVersionId
+            before.movieVersionId !== show.movieVersionId ||
+            before.startAt.getTime() !== show.startAt.getTime() ||
+            before.prerollMinutes !== show.prerollMinutes ||
+            before.salesOpenAt?.getTime() !== show.salesOpenAt?.getTime()
           )
             throw new ShowtimeException(
               'SHOWTIME.INVALID_STATUS',

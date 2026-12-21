@@ -87,6 +87,8 @@ export async function singleScreening<T>(batch: Promise<T[]>) {
     return (await batch)[0]!;
   } catch (error) {
     if (error instanceof BatchException) throw error.first;
+    if (error instanceof ShowtimeException && error.details?.[0]?.field === 'items.0.startAt')
+      throw new ShowtimeException(error.code, error.message, 'startAt', error.cause);
     throw error;
   }
 }

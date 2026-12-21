@@ -1,3 +1,5 @@
+import { ShowtimesRepository } from '@/modules/showtimes/model/showtimes.repository';
+import type { Knex } from 'knex';
 import { CatalogVenuesReader } from '@/modules/cinemas/model/catalog-venues.reader';
 import type { ShowtimeAdminDto } from '@/modules/showtimes/http/showtimes.dto';
 import { useTestDb } from '@test/support/database';
@@ -248,22 +250,23 @@ it('validates input and locks the window as soon as sales open', async () => {
   expect((await patch(show.id, null).expect(409)).body.code).toBe('SHOWTIME.SALES_LOCKED');
 });
 
+const manager = async (cinemaId: string) => {
+  const email = randomUUID() + '@example.com',
+    password = 'first-password';
+  await request(app)
+    .post('/api/v1/users')
+    .set('authorization', token)
+    .send({ email, fullName: 'Manager', role: 'manager', cinemaId, password })
+    .expect(201);
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password }).expect(200);
+  return 'Bearer ' + String(res.body.data.accessToken);
+};
+
 it('hides other cinemas from managers and denies staff writes', async () => {
   const show = await draft();
   await create({}, await bearer('staff')).expect(403);
   const other = makeCinemaRow();
   await db('cinemas').insert(other);
-  const manager = async (cinemaId: string) => {
-    const email = randomUUID() + '@example.com',
-      password = 'first-password';
-    await request(app)
-      .post('/api/v1/users')
-      .set('authorization', token)
-      .send({ email, fullName: 'Manager', role: 'manager', cinemaId, password })
-      .expect(201);
-    const res = await request(app).post('/api/v1/auth/login').send({ email, password }).expect(200);
-    return 'Bearer ' + String(res.body.data.accessToken);
-  };
   const outside = await manager(other.id);
   await request(app)
     .get(path + '/' + show.id + '/prices')
@@ -468,10 +471,6 @@ it('validates batch bounds, duplicate normalized IDs and shared cancellation fie
   expect(duplicate.body.errors[0].field).toBe('ids.1');
   await bulk('/cancel', { ids: [id], reason: '  ' }).expect(400);
   await bulk('/delete', { ids: [], extra: true }).expect(400);
-  await request(app)
-    .post(path + '/bulk')
-    .send({ items: [item()] })
-    .expect(401);
   expect(await db('showtimes')).toHaveLength(0);
 });
 
@@ -666,4 +665,159 @@ it('serializes a draft edit against the room occupied by a new batch', async () 
   expect([edit.status, insert.status]).toEqual(edit.status === 200 ? [200, 409] : [409, 201]);
   expect(await db('showtimes').where({ start_at: startAt })).toHaveLength(1);
   expect(await db('showtimes')).toHaveLength(edit.status === 200 ? 1 : 3);
+});
+
+it.each(['SCHEDULE_CONFLICT', 'DUPLICATE_START'])(
+  'maps late %s constraints without guessing a batch index',
+  async (code) => {
+    await draft();
+    const room = code === 'SCHEDULE_CONFLICT' ? catalog.roomId : await secondRoom();
+    // Force the real database constraint to arbitrate after an empty preflight.
+    const lookup = vi
+      .spyOn(ShowtimesRepository.prototype, 'conflicts')
+      .mockResolvedValue(new Map());
+    try {
+      const conflict = item(0, room);
+      // Isolate the room exclusion from the unique start constraint.
+      if (code === 'SCHEDULE_CONFLICT') conflict.startAt = '2099-01-02T04:50:00+07:00';
+      for (const [response, field] of [
+        [await create(conflict).expect(409), 'startAt'],
+        [await bulk('', { items: [conflict] }).expect(409), 'items.0.startAt'],
+        [await bulk('', { items: [item(1), conflict] }).expect(409), 'items'],
+      ] as const) {
+        expect(response.body).toMatchObject({ code: 'SHOWTIME.' + code, errors: [{ field }] });
+      }
+      expect(await db('showtimes')).toHaveLength(1);
+      expect(await db('audit_logs').where({ action: 'showtime.create' })).toHaveLength(1);
+    } finally {
+      lookup.mockRestore();
+    }
+  },
+);
+
+it.each([
+  ['start time', { startAt: '2099-01-02T12:00:00Z' }],
+  ['preroll', { prerollMinutes: 15 }],
+  ['sales opening', { salesOpenAt: '2098-12-01T00:00:00Z' }],
+] as const)(
+  'rejects the whole publish when an edit changes the %s under lock',
+  async (_name, patchBody) => {
+    const ids = await drafts([item(), item(1)]);
+    const { updateDraft } = ShowtimesRepository.prototype;
+    const update = vi.spyOn(ShowtimesRepository.prototype, 'updateDraft');
+    const read = vi.spyOn(ShowtimesRepository.prototype, 'byIds');
+    let publishing: Promise<request.Response> | undefined;
+    try {
+      update.mockImplementationOnce(async function (
+        this: ShowtimesRepository<Knex.Transaction>,
+        ...args
+      ) {
+        const saved = await updateDraft.call(this, ...args);
+        publishing = bulk('/publish', { ids }).then((res) => res);
+        await vi.waitFor(() => expect(read).toHaveBeenCalledWith(ids, undefined, true), {
+          timeout: 3000,
+        });
+        return saved;
+      });
+      await request(app)
+        .patch(path + '/' + ids[1])
+        .set('authorization', token)
+        .send(patchBody)
+        .expect(200);
+      expect(await publishing).toMatchObject({
+        status: 409,
+        body: { code: 'SHOWTIME.INVALID_STATUS', errors: [{ field: 'ids.1', resourceId: ids[1] }] },
+      });
+      expect(await db('showtimes').pluck('status')).toEqual(['draft', 'draft']);
+      expect(await db('audit_logs').where({ action: 'showtime.publish' })).toHaveLength(0);
+      await bulk('/publish', { ids }).expect(200);
+    } finally {
+      update.mockRestore();
+      read.mockRestore();
+      await Promise.allSettled([publishing]);
+    }
+  },
+);
+
+it.each(['', '/publish', '/cancel', '/delete'])(
+  'enforces manage permission and cinema scope on POST /bulk%s',
+  async (action) => {
+    const other = makeCinemaRow();
+    await db('cinemas').insert(other);
+    const foreignRoom = await secondRoom(other.id);
+    const auth = await manager(catalog.cinemaId);
+    const items = [item(), item(0, foreignRoom), item(2)];
+    const ids = action ? await drafts(items) : [];
+    if (action === '/cancel') await bulk('/publish', { ids }).expect(200);
+    const payload = (indices: number[]) =>
+      action
+        ? {
+            ids: indices.map((i) => ids[i]),
+            ...(action === '/cancel' ? { reason: 'Maintenance' } : {}),
+          }
+        : { items: indices.map((i) => items[i]) };
+    const mixed = payload([0, 1]);
+    await request(app)
+      .post(path + '/bulk' + action)
+      .send(mixed)
+      .expect(401);
+    for (const role of ['staff', 'customer'] as const)
+      await bulk(action, mixed, await bearer(role)).expect(403);
+    const before = await db('showtimes').orderBy('id');
+    const audits = await db('audit_logs').where({ target_type: 'showtime' });
+    for (const indices of [[1], [0, 1]]) {
+      const denied = await bulk(action, payload(indices), auth).expect(404);
+      const index = indices.indexOf(1);
+      const code = action ? 'SHOWTIME.NOT_FOUND' : 'SHOWTIME.ROOM_NOT_FOUND';
+      expect(denied.body.code).toBe(code);
+      expect(denied.body.errors).toEqual([
+        {
+          field: action ? 'ids.' + index : 'items.' + index + '.roomId',
+          code,
+          message: action ? 'Screening not found' : 'Room not found',
+        },
+      ]);
+    }
+    expect(await db('showtimes').orderBy('id')).toEqual(before);
+    expect(await db('audit_logs').where({ target_type: 'showtime' })).toHaveLength(audits.length);
+    const success = action ? 200 : 201;
+    const result = await bulk(action, mixed).expect(success);
+    expect(result.body.data.ids).toHaveLength(2);
+    await bulk(action, payload([2]), auth).expect(success);
+  },
+);
+
+it('preserves single publish and delete errors while indexing a one-item batch', async () => {
+  const published = await draft();
+  await publish(published.id).expect(200);
+  const missing = await draft(item(1));
+  await db('seat_prices').delete();
+  const cases = [
+    {
+      id: missing.id,
+      action: '/publish',
+      status: 422,
+      code: 'SHOWTIME.MISSING_PRICE',
+      single: publish(missing.id),
+    },
+    {
+      id: published.id,
+      action: '/delete',
+      status: 409,
+      code: 'SHOWTIME.INVALID_STATUS',
+      single: request(app)
+        .delete(path + '/' + published.id)
+        .set('authorization', token),
+    },
+  ];
+  for (const { id, action, status, code, single } of cases) {
+    const res = await single.expect(status);
+    expect(res.body.code).toBe(code);
+    expect(res.body.errors).toBeUndefined();
+    const batch = await bulk(action, { ids: [id] }).expect(status);
+    expect(batch.body).toMatchObject({
+      code,
+      errors: [{ field: 'ids.0', code, resourceId: id, message: res.body.message }],
+    });
+  }
 });
