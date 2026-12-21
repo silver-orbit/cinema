@@ -111,6 +111,7 @@ it('reads the clock again after recording the audit for presentation without cha
     () => now,
   );
   const result = await service.cancel(id, input, operator);
-  expect(result.show.cancelledAt).toEqual(cancelledAt);
+  expect(result.show.cancelledAt).toEqual(result.show.updatedAt);
+  expect(result.show.cancelledAt!.getTime()).toBeLessThan(START.getTime());
   expect(result.now).toEqual(afterCommit);
 });

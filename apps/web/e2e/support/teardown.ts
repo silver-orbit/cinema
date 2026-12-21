@@ -1,5 +1,6 @@
 import { existsSync, rmSync } from 'node:fs';
 import { ApiError, AdminApi } from './api';
+import { expireTrackedHolds } from './db';
 import { e2eEnv } from './env';
 import { readRunState, statePath } from './run-state';
 
@@ -38,10 +39,10 @@ export default async function globalTeardown() {
   await cancelOrders(env.apiUrl, env.baseUrl, state.orders);
 
   // A screening cannot be cancelled while a live order claims its seats; wait out
-  // any pending_payment order's deadline (at most ~5 minutes), then retry.
+  // any pending_payment order's deadline (up to six minutes from confirmation), then retry.
   const deadline = Math.max(
     // Confirm moves expiresAt past the tracked value; leave slack for that plus the expire job.
-    ...state.orders.map((o) => Date.parse(o.expiresAt) + 90_000),
+    ...state.orders.map((o) => Date.parse(o.expiresAt) + 150_000),
     Date.now() + 20_000,
   );
   const showtimes: { id: string; status: string }[] = [
@@ -50,6 +51,10 @@ export default async function globalTeardown() {
   if (state.capShowtimeId) {
     showtimes.push({ id: state.capShowtimeId, status: state.capShowtimeStatus ?? 'published' });
   }
+  await expireTrackedHolds(
+    state.orders.map((o) => o.orderId),
+    showtimes.map((s) => s.id),
+  );
   let firstError: unknown = null;
   for (const showtime of showtimes) {
     // Always attempt every showtime; a leftover one blocks the next run's seed.

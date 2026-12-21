@@ -18,6 +18,7 @@ const origin = 'https://web.example';
 let app: ReturnType<typeof createTestApp>;
 let fixture: Awaited<ReturnType<typeof createOrderFixture>>;
 let id: string;
+let originalDeadline: string;
 let second: string;
 const url = () => '/api/v1/orders/' + id;
 const patch = (
@@ -62,7 +63,31 @@ beforeEach(async () => {
     y: 1,
   });
   id = await seedCheckout(db, fixture.order, 'pending');
+  originalDeadline = (await db('orders')
+    .where({ id })
+    .first<{ expires_at: Date }>())!.expires_at.toISOString();
 });
+it('prioritizes expired claims even before cleanup for pending payment edits and cancellations', async () => {
+  await db('orders')
+    .where({ id })
+    .update({
+      status: 'pending_payment',
+      version: 2,
+      created_at: db.raw("clock_timestamp()-interval '9 minutes'"),
+      confirmed_at: db.raw("clock_timestamp()-interval '7 minutes'"),
+      payment_expires_at: db.raw("clock_timestamp()-interval '2 minutes'"),
+      expires_at: db.raw("clock_timestamp()-interval '1 minute'"),
+    });
+  for (const cleanup of [false, true]) {
+    if (cleanup)
+      await db.transaction((trx) =>
+        new OrdersRepository(db).with(trx).expireForShowtime(fixture.order.showtimeId),
+      );
+    expect((await patch(1).expect(409)).body.code).toBe('ORDER.EXPIRED');
+    expect((await cancel(1).expect(409)).body.code).toBe('ORDER.EXPIRED');
+  }
+});
+
 it('keeps shared seats, drops old ones and preserves the deadline, contact and retry key', async () => {
   const result = await patch(1, [...fixture.input.seatIds, second]).expect(200);
   const bill = checkoutSchema.parse(result.body.data);
@@ -70,7 +95,7 @@ it('keeps shared seats, drops old ones and preserves the deadline, contact and r
     orderId: id,
     totalAmount: 300000,
     version: 2,
-    expiresAt: fixture.order.expiresAt.toISOString(),
+    expiresAt: originalDeadline,
   });
   expect(bill.items).toHaveLength(2);
   await patch(2).expect(200);
@@ -195,7 +220,7 @@ it('changes contact without extending the deadline and never releases a confirme
       contact: { name: 'New Guest', email: 'NEW@example.com' },
     })
     .expect(200);
-  expect(res.body.data.expiresAt).toBe(fixture.order.expiresAt.toISOString());
+  expect(res.body.data.expiresAt).toBe(originalDeadline);
   expect(await db('orders').first()).toMatchObject({
     contact_email: 'new@example.com',
     version: 2,

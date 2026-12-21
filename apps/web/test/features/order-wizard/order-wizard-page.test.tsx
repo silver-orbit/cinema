@@ -606,6 +606,63 @@ describe('OrderWizardPage', () => {
     expect(posts[0].headers.get('Idempotency-Key')).toBe(posts[1].headers.get('Idempotency-Key'));
   });
 
+  it('recovers a lost response after reload when the requested seat now looks held', async () => {
+    const seats = buildSeats();
+    let sent = false;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SEATS_URL]: () => ok(inventory(seats)),
+        [`POST ${ORDERS_URL}`]: () => {
+          if (sent) return jsonResponse({ success: true, data: receipt(), message: 'OK' }, 201);
+          sent = true;
+          return Promise.reject(new TypeError('network down'));
+        },
+      }),
+    );
+    const first = renderPage(undefined, { seatIds: [seats[0].id] });
+    await screen.findByText('Popcorn Large');
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText('Cannot reach the server. Check your connection and try again.');
+    first.unmount();
+    seats[0].availability = 'held';
+    renderPage(undefined, { seatIds: [seats[0].id] });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Recover order' }))[0]);
+    await screen.findByText('checkout stub');
+    const posts = calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL);
+    expect(posts).toHaveLength(2);
+    expect(posts[1].headers.get('Idempotency-Key')).toEqual(
+      posts[0].headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('counts unavailable seats missing from inventory without displaying their IDs', async () => {
+    const missing = [
+      '00000000-0000-4000-8000-000000000098',
+      '00000000-0000-4000-8000-000000000099',
+    ];
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [`POST ${ORDERS_URL}`]: () =>
+          err(
+            409,
+            'ORDER.SEAT_UNAVAILABLE',
+            'Unavailable',
+            missing.map((resourceId) => ({ field: 'seatIds', resourceId, message: 'Unavailable' })),
+          ),
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(/2 seats are no longer available/);
+    expect(document.body.textContent).not.toMatch(/unknown|00000000-0000/i);
+  });
+
   it('handles SEAT_UNAVAILABLE: keeps concessions/contact, removes the seat, lists its code', async () => {
     const seats = buildSeats();
     vi.stubGlobal(
@@ -623,13 +680,43 @@ describe('OrderWizardPage', () => {
     fillContact();
     fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
     expect(
-      await screen.findByText(/Seat A1 is no longer available and was removed from your order/),
+      await screen.findByText(/Seat A1 is no longer available and was removed from your selection/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Full name')).toHaveValue('Guest One');
     expect(screen.getByLabelText('Popcorn Large quantity')).toHaveTextContent('1');
     const draft = JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!);
     expect(draft.seatIds).toEqual([seats[1].id]);
     expect(screen.getAllByRole('link', { name: 'Change seats' }).length).toBeGreaterThan(0);
+  });
+
+  it('refreshes inventory instead of recovering a rejected order when seat IDs are absent', async () => {
+    const seats = buildSeats();
+    let conflict = false;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(seats),
+        [SEATS_URL]: () =>
+          ok(
+            inventory(
+              seats.map((seat, index) =>
+                conflict && !index ? { ...seat, availability: 'held' } : seat,
+              ),
+            ),
+          ),
+        [`POST ${ORDERS_URL}`]: () => {
+          conflict = true;
+          return err(409, 'ORDER.SEAT_UNAVAILABLE', 'Unavailable');
+        },
+      }),
+    );
+    await renderLoaded([seats[0].id]);
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(/Seat A1 is no longer available/);
+    expect(screen.queryByRole('button', { name: 'Recover order' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+    expect(screen.getByLabelText('Full name')).toHaveValue('Guest One');
   });
 
   it('handles ALREADY_OPEN with a continue link and never cancels the other order', async () => {

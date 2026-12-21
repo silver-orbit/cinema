@@ -8,7 +8,7 @@ import {
   useGetPublicShowtimePrices,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import { useGetOrderCheckout } from '@/api/generated/endpoints/orders/orders';
-import type { CheckoutResponseData } from '@/api/generated/model';
+import { checkoutTime, orderEditable } from '@/features/checkout/checkout.state';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
@@ -40,15 +40,6 @@ function isNotFound(error: unknown): boolean {
 
 function isGoneOrForbidden(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.status === 403);
-}
-
-function orderEditable(order: CheckoutResponseData | undefined, showtimeId: string) {
-  if (!order) return false;
-  return (
-    order.status === 'pending' &&
-    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
-    new Date(order.expiresAt).getTime() > Date.now()
-  );
 }
 
 function LegendSwatch({ className, label }: { className: string; label: string }) {
@@ -89,7 +80,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     },
   });
   const order = orderQuery.data?.data;
-  const editable = editMode && orderEditable(order, id);
+  const editable = editMode && orderEditable(order, id, checkoutTime(orderQuery));
   const ownSeatIds = useMemo(() => {
     if (!editable || !order) return EMPTY_SET;
     return new Set(order.items.filter((i) => i.kind === 'seat').map((i) => i.seatId));

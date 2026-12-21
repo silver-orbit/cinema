@@ -61,6 +61,8 @@ export class MockAdapter implements PaymentGateway {
       providerRef: id,
       amount,
       state,
+      amountPaid: state === 'paid' ? amount : 0,
+      amountRemaining: state === 'paid' ? 0 : amount,
       checkoutUrl: new URL('/api/v1/mock/payments/' + id, this.baseUrl).href,
     };
   }

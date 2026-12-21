@@ -36,6 +36,21 @@ function signedSuccessEnvelope<T extends Record<string, unknown>>(data: T) {
 }
 
 describe('PayOS signature, deterministic codes & state interpretation', () => {
+  it('floors the effective checkout deadline without extending a partial second', () => {
+    const adapter = new PayosAdapter({ ...TEST_CONFIG, baseUrl: 'https://example.org' });
+    const expiresAt = new Date('2026-12-20T20:00:00.800Z');
+    expect(adapter.checkoutDeadline(expiresAt)).toEqual(new Date('2026-12-20T20:00:00.000Z'));
+    expect(() =>
+      adapter.prepareAttempt({
+        orderId: 'order',
+        amount: 100,
+        attempt: 0,
+        expiresAt,
+        now: new Date('2026-12-20T20:00:00.100Z'),
+      }),
+    ).toThrow('Invalid payment deadline');
+  });
+
   it('derives stable 13-digit safe integer order codes per (orderId, attempt)', () => {
     const orderId = '0194f0c2-7e3a-7b8a-9c1d-1234567890ab';
     const first = derivePayosOrderCode(orderId, 0);

@@ -2,6 +2,8 @@
 
 Payment chạy trên cổng `3001`, quản lý giao dịch và tạo link checkout. [OpenAPI](openapi.json) mô tả hợp đồng nội bộ. Xem [cách thử bằng Postman hoặc cURL](../../docs/feature/payment.md#thử-tích-hợp).
 
+Khi retry, Payment tra cứu lại giao dịch pending trước khi cấp link. Xem [quy tắc đối soát và thời hạn](../../docs/feature/payment.md#dữ-liệu-và-retry) khi thử với mock hoặc PayOS.
+
 ## Chạy local
 
 Sau khi [bật PostgreSQL và tạo khóa](../../docs/infra/local-development.md), điền `.env` theo [file mẫu](.env.example). Đặt `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY` và `PAYMENT_PROVIDER=mock`. Chạy `npm run db:setup` rồi `npm run dev` trong `apps/payment`. Kiểm tra [health](http://localhost:3001/health).
