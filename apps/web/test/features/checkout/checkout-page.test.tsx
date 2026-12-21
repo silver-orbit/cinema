@@ -780,9 +780,7 @@ describe('CheckoutPage', () => {
     expect(
       await screen.findByText(/Prices changed since this bill was created/),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText('Connection problem — showing the last status we received'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Could not refresh order status')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reload bill to continue/ })).toBeDisabled();
     expect(paymentBodies).toEqual([{ version: 1 }]);
 
@@ -917,9 +915,7 @@ describe('CheckoutPage', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(
-      await screen.findByText('Connection problem — showing the last status we received'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Could not refresh order status')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
     expect(screen.getByText('Stellar Odyssey')).toBeInTheDocument();
     expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
@@ -928,9 +924,7 @@ describe('CheckoutPage', () => {
     failReads = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => {
-      expect(
-        screen.queryByText('Connection problem — showing the last status we received'),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Could not refresh order status')).not.toBeInTheDocument();
     });
     expect(screen.getByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
   });

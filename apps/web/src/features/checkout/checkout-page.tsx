@@ -489,10 +489,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         isFetching={query.isFetching}
       />
 
-      {query.isError && checkout && (
+      {query.isRefetchError && (
         <Alert variant="warning">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>Connection problem — showing the last status we received</AlertTitle>
+          <AlertTitle>Could not refresh order status</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>{getErrorMessage(query.error)}</span>
             <Button
