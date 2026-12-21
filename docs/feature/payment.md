@@ -39,6 +39,8 @@ Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. 
 | Provider xác nhận chưa có link và chưa lưu ref | Gửi lại cùng mã khi còn hạn |
 | Có ref nhưng không tra được, sai mã, sai tiền hoặc phản hồi không đáng tin | Dừng để đối soát |
 
+Khi tra cứu PayOS, `FAILED`, `CANCELLED` hoặc `EXPIRED` chỉ cho phép thử giao dịch mới nếu `amountPaid` bằng 0 và số tiền còn lại (nếu có) khớp tổng. Nếu `amountPaid` thiếu hoặc là `null` và không có dấu hiệu đã nhận tiền, Payment coi kết quả là `unknown`, trả 503 và tra cứu lại khi retry. Không suy ra đã nhận 0 đồng chỉ từ trạng thái hay `amountRemaining`.
+
 Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không tìm thấy. HTTP 404 và timeout không đủ căn cứ. Khi gặp mã trùng, tra cứu lại cùng mã. Mỗi lần thử bị giới hạn bởi hạn sớm nhất của đơn đã lưu tại Payment. Chỉ ghi vào dòng pending đúng phiên bản đã đọc, kiểm tra lại khi có phản hồi cạnh tranh. Trước khi ghi lần thử mới, Payment khóa theo đơn trong một transaction ngắn và kiểm tra lại số lần thử. Nếu đã có giao dịch đang hoạt động, dùng giao dịch đó. Nếu một lần thử khác vừa kết thúc, trả 503 để lần retry tiếp theo đối soát lại lịch sử. Không giữ khóa DB trong lúc chờ gateway. Phản hồi đến muộn không được hạ trạng thái succeeded hay tự động khôi phục quyền ghế.
 
 ## Thử tích hợp

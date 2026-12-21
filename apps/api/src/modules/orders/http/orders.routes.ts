@@ -64,7 +64,7 @@ export function ordersRoutes(
         `A signed-in customer reads with the Bearer token; a guest reads with the \`${GUEST_SESSION_COOKIE}\` cookie set by POST /orders/guest-session. ` +
         'The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. ' +
         'Amounts and lines come from what the order saved, not current prices. ' +
-        'status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. ' +
+        'The response timestamp is the database time used to evaluate status: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. ' +
         'Always sent with Cache-Control: no-store. Reads only.',
       access: 'optional',
       before: [noStore],
@@ -128,7 +128,7 @@ export function ordersRoutes(
       operationId: 'editPendingOrder',
       summary: 'Edit my pending order without extending its deadline',
       description:
-        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections roll back the entire edit.',
+        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections roll back the entire edit. The response timestamp is the database time used to evaluate status.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,

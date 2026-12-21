@@ -52,6 +52,7 @@ export function checkoutBill(order: OrderDetail, now: Date) {
     bookingCode: order.bookingCode,
     version: order.version,
     status: effectiveStatus(order, now),
+    evaluatedAt: now,
     expiresAt: order.expiresAt,
     paymentExpiresAt: order.paymentExpiresAt,
     totalAmount: order.totalAmount,

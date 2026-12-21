@@ -54,6 +54,19 @@ it.each(['failed', 'expired'] as const)('only rolls over a confirmed %s on looku
   });
 });
 
+it.each(['failed', 'expired'] as const)(
+  'requires explicit evidence of zero paid for %s',
+  (state) => {
+    const cached = { ...row, providerRef: link.providerRef, checkoutUrl: link.checkoutUrl };
+    expect(
+      reconcile(cached, { ...link, state, amountRemaining: row.amount }, 'lookup', false),
+    ).toMatchObject({
+      write: { kind: 'attach', status: 'pending', checkoutUrl: null },
+      outcome: { kind: 'error', reason: 'unknown' },
+    });
+  },
+);
+
 it('never writes an inconsistent settlement, even if reported paid', () => {
   for (const changes of [
     { amount: 121 },

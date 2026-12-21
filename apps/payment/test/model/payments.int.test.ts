@@ -318,14 +318,12 @@ describe('payments PostgreSQL integration', () => {
       providerOrderCode: reference,
       expiresAt: new Date(futureIso(15)),
     });
-    await db('payments')
-      .where({ id: payment.id })
-      .update({
-        created_at: createdAt,
-        expires_at: expiredAt,
-        provider_ref: 'remote_ref_1',
-        checkout_url: 'https://example.org/remote_ref_1',
-      });
+    await db('payments').where({ id: payment.id }).update({
+      created_at: createdAt,
+      expires_at: expiredAt,
+      provider_ref: 'remote_ref_1',
+      checkout_url: 'https://example.org/remote_ref_1',
+    });
 
     const enteredLookupA = createDeferred();
     const releaseLookupA = createDeferred();

@@ -26,7 +26,7 @@ import {
   useGetCatalogShowtimeSeats,
   useGetPublicShowtimePrices,
 } from '@/api/generated/endpoints/showtimes/showtimes';
-import type { CheckoutResponseData } from '@/api/generated/model';
+import { checkoutTime, orderEditable } from '@/features/checkout/checkout.state';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import { wizardErrorMessage } from './order-wizard.errors';
@@ -62,15 +62,6 @@ const EMPTY_SET = new Set<string>();
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
-}
-
-function orderEditable(order: CheckoutResponseData | undefined, showtimeId: string) {
-  if (!order) return false;
-  return (
-    order.status === 'pending' &&
-    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
-    new Date(order.expiresAt).getTime() > Date.now()
-  );
 }
 
 type PageInput = { seatIds: string[]; orderId?: string; version?: number };
@@ -143,7 +134,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     },
   });
   const order = orderQuery.data?.data;
-  const editable = editMode && orderEditable(order, id);
+  const editable = editMode && orderEditable(order, id, checkoutTime(orderQuery));
   const ownSeatIds = useMemo(() => {
     if (!editable || !order) return EMPTY_SET;
     return new Set(order.items.filter((i) => i.kind === 'seat').map((i) => i.seatId));
@@ -241,22 +232,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   );
   const inventoryReady =
     seatsQuery.isSuccess && pricesQuery.isSuccess && (!editMode || orderQuery.isSuccess);
-  const lostSeatCodes = useMemo(() => {
-    if (!inventoryReady || !seatIds) return [] as string[];
-    const byId = new Map(seats!.seats.map((s) => [s.id, s]));
-    const codes: string[] = [];
-    let unknown = 0;
-    for (const sid of seatIds) {
-      if (effective.has(sid)) continue;
-      const code = byId.get(sid)?.seatCode;
-      if (code) codes.push(code);
-      else unknown += 1;
-    }
-    // Never leak raw UUIDs: seats already gone from the inventory get a
-    // generic count instead of a code.
-    if (unknown > 0) codes.push(`${unknown} seat${unknown === 1 ? '' : 's'}`);
-    return codes;
-  }, [inventoryReady, seatIds, effective, seats]);
+  const lostSeatIds = inventoryReady && seatIds ? seatIds.filter((sid) => !effective.has(sid)) : [];
 
   const portionsUsed = countPortions(
     [...(quantities ?? new Map()).entries()].map(([, quantity]) => ({ quantity })),
@@ -282,7 +258,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     contact,
   };
   const retryPayload =
-    !editMode && previousRequest && lostSeatCodes.length > 0
+    !editMode && previousRequest && lostSeatIds.length > 0
       ? createOrderSchema.safeParse(selection)
       : null;
   const recovering =
@@ -294,7 +270,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     !seatsQuery.isError &&
     !pricesQuery.isError &&
     (seatIds?.length ?? 0) > 0 &&
-    (recovering || (effective.size > 0 && lostSeatCodes.length === 0)) &&
+    (recovering || (effective.size > 0 && lostSeatIds.length === 0)) &&
     contact !== null &&
     (!editMode || (editable && !orderQuery.isFetching));
 
@@ -335,13 +311,20 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
 
   // ---- submit -------------------------------------------------------------
 
-  const seatCodeFor = (seatId: string) =>
-    seats?.seats.find((s) => s.id === seatId)?.seatCode ?? 'unknown';
+  const unavailableSeats = (ids: string[]) => {
+    const codes = ids.flatMap((id) => {
+      const code = seats?.seats.find((seat) => seat.id === id)?.seatCode;
+      return code ? [code] : [];
+    });
+    const missing = ids.length - codes.length;
+    const known = codes.length ? `Seat${codes.length === 1 ? '' : 's'} ${codes.join(', ')}` : '';
+    const unnamed = missing ? `${missing} seat${missing === 1 ? '' : 's'}` : '';
+    return `${[known, unnamed].filter(Boolean).join(' and ')} ${ids.length === 1 ? 'is' : 'are'} no longer available`;
+  };
 
   const handleOrderError = (error: unknown): boolean => {
     if (isOrderError(error, 'ORDER.SEAT_UNAVAILABLE')) {
       const ids = errorResourceIds(error, 'seatIds');
-      const codes = ids.map(seatCodeFor);
       const nextSeats = (seatIds ?? []).filter((sid) => !ids.includes(sid));
       setSeatIds(nextSeats);
       updateSeatDraft(id, { seatIds: nextSeats, idempotency: null });
@@ -349,9 +332,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       setActionError({
         message: !ids.length
           ? 'Some seats are no longer available. Check the refreshed seat map.'
-          : `Seat${codes.length === 1 ? '' : 's'} ${codes.join(', ') || 'you chose'} ${
-              codes.length === 1 ? 'is' : 'are'
-            } no longer available and ${codes.length === 1 ? 'was' : 'were'} removed from your selection.`,
+          : `${unavailableSeats(ids)} and ${ids.length === 1 ? 'was' : 'were'} removed from your selection.`,
         changeSeats: true,
       });
       return true;
@@ -451,7 +432,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     }
     const hash = payloadHash(payload);
     const stored = readSeatDraft(id)?.idempotency;
-    if (lostSeatCodes.length > 0 && (!recovering || stored?.payloadHash !== hash)) return;
+    if (lostSeatIds.length > 0 && (!recovering || stored?.payloadHash !== hash)) return;
     const { key } = resolveIdempotencyKey(stored, hash);
     updateSeatDraft(id, { idempotency: { key, payloadHash: hash } });
     const send = () => createOrder(payload, { headers: { 'Idempotency-Key': key } });
@@ -793,11 +774,10 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
             </AlertDescription>
           </Alert>
         )}
-        {!recovering && lostSeatCodes.length > 0 && (
+        {!recovering && lostSeatIds.length > 0 && (
           <Alert variant="error">
             <AlertDescription>
-              Seat{lostSeatCodes.length === 1 ? '' : 's'} {lostSeatCodes.join(', ')}{' '}
-              {lostSeatCodes.length === 1 ? 'is' : 'are'} no longer available.{' '}
+              {unavailableSeats(lostSeatIds)}.{' '}
               <Link to={seatsPath(editMode)} className="font-medium underline">
                 Change seats
               </Link>

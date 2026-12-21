@@ -131,6 +131,52 @@ afterEach(() => {
 });
 
 describe('CheckoutPage', () => {
+  it.each([120000, -120000])(
+    'uses server deadlines with a client clock offset of %i ms',
+    async (skew) => {
+      const serverNow = Date.now() - skew;
+      const deadline = new Date(serverNow + 30000).toISOString();
+      const bill = makeCheckout({
+        status: 'pending_payment',
+        version: 2,
+        paymentExpiresAt: deadline,
+        expiresAt: new Date(serverNow + 90000).toISOString(),
+      });
+      const assign = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+      let expired = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          if (init?.method === 'POST')
+            return jsonResponse({
+              success: true,
+              data: {
+                paymentId: SHOWTIME_ID,
+                checkoutUrl: 'https://example.org/pay',
+                paymentExpiresAt: deadline,
+              },
+            });
+          return jsonResponse({
+            success: true,
+            data: bill,
+            message: 'OK',
+            timestamp: expired ? deadline : new Date(serverNow).toISOString(),
+          });
+        }),
+      );
+      renderCheckout();
+      const button = await screen.findByRole('button', { name: /Continue to PayOS/ });
+      expect(screen.getByRole('timer')).toHaveAccessibleName('Payment link expires in 00:30');
+      fireEvent.click(button);
+      await waitFor(() => expect(assign).toHaveBeenCalledOnce());
+      expired = true;
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      await screen.findByRole('heading', { name: 'Verifying your payment' });
+      expect(assign).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each(['paid', 'cancelled', 'expired', 'short link', 'failed refresh'] as const)(
     'blocks navigation after confirmation with %s',
     async (mode) => {

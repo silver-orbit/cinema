@@ -88,5 +88,8 @@ export function checkoutResponse(
   options: { validate: boolean },
 ): CheckoutResponse {
   const dto = toCheckout(bill);
-  return SuccessResponse.of(options.validate ? checkoutSchema.parse(dto) : dto);
+  return {
+    ...SuccessResponse.of(options.validate ? checkoutSchema.parse(dto) : dto),
+    timestamp: bill.evaluatedAt.toISOString(),
+  };
 }

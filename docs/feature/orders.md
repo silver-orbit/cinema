@@ -43,6 +43,8 @@ Sau khi khóa tài nguyên, Core kiểm tra lại [thời gian](../../apps/api/s
 | Hết hạn link nhưng còn giữ ghế | `pending_payment` | `ORDER.INVALID_STATUS` | `ORDER.PAYMENT_EXPIRED` |
 | Hết quyền giữ ghế của đơn chưa trả tiền | `expired` | `ORDER.EXPIRED` | `ORDER.EXPIRED` |
 
+Khi đọc hoặc sửa hóa đơn, `timestamp` trong response là giờ PostgreSQL dùng để xét trạng thái đơn. Web lấy mốc này cộng thời gian trôi qua từ lúc nhận hóa đơn để đếm ngược, kiểm tra quyền sửa và mở link. Mỗi lần tải lại hóa đơn sẽ đồng bộ lại giờ. Trước khi chuyển trang, Web kiểm tra cả thời gian đã chờ xác nhận và tải lại hóa đơn để tránh dùng link hết hạn giữa chừng. Không cộng thêm dung sai vào deadline.
+
 Các lỗi trong bảng trả 409 kể cả khi job chưa dọn đơn. Sai chủ đơn luôn trả 404. Hủy lại đơn đã hủy trả 204. Đơn paid tiếp tục giữ ghế. Core kiểm tra lại đơn sau khi gọi Payment, kể cả khi bị timeout. Trước khi chuyển trang, Web đọc lại hóa đơn và kiểm tra thời điểm hiện tại với cả `paymentExpiresAt` và `checkoutExpiresAt` nếu có. Khi chưa tải được hóa đơn mới, Web dừng chuyển trang.
 
 Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên một suất. Đã có đơn thì tiếp tục chỉnh sửa hoặc chủ động hủy khi còn pending. Khi đã xác nhận thì chỉ tiếp tục thanh toán. Không tự hủy đơn cũ khi khách mở tab mới.

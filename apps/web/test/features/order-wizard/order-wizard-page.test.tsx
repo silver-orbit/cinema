@@ -638,6 +638,31 @@ describe('OrderWizardPage', () => {
     );
   });
 
+  it('counts unavailable seats missing from inventory without displaying their IDs', async () => {
+    const missing = [
+      '00000000-0000-4000-8000-000000000098',
+      '00000000-0000-4000-8000-000000000099',
+    ];
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [`POST ${ORDERS_URL}`]: () =>
+          err(
+            409,
+            'ORDER.SEAT_UNAVAILABLE',
+            'Unavailable',
+            missing.map((resourceId) => ({ field: 'seatIds', resourceId, message: 'Unavailable' })),
+          ),
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(/2 seats are no longer available/);
+    expect(document.body.textContent).not.toMatch(/unknown|00000000-0000/i);
+  });
+
   it('handles SEAT_UNAVAILABLE: keeps concessions/contact, removes the seat, lists its code', async () => {
     const seats = buildSeats();
     vi.stubGlobal(

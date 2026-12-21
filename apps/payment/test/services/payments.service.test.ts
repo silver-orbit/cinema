@@ -83,6 +83,35 @@ describe('PaymentsService', () => {
     expect(repo.payments).toHaveLength(1);
   });
 
+  it('never rolls over terminal attempts without a verified paid amount', async () => {
+    const repo = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const service = new PaymentsService(repo, gateway, TEST_LOGGER);
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: '2026-12-17T03:05:00.000Z' };
+    const first = await service.createCheckout(input);
+    const link = (await gateway.findLink(repo.payments[0]!.providerOrderCode!))!;
+    const find = vi.spyOn(gateway, 'findLink');
+    const issue = vi.spyOn(gateway, 'createLink');
+    for (const state of ['failed', 'expired'] as const) {
+      find.mockResolvedValueOnce({
+        ...link,
+        state,
+        amountPaid: undefined,
+        amountRemaining: input.amount,
+      });
+      await expect(service.createCheckout(input)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(repo.payments[0]).toMatchObject({
+        id: first.paymentId,
+        status: 'pending',
+        checkoutUrl: null,
+      });
+    }
+    expect(issue).not.toHaveBeenCalled();
+    expect(repo.payments).toHaveLength(1);
+  });
+
   it('checks the deadline again after a successful database write', async () => {
     const repo = createFakePaymentsRepository();
     const expiresAt = '2026-12-17T03:05:00.000Z';

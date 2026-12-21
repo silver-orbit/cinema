@@ -252,18 +252,20 @@ test.describe('guest booking expiry', () => {
     expect(inv.seats.find((s) => s.seatCode === seat.seatCode)?.availability).toBe('available');
   });
 
-  test('[browser clock mock] bill UI after jumping past the deadline', async ({
+  test('[browser clock mock] a fast browser clock cannot expire a live bill on reload', async ({
     page,
     context,
   }) => {
     const { order } = await createOrder(page, context, state.showtimeId);
     await track(context, order);
 
-    // This test only fast-forwards the browser clock; the server is untouched.
+    // Only the browser is ahead. The database still holds the seats.
     await page.clock.install();
     await page.clock.setSystemTime(Date.parse(order.expiresAt) + 60_000);
     await page.reload();
-    await expect(page.getByText(/Reservation expired at/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Confirm & pay with PayOS' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Review your bill' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm & pay with PayOS' })).toBeEnabled();
+    await confirmViaUi(page, order.orderId);
+    await track(context, await checkoutApi(context, order.orderId));
   });
 });
