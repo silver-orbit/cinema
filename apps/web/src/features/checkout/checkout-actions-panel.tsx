@@ -9,6 +9,8 @@ import { formatRemainingDuration, type ActiveDeadline, type CheckoutPhase } from
 type CheckoutActionsPanelProps = {
   checkout: CheckoutResponseData;
   phase: CheckoutPhase;
+  /** Tickets destination when the order is paid and the user can open one. */
+  ticketsPath?: string | null;
   activeDeadline: ActiveDeadline | null;
   remainingMs: number;
   isConfirming: boolean;
@@ -23,6 +25,7 @@ type CheckoutActionsPanelProps = {
 export function CheckoutActionsPanel({
   checkout,
   phase,
+  ticketsPath = null,
   activeDeadline,
   remainingMs,
   isConfirming,
@@ -214,7 +217,12 @@ export function CheckoutActionsPanel({
 
       {phase === 'paid' && (
         <div className="flex flex-col gap-3">
-          <Button asChild className="w-full">
+          {ticketsPath ? (
+            <Button asChild className="w-full">
+              <Link to={ticketsPath}>View tickets</Link>
+            </Button>
+          ) : null}
+          <Button asChild className="w-full" variant={ticketsPath ? 'secondary' : 'default'}>
             <Link to="/movies">Browse movies</Link>
           </Button>
           <Button asChild variant="outline" className="w-full">

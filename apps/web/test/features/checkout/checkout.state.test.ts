@@ -12,6 +12,7 @@ import {
 } from '@/features/checkout/checkout.navigation';
 import {
   deriveCheckoutPhase,
+  deriveTicketState,
   formatRemainingDuration,
   getActiveDeadline,
   getCrossedBoundaryMs,
@@ -193,5 +194,23 @@ describe('checkout.navigation', () => {
     expect(redirectToExternalCheckoutUrl('javascript:alert(1)')).toBe(false);
     expect(redirectToExternalCheckoutUrl('not a url')).toBe(false);
     expect(assignSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('deriveTicketState', () => {
+  it('maps the provisional ticketsIssuedAt field to ticket states', () => {
+    const checkout = makeCheckout();
+    // Field absent entirely -> the API has no ticket info yet.
+    expect(deriveTicketState(checkout)).toBe('unknown');
+    // Explicitly null -> paid but tickets still being issued.
+    expect(deriveTicketState({ ...checkout, ticketsIssuedAt: null })).toBe('preparing');
+    // Issued timestamp -> ready.
+    expect(deriveTicketState({ ...checkout, ticketsIssuedAt: '2026-12-20T03:04:00.000Z' })).toBe(
+      'ready',
+    );
+    // Defensive: non-string values never claim ready.
+    expect(deriveTicketState({ ...checkout, ticketsIssuedAt: 0 })).toBe('unknown');
+    expect(deriveTicketState({ ...checkout, ticketsIssuedAt: 'not-a-date' })).toBe('unknown');
+    expect(deriveTicketState({ ...checkout, ticketsIssuedAt: {} })).toBe('unknown');
   });
 });

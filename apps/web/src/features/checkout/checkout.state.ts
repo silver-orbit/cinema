@@ -8,6 +8,20 @@ export type CheckoutPhase =
   | 'expired'
   | 'cancelled';
 
+export type TicketState = 'unknown' | 'preparing' | 'ready';
+
+/**
+ * Provisional until #214: reads an optional `ticketsIssuedAt` the API may add
+ * later — absent means the server does not report ticket state, null means
+ * tickets are being issued, an ISO timestamp means ready.
+ */
+export function deriveTicketState(checkout: object): TicketState {
+  const issued = (checkout as { ticketsIssuedAt?: unknown }).ticketsIssuedAt;
+  if (issued === undefined) return 'unknown';
+  if (issued === null) return 'preparing';
+  return typeof issued === 'string' && !Number.isNaN(Date.parse(issued)) ? 'ready' : 'unknown';
+}
+
 export type SeatLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'seat' }>;
 export type ConcessionLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'concession' }>;
 
