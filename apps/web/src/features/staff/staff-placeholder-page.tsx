@@ -13,12 +13,6 @@ function Placeholder({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function CounterPage() {
-  return (
-    <Placeholder title="Counter" body="Order lookup and counter sales are not available yet." />
-  );
-}
-
 export function CheckInPage() {
   return (
     <Placeholder title="Check-in" body="Ticket scanning and check-in are not available yet." />

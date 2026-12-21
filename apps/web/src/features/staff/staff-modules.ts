@@ -17,7 +17,7 @@ export const staffModules: StaffModule[] = [
     icon: ShoppingBagIcon,
     roles: STAFF_ROLES,
     lazy: () =>
-      import('@/features/staff/staff-placeholder-page').then((m) => ({
+      import('@/features/staff/counter/counter-page').then((m) => ({
         Component: m.CounterPage,
       })),
   },
