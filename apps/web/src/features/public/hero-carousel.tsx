@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, FilmIcon, TicketIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/container';
 import { GenreTag, MOVIE_STATUS_LABELS, MoviePoster, type MovieSummary } from '@/components/movie';
@@ -7,7 +7,18 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { parseReleaseYear } from '@/lib/format';
 
-export const HERO_MIN_HEIGHT_CLASS = 'min-h-[500px] md:min-h-[560px] lg:min-h-[600px]';
+export const HERO_MIN_HEIGHT_CLASS = 'min-h-[720px] sm:min-h-[660px] lg:min-h-[640px]';
+
+const HERO_AUTOPLAY_MS = 15_000;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** Backdrop first, then poster; URLs that already failed are skipped. */
+function resolveSlideImageUrl(movie: MovieSummary, failed: ReadonlySet<string>) {
+  for (const url of [movie.backdropUrl, movie.posterUrl]) {
+    if (url && !failed.has(url)) return url;
+  }
+  return null;
+}
 
 type HeroCarouselProps = {
   movies: MovieSummary[];
@@ -15,6 +26,90 @@ type HeroCarouselProps = {
 
 export function HeroCarousel({ movies }: HeroCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set());
+  const [autoplayResetKey, setAutoplayResetKey] = useState(0);
+  const [isTabVisible, setIsTabVisible] = useState(() =>
+    typeof document === 'undefined' ? true : !document.hidden,
+  );
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(REDUCED_MOTION_QUERY).matches,
+  );
+  const thumbStripRef = useRef<HTMLDivElement>(null);
+  const thumbRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  const safeIndex = activeIndex < movies.length ? activeIndex : 0;
+  const canNavigate = movies.length > 1;
+
+  useEffect(() => {
+    const onChange = () => setIsTabVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const media = window.matchMedia(REDUCED_MOTION_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setPrefersReducedMotion(event.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  // Autoplay pauses on a hidden tab and under reduced motion; manual nav resets via autoplayResetKey.
+  useEffect(() => {
+    if (!canNavigate || !isTabVisible || prefersReducedMotion) return undefined;
+    const id = window.setInterval(
+      () => setActiveIndex((i) => (i + 1) % movies.length),
+      HERO_AUTOPLAY_MS,
+    );
+    return () => window.clearInterval(id);
+  }, [canNavigate, isTabVisible, prefersReducedMotion, movies.length, autoplayResetKey]);
+
+  // Keep the active thumbnail inside the strip's viewport; scrollTo on the strip only, never the page.
+  useEffect(() => {
+    const strip = thumbStripRef.current;
+    const activeEl = movies[safeIndex] && thumbRefs.current.get(movies[safeIndex].id);
+    if (!strip || !activeEl || !canNavigate) return;
+
+    const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
+    if (safeIndex === 0) {
+      if (strip.scrollLeft > 0) strip.scrollTo({ left: 0, behavior });
+      return;
+    }
+    if (safeIndex === movies.length - 1) {
+      if (strip.scrollLeft < maxScroll) strip.scrollTo({ left: maxScroll, behavior });
+      return;
+    }
+
+    const EDGE_BUFFER_PX = 8;
+    const stripRect = strip.getBoundingClientRect();
+    const activeRect = activeEl.getBoundingClientRect();
+    const itemLeft = activeRect.left - stripRect.left + strip.scrollLeft;
+    const itemRight = itemLeft + activeRect.width;
+    if (
+      itemLeft - EDGE_BUFFER_PX < strip.scrollLeft ||
+      itemRight + EDGE_BUFFER_PX > strip.scrollLeft + strip.clientWidth
+    ) {
+      const targetLeft = Math.min(
+        maxScroll,
+        Math.max(0, itemLeft - Math.round((strip.clientWidth - activeRect.width) / 2)),
+      );
+      strip.scrollTo({ left: targetLeft, behavior });
+    }
+  }, [movies, safeIndex, canNavigate, prefersReducedMotion]);
+
+  const goTo = (index: number) => {
+    setActiveIndex(index);
+    setAutoplayResetKey((k) => k + 1);
+  };
+  const goPrev = () => goTo((safeIndex - 1 + movies.length) % movies.length);
+  const goNext = () => goTo((safeIndex + 1) % movies.length);
+  const markFailed = (url: string | null) => {
+    if (url) setFailedUrls((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
+  };
 
   if (movies.length === 0) {
     return (
@@ -25,7 +120,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
             HERO_MIN_HEIGHT_CLASS,
           )}
         >
-          <h1 className="text-3xl font-extrabold text-foreground">CTS Cinema</h1>
+          <h1 className="text-3xl font-extrabold text-foreground">CVA</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             No featured movies are available right now. Check back soon for upcoming releases.
           </p>
@@ -34,28 +129,39 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
     );
   }
 
-  const safeIndex = activeIndex < movies.length ? activeIndex : 0;
   const active = movies[safeIndex];
-  const canNavigate = movies.length > 1;
   const releaseYear = parseReleaseYear(active.releaseDate);
-
-  const goPrev = () => setActiveIndex((i) => (i - 1 + movies.length) % movies.length);
-  const goNext = () => setActiveIndex((i) => (i + 1) % movies.length);
 
   return (
     <section aria-label="Featured movies" className="relative w-full overflow-hidden bg-panel">
-      {/* Full-bleed backdrop; first slide loads eagerly for LCP, later slides load lazily. */}
-      <div className="pointer-events-none absolute inset-0 opacity-75">
-        <MoviePoster
-          src={active.backdropUrl ?? active.posterUrl}
-          alt=""
-          width={1440}
-          height={810}
-          decorative
-          loading={safeIndex === 0 ? 'eager' : 'lazy'}
-          fetchPriority={safeIndex === 0 ? 'high' : undefined}
-        />
-      </div>
+      {/* One backdrop layer per slide so switching slides cross-fades; the first loads eagerly for LCP. */}
+      {movies.map((movie, index) => {
+        const slideUrl = resolveSlideImageUrl(movie, failedUrls);
+        return (
+          <div
+            key={movie.id}
+            data-slot="hero-backdrop"
+            data-active={index === safeIndex || undefined}
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-0 transition-opacity duration-700 ease-in-out motion-reduce:transition-none',
+              index === safeIndex ? 'opacity-75' : 'opacity-0',
+            )}
+          >
+            <MoviePoster
+              src={slideUrl}
+              alt=""
+              width={1440}
+              height={810}
+              decorative
+              onError={() => markFailed(slideUrl)}
+              loading={index === 0 ? 'eager' : 'lazy'}
+              fetchPriority={index === 0 ? 'high' : undefined}
+              imgClassName="scale-[1.02] object-[50%_20%]"
+            />
+          </div>
+        );
+      })}
 
       {/* Dual gradient overlay matching the Figma hero so text stays readable on every screen. */}
       <div
@@ -142,16 +248,24 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
                 <ChevronLeftIcon className="size-4" aria-hidden="true" />
               </button>
 
-              <div className="scrollbar-none flex min-w-0 items-center gap-2 overflow-x-auto p-1 xl:max-w-[424px]">
+              <div
+                ref={thumbStripRef}
+                className="scrollbar-none flex min-w-0 items-center gap-2 overflow-x-auto p-1 xl:max-w-[424px]"
+              >
                 {movies.map((movie, index) => {
                   const isActive = index === safeIndex;
+                  const thumbUrl = resolveSlideImageUrl(movie, failedUrls);
                   return (
                     <button
                       key={movie.id}
                       type="button"
+                      ref={(el) => {
+                        if (el) thumbRefs.current.set(movie.id, el);
+                        else thumbRefs.current.delete(movie.id);
+                      }}
                       aria-label={`Select ${movie.title}`}
                       aria-pressed={isActive}
-                      onClick={() => setActiveIndex(index)}
+                      onClick={() => goTo(index)}
                       className={cn(
                         'relative h-11 w-20 shrink-0 overflow-hidden rounded-md border bg-surface transition-all sm:h-[52px] sm:w-24',
                         isActive
@@ -160,12 +274,13 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
                       )}
                     >
                       <MoviePoster
-                        src={movie.backdropUrl ?? movie.posterUrl}
+                        src={thumbUrl}
                         alt=""
                         width={96}
                         height={52}
                         decorative
                         loading="lazy"
+                        onError={() => markFailed(thumbUrl)}
                       />
                     </button>
                   );
