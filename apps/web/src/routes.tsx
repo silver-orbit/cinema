@@ -190,8 +190,7 @@ export const routes: RouteObject[] = [
               },
               ...staffModules.map((m) => ({
                 path: m.path,
-                lazy: m.lazy,
-                children: m.children,
+                children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
               })),
               { path: '*', Component: NotFound },
             ],

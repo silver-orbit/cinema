@@ -636,6 +636,21 @@ describe('routes', () => {
     },
   );
 
+  it('renders the attendance page, not the showtime picker, at /staff/showtimes/:id/attendance', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => new Promise(() => {})),
+    );
+    useSessionMock.mockReturnValue({
+      user: { ...staffUser, cinemaId: '11111111-1111-4111-8111-111111111111' },
+      status: 'authenticated',
+    });
+    renderAt('/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance');
+    expect(
+      await screen.findByRole('heading', { name: 'Screening attendance' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
   it('lets staff open the placeholder pages directly', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
     renderAt('/staff/counter');
