@@ -4,7 +4,7 @@ import { AUTH_ERROR_CODE } from '@/modules/auth/auth.errors';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { AuthService } from '@/modules/auth/services/auth.service';
 import { UsersRepository } from '@/modules/users/model/users.repository';
-import { createLogger, type SendEmailBody } from '@repo/backend';
+import { createLogger, type OtpEmailTemplate, type SendEmailBody } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
 import { COMMON_ERROR_CODE, SuccessResponse } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
@@ -21,7 +21,7 @@ const NEW_PASSWORD = 'new-password-456';
 const WEB_ORIGIN = 'http://localhost:5173';
 
 type CapturedEmail = {
-  body: SendEmailBody;
+  body: Extract<SendEmailBody, { template: OtpEmailTemplate }>;
   requestId: string | undefined;
 };
 
@@ -50,7 +50,7 @@ describe('password options, forgot, and reset with Postgres and Redis', () => {
     notifyApp.use(express.json());
     notifyApp.post('/api/v1/emails', (req, res) => {
       capturedEmails.push({
-        body: req.body as SendEmailBody,
+        body: req.body as CapturedEmail['body'],
         requestId: req.header('x-request-id'),
       });
       res.status(202).json(SuccessResponse.of({ id: randomUUID() }));

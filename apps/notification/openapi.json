@@ -256,6 +256,110 @@
                       "template",
                       "data"
                     ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "booking-ticket"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "fullName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "bookingCode": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "screening": {
+                            "type": "object",
+                            "properties": {
+                              "movieTitle": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "cinemaName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 150
+                              },
+                              "roomName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "movieTitle",
+                              "cinemaName",
+                              "roomName",
+                              "startsAt"
+                            ]
+                          },
+                          "tickets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "seatLabel": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32
+                                },
+                                "ticketCode": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "qrPayload": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1024
+                                }
+                              },
+                              "required": [
+                                "seatLabel",
+                                "ticketCode"
+                              ]
+                            },
+                            "minItems": 1,
+                            "maxItems": 50
+                          }
+                        },
+                        "required": [
+                          "bookingCode",
+                          "screening",
+                          "tickets"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ]
                   }
                 ]
               }
