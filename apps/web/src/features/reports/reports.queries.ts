@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getListMoviesQueryKey, listMovies } from '@/api/generated/endpoints/movies/movies';
 import type { MovieAdmin } from '@/api/generated/model';
 import {
@@ -44,5 +44,6 @@ export function useReport(
     ],
     enabled,
     queryFn: () => getReport(query, options),
+    placeholderData: keepPreviousData,
   });
 }
