@@ -1,4 +1,4 @@
-import { databaseNow } from '@/db/clock';
+import { databaseNow, timedWrite } from '@/db/clock';
 import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
@@ -105,9 +105,10 @@ export class ShowtimesRepository<T extends Db = Db> {
     id: string,
     layoutId: string,
     salesOpenAt: Date,
-    now: Date,
   ) {
-    const [row] = await this.db('showtimes')
+    const { query, now } = timedWrite(this.db, 'showtimes');
+    const [row] = await query
+      .where('start_at', '>', now)
       .where({ id })
       .update({
         status: 'published',
@@ -117,7 +118,7 @@ export class ShowtimesRepository<T extends Db = Db> {
         updated_at: now,
       })
       .returning<Showtime[]>(columns);
-    return row!;
+    return row;
   }
   /** Only a published row; the caller has locked it and checked the time. */
   async cancel(
@@ -125,9 +126,10 @@ export class ShowtimesRepository<T extends Db = Db> {
     id: string,
     reason: string,
     note: string | null,
-    now: Date,
   ) {
-    const [row] = await this.db('showtimes')
+    const { query, now } = timedWrite(this.db, 'showtimes');
+    const [row] = await query
+      .where('start_at', '>', now)
       .where({ id, status: 'published' })
       .update({
         status: 'cancelled',
@@ -137,20 +139,22 @@ export class ShowtimesRepository<T extends Db = Db> {
         updated_at: now,
       })
       .returning<Showtime[]>(columns);
-    return row!;
+    return row;
   }
 
   async changeSalesWindow(
     this: ShowtimesRepository<Knex.Transaction>,
     id: string,
     salesOpenAt: Date | null,
-    now: Date,
   ) {
-    const [row] = await this.db('showtimes')
+    const { query, now } = timedWrite(this.db, 'showtimes');
+    const [row] = await query
+      .where('start_at', '>', now)
       .where({ id })
+      .where((q) => q.where({ status: 'draft' }).orWhere('sales_open_at', '>', now))
       .update({ sales_open_at: salesOpenAt, updated_at: now })
       .returning<Showtime[]>(columns);
-    return row!;
+    return row;
   }
   /** `cinemaScope` narrows a manager to one cinema on top of the requested filters. */
   async list(

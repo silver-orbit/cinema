@@ -1,3 +1,4 @@
+import { databaseNow, type DatabaseClock } from '@/db/clock';
 import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
 import { constraintTransaction } from '@/common/errors';
 import {
@@ -72,7 +73,7 @@ export class ShowtimesService {
     private readonly db: Db,
     private readonly repo: ShowtimesRepository,
     private readonly deps: ScheduleDependencies,
-    private readonly clock: () => Date = () => new Date(),
+    private readonly clock: DatabaseClock = databaseNow,
   ) {}
 
   /** One snapshot for the page and its labels; a manager sees only their cinema. */
@@ -86,7 +87,7 @@ export class ShowtimesService {
       },
       { isolationLevel: 'repeatable read', readOnly: true },
     );
-    return { page: result, now: this.clock() };
+    return { page: result, now: await this.clock(this.db) };
   }
 
   /** Another cinema's screening is the same 404 as a missing one. */
@@ -101,7 +102,7 @@ export class ShowtimesService {
       },
       { isolationLevel: 'repeatable read', readOnly: true },
     );
-    return { item: result, now: this.clock() };
+    return { item: result, now: await this.clock(this.db) };
   }
 
   private async lockScoped(
@@ -158,7 +159,7 @@ export class ShowtimesService {
       const times = scheduleTimes(
         input.startAt,
         durationMinutes,
-        this.clock(),
+        await this.clock(trx),
         input.prerollMinutes,
       );
       const draft = {
@@ -176,7 +177,7 @@ export class ShowtimesService {
       await this.audit(trx, actor, { action: 'showtime.create', after: show });
       return show;
     });
-    return { show: result, now: this.clock() };
+    return { show: result, now: await this.clock(this.db) };
   }
 
   async publish(id: string, { auth, actor }: Operator) {
@@ -199,7 +200,7 @@ export class ShowtimesService {
           'SHOWTIME.INVALID_STATUS',
           'The draft changed. Reload it before publishing',
         );
-      assertFuture(show.startAt, this.clock());
+      assertFuture(show.startAt, await this.clock(trx));
       const { cinemaId, showDate } = show;
       const covered = await this.deps.pricing.covers(
         trx,
@@ -213,32 +214,39 @@ export class ShowtimesService {
           'SHOWTIME.MISSING_PRICE',
           'Every active seat type needs a price for the business date',
         );
-      const now = this.clock();
+      const now = await this.clock(trx);
       assertFuture(show.startAt, now);
       const published = await repo.publish(
         id,
         layoutId,
         show.salesOpenAt ?? defaultSalesOpenAt(showDate),
-        now,
       );
+      if (!published)
+        throw new ShowtimeException(
+          'SHOWTIME.INVALID_TIME',
+          'Screening has already started',
+          'startAt',
+        );
       await this.audit(trx, actor, { action: 'showtime.publish', before: show, after: published });
       return published;
     });
-    return { show: result, now: this.clock() };
+    return { show: result, now: await this.clock(this.db) };
   }
 
   async changeSalesWindow(id: string, open: Date | null, { auth, actor }: Operator) {
     const result = await this.db.transaction(async (trx) => {
       const repo = this.repo.with(trx);
       const show = await this.lockScoped(repo, id, auth);
-      const now = this.clock();
+      const now = await this.clock(trx);
       const next = changeSalesOpenAt(show, open, now);
       if (next?.getTime() === show.salesOpenAt?.getTime()) return show;
-      const updated = await repo.changeSalesWindow(id, next, now);
+      const updated = await repo.changeSalesWindow(id, next);
+      if (!updated)
+        throw new ShowtimeException('SHOWTIME.SALES_LOCKED', 'Sales have already opened');
       await this.audit(trx, actor, { action: 'showtime.update', before: show, after: updated });
       return updated;
     });
-    return { show: result, now: this.clock() };
+    return { show: result, now: await this.clock(this.db) };
   }
 
   /**
@@ -270,7 +278,7 @@ export class ShowtimesService {
       const times = scheduleTimes(
         startAt,
         durationMinutes,
-        this.clock(),
+        await this.clock(trx),
         changes.prerollMinutes ?? show.prerollMinutes,
       );
       const salesOpenAt =
@@ -290,7 +298,7 @@ export class ShowtimesService {
       await this.audit(trx, actor, { action: 'showtime.update', before: show, after: updated });
       return updated;
     });
-    return { show: result, now: this.clock() };
+    return { show: result, now: await this.clock(this.db) };
   }
 
   /** Only drafts; nothing can reference a screening before it is published. */
