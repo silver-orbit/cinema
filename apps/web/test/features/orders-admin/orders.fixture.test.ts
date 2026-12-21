@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import {
+  DEMO_ORDER_IDS,
   FIXTURE_CINEMAS,
   getAdminOrderDetail,
   KNOWN_ORDER_ID,
@@ -74,5 +75,72 @@ describe('orders fixture', () => {
     const err = await getAdminOrderDetail(KNOWN_ORDER_ID, otherCinema).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(404);
+  });
+});
+
+describe('order detail collection/activity invariants', () => {
+  it('collection only exists on paid orders, always after paidAt, activity ascending', async () => {
+    const all = await listAdminOrders({ ...wide(), page: 1, pageSize: 100 });
+    const details = await Promise.all(all.data.map((o) => getAdminOrderDetail(o.orderId)));
+    for (const d of details) {
+      if (d.status !== 'paid') {
+        expect(d.collection.tickets).toBeNull();
+        expect(d.collection.concessions).toBeNull();
+        expect(d.tickets.every((t) => t.handedOverAt === null)).toBe(true);
+      }
+      for (const entry of [d.collection.tickets, d.collection.concessions]) {
+        if (entry) {
+          expect(new Date(entry.collectedAt).getTime()).toBeGreaterThan(
+            new Date(d.paidAt!).getTime(),
+          );
+          expect(entry.collectedBy.length).toBeGreaterThan(0);
+        }
+      }
+      if (d.concessionCount === 0) {
+        expect(d.collection.concessions).toBeNull();
+      }
+      expect(d.tickets).toHaveLength(d.seatCount);
+      const ats = d.activity.map((e) => e.at);
+      expect([...ats].sort()).toEqual(ats);
+      // check-in stays independent of hand-over across the dataset
+      const handed = d.tickets.filter((t) => t.handedOverAt !== null);
+      const checked = d.tickets.filter((t) => t.checkedInAt !== null);
+      if (d.collection.tickets === null) {
+        expect(handed).toHaveLength(0);
+      }
+      void checked;
+    }
+  });
+
+  it('DEMO_ORDER_IDS cover not collected, partial, full and no concessions', async () => {
+    const notCollected = await getAdminOrderDetail(DEMO_ORDER_IDS.notCollected);
+    expect(notCollected.status).toBe('paid');
+    expect(notCollected.collection.tickets).toBeNull();
+    expect(notCollected.collection.concessions).toBeNull();
+    expect(notCollected.concessionCount).toBeGreaterThan(0);
+
+    const partial = await getAdminOrderDetail(DEMO_ORDER_IDS.partial);
+    expect(partial.status).toBe('paid');
+    expect(partial.collection.tickets).not.toBeNull();
+    expect(partial.collection.concessions).toBeNull();
+    expect(partial.concessionCount).toBeGreaterThan(0);
+
+    const full = await getAdminOrderDetail(DEMO_ORDER_IDS.full);
+    expect(full.status).toBe('paid');
+    expect(full.collection.tickets).not.toBeNull();
+    expect(full.collection.concessions).not.toBeNull();
+
+    const noConcessions = await getAdminOrderDetail(DEMO_ORDER_IDS.noConcessions);
+    expect(noConcessions.status).toBe('paid');
+    expect(noConcessions.concessionCount).toBe(0);
+    expect(noConcessions.collection.concessions).toBeNull();
+  });
+
+  it('shows check-in independent of hand-over in the dataset', async () => {
+    const all = await listAdminOrders({ ...wide(), page: 1, pageSize: 100 });
+    const details = await Promise.all(all.data.map((o) => getAdminOrderDetail(o.orderId)));
+    const allTickets = details.flatMap((d) => d.tickets);
+    expect(allTickets.some((t) => t.handedOverAt === null && t.checkedInAt !== null)).toBe(true);
+    expect(allTickets.some((t) => t.handedOverAt !== null && t.checkedInAt === null)).toBe(true);
   });
 });

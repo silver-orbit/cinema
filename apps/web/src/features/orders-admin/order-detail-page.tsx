@@ -1,9 +1,15 @@
 import {
   ArrowLeftIcon,
+  CircleCheckIcon,
+  ClockIcon,
   CreditCardIcon,
   PackageCheckIcon,
+  PopcornIcon,
   ReceiptIcon,
+  ScanLineIcon,
+  ShoppingCartIcon,
   TicketIcon,
+  XCircleIcon,
 } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
@@ -22,7 +28,7 @@ import {
 import { useSession } from '@/features/auth/session';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
-import type { AdminOrderDetail } from './orders.fixture';
+import type { AdminOrderDetail, OrderActivity } from './orders.fixture';
 import { useAdminOrderDetail } from './orders.queries';
 
 function dateTime(iso: string) {
@@ -133,11 +139,11 @@ export function OrderDetailPage() {
     );
   }
 
-  const timeline: { label: string; at: string | null }[] = [
-    { label: 'Created', at: detail.createdAt },
-    { label: 'Paid', at: detail.paidAt },
-    { label: 'Cancelled', at: detail.cancelledAt },
-  ];
+  const concessionsText = detail.collection.concessions
+    ? `Collected ${dateTime(detail.collection.concessions.collectedAt)} by ${detail.collection.concessions.collectedBy}`
+    : detail.concessionCount === 0
+      ? 'No concessions'
+      : 'Not collected';
 
   return (
     <div className="space-y-5">
@@ -227,16 +233,14 @@ export function OrderDetailPage() {
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Tickets</dt>
               <dd className="font-medium">
-                {detail.ticketsCollectedAt ? dateTime(detail.ticketsCollectedAt) : 'Not collected'}
+                {detail.collection.tickets
+                  ? `Collected ${dateTime(detail.collection.tickets.collectedAt)} by ${detail.collection.tickets.collectedBy}`
+                  : 'Not collected'}
               </dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Concessions</dt>
-              <dd className="font-medium">
-                {detail.concessionsCollectedAt
-                  ? dateTime(detail.concessionsCollectedAt)
-                  : 'Not collected'}
-              </dd>
+              <dd className="font-medium">{concessionsText}</dd>
             </div>
           </dl>
         </section>
@@ -244,26 +248,85 @@ export function OrderDetailPage() {
 
       <ItemsTable detail={detail} />
 
+      {detail.tickets.length > 0 && (
+        <section
+          aria-labelledby="order-tickets-heading"
+          className="rounded-xl border border-white/10 bg-surface p-4 sm:p-5"
+        >
+          <h2
+            id="order-tickets-heading"
+            className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+          >
+            <TicketIcon className="size-4 text-primary" aria-hidden="true" />
+            Tickets
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Handing over a ticket is not a check-in.
+          </p>
+          <Table className="mt-3">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Seat</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Code</TableHead>
+                <TableHead className="w-44">Handed over</TableHead>
+                <TableHead className="w-44">Checked in</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {detail.tickets.map((t) => (
+                <TableRow key={`${t.seatLabel}-${t.ticketCodeSuffix}`}>
+                  <TableCell className="font-medium">{t.seatLabel}</TableCell>
+                  <TableCell className="capitalize">{t.seatType.toLowerCase()}</TableCell>
+                  <TableCell className="font-mono text-xs">…{t.ticketCodeSuffix}</TableCell>
+                  <TableCell>{t.handedOverAt ? dateTime(t.handedOverAt) : '—'}</TableCell>
+                  <TableCell>{t.checkedInAt ? dateTime(t.checkedInAt) : '—'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      )}
+
       <section
-        aria-labelledby="order-timeline-heading"
+        aria-labelledby="order-activity-heading"
         className="rounded-xl border border-white/10 bg-surface p-4 sm:p-5"
       >
         <h2
-          id="order-timeline-heading"
+          id="order-activity-heading"
           className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
         >
           <ReceiptIcon className="size-4 text-primary" aria-hidden="true" />
-          Timeline
+          Activity
         </h2>
-        <ul className="mt-3 space-y-1.5 text-sm">
-          {timeline.map((entry) => (
-            <li key={entry.label} className="flex justify-between">
-              <span className="text-muted-foreground">{entry.label}</span>
-              <span className="font-medium">{entry.at ? dateTime(entry.at) : '—'}</span>
-            </li>
-          ))}
+        <ul className="mt-3 space-y-3 text-sm">
+          {detail.activity.map((event, i) => {
+            const Icon = ACTIVITY_ICONS[event.type];
+            return (
+              <li key={`${event.type}-${i}`} className="flex items-start gap-3">
+                <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{event.summary}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {dateTime(event.at)} · {event.actor}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </section>
     </div>
   );
 }
+
+const ACTIVITY_ICONS: Record<OrderActivity['type'], typeof ShoppingCartIcon> = {
+  created: ShoppingCartIcon,
+  payment_started: CreditCardIcon,
+  paid: CircleCheckIcon,
+  expired: ClockIcon,
+  cancelled: XCircleIcon,
+  tickets_collected: TicketIcon,
+  concessions_collected: PopcornIcon,
+  ticket_checked_in: ScanLineIcon,
+};
