@@ -564,7 +564,7 @@ describe('routes', () => {
 
   it.each([
     ['/admin', 'Administration'],
-    ['/staff', 'Ticket Check-In'],
+    ['/staff', 'Staff workspace'],
   ])('renders the layout at %s for an admin', async (path, heading) => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt(path);
@@ -605,11 +605,43 @@ describe('routes', () => {
     '/admin/pricing/new',
     '/admin/pricing/11111111-1111-4111-8111-111111111111',
     '/admin/rooms/r1/layout',
+    '/staff',
+    '/staff/counter',
+    '/staff/check-in',
+    '/staff/showtimes',
+    '/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance',
   ])('redirects a customer at %s to /403', async (path) => {
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
     renderAt(path);
 
     expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'lets %s open the staff workspace pages',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role, cinemaId: '11111111-1111-4111-8111-111111111111' },
+        status: 'authenticated',
+      });
+      renderAt('/staff');
+      expect(
+        await screen.findByRole('heading', { name: 'Staff workspace' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
+      for (const link of screen.getAllByRole('link', { name: 'Counter' })) {
+        expect(link).toHaveAttribute('href', '/staff/counter');
+      }
+      expect(screen.getAllByRole('link', { name: 'Check-in' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('link', { name: 'Attendance' }).length).toBeGreaterThan(0);
+    },
+  );
+
+  it('lets staff open the placeholder pages directly', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    renderAt('/staff/counter');
+    expect(
+      await screen.findByRole('heading', { name: 'Counter' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it.each(['staff', 'manager'] as const)(
@@ -975,6 +1007,10 @@ describe('routes', () => {
     '/admin/users',
     '/admin/users/11111111-1111-4111-8111-111111111111',
     '/staff',
+    '/staff/counter',
+    '/staff/check-in',
+    '/staff/showtimes',
+    '/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance',
     '/account',
     '/account/security',
   ])('redirects %s to login when unauthenticated', async (path) => {

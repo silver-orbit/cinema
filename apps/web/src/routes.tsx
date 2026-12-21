@@ -3,6 +3,7 @@ import { PageLoading } from '@/components/page-loading';
 import { AccountLoading } from '@/features/account/account-loading';
 import { adminEntryPermissions, adminModules, adminRoutes } from '@/features/admin/admin-modules';
 import { RequireAuth } from '@/features/auth/require-auth';
+import { staffModules } from '@/features/staff/staff-modules';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
@@ -175,7 +176,27 @@ export const routes: RouteObject[] = [
       },
       {
         element: <RequireAuth roles={['staff', 'manager', 'admin']} />,
-        children: [{ path: '/staff', Component: StaffLayout }],
+        children: [
+          {
+            path: '/staff',
+            Component: StaffLayout,
+            children: [
+              {
+                index: true,
+                lazy: () =>
+                  import('@/features/staff/staff-overview').then((m) => ({
+                    Component: m.StaffOverview,
+                  })),
+              },
+              ...staffModules.map((m) => ({
+                path: m.path,
+                lazy: m.lazy,
+                children: m.children,
+              })),
+              { path: '*', Component: NotFound },
+            ],
+          },
+        ],
       },
     ],
   },
