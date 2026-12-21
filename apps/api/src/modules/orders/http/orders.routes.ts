@@ -106,7 +106,7 @@ export function ordersRoutes(
       operationId: 'createOrder',
       summary: 'Create a pending bill and reserve its seats',
       description:
-        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. Select up to 8 seats and 20 portions in total. The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
+        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. The bill is held for up to 4 minutes, capped at salesCloseAt. Select up to 8 seats and 20 portions in total. The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,

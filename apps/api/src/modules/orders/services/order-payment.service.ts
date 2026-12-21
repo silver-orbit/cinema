@@ -1,7 +1,5 @@
 import { fromConstraint } from '@/common/errors';
-import { ShowtimeException } from '@/modules/showtimes';
 import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
 import type { OrderOwner } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException, OrderNotFoundException } from '../orders.errors';
@@ -14,7 +12,11 @@ import {
   type ConfirmedPaymentTarget,
   type PaymentPreparation,
 } from './order-payment.policy';
-import { requireSales, type OrderSelectionService } from './order-selection.service';
+import {
+  lockOrderScreening,
+  requireSales,
+  type OrderSelectionService,
+} from './order-selection.service';
 import type { OrderPayments } from './orders.ports';
 
 export class OrderPaymentService {
@@ -71,17 +73,6 @@ export class OrderPaymentService {
     };
   }
 
-  private async lockScreening(trx: Knex.Transaction, showtimeId: string) {
-    try {
-      return await this.selection.lockScreening(trx, showtimeId);
-    } catch (error) {
-      if (error instanceof ShowtimeException && error.code === 'SHOWTIME.NOT_FOUND') {
-        throw new OrderException('ORDER.SALES_CLOSED', 'Screening is no longer on sale');
-      }
-      throw error;
-    }
-  }
-
   private async preparePayment(
     owner: OrderOwner,
     orderId: string,
@@ -97,7 +88,7 @@ export class OrderPaymentService {
           return resolveNonPending(initial, version, await orders.now());
         }
 
-        const screening = await this.lockScreening(trx, initial.showtimeId);
+        const screening = await lockOrderScreening(this.selection, trx, orders, initial);
         const order = await orders.lockOwnedDetail(orderId, owner);
         if (!order) throw new OrderNotFoundException();
 
@@ -121,14 +112,17 @@ export class OrderPaymentService {
           if (!saved) throw new OrderException('ORDER.EXPIRED', 'Order has expired');
           return { kind: PAYMENT_OUTCOME.PRICE_CHANGED } as const;
         }
-        const window = requirePaymentWindow(
-          order,
-          bill.totalAmount,
-          confirmedAt,
+        requirePaymentWindow(order, bill.totalAmount, confirmedAt, screening.show.salesCloseAt);
+        const confirmed = await orders.confirmPending(
+          order.id,
+          owner,
+          version,
           screening.show.salesCloseAt,
         );
-        const confirmed = await orders.confirmPending(order.id, owner, version, window);
         if (!confirmed?.paymentExpiresAt) {
+          const atWrite = await orders.now();
+          requireCurrentBill(order, version, atWrite);
+          requireSales(screening.show, atWrite);
           throw new OrderException(
             'ORDER.VERSION_CONFLICT',
             'Order was updated; review the bill again',

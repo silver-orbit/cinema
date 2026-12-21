@@ -1,7 +1,12 @@
+import { databaseNow, timedWrite } from '@/db/clock';
+import {
+  BILL_HOLD_MINUTES,
+  PAYMENT_WINDOW_MINUTES,
+  RECONCILIATION_MINUTES,
+} from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
-  ConfirmOrderPaymentWindow,
   NewOrder,
   Order,
   OrderConcession,
@@ -96,11 +101,12 @@ export class OrdersRepository<T extends Db = Db> {
     );
   }
 
-  async now(this: OrdersRepository<Knex.Transaction>) {
-    const { rows } = await this.db.raw<{ rows: { now: Date }[] }>(
-      'SELECT clock_timestamp() AS now',
-    );
-    return rows[0]!.now;
+  now(this: OrdersRepository<Knex.Transaction>) {
+    return databaseNow(this.db);
+  }
+
+  findOwnedState(this: OrdersRepository<Knex.Transaction>, id: string, owner: OrderOwner) {
+    return owned(this.db, owner).where({ id }).first<Order | undefined>(columns);
   }
 
   findOpen(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, showtimeId: string) {
@@ -156,17 +162,23 @@ export class OrdersRepository<T extends Db = Db> {
     id: string,
     owner: OrderOwner,
     version: number,
-    window: ConfirmOrderPaymentWindow,
+    salesCloseAt: Date,
   ): Promise<Order | undefined> {
-    const [order] = await owned(this.db, owner)
-      .where({ id, version, status: 'pending' })
+    const { query, now } = this.pendingWrite({ id, version, ...owner });
+    const deadline = this.db.raw('least(? + make_interval(mins => ?), ?::timestamptz)', [
+      now,
+      PAYMENT_WINDOW_MINUTES,
+      salesCloseAt,
+    ]);
+    const [order] = await query
+      .whereRaw('? < ?::timestamptz', [now, salesCloseAt])
       .update({
         status: 'pending_payment',
         version: this.db.raw('version + 1'),
-        confirmed_at: window.confirmedAt,
-        payment_expires_at: window.paymentExpiresAt,
-        expires_at: window.expiresAt,
-        updated_at: this.db.raw('clock_timestamp()'),
+        confirmed_at: now,
+        payment_expires_at: deadline,
+        expires_at: this.db.raw('? + make_interval(mins => ?)', [deadline, RECONCILIATION_MINUTES]),
+        updated_at: now,
       })
       .returning<Order[]>(columns);
     return order;
@@ -174,7 +186,9 @@ export class OrdersRepository<T extends Db = Db> {
 
   /** Caller locks the screening and resolves prices and snapshot fields inside this transaction. */
   async create(this: OrdersRepository<Knex.Transaction>, input: NewOrder) {
-    const [order] = await this.db('orders')
+    const { query, now } = timedWrite(this.db, 'orders');
+    // orders_window_check rejects a close at or before this same instant.
+    const [order] = await query
       .insert({
         booking_code: input.bookingCode,
         showtime_id: input.showtimeId,
@@ -189,9 +203,13 @@ export class OrdersRepository<T extends Db = Db> {
         total_amount: input.totalAmount,
         idempotency_key: input.idempotencyKey,
         request_hash: input.requestHash,
-        expires_at: input.expiresAt,
-        created_at: this.db.raw('clock_timestamp()'),
-        updated_at: this.db.raw('clock_timestamp()'),
+        expires_at: this.db.raw('least(? + make_interval(mins => ?), ?::timestamptz)', [
+          now,
+          BILL_HOLD_MINUTES,
+          input.salesCloseAt,
+        ]),
+        created_at: now,
+        updated_at: now,
       })
       .returning<Order[]>(columns);
     if (!order) throw new Error('Order insert did not return a row');
@@ -220,29 +238,42 @@ export class OrdersRepository<T extends Db = Db> {
     await this.db('order_concessions').where({ order_id: order.id }).delete();
     if (lines.concessions.length)
       await this.db('order_concessions').insert(concessionRows(order, lines.concessions));
-    const [saved] = await this.pendingWrite(order)
+    const { query, now } = this.pendingWrite(order);
+    const [saved] = await query
       .update({
         contact_name: contact.name,
         contact_email: contact.email,
         total_amount: lines.totalAmount,
         version: order.version + 1,
-        updated_at: this.db.raw('clock_timestamp()'),
+        updated_at: now,
       })
       .returning<Order[]>(columns);
     return saved ? { ...saved, ...(await readLines(this.db, order.id)) } : undefined;
   }
 
-  private pendingWrite(this: OrdersRepository<Knex.Transaction>, order: Order) {
-    return owned(this.db, order)
-      .where({ id: order.id, status: 'pending', version: order.version })
-      .where('expires_at', '>', this.db.raw('clock_timestamp()'));
+  private pendingWrite(
+    this: OrdersRepository<Knex.Transaction>,
+    order: OrderOwner & Pick<Order, 'id' | 'version'>,
+  ) {
+    const { query, now } = timedWrite(this.db, 'orders');
+    query
+      .where({
+        id: order.id,
+        status: 'pending',
+        version: order.version,
+        user_id: order.userId,
+        guest_session_hash: order.guestSessionHash,
+      })
+      .where('expires_at', '>', now);
+    return { query, now };
   }
 
   async cancelPending(this: OrdersRepository<Knex.Transaction>, order: Order) {
-    const changed = await this.pendingWrite(order).update({
+    const { query, now } = this.pendingWrite(order);
+    const changed = await query.update({
       status: 'cancelled',
-      cancelled_at: this.db.raw('clock_timestamp()'),
-      updated_at: this.db.raw('clock_timestamp()'),
+      cancelled_at: now,
+      updated_at: now,
       version: order.version + 1,
     });
     if (changed) await this.releaseSeats([order.id]);
