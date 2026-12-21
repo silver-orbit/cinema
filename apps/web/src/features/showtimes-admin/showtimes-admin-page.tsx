@@ -1,5 +1,5 @@
 import { can } from '@repo/contracts';
-import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,6 +12,7 @@ import {
   getGetShowtimeQueryKey,
   getListShowtimesQueryKey,
   getPreviewShowtimePricesQueryKey,
+  listShowtimes,
   useDeleteShowtime,
   useListShowtimes,
   usePublishShowtime,
@@ -56,6 +57,9 @@ import { businessToday } from '@/features/showtimes/screening-selector/screening
 import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 import { cn } from '@/lib/cn';
 import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
+import { BatchReview, SelectionBar, selectStyle } from './batch-review';
+import { allPages, overlay, LIMIT, type Action, type Changes } from './schedule';
+import { WeeklySchedule } from './weekly-schedule';
 
 const ALL = '__all__';
 
@@ -129,6 +133,11 @@ type PendingAction =
 
 export function ShowtimesAdminPage() {
   const { user } = useSession();
+  return <SchedulePage key={`${user?.id}:${user?.role}:${user?.cinemaId}`} />;
+}
+
+function SchedulePage() {
+  const { user } = useSession();
   const queryClient = useQueryClient();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -140,6 +149,45 @@ export function ShowtimesAdminPage() {
   );
   const canManage = !!user && can(user.role, 'showtimes:manage');
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
+  const [timeline, setTimeline] = useState(false);
+  const [pending, setPending] = useState<ShowtimeSchedule[]>([]);
+  const [selected, setSelected] = useState<ShowtimeSchedule[]>([]);
+  const [batch, setBatch] = useState<Action | null>(null);
+  const [changes, setChanges] = useState<Changes>(new Map());
+  const bulk = import.meta.env.DEV && canManage && (user?.role === 'admin' || !!lockedCinemaId);
+  const scope = JSON.stringify([
+    user?.id,
+    query.from,
+    query.to,
+    effectiveCinemaId,
+    query.roomId,
+    query.status,
+    timeline,
+  ]);
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (scope !== previousScope) {
+    setPreviousScope(scope);
+    setSelected([]);
+    setBatch(null);
+  }
+  function toggle(rows: ShowtimeSchedule[]) {
+    const next = new Map(selected.map((s) => [s.id, s]));
+    const remove = rows.every((s) => next.has(s.id));
+    for (const s of rows) {
+      if (remove) next.delete(s.id);
+      else next.set(s.id, s);
+    }
+    if (next.size > LIMIT) {
+      toast.error('Select up to 100 screenings.');
+      return;
+    }
+    setSelected([...next.values()]);
+  }
+  function complete(updated: Changes) {
+    setChanges((old) => new Map([...old, ...updated]));
+    setSelected([]);
+    setBatch(null);
+  }
 
   const apiParams = useMemo(
     () => ({ ...toListShowtimesParams(query), cinemaId: effectiveCinemaId }),
@@ -162,10 +210,45 @@ export function ShowtimesAdminPage() {
   );
   const rooms = roomsQuery.data?.data ?? [];
 
-  const listQuery = useListShowtimes(apiParams, {
-    query: { placeholderData: keepPreviousData },
+  const usePreview = changes.size > 0;
+  const normal = useListShowtimes(apiParams, {
+    query: { placeholderData: keepPreviousData, enabled: !timeline && !usePreview },
   });
+  const preview = useQuery({
+    queryKey: [
+      ...getListShowtimesQueryKey(),
+      'preview-list',
+      apiParams.cinemaId,
+      apiParams.from,
+      apiParams.to,
+      apiParams.status,
+      apiParams.roomId,
+    ],
+    enabled: !timeline && usePreview,
+    queryFn: ({ signal }) =>
+      allPages((page) => listShowtimes({ ...apiParams, limit: 100, page }, { signal })),
+    select: (rows) => {
+      const visible = overlay(rows, changes)
+        .filter(
+          (s) =>
+            (!effectiveCinemaId || s.cinemaId === effectiveCinemaId) &&
+            (!query.roomId || s.roomId === query.roomId) &&
+            (!query.status || s.status === query.status) &&
+            s.showDate >= query.from &&
+            s.showDate <= query.to,
+        )
+        .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+      return {
+        data: visible.slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE),
+        meta: { total: visible.length, totalPages: Math.ceil(visible.length / PAGE_SIZE) },
+      };
+    },
+  });
+  const listQuery = usePreview ? preview : normal;
   const page = listQuery.data;
+  const currentCinema =
+    cinemas.find((c) => c.id === (pending[0]?.cinemaId ?? effectiveCinemaId)) ??
+    (user?.role === 'admin' && !effectiveCinemaId ? cinemas[0] : undefined);
 
   // A saved roomId that no longer exists in the cinema is dropped from the URL.
   useEffect(() => {
@@ -183,6 +266,7 @@ export function ShowtimesAdminPage() {
   // An out-of-range page (e.g. deleting the last row) is replaced with the last valid one.
   useEffect(() => {
     if (
+      !timeline &&
       page !== undefined &&
       !listQuery.isPlaceholderData &&
       query.page > Math.max(1, page.meta.totalPages)
@@ -190,9 +274,10 @@ export function ShowtimesAdminPage() {
       update({ page: Math.max(1, page.meta.totalPages) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query.page, page]);
+  }, [query.page, page, timeline]);
 
   const invalidate = () => {
+    setSelected([]);
     void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
     if (action && 'showtime' in action) {
       void queryClient.invalidateQueries({
@@ -313,6 +398,7 @@ export function ShowtimesAdminPage() {
         enableSorting: false,
         cell: ({ row }) => {
           const st = row.original;
+          if (changes.has(st.id)) return <span className="text-xs text-sky-300">Preview only</span>;
           const actions = canManage ? availableActions(st) : [];
           return (
             <div className="flex items-center justify-end gap-1">
@@ -350,7 +436,7 @@ export function ShowtimesAdminPage() {
         },
       },
     ],
-    [canManage, returnTo],
+    [canManage, returnTo, changes],
   );
 
   const filtersRow = (
@@ -470,10 +556,29 @@ export function ShowtimesAdminPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">Showtimes</h1>
-        {canManage && (
+        <div className="ml-auto flex rounded-lg border border-border bg-panel p-1">
+          <Button
+            size="sm"
+            variant={!timeline ? 'secondary' : 'ghost'}
+            aria-pressed={!timeline}
+            disabled={!!pending.length}
+            onClick={() => setTimeline(false)}
+          >
+            List
+          </Button>
+          <Button
+            size="sm"
+            variant={timeline ? 'secondary' : 'ghost'}
+            aria-pressed={timeline}
+            onClick={() => setTimeline(true)}
+          >
+            Timeline
+          </Button>
+        </div>
+        {canManage && !timeline && (
           <Button onClick={() => setCreateOpen(true)}>
             <PlusIcon className="size-4" aria-hidden="true" />
             New screening
@@ -484,34 +589,127 @@ export function ShowtimesAdminPage() {
       {!canManage && (
         <p className="text-sm text-muted-foreground">You have read-only access to showtimes.</p>
       )}
-      {query.clamped === 'order' && (
-        <p className="text-xs text-muted-foreground">
-          The end date was before the start date, so it was set to the start date.
+      {bulk && (
+        <p className="text-xs text-sky-300">
+          Bulk preview only. Batch changes are local to this page.
         </p>
       )}
-      {query.clamped === 'range' && (
-        <p className="text-xs text-muted-foreground">
-          The date range was adjusted to at most 31 days.
-        </p>
-      )}
-      {filtersRow}
+      {timeline ? (
+        <>
+          {currentCinema ? (
+            <>
+              <label className="flex flex-wrap items-center gap-3 text-sm">
+                Cinema
+                <select
+                  className={selectStyle}
+                  value={currentCinema.id}
+                  disabled={!!lockedCinemaId || !!pending.length}
+                  onChange={(e) => update({ cinemaId: e.target.value, roomId: undefined, page: 1 })}
+                >
+                  {cinemas
+                    .filter((c) => !lockedCinemaId || c.id === lockedCinemaId)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <WeeklySchedule
+                key={currentCinema.id}
+                cinema={currentCinema}
+                manage={bulk}
+                changes={changes}
+                complete={complete}
+                selected={selected}
+                toggle={toggle}
+                clear={() => setSelected([])}
+                pending={pending}
+                setPending={setPending}
+              />
+            </>
+          ) : (
+            <p>{cinemasQuery.isLoading ? 'Loading cinemas…' : 'No cinema available.'}</p>
+          )}
+        </>
+      ) : (
+        <>
+          {query.clamped === 'order' && (
+            <p className="text-xs text-muted-foreground">
+              The end date was before the start date, so it was set to the start date.
+            </p>
+          )}
+          {query.clamped === 'range' && (
+            <p className="text-xs text-muted-foreground">
+              The date range was adjusted to at most 31 days.
+            </p>
+          )}
+          {filtersRow}
+          {bulk && !listQuery.isPlaceholderData && !listQuery.isError && (
+            <SelectionBar
+              rows={page?.data ?? []}
+              selected={selected}
+              toggle={toggle}
+              review={setBatch}
+            />
+          )}
 
-      <DataTable
-        className="overflow-x-auto [&_td]:px-2 [&_th]:px-2"
-        columns={columns}
-        data={page?.data}
-        label="Showtimes"
-        isLoading={listQuery.isLoading}
-        error={listQuery.error}
-        onRetry={() => void listQuery.refetch()}
-        emptyMessage={
-          hasFilters ? 'No screenings match your filters.' : 'No screenings in this date range.'
-        }
-        pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
-        onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
-        rowCount={page?.meta.total ?? 0}
-        getRowId={(row) => row.id}
-      />
+          <DataTable
+            className="overflow-x-auto [&_td]:px-2 [&_th]:px-2"
+            columns={
+              bulk
+                ? [
+                    {
+                      id: 'select',
+                      header: '',
+                      enableSorting: false,
+                      cell: ({ row }) => (
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-amber-300"
+                          disabled={listQuery.isPlaceholderData}
+                          aria-label={`Select ${row.original.movie.title} ${row.original.room.name} ${formatScreeningDateTime(row.original.startAt)}`}
+                          checked={selected.some((s) => s.id === row.original.id)}
+                          onChange={() => toggle([row.original])}
+                        />
+                      ),
+                    },
+                    ...columns,
+                  ]
+                : columns
+            }
+            data={page?.data}
+            label="Showtimes"
+            isLoading={listQuery.isLoading}
+            error={listQuery.error}
+            onRetry={() => void listQuery.refetch()}
+            emptyMessage={
+              hasFilters ? 'No screenings match your filters.' : 'No screenings in this date range.'
+            }
+            pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
+            onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
+            rowCount={page?.meta.total ?? 0}
+            getRowId={(row) => row.id}
+          />
+          {batch && bulk && (
+            <BatchReview
+              action={batch}
+              rows={selected}
+              saved={[]}
+              close={() => setBatch(null)}
+              remove={(s) => toggle([s])}
+              reload={async () => {
+                const fresh = await allPages((page) =>
+                  listShowtimes({ ...apiParams, page, limit: 100 }),
+                );
+                await listQuery.refetch({ throwOnError: true });
+                return overlay(fresh, changes);
+              }}
+              complete={complete}
+            />
+          )}
+        </>
+      )}
 
       <ShowtimeFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
