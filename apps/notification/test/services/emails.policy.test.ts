@@ -133,7 +133,10 @@ describe('prepareDelivery (booking-ticket)', () => {
   });
 
   it('returns invalid when bookingCode or tickets are missing', () => {
-    const result = prepareDelivery({ ...baseMessage, payload: { bookingCode: 'BK-01' } }, new Date());
+    const result = prepareDelivery(
+      { ...baseMessage, payload: { bookingCode: 'BK-01' } },
+      new Date(),
+    );
     expect(result).toEqual({ kind: 'invalid' });
   });
 });

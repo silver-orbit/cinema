@@ -35,11 +35,7 @@ export function renderQrPng(payload: string): Buffer {
 
     for (let x = 0; x < dimension; x += 1) {
       const moduleCol = Math.floor(x / QR_SCALE_PX) - QR_QUIET_ZONE_MODULES;
-      if (
-        moduleCol >= 0 &&
-        moduleCol < moduleCount &&
-        qr.modules.get(moduleRow, moduleCol) !== 0
-      ) {
+      if (moduleCol >= 0 && moduleCol < moduleCount && qr.modules.get(moduleRow, moduleCol) !== 0) {
         raw[rowStart + 1 + x] = 0x00;
       }
     }

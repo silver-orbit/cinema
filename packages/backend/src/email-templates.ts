@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-export const OTP_EMAIL_TEMPLATES = ['email-verification', 'password-reset', 'email-change'] as const;
+export const OTP_EMAIL_TEMPLATES = [
+  'email-verification',
+  'password-reset',
+  'email-change',
+] as const;
 export type OtpEmailTemplate = (typeof OTP_EMAIL_TEMPLATES)[number];
 
 export const EMAIL_TEMPLATES = [...OTP_EMAIL_TEMPLATES, 'booking-ticket'] as const;

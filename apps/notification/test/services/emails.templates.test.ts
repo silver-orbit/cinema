@@ -209,7 +209,9 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     });
 
     expect(rendered.html).toContain('16:45, 25/12/2026 (GMT+7)');
-    expect(rendered.html).toContain('Spider-Man: Across the Spider-Verse — Extended Collector Edition');
+    expect(rendered.html).toContain(
+      'Spider-Man: Across the Spider-Verse — Extended Collector Edition',
+    );
     expect(rendered.html).toContain('H12-H13');
     expect(rendered.html).toContain('src="cid:ticket-qr-1@cinema.local"');
     expect(rendered.html).toContain('src="cid:ticket-qr-2@cinema.local"');
@@ -243,10 +245,14 @@ describe('renderEmailTemplate (booking-ticket)', () => {
       ],
     });
 
-    expect(rendered.html).toContain('QR image unavailable. Present ticket code <strong>TCK-NOQR-A01</strong>');
+    expect(rendered.html).toContain(
+      'QR image unavailable. Present ticket code <strong>TCK-NOQR-A01</strong>',
+    );
     expect(rendered.html).not.toContain('cid:ticket-qr-1@cinema.local');
     expect(rendered.html).toContain('src="cid:ticket-qr-2@cinema.local"');
-    expect(rendered.text).toContain('QR: Unavailable - present ticket code TCK-NOQR-A01 at admission');
+    expect(rendered.text).toContain(
+      'QR: Unavailable - present ticket code TCK-NOQR-A01 at admission',
+    );
     expect(rendered.attachments).toHaveLength(1);
     expect(rendered.attachments![0]!.cid).toBe('ticket-qr-2@cinema.local');
     expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('QR-PAYLOAD-A02');
@@ -278,7 +284,9 @@ describe('renderEmailTemplate (booking-ticket)', () => {
 
     expect(rendered.html).not.toContain('<script>');
     expect(rendered.html).not.toContain('<svg>');
-    expect(rendered.html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; &amp; &#39;test&#39;');
+    expect(rendered.html).toContain(
+      '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; &amp; &#39;test&#39;',
+    );
     expect(rendered.html).toContain('BK-&lt;XSS&gt;');
     expect(rendered.html).toContain('B&lt;1&gt;');
     expect(rendered.html).toContain('TCK-&quot;001&quot;');
