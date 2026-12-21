@@ -13,7 +13,7 @@ import {
   PaymentOrderExpiredException,
   ProviderOrderCodeCollisionException,
 } from '../payments.errors';
-import { missingLink, reconcile, reusable, type Decision, type Failure } from './payments.policy';
+import { missingLink, reconcile, settled, type Decision, type Failure } from './payments.policy';
 import { GatewayError, type PaymentGateway } from './payments.ports';
 
 const MAX_CODE_CANDIDATES = 5;
@@ -30,71 +30,105 @@ export class PaymentsService {
   ) {}
 
   async createCheckout(input: CreatePaymentInput): Promise<CreatePaymentResult> {
-    let now = this.clock();
-    let active = await this.repository.findActiveByOrderId(input.orderId);
-    let depth = 0;
-    for (;;) {
-      let decision: Decision;
-      let payment: Payment;
-      if (active) {
-        payment = active;
-        this.checkPayment(payment, input.amount);
-        const result = reusable(payment, now);
-        if (result) return result;
-        if (payment.status === 'succeeded')
-          throw unavailable('Succeeded payment is missing checkout URL');
-        decision = await this.resolveLink(payment, payment.expiresAt <= now);
-      } else {
-        checkDepth(depth);
-        const reserved = await this.reserve(input, now);
-        payment = reserved.payment;
-        if (!reserved.created) {
-          active = payment;
-          depth++;
-          now = this.clock();
-          continue;
-        }
-        decision = await this.issue(payment);
+    const history = await this.repository.attempts(input.orderId);
+    let expiresAt = new Date(input.expiresAt);
+    for (const previous of history) {
+      this.checkPayment(previous, input.amount);
+      if (previous.expiresAt < expiresAt) expiresAt = previous.expiresAt;
+    }
+    let active = history.find((p) => p.status === 'pending' || p.status === 'succeeded');
+    // A legacy terminal status alone does not establish that no money arrived.
+    if (!active && history[0]) {
+      this.requireLive(expiresAt);
+      const last = history[0];
+      const remote = await this.lookup(last);
+      if (!remote || reconcile(last, remote, 'lookup', false).outcome.kind !== 'next')
+        throw unavailable('Previous payment could not be verified as unpaid');
+    }
+    for (let depth = 0; ; depth++) {
+      checkDepth(depth);
+      let created = false;
+      if (!active) {
+        const reserved = await this.reserve(input, expiresAt, history.length);
+        active = reserved.payment;
+        created = reserved.created;
+      }
+      const payment: Payment = active;
+      this.checkPayment(payment, input.amount);
+      if (payment.expiresAt < expiresAt) expiresAt = payment.expiresAt;
+      if (payment.status === 'succeeded') {
+        const result = settled(payment);
+        if (!result) throw unavailable('Succeeded payment is missing checkout URL');
+        return result;
       }
 
-      const saved = await this.apply(payment, decision);
+      const deadline = this.deadline(expiresAt);
+      const decision = created
+        ? await this.issue(payment, expiresAt)
+        : await this.resolveLink(payment, expiresAt);
+      let saved = await this.apply(payment, decision);
+      if (!saved && decision.write?.status === 'succeeded') {
+        // A competing pending write must not discard a verified settlement.
+        const latest = await this.repository.findById(payment.id);
+        if (
+          latest?.status === 'pending' &&
+          (!latest.providerRef || latest.providerRef === decision.write.providerRef)
+        ) {
+          this.checkPayment(latest, input.amount);
+          saved = await this.apply(latest, decision);
+        }
+      }
       if (!saved) {
-        // A conditional write lost. Only return a fully resolved winner.
-        checkDepth(++depth);
         const latest = await this.repository.findById(payment.id);
         if (!latest) throw unavailable('Payment record missing after concurrent update');
         this.checkPayment(latest, input.amount);
-        if (latest.status === 'pending' || latest.status === 'succeeded') {
-          const result = reusable(latest, this.clock());
-          if (result) return result;
-          throw unavailable(
-            latest.status === 'succeeded'
-              ? 'Succeeded payment is missing checkout URL'
-              : 'Payment state changed concurrently',
-          );
+        if (latest.status === 'succeeded') {
+          active = latest;
+          continue;
         }
-        active = await this.repository.findActiveByOrderId(input.orderId);
-      } else {
-        const { outcome } = decision;
-        if (outcome.kind === 'return')
-          return { paymentId: saved.id, status: saved.status, checkoutUrl: outcome.url };
-        if (outcome.kind === 'error') {
-          this.logger.warn(
-            {
-              paymentId: payment.id,
-              orderId: payment.orderId,
-              provider: payment.provider,
-              reason: outcome.reason,
-            },
-            'Payment reconciliation rejected',
-          );
-          throw reconciliationError(outcome.reason);
-        }
-        active = null;
+        if (latest.status !== 'pending') throw unavailable('Payment state changed concurrently');
+        // Reconcile a changed pending row again. Never trust another request's cached URL.
+        active = latest;
+        continue;
       }
-      depth++;
-      now = this.clock();
+      const { outcome } = decision;
+      if (outcome.kind === 'return') {
+        if (saved.status === 'pending' && deadline <= this.clock())
+          throw new PaymentOrderExpiredException();
+        return {
+          paymentId: saved.id,
+          status: saved.status,
+          checkoutUrl: outcome.url,
+          ...(saved.status === 'pending' && deadline.getTime() !== Date.parse(input.expiresAt)
+            ? { checkoutExpiresAt: deadline.toISOString() }
+            : {}),
+        };
+      }
+      if (outcome.kind === 'error') {
+        this.logger.warn(
+          {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            provider: payment.provider,
+            reason: outcome.reason,
+          },
+          'Payment reconciliation rejected',
+        );
+        throw reconciliationError(outcome.reason);
+      }
+      active = undefined;
     }
+  }
+
+  private deadline(expiresAt: Date) {
+    const effective = this.gateway.checkoutDeadline?.(expiresAt);
+    return effective && effective < expiresAt ? effective : expiresAt;
+  }
+
+  private requireLive(expiresAt: Date) {
+    const now = this.clock();
+    if (!(this.deadline(expiresAt) > now)) throw new PaymentOrderExpiredException();
+    return now;
   }
 
   private checkPayment(payment: Payment, amount: number) {
@@ -104,27 +138,25 @@ export class PaymentsService {
   }
 
   // Collisions consume candidate references, not the concurrent-write recovery budget.
-  private async reserve(input: CreatePaymentInput, now: Date) {
-    const expiresAt = new Date(input.expiresAt);
-    if (!(expiresAt > now)) throw new PaymentOrderExpiredException();
+  private async reserve(input: CreatePaymentInput, expiresAt: Date, expectedAttempts: number) {
     const { orderId, amount } = input;
-    const base = await this.repository.countByOrderId(orderId);
     for (let offset = 0; offset < MAX_CODE_CANDIDATES; offset++) {
       try {
+        const now = this.requireLive(expiresAt);
         const { reference } = this.gateway.prepareAttempt({
           orderId,
           amount,
           expiresAt,
           now,
-          attempt: base + offset,
+          attempt: expectedAttempts + offset,
         });
         return await this.repository.createOrFindActive({
+          expectedAttempts,
           orderId,
           amount,
           provider: this.gateway.provider,
           providerOrderCode: reference,
           expiresAt,
-          now,
         });
       } catch (error) {
         if (error instanceof ProviderOrderCodeCollisionException) continue;
@@ -135,10 +167,15 @@ export class PaymentsService {
     throw unavailable('Unable to allocate unique provider order code');
   }
 
-  private async resolveLink(payment: Payment, expired: boolean) {
+  private async resolveLink(payment: Payment, expiresAt: Date): Promise<Decision> {
     const remote = await this.lookup(payment);
+    const expired = this.deadline(expiresAt) <= this.clock();
     if (remote) return reconcile(payment, remote, 'lookup', expired);
-    return missingLink(payment, expired) ?? this.issue(payment);
+    const missing = missingLink(payment, expired);
+    if (missing) return missing;
+    const current = await this.repository.findById(payment.id);
+    if (current?.revision !== payment.revision) throw unavailable('Payment changed during lookup');
+    return this.issue(payment, expiresAt);
   }
 
   private async lookup(payment: Payment) {
@@ -150,9 +187,10 @@ export class PaymentsService {
     }
   }
 
-  private async issue(payment: Payment): Promise<Decision> {
-    const { id, orderId, amount, expiresAt, providerOrderCode: reference } = payment;
+  private async issue(payment: Payment, expiresAt: Date): Promise<Decision> {
+    const { id, orderId, amount, providerOrderCode: reference } = payment;
     if (reference === null) throw unavailable('Payment record is missing provider order code');
+    const now = this.requireLive(expiresAt);
     try {
       const link = await this.gateway.createLink({
         paymentId: id,
@@ -160,13 +198,14 @@ export class PaymentsService {
         reference,
         amount,
         expiresAt,
-        now: this.clock(),
+        now,
       });
-      return reconcile(payment, link, 'create', false);
+      return reconcile(payment, link, 'create', this.deadline(expiresAt) <= this.clock());
     } catch (error) {
       if (error instanceof GatewayError && error.kind === 'duplicate') {
         const found = await this.lookup(payment);
-        if (found) return reconcile(payment, found, 'lookup', expiresAt <= this.clock());
+        if (found)
+          return reconcile(payment, found, 'lookup', this.deadline(expiresAt) <= this.clock());
       }
       throw this.gatewayFailure(error, orderId);
     }
@@ -174,12 +213,27 @@ export class PaymentsService {
 
   private async apply(payment: Payment, { write }: Decision) {
     if (!write) return payment;
-    const fields = { id: payment.id, status: write.status, updatedAt: this.clock() };
+    const fields = {
+      revision: payment.revision,
+      id: payment.id,
+      status: write.status,
+      updatedAt: this.clock(),
+    };
     if (write.kind === 'status') return this.repository.updateStatus(fields);
+    // Concurrent retries that verified the same link need not invalidate each other's revision.
+    if (
+      write.status === 'pending' &&
+      write.checkoutUrl &&
+      write.providerRef === payment.providerRef &&
+      write.checkoutUrl === payment.checkoutUrl
+    ) {
+      const current = await this.repository.findById(payment.id);
+      return current?.revision === payment.revision ? current : null;
+    }
     return this.repository.attachProviderLink({
       ...fields,
-      providerRef: write.link.providerRef,
-      checkoutUrl: write.link.checkoutUrl,
+      providerRef: write.providerRef,
+      checkoutUrl: write.checkoutUrl,
     });
   }
 
@@ -211,9 +265,7 @@ function reconciliationError(reason: Failure) {
     case 'missing_link':
       return unavailable('Existing payment link could not be verified on provider');
     case 'pending_expired':
-      return new ConflictException({
-        message: 'Existing payment link has expired locally while still pending on provider',
-      });
+      return new PaymentOrderExpiredException();
     case 'in_progress':
       return new ConflictException({
         message: 'Existing payment is currently being processed or partially paid on provider',

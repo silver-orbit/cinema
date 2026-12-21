@@ -8,12 +8,7 @@ import {
 import { PaymentAmountMismatchException, PaymentOrderExpiredException } from '@/payments.errors';
 import { PaymentsService } from '@/services/payments.service';
 import { randomUUID } from 'node:crypto';
-import {
-  ConflictException,
-  createLogger,
-  GatewayTimeoutException,
-  ServiceUnavailableException,
-} from '@repo/backend';
+import { createLogger, GatewayTimeoutException, ServiceUnavailableException } from '@repo/backend';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakePaymentsRepository } from '../fakes/payments.repository';
@@ -53,6 +48,96 @@ describe('PaymentsService', () => {
       checkoutUrl: first.checkoutUrl,
       status: 'pending',
     });
+  });
+
+  it('does not issue a link after waiting for a slow gateway', async () => {
+    const repository = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const expiresAt = '2026-12-17T03:01:00.000Z';
+    const create = gateway.createLink.bind(gateway);
+    vi.spyOn(gateway, 'createLink').mockImplementation(async (input) => {
+      const link = await create(input);
+      vi.setSystemTime(new Date(expiresAt));
+      return link;
+    });
+    const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+    await expect(
+      service.createCheckout({ orderId: randomUUID(), amount: 150000, expiresAt }),
+    ).rejects.toBeInstanceOf(PaymentOrderExpiredException);
+  });
+
+  it('rechecks a cached link and blocks partial or uncertain settlements on every retry', async () => {
+    const repo = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const service = new PaymentsService(repo, gateway, TEST_LOGGER);
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: '2026-12-17T03:05:00.000Z' };
+    await service.createCheckout(input);
+    const link = (await gateway.findLink(repo.payments[0]!.providerOrderCode!))!;
+    const find = vi.spyOn(gateway, 'findLink');
+    for (const state of ['in_progress', 'failed', 'expired', 'pending'] as const) {
+      find.mockResolvedValueOnce({ ...link, state, amountPaid: 50, amountRemaining: 50 });
+      await expect(service.createCheckout(input)).rejects.toMatchObject({ code: 'CONFLICT' });
+      expect(repo.payments[0]).toMatchObject({ status: 'pending', checkoutUrl: null });
+    }
+    expect(find).toHaveBeenCalledTimes(4);
+    expect(repo.payments).toHaveLength(1);
+  });
+
+  it('checks the deadline again after a successful database write', async () => {
+    const repo = createFakePaymentsRepository();
+    const expiresAt = '2026-12-17T03:05:00.000Z';
+    const attach = repo.attachProviderLink.bind(repo);
+    vi.spyOn(repo, 'attachProviderLink').mockImplementationOnce(async (input) => {
+      const saved = await attach(input);
+      vi.setSystemTime(new Date(expiresAt));
+      return saved;
+    });
+    const service = new PaymentsService(repo, new FakeGateway(), TEST_LOGGER);
+    await expect(
+      service.createCheckout({ orderId: randomUUID(), amount: 100, expiresAt }),
+    ).rejects.toBeInstanceOf(PaymentOrderExpiredException);
+    expect(repo.payments[0]?.status).toBe('pending');
+  });
+
+  it('checks the effective deadline on both creation and retry after a slow lookup', async () => {
+    const repo = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const checkoutExpiresAt = '2026-12-17T03:05:00.000Z';
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: '2026-12-17T03:05:00.800Z' };
+    const service = new PaymentsService(
+      repo,
+      Object.assign(gateway, { checkoutDeadline: () => new Date(checkoutExpiresAt) }),
+      TEST_LOGGER,
+    );
+    await expect(service.createCheckout(input)).resolves.toMatchObject({ checkoutExpiresAt });
+    const find = gateway.findLink.bind(gateway);
+    vi.spyOn(gateway, 'findLink').mockImplementationOnce(async (code) => {
+      vi.setSystemTime(new Date(checkoutExpiresAt));
+      return find(code);
+    });
+    await expect(service.createCheckout(input)).rejects.toBeInstanceOf(
+      PaymentOrderExpiredException,
+    );
+    expect(repo.payments[0]?.checkoutUrl).toBeNull();
+  });
+
+  it('never changes the original deadline after a terminal result, even on a later request', async () => {
+    const repo = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const service = new PaymentsService(repo, gateway, TEST_LOGGER);
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: '2026-12-17T03:05:00.000Z' };
+    await service.createCheckout(input);
+    const link = (await gateway.findLink(repo.payments[0]!.providerOrderCode!))!;
+    vi.spyOn(gateway, 'findLink').mockResolvedValue({ ...link, state: 'expired', amountPaid: 0 });
+    vi.setSystemTime(new Date(input.expiresAt));
+    const retry = { ...input, expiresAt: '2026-12-17T03:15:00.000Z' };
+    await expect(service.createCheckout(retry)).rejects.toBeInstanceOf(
+      PaymentOrderExpiredException,
+    );
+    await expect(service.createCheckout(retry)).rejects.toBeInstanceOf(
+      PaymentOrderExpiredException,
+    );
+    expect(repo.payments).toHaveLength(1);
   });
 
   it('rejects duplicate orderId when requested amount differs', async () => {
@@ -188,6 +273,20 @@ describe('PaymentsService', () => {
     expect(repository.payments).toHaveLength(1);
     expect(repository.payments[0]?.status).toBe('pending');
     expect(repository.payments[0]?.providerRef).toBe('remote_weird_1');
+    const retry = () =>
+      service.createCheckout({ orderId, amount: 150000, expiresAt: '2026-12-17T03:15:00.000Z' });
+    await expect(retry()).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(repository.payments[0]?.checkoutUrl).toBeNull();
+    vi.mocked(gateway.findLink).mockResolvedValueOnce({
+      reference,
+      providerRef: 'remote_weird_1',
+      amount: 150000,
+      state: 'pending',
+      checkoutUrl: 'https://example.org/recovered',
+    });
+    await expect(retry()).resolves.toMatchObject({ checkoutUrl: 'https://example.org/recovered' });
+    expect(gateway.findLink).toHaveBeenCalledTimes(3);
+    expect(createSpy).not.toHaveBeenCalled();
   });
 
   it('keeps status pending and refuses a second link when local expiresAt passed but provider GET still returns PENDING', async () => {
@@ -233,7 +332,7 @@ describe('PaymentsService', () => {
         amount: 150_000,
         expiresAt: '2026-12-17T03:25:00.000Z',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(PaymentOrderExpiredException);
 
     expect(createSpy).toHaveBeenCalledTimes(1);
     expect(repository.payments).toHaveLength(1);
@@ -299,7 +398,7 @@ describe('PaymentsService', () => {
         providerRef: 'remote_old_1',
         checkoutUrl: 'https://example.org/remote_old_1',
         status: 'pending',
-        expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+        expiresAt: new Date('2026-12-17T03:05:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),
       },
@@ -339,6 +438,7 @@ describe('PaymentsService', () => {
     expect(repository.payments[0]?.status).toBe('expired');
     expect(repository.payments[1]).toMatchObject({
       id: next.paymentId,
+      expiresAt: new Date('2026-12-17T03:05:00.000Z'),
       status: 'pending',
       providerOrderCode: referenceFor(orderId, 1),
     });

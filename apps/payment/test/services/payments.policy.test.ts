@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import type { Payment } from '@/model/payments.model';
-import { reconcile, missingLink, reusable } from '@/services/payments.policy';
+import { reconcile, missingLink, settled } from '@/services/payments.policy';
 import type { GatewayLink } from '@/services/payments.ports';
 
 const row: Payment = {
+  revision: '1',
   id: 'payment',
   orderId: 'order',
   amount: 120,
@@ -27,7 +28,7 @@ const link: GatewayLink = {
 it.each(['unknown', 'in_progress', 'pending'] as const)(
   'records a missing ref before blocking %s',
   (state) => {
-    const remote = { ...link, state };
+    const remote = { ...link, state, amountPaid: 0 };
     const decision = reconcile(row, remote, 'lookup', true);
     expect(decision).toMatchObject({
       write: { kind: 'attach', status: 'pending' },
@@ -35,11 +36,11 @@ it.each(['unknown', 'in_progress', 'pending'] as const)(
     });
     expect(
       reconcile({ ...row, providerRef: 'remote' }, remote, 'lookup', true).write,
-    ).toBeUndefined();
+    ).toMatchObject({ checkoutUrl: null });
   },
 );
 it.each(['failed', 'expired'] as const)('only rolls over a confirmed %s on lookup', (state) => {
-  const remote = { ...link, state };
+  const remote = { ...link, state, amountPaid: 0 };
   expect(reconcile(row, remote, 'create', false)).toEqual({
     outcome: { kind: 'error', reason: 'unexpected_initial_state' },
   });
@@ -74,9 +75,9 @@ it('never writes an inconsistent settlement, even if reported paid', () => {
 
 it('distinguishes local expiration and missing links at the exact boundary', () => {
   const attached = { ...row, providerRef: 'remote', checkoutUrl: link.checkoutUrl };
-  expect(reusable(attached, new Date(999))).not.toBeNull();
-  expect(reusable(attached, row.expiresAt)).toBeNull();
+  expect(settled(attached)).toBeNull();
+  expect(settled({ ...attached, status: 'succeeded' })).not.toBeNull();
   expect(missingLink(attached, true)?.outcome.kind).toBe('error');
-  expect(missingLink(row, true)?.outcome.kind).toBe('next');
+  expect(missingLink(row, true)?.outcome.kind).toBe('error');
   expect(missingLink(row, false)).toBeNull();
 });
