@@ -1,17 +1,24 @@
+import { randomUUID } from 'node:crypto';
 import { databaseNow, type DatabaseClock } from '@/db/clock';
 import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
 import { constraintTransaction } from '@/common/errors';
 import {
   diffChanges,
   type AuditContext,
-  type AuditWriter,
+  type BatchAuditWriter,
+  type NewAuditLog,
   type Operator,
 } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type { ListShowtimesParams, Showtime } from '../model/showtimes.model';
 import type { ShowtimeDraft, ShowtimesRepository } from '../model/showtimes.repository';
-import { ShowtimeException } from '../showtimes.errors';
+import {
+  ShowtimeException,
+  ScreeningFailures,
+  orderedRows,
+  singleScreening,
+} from '../showtimes.errors';
 import {
   assertFuture,
   changeSalesOpenAt,
@@ -19,6 +26,7 @@ import {
   defaultSalesOpenAt,
   requireSchedule,
   scheduleTimes,
+  scheduleConflicts,
 } from './schedule.policy';
 import type {
   SchedulePricing,
@@ -33,7 +41,7 @@ export type ScheduleDependencies = {
   versions: ScheduleVersions;
   pricing: SchedulePricing;
   labels: ShowtimeLabels;
-  audit: AuditWriter;
+  audit: BatchAuditWriter;
 };
 type CreateDraft = Pick<Showtime, 'roomId' | 'movieVersionId' | 'startAt' | 'salesOpenAt'> & {
   prerollMinutes?: number;
@@ -120,10 +128,9 @@ export class ShowtimesService {
     { roomId, movieVersionId }: Pick<Showtime, 'roomId' | 'movieVersionId'>,
     auth: AuthContext,
   ) {
-    const rooms = await this.deps.rooms.lockRooms(trx, [roomId], scopeToCinema(auth));
+    const { rooms, versions } = await this.resources(trx, [{ roomId, movieVersionId }], auth);
     const room = rooms.get(roomId);
     if (!room) throw new ShowtimeException('SHOWTIME.ROOM_NOT_FOUND', 'Room not found');
-    const versions = await this.deps.versions.lockVersions(trx, [movieVersionId]);
     return requireSchedule(room, versions.get(movieVersionId));
   }
 
@@ -132,105 +139,185 @@ export class ShowtimesService {
     draft: ShowtimeDraft,
     id?: string,
   ) {
-    const rooms = await repo.conflicts(draft, id);
+    const saved = await repo.conflicts([draft], id);
     assertFuture(draft.startAt, await repo.now());
-    if (rooms.includes(draft.roomId))
-      throw new ShowtimeException(
-        'SHOWTIME.SCHEDULE_CONFLICT',
-        'Room is occupied during this time',
-        'startAt',
-      );
-    if (rooms.length)
-      throw new ShowtimeException(
-        'SHOWTIME.DUPLICATE_START',
-        'Movie version already starts at this cinema at this time',
-        'startAt',
-      );
+    const error = scheduleConflicts([draft], saved).get(0);
+    if (error) throw error;
   }
 
-  async create(input: CreateDraft, { auth, actor }: Operator) {
-    const result = await writeDraft(this.db, async (trx) => {
+  async create(input: CreateDraft, operator: Operator) {
+    const show = await singleScreening(this.createMany([input], operator));
+    return { show, now: await this.clock(this.db) };
+  }
+
+  createMany(inputs: CreateDraft[], { auth, actor }: Operator) {
+    return writeDraft(this.db, async (trx) => {
       const repo = this.repo.with(trx);
-      const { cinemaId, layoutId, movieId, durationMinutes } = await this.resolveSchedule(
+      const failures = new ScreeningFailures();
+      const { rooms, versions } = await this.resources(trx, inputs, auth);
+      const now = await this.clock(trx);
+      const valid = inputs.flatMap((input, index) => {
+        try {
+          const { roomId, movieVersionId, startAt, prerollMinutes } = input;
+          const room = rooms.get(roomId);
+          if (!room) throw new ShowtimeException('SHOWTIME.ROOM_NOT_FOUND', 'Room not found');
+          const { cinemaId, layoutId, movieId, durationMinutes } = requireSchedule(
+            room,
+            versions.get(movieVersionId),
+          );
+          const draft = {
+            id: randomUUID(),
+            roomId,
+            movieVersionId,
+            cinemaId,
+            layoutId,
+            movieId,
+            durationMinutes,
+            ...scheduleTimes(startAt, durationMinutes, now, prerollMinutes),
+            salesOpenAt: checkSalesOpenAt(input.salesOpenAt, startAt),
+          };
+          return [{ index, draft }];
+        } catch (error) {
+          failures.add(index, error);
+          return [];
+        }
+      });
+      const drafts = valid.map((v) => v.draft);
+      if (drafts.length) {
+        const conflicts = scheduleConflicts(drafts, await repo.conflicts(drafts));
+        const lockedNow = await repo.now();
+        valid.forEach(({ draft, index }, i) => {
+          try {
+            assertFuture(draft.startAt, lockedNow);
+            if (conflicts.has(i)) failures.add(index, conflicts.get(i));
+          } catch (error) {
+            failures.add(index, error);
+          }
+        });
+      }
+      failures.check();
+      const shows = orderedRows(
+        drafts.map((d) => d.id),
+        await repo.createMany(drafts),
+        failures,
+        lateStart(),
+      );
+      await this.deps.audit.recordMany(
         trx,
-        input,
+        shows.map((after) => this.auditLog(actor, { action: 'showtime.create', after })),
+      );
+      return shows;
+    });
+  }
+
+  private async resources(
+    trx: Knex.Transaction,
+    inputs: Pick<Showtime, 'roomId' | 'movieVersionId'>[],
+    auth: AuthContext,
+  ) {
+    const rooms = await this.deps.rooms.lockRooms(
+      trx,
+      [...new Set(inputs.map((i) => i.roomId))],
+      scopeToCinema(auth),
+    );
+    const versions = await this.deps.versions.lockVersions(trx, [
+      ...new Set(inputs.filter((i) => rooms.has(i.roomId)).map((i) => i.movieVersionId)),
+    ]);
+    return { rooms, versions };
+  }
+
+  async publish(id: string, operator: Operator) {
+    const show = await singleScreening(this.publishMany([id], operator));
+    return { show, now: await this.clock(this.db) };
+  }
+
+  publishMany(ids: string[], { auth, actor }: Operator) {
+    return this.db.transaction(async (trx) => {
+      const repo = this.repo.with(trx);
+      const scope = scopeToCinema(auth);
+      const failures = new ScreeningFailures(ids);
+      const initial = await repo.byIds(ids, scope);
+      failures.requireIds(initial);
+      const { rooms, versions } = await this.resources(
+        trx,
+        [...initial.values()].filter((s) => s.status === 'draft'),
         auth,
       );
-      const times = scheduleTimes(
-        input.startAt,
-        durationMinutes,
-        await this.clock(trx),
-        input.prerollMinutes,
-      );
-      const draft = {
-        ...times,
-        roomId: input.roomId,
-        movieVersionId: input.movieVersionId,
-        cinemaId,
-        layoutId,
-        movieId,
-        durationMinutes,
-        salesOpenAt: checkSalesOpenAt(input.salesOpenAt, input.startAt),
-      };
-      await this.checkDraft(repo, draft);
-      const show = await repo.create(draft);
-      await this.audit(trx, actor, { action: 'showtime.create', after: show });
-      return show;
-    });
-    return { show: result, now: await this.clock(this.db) };
-  }
-
-  async publish(id: string, { auth, actor }: Operator) {
-    const result = await this.db.transaction(async (trx) => {
-      const repo = this.repo.with(trx);
-      // Read the keys first, then lock parents before the screening. A draft edit
-      // may have changed the keys while we waited, so verify them under lock.
-      const initial = await repo.findById(id);
-      if (!initial || !inCinemaScope(auth, initial.cinemaId)) throw notFound();
-      if (initial.status !== 'draft')
-        throw new ShowtimeException('SHOWTIME.INVALID_STATUS', 'Only drafts can be published');
-      const { layoutId, dimension, experience } = await this.resolveSchedule(trx, initial, auth);
-      const show = await this.lockScoped(repo, id, auth);
-      if (
-        show.status !== 'draft' ||
-        initial.roomId !== show.roomId ||
-        initial.movieVersionId !== show.movieVersionId
-      )
-        throw new ShowtimeException(
-          'SHOWTIME.INVALID_STATUS',
-          'The draft changed. Reload it before publishing',
-        );
-      assertFuture(show.startAt, await this.clock(trx));
-      const { cinemaId, showDate } = show;
-      const covered = await this.deps.pricing.covers(
-        trx,
-        { cinemaId, showDate, dimension, experience },
-        // Re-read active seat types after acquiring the price-coverage lock so concurrent seat activation is seen.
-        async () =>
-          (await this.deps.rooms.seatTypesByLayout(trx, [layoutId], false)).get(layoutId) ?? [],
-      );
-      if (!covered)
-        throw new ShowtimeException(
-          'SHOWTIME.MISSING_PRICE',
-          'Every active seat type needs a price for the business date',
-        );
+      const locked = await repo.byIds(ids, scope, true);
+      failures.requireIds(locked);
       const now = await this.clock(trx);
-      assertFuture(show.startAt, now);
-      const published = await repo.publish(
-        id,
-        layoutId,
-        show.salesOpenAt ?? defaultSalesOpenAt(showDate),
-      );
-      if (!published)
-        throw new ShowtimeException(
-          'SHOWTIME.INVALID_TIME',
-          'Screening has already started',
-          'startAt',
+      const valid = ids.flatMap((id, index) => {
+        try {
+          const before = initial.get(id)!;
+          const show = locked.get(id)!;
+          if (before.status !== 'draft')
+            throw new ShowtimeException('SHOWTIME.INVALID_STATUS', 'Only drafts can be published');
+          if (
+            show.status !== 'draft' ||
+            before.roomId !== show.roomId ||
+            before.movieVersionId !== show.movieVersionId
+          )
+            throw new ShowtimeException(
+              'SHOWTIME.INVALID_STATUS',
+              'The draft changed. Reload it before publishing',
+            );
+          const room = rooms.get(show.roomId);
+          if (!room) throw new ShowtimeException('SHOWTIME.ROOM_NOT_FOUND', 'Room not found');
+          const { layoutId, dimension, experience } = requireSchedule(
+            room,
+            versions.get(show.movieVersionId),
+          );
+          assertFuture(show.startAt, now);
+          const { cinemaId, showDate } = show;
+          return [
+            {
+              index,
+              id,
+              layoutId,
+              dimension,
+              experience,
+              cinemaId,
+              showDate,
+              salesOpenAt: show.salesOpenAt ?? defaultSalesOpenAt(showDate),
+            },
+          ];
+        } catch (error) {
+          failures.add(index, error);
+          return [];
+        }
+      });
+      if (valid.length) {
+        const layouts = [...new Set(valid.map((v) => v.layoutId))];
+        const covered = await this.deps.pricing.coversMany(trx, valid, () =>
+          this.deps.rooms.seatTypesByLayout(trx, layouts, false),
         );
-      await this.audit(trx, actor, { action: 'showtime.publish', before: show, after: published });
-      return published;
+        const checked = await this.clock(trx);
+        for (const { index, id } of valid) {
+          if (!covered.has(id))
+            failures.add(
+              index,
+              new ShowtimeException(
+                'SHOWTIME.MISSING_PRICE',
+                'Every active seat type needs a price for the business date',
+              ),
+            );
+          else if (locked.get(id)!.startAt <= checked) failures.add(index, lateStart());
+        }
+      }
+      failures.check();
+      const shows = orderedRows(ids, await repo.publishMany(valid), failures, lateStart());
+      await this.deps.audit.recordMany(
+        trx,
+        shows.map((after) =>
+          this.auditLog(actor, {
+            action: 'showtime.publish',
+            before: locked.get(after.id)!,
+            after,
+          }),
+        ),
+      );
+      return shows;
     });
-    return { show: result, now: await this.clock(this.db) };
   }
 
   async changeSalesWindow(id: string, open: Date | null, { auth, actor }: Operator) {
@@ -243,7 +330,9 @@ export class ShowtimesService {
       const updated = await repo.changeSalesWindow(id, next);
       if (!updated)
         throw new ShowtimeException('SHOWTIME.SALES_LOCKED', 'Sales have already opened');
-      await this.audit(trx, actor, { action: 'showtime.update', before: show, after: updated });
+      await this.deps.audit.recordMany(trx, [
+        this.auditLog(actor, { action: 'showtime.update', before: show, after: updated }),
+      ]);
       return updated;
     });
     return { show: result, now: await this.clock(this.db) };
@@ -295,20 +384,35 @@ export class ShowtimesService {
       };
       await this.checkDraft(repo, draft, id);
       const updated = await repo.updateDraft(id, draft);
-      await this.audit(trx, actor, { action: 'showtime.update', before: show, after: updated });
+      await this.deps.audit.recordMany(trx, [
+        this.auditLog(actor, { action: 'showtime.update', before: show, after: updated }),
+      ]);
       return updated;
     });
     return { show: result, now: await this.clock(this.db) };
   }
 
   /** Only drafts; nothing can reference a screening before it is published. */
-  deleteDraft(id: string, { auth, actor }: Operator) {
+
+  async deleteDraft(id: string, operator: Operator) {
+    await singleScreening(this.deleteDrafts([id], operator));
+  }
+  deleteDrafts(ids: string[], { auth, actor }: Operator) {
     return this.db.transaction(async (trx) => {
       const repo = this.repo.with(trx);
-      const show = await this.lockScoped(repo, id, auth);
-      if (show.status !== 'draft') throw notDraft();
-      await repo.deleteDraft(id);
-      await this.audit(trx, actor, { action: 'showtime.delete', before: show });
+      const failures = new ScreeningFailures(ids);
+      const locked = await repo.byIds(ids, scopeToCinema(auth), true);
+      failures.requireIds(locked);
+      ids.forEach((id, i) => {
+        if (locked.get(id)!.status !== 'draft') failures.add(i, notDraft());
+      });
+      failures.check();
+      const shows = orderedRows(ids, await repo.deleteDrafts(ids), failures, notDraft());
+      await this.deps.audit.recordMany(
+        trx,
+        shows.map((before) => this.auditLog(actor, { action: 'showtime.delete', before })),
+      );
+      return shows;
     });
   }
 
@@ -327,11 +431,11 @@ export class ShowtimesService {
     }));
   }
 
-  private audit(trx: Knex.Transaction, actor: AuditContext, change: ScheduleChange) {
+  private auditLog(actor: AuditContext, change: ScheduleChange): NewAuditLog {
     const target = change.action === 'showtime.delete' ? change.before : change.after;
     const before = 'before' in change ? change.before : {};
     const after = 'after' in change ? change.after : {};
-    return this.deps.audit.record(trx, {
+    return {
       ...actor,
       action: change.action,
       cinemaId: target.cinemaId,
@@ -352,8 +456,11 @@ export class ShowtimesService {
         'salesCloseAt',
         'publishedAt',
       ]),
-    });
+    };
   }
+}
+function lateStart() {
+  return new ShowtimeException('SHOWTIME.INVALID_TIME', 'Screening has already started', 'startAt');
 }
 
 function notFound() {

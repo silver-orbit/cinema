@@ -1,6 +1,11 @@
 import { defineRoutes, route } from '@/common/http';
 import type { AdminShowtimesController } from './admin-showtimes.controller';
 import {
+  MAX_BULK_SHOWTIMES,
+  bulkCreateShowtimesBodySchema,
+  bulkShowtimeIdsBodySchema,
+  bulkCancelShowtimesBodySchema,
+  bulkShowtimesResponseSchema,
   cancelShowtimeBodySchema,
   createShowtimeBodySchema,
   listShowtimesQuerySchema,
@@ -14,8 +19,68 @@ import {
 
 import { lowercaseIdParamsSchema as params } from '@/common/requests';
 
+const batchDescription = `Atomic batch of up to ${MAX_BULK_SHOWTIMES} screenings. IDs follow input order. Error fields use zero-based indices. Missing or inaccessible resources return 404. `;
+
 export function adminShowtimesRoutes(controller: AdminShowtimesController) {
   return defineRoutes('/showtimes', 'Showtimes', [
+    route({
+      method: 'post',
+      path: '/bulk',
+      operationId: 'createShowtimes',
+      summary: 'Create draft screenings',
+      description:
+        batchDescription +
+        'Send one item per screening. Room overlaps and duplicate starts return 409.',
+      access: 'showtimes:manage',
+      request: { body: bulkCreateShowtimesBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 201,
+      errors: [404, 409, 422],
+      handler: ({ body, auth, req }) => controller.createMany(body.items, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/bulk/publish',
+      operationId: 'publishShowtimes',
+      summary: 'Publish drafts with complete pricing',
+      description:
+        batchDescription +
+        'Only future drafts with prices for every active seat type can be published.',
+      access: 'showtimes:manage',
+      request: { body: bulkShowtimeIdsBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 200,
+      errors: [404, 409, 422],
+      handler: ({ body, auth, req }) => controller.publishMany(body.ids, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/bulk/cancel',
+      operationId: 'cancelShowtimes',
+      summary: 'Cancel future screenings without active bookings',
+      description:
+        batchDescription +
+        'A single held or sold seat blocks the entire batch with 409 SHOWTIME.HAS_BOOKINGS.',
+      access: 'showtimes:manage',
+      request: { body: bulkCancelShowtimesBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 200,
+      errors: [404, 409],
+      handler: ({ body, auth, req }) => controller.cancelMany(body, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/bulk/delete',
+      operationId: 'deleteShowtimes',
+      summary: 'Delete draft screenings',
+      description: batchDescription + 'Only drafts can be deleted, including past drafts.',
+      access: 'showtimes:manage',
+      request: { body: bulkShowtimeIdsBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 200,
+      errors: [404, 409],
+      handler: ({ body, auth, req }) => controller.deleteMany(body.ids, auth, req),
+    }),
     route({
       method: 'get',
       path: '/',

@@ -361,3 +361,68 @@ it('matches the initial request on retry after an edit and stores the new line t
     .expect(409);
   expect(conflict.body.code).toBe('ORDER.IDEMPOTENCY_CONFLICT');
 });
+
+async function bulkCancellation() {
+  const admin = makeUserRow();
+  await db('users').insert({ ...admin, role: 'admin' });
+  const auth = await adminBearer(db, admin.id);
+  const other = randomUUID();
+  const source = await db('showtimes').where({ id: fixture.order.showtimeId }).first();
+  delete source.show_date;
+  await db('showtimes').insert({
+    ...source,
+    id: other,
+    start_at: '2099-01-02T12:00:00Z',
+    end_at: '2099-01-02T13:30:00Z',
+    blocked_until: '2099-01-02T13:45:00Z',
+    sales_close_at: '2099-01-02T12:00:00Z',
+  });
+  return () =>
+    request(app)
+      .post('/api/v1/showtimes/bulk/cancel')
+      .set('authorization', auth)
+      .send({ ids: [other, fixture.order.showtimeId], reason: 'Maintenance' });
+}
+
+it('serializes booking with the entire cancellation batch', async () => {
+  const cancel = await bulkCancellation();
+  const [booking, cancellation] = await Promise.all([create(), cancel()]);
+  if (booking.status === 201) {
+    expect(cancellation.body.errors).toMatchObject([
+      { field: 'ids.1', code: 'SHOWTIME.HAS_BOOKINGS' },
+    ]);
+    expect(await db('showtimes').pluck('status')).toEqual(['published', 'published']);
+  } else {
+    expect(booking.body.code).toBe('SHOWTIME.NOT_FOUND');
+    expect(cancellation.status).toBe(200);
+    expect(await db('showtimes').pluck('status')).toEqual(['cancelled', 'cancelled']);
+    expect(await db('orders')).toHaveLength(0);
+  }
+});
+
+it('honors the stored reconciliation deadline without waiting for cleanup and always blocks paid orders', async () => {
+  const cancel = await bulkCancellation();
+  await create().expect(201);
+  await cancel().expect(409);
+  await db('orders').update({
+    status: 'pending_payment',
+    created_at: db.raw("now()-interval '6 minutes'"),
+    confirmed_at: db.raw("now()-interval '5 minutes'"),
+    payment_expires_at: db.raw("now()-interval '10 seconds'"),
+    expires_at: db.raw("now()+interval '50 seconds'"),
+  });
+  const res = await cancel().expect(409);
+  expect(res.body.errors).toMatchObject([
+    { resourceId: fixture.order.showtimeId, code: 'SHOWTIME.HAS_BOOKINGS' },
+  ]);
+  expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(0);
+  await db('orders').update({
+    expires_at: db.raw("now()-interval '1 second'"),
+    status: 'paid',
+    paid_at: db.raw("now()-interval '30 seconds'"),
+  });
+  await cancel().expect(409);
+  await db('orders').update({ status: 'pending_payment', paid_at: null });
+  await cancel().expect(200);
+  expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(2);
+});
