@@ -281,7 +281,45 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 - `reason` được trim, không được rỗng, tối đa 200 ký tự. `note` tối đa 2.000 ký tự, chuỗi trống lưu thành `null`. Trường ngoài whitelist trả 400.
 - Service khóa suất `FOR UPDATE` theo phạm vi rạp rồi mới kiểm tra. Suất rạp khác trả `404 SHOWTIME.NOT_FOUND`. Draft và suất đã hủy trả `409 SHOWTIME.INVALID_STATUS` (draft thì xóa bằng #116). Suất đã tới giờ bắt đầu trả `409 SHOWTIME.ALREADY_STARTED`. Hai request hủy cùng lúc chỉ một request thành công, và lý do cùng thời điểm của lần hủy đầu được giữ nguyên.
 - Trạng thái, lý do, ghi chú, thời điểm và audit `showtime.cancel` ghi trong cùng transaction. Layout và lịch sử của suất giữ nguyên. Exclusion chỉ áp dụng cho suất chưa hủy, nên khoảng lịch được giải phóng ngay. Lịch công khai (#117) không còn hiển thị suất này.
-- Sau khi khóa suất, service gọi `ShowtimeBookings.claims(trx, showtimeId)` do [Orders](orders.md) cung cấp. Đơn đang giữ ghế, đang thanh toán còn hạn hoặc đã trả tiền chặn hủy với `409 SHOWTIME.HAS_BOOKINGS`. Khi tạo và sửa đơn, khóa cùng suất trước khi kiểm tra lại cửa sổ bán. Hủy suất không xóa đơn hay tự hoàn tiền.
+- Sau khi khóa suất, service gọi `ShowtimeBookings.claimsMany(trx, ids)` do [Orders](orders.md) cung cấp. Đơn đang giữ ghế, đang thanh toán còn hạn hoặc đã trả tiền chặn hủy với `409 SHOWTIME.HAS_BOOKINGS`. Khi tạo và sửa đơn, khóa cùng suất trước khi kiểm tra lại cửa sổ bán. Hủy suất không xóa đơn hay tự hoàn tiền.
+
+#### Quản lý suất theo lô (#235)
+
+Admin hoặc manager có `showtimes:manage` gửi từ 1 đến 100 suất trong một request. Manager chỉ thao tác trong rạp mình. Chọn các ID cụ thể sau khi lọc lịch để tránh tác động đến các suất vừa được người khác thêm. Web tự sinh từng dòng khi lặp lịch theo ngày.
+
+| POST | Body mẫu (rút gọn UUID) | Kết quả |
+| --- | --- | --- |
+| `/showtimes/bulk` | `{"items":[{"roomId":"R1","movieVersionId":"V1","startAt":"2027-01-10T19:00:00+07:00"},{"roomId":"R2","movieVersionId":"V1","startAt":"2027-01-10T19:05:00+07:00"}]}` | 201, hai draft |
+| `/showtimes/bulk/publish` | `{"ids":["S1","S2"]}` | 200, công bố cả hai draft |
+| `/showtimes/bulk/cancel` | `{"ids":["S1","S2"],"reason":"Maintenance","note":null}` | 200, hủy cả hai suất |
+| `/showtimes/bulk/delete` | `{"ids":["S3","S4"]}` | 200, xóa cả hai draft |
+
+Cả bốn trả `data.ids` theo thứ tự gửi, ví dụ `{"success":true,"data":{"ids":["S1","S2"]},"message":"OK","timestamp":"2027-01-02T03:00:00.000Z"}`. Tải lại lịch để lấy tên phòng, phim và các mốc giờ server tính. Khi mất phản hồi, kiểm tra lại lịch trước khi gửi lại. Không tự chia một lô thành nhiều request vì mỗi request commit độc lập.
+
+Mỗi dòng dùng nghiệp vụ của API đơn. Lý do và ghi chú hủy áp dụng cho cả lô. Nếu một suất còn đơn trong phút đối soát thì mọi suất giữ nguyên trạng thái. Mỗi suất có một audit trong cùng transaction. Lỗi ghi audit cũng rollback toàn bộ.
+
+Ví dụ khi dòng thứ hai còn khách giữ ghế, HTTP 409 trả về
+
+```json
+{
+  "success": false,
+  "code": "SHOWTIME.HAS_BOOKINGS",
+  "message": "No screenings were changed.",
+  "errors": [
+    {
+      "field": "ids.1",
+      "resourceId": "S2",
+      "code": "SHOWTIME.HAS_BOOKINGS",
+      "message": "Seats are held or sold for this screening"
+    }
+  ],
+  "timestamp": "2027-01-02T03:00:00.000Z"
+}
+```
+
+- Schema sai hoặc UUID lặp sau khi chuẩn hóa trả 400. Thiếu tài nguyên hoặc ngoài quyền trả 404, không kèm `resourceId` hay thông tin lịch khác.
+- Đọc từng `errors[].code` và đối chiếu `field` với mảng đã gửi, bắt đầu từ 0. Khi tạo, `items.2.startAt` chỉ giờ chiếu của dòng thứ ba. Hai dòng xung đột trong lô đều được đánh dấu.
+- Lô có cả lỗi 409 và 422 trả 422. Mã chung lấy từ lỗi đầu tiên của nhóm HTTP được chọn. Nếu DB phát hiện tranh chấp lúc ghi, có thể chỉ nhận một lỗi chung.
 
 #### Dùng lại trong các issue sau
 
