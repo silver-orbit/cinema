@@ -242,6 +242,7 @@ describe('payments PostgreSQL integration', () => {
       paymentId: payment.id,
       status: 'succeeded',
       checkoutUrl: 'https://example.org/final_paid_url',
+      qr: null,
     });
 
     releaseLookupA.resolve();
@@ -251,6 +252,7 @@ describe('payments PostgreSQL integration', () => {
       paymentId: payment.id,
       status: 'succeeded',
       checkoutUrl: 'https://example.org/final_paid_url',
+      qr: null,
     });
 
     const persisted = await repository.findById(payment.id);
@@ -334,6 +336,7 @@ describe('payments PostgreSQL integration', () => {
       paymentId: payment.id,
       status: 'succeeded',
       checkoutUrl: 'https://example.org/remote_ref_1',
+      qr: null,
     });
 
     releaseLookupA.resolve();
@@ -343,6 +346,7 @@ describe('payments PostgreSQL integration', () => {
       paymentId: payment.id,
       status: 'succeeded',
       checkoutUrl: 'https://example.org/remote_ref_1',
+      qr: null,
     });
     expect(createSpyA).not.toHaveBeenCalled();
     expect(await repository.countByOrderId(orderId)).toBe(1);

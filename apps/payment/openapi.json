@@ -172,6 +172,58 @@
                         "checkoutUrl": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "qr": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "format": {
+                              "type": "string",
+                              "enum": [
+                                "vietqr",
+                                "url"
+                              ]
+                            },
+                            "data": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            },
+                            "bankBin": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "accountNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "accountName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "transferNote": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "format",
+                            "data",
+                            "bankBin",
+                            "accountNumber",
+                            "accountName",
+                            "transferNote"
+                          ]
                         }
                       },
                       "required": [
