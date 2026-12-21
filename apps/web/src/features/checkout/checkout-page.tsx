@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Check, Copy, Loader2, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -6,7 +5,6 @@ import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
-  getGetOrderCheckoutQueryKey,
   useCancelPendingOrder,
   useConfirmOrderPayment,
   useGetOrderCheckout,
@@ -92,7 +90,7 @@ function CheckoutSkeleton() {
 function CheckoutPageContent({ orderId }: { orderId: string }) {
   const session = useSession();
   const location = useLocation();
-  const queryClient = useQueryClient();
+  const [checkingLink, setCheckingLink] = useState(false);
   const validId = isValidOrderId(orderId);
   const payosHint = parsePayosReturnHint(location.search);
 
@@ -121,7 +119,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const phase = checkout ? deriveCheckoutPhase(checkout, nowMs) : null;
   const activeDeadline = checkout && phase ? getActiveDeadline(checkout, phase) : null;
   const activeDeadlineTargetMs = activeDeadline?.targetMs ?? null;
-  const isMutating = confirmMutation.isPending || cancelMutation.isPending;
+  const isMutating = checkingLink || confirmMutation.isPending || cancelMutation.isPending;
   const isConfirmLocked =
     staleVersionLocked !== null &&
     checkout !== undefined &&
@@ -225,12 +223,28 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
 
     setActionError(null);
     confirmInFlightRef.current = true;
+    setCheckingLink(true);
     try {
       const response = await confirmMutation.mutateAsync({
         id: orderId,
         data: { version: checkout.version },
       });
-      await queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
+      const refreshed = await query.refetch({ throwOnError: true });
+      const latest = refreshed.data?.data;
+      const now = Date.now();
+      setNowMs(now);
+      const { paymentExpiresAt, checkoutExpiresAt } = response.data;
+      if (
+        !latest ||
+        latest.orderId !== orderId ||
+        deriveCheckoutPhase(latest, now) !== 'pending_payment_active' ||
+        !(Date.parse(paymentExpiresAt) > now) ||
+        (checkoutExpiresAt !== undefined && !(Date.parse(checkoutExpiresAt) > now))
+      ) {
+        if (latest && deriveCheckoutPhase(latest, now) === 'pending_payment_active')
+          setActionError('This payment link has expired. Refresh your order to check its status.');
+        return;
+      }
       const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
       if (!redirected) {
         setActionError('Received an invalid payment link from the server. Please try again.');
@@ -264,6 +278,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       }
     } finally {
       confirmInFlightRef.current = false;
+      setCheckingLink(false);
     }
   };
 
@@ -451,7 +466,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
           phase={phase}
           activeDeadline={activeDeadline}
           remainingMs={remainingMs}
-          isConfirming={confirmMutation.isPending}
+          isConfirming={checkingLink || confirmMutation.isPending}
           isMutating={isMutating}
           isFetching={query.isFetching}
           confirmLocked={isConfirmLocked}

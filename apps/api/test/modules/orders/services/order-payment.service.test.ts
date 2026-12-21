@@ -228,6 +228,37 @@ function createHarness(options?: {
 
 describe('OrderPaymentService', () => {
   it.each([
+    [5, 'ORDER.PAYMENT_EXPIRED'],
+    [6, 'ORDER.EXPIRED'],
+  ] as const)('rejects a response at minute %i', async (minutes, code) => {
+    const h = createHarness();
+    h.createLink.mockImplementationOnce(async () => {
+      h.setNow(minutesFromNow(minutes));
+      return {
+        status: 'pending',
+        paymentId: randomUUID(),
+        checkoutUrl: 'https://example.org/link',
+      };
+    });
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({ code });
+    expect(h.getStored().expiresAt).toEqual(minutesFromNow(6));
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({ code });
+    expect(h.createLink).toHaveBeenCalledOnce();
+  });
+  it('checks the shorter provider deadline without changing the hold', async () => {
+    const h = createHarness();
+    h.createLink.mockResolvedValueOnce({
+      status: 'pending',
+      paymentId: randomUUID(),
+      checkoutUrl: 'https://example.org/link',
+      checkoutExpiresAt: baseNow,
+    });
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({
+      code: 'ORDER.PAYMENT_EXPIRED',
+    });
+    expect(h.getStored().expiresAt).toEqual(minutesFromNow(6));
+  });
+  it.each([
     [4, 'ORDER.EXPIRED'],
     [2, 'ORDER.SALES_CLOSED'],
   ] as const)('rejects %s minutes of lock wait during the quote with %s', async (minutes, code) => {

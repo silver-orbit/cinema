@@ -4537,6 +4537,10 @@
                 "type": "string",
                 "format": "uuid"
               },
+              "checkoutExpiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
               "checkoutUrl": {
                 "type": "string",
                 "format": "uri"
@@ -14226,7 +14230,7 @@
       "post": {
         "operationId": "confirmOrderPayment",
         "summary": "Confirm a pending bill and open payment checkout (customer or guest)",
-        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. A price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries return the existing payment link without extending paymentExpiresAt and are rejected once the reconciliation minute begins.",
+        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. A price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED during reconciliation and ORDER.EXPIRED after the seat hold ends.",
         "tags": [
           "Orders"
         ],

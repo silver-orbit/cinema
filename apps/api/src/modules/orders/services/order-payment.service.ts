@@ -43,23 +43,48 @@ export class OrderPaymentService {
         'Prices have changed; review the updated bill before paying',
       );
     }
-    return this.requestLink(target, requestId);
+    return this.requestLink(owner, target, requestId);
   }
 
-  private async requestLink(target: ConfirmedPaymentTarget, requestId?: string) {
-    const payment = await this.payments.createLink({
-      orderId: target.orderId,
-      amount: target.amount,
-      expiresAt: target.paymentExpiresAt,
-      requestId,
+  private async requestLink(owner: OrderOwner, target: ConfirmedPaymentTarget, requestId?: string) {
+    const result = await this.payments
+      .createLink({
+        orderId: target.orderId,
+        amount: target.amount,
+        expiresAt: target.paymentExpiresAt,
+        requestId,
+      })
+      .then(
+        (payment) => ({ payment }),
+        (error: unknown) => ({ error }),
+      );
+    const now = await this.db.transaction(async (trx) => {
+      const orders = this.orders.with(trx);
+      const order = await orders.findOwnedState(target.orderId, owner);
+      if (!order) throw new OrderNotFoundException();
+      const at = await orders.now();
+      const latest = resolveNonPending(order, order.version, at);
+      if (
+        latest.amount !== target.amount ||
+        latest.paymentExpiresAt.getTime() !== target.paymentExpiresAt.getTime()
+      )
+        throw new OrderException('ORDER.INVALID_STATUS', 'Payment details changed');
+      return at;
     });
+    if ('error' in result) throw result.error;
+    const { payment } = result;
     if (payment.status === 'amount_mismatch') {
       throw new OrderException(
         'ORDER.INVALID_STATUS',
         'Payment amount conflicts with existing transaction',
       );
     }
-    if (payment.status === 'expired') {
+    if (
+      payment.status === 'expired' ||
+      (payment.status === 'pending' &&
+        payment.checkoutExpiresAt &&
+        payment.checkoutExpiresAt <= now)
+    ) {
       throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Payment link has expired');
     }
     if (payment.status !== 'pending') {
@@ -69,6 +94,9 @@ export class OrderPaymentService {
     return {
       paymentId: payment.paymentId,
       checkoutUrl: payment.checkoutUrl,
+      ...(payment.checkoutExpiresAt && payment.checkoutExpiresAt < target.paymentExpiresAt
+        ? { checkoutExpiresAt: payment.checkoutExpiresAt }
+        : {}),
       paymentExpiresAt: target.paymentExpiresAt,
     };
   }

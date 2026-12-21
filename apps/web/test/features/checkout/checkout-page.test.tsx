@@ -131,6 +131,51 @@ afterEach(() => {
 });
 
 describe('CheckoutPage', () => {
+  it.each(['paid', 'cancelled', 'expired', 'short link', 'failed refresh'] as const)(
+    'blocks navigation after confirmation with %s',
+    async (mode) => {
+      let sent = false;
+      const assign = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+      const deadline = new Date(Date.now() + 60000).toISOString();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          if (init?.method === 'POST') {
+            sent = true;
+            return jsonResponse({
+              success: true,
+              data: {
+                paymentId: SHOWTIME_ID,
+                checkoutUrl: 'https://example.org/pay',
+                paymentExpiresAt: deadline,
+                checkoutExpiresAt: mode === 'short link' ? new Date(0).toISOString() : deadline,
+              },
+            });
+          }
+          if (!sent) return checkoutSuccess(makeCheckout());
+          if (mode === 'failed refresh')
+            return jsonResponse(
+              { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable', success: false },
+              503,
+            );
+          return checkoutSuccess(
+            makeCheckout({
+              version: 2,
+              status: mode === 'short link' ? 'pending_payment' : mode,
+              paymentExpiresAt: deadline,
+            }),
+          );
+        }),
+      );
+      renderCheckout();
+      fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay/ }));
+      await screen.findByText(
+        mode === 'failed refresh' ? 'Could not refresh order status' : 'Order v2',
+      );
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
   it('renders pending bill details, edit link, confirms payment once with version, handles 409 reload, and cancels with confirmation', async () => {
     const pendingV1 = makeCheckout({ status: 'pending', version: 1, totalAmount: 210000 });
     const pendingV2 = makeCheckout({ status: 'pending', version: 2, totalAmount: 230000 });
@@ -179,7 +224,7 @@ describe('CheckoutPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
 
-    renderCheckout();
+    const firstRender = renderCheckout();
 
     expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
     expect(screen.getByText('Stellar Odyssey')).toBeInTheDocument();
@@ -226,6 +271,12 @@ describe('CheckoutPage', () => {
     });
     expect(paymentRequests[1]?.body).toBe(JSON.stringify({ version: 2 }));
 
+    currentBill = makeCheckout({
+      status: 'pending_payment',
+      version: 3,
+      paymentExpiresAt: new Date(Date.now() + 300000).toISOString(),
+      expiresAt: new Date(Date.now() + 360000).toISOString(),
+    });
     resolveSecondPayment(
       jsonResponse({
         success: true,
@@ -243,6 +294,10 @@ describe('CheckoutPage', () => {
       expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/fake_1000000000001');
     });
 
+    firstRender.unmount();
+    currentBill = pendingV2;
+    renderCheckout();
+    await screen.findByText('Order v2');
     // Cancel order requires explicit confirmation, sends DELETE with ?version=2, and reloads cancelled status.
     fireEvent.click(screen.getByRole('button', { name: /Cancel order/ }));
     const dialog = await screen.findByRole('dialog');
@@ -635,6 +690,13 @@ describe('CheckoutPage', () => {
               ),
             );
           }
+          currentBill = makeCheckout({
+            ...billV2,
+            status: 'pending_payment',
+            version: 3,
+            paymentExpiresAt: new Date(Date.now() + 300000).toISOString(),
+            expiresAt: new Date(Date.now() + 360000).toISOString(),
+          });
           return Promise.resolve(
             jsonResponse({
               success: true,

@@ -3,7 +3,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, X } from 'lucide-react';
 import { z } from 'zod';
-import { countPortions, editOrderSchema, MAX_ORDER_PORTIONS } from '@repo/contracts';
+import {
+  createOrderSchema,
+  countPortions,
+  editOrderSchema,
+  MAX_ORDER_PORTIONS,
+} from '@repo/contracts';
 import {
   createOrder,
   editPendingOrder,
@@ -265,6 +270,23 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
 
   const readOnly =
     !showtime?.isOnSale || isStaffAccount || (editMode && (!orderQuery.isSuccess || !editable));
+  // A lost POST response can make our own seats look held after a reload.
+  const previousRequest = readSeatDraft(id)?.idempotency;
+  const selection = {
+    showtimeId: id,
+    seatIds: seatIds ?? [],
+    concessions: Array.from(quantities ?? [], ([concessionId, quantity]) => ({
+      concessionId,
+      quantity,
+    })),
+    contact,
+  };
+  const retryPayload =
+    !editMode && previousRequest && lostSeatCodes.length > 0
+      ? createOrderSchema.safeParse(selection)
+      : null;
+  const recovering =
+    retryPayload?.success && previousRequest?.payloadHash === payloadHash(retryPayload.data);
   const canSubmit =
     !readOnly &&
     !submitting &&
@@ -272,8 +294,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     !seatsQuery.isError &&
     !pricesQuery.isError &&
     (seatIds?.length ?? 0) > 0 &&
-    effective.size > 0 &&
-    lostSeatCodes.length === 0 &&
+    (recovering || (effective.size > 0 && lostSeatCodes.length === 0)) &&
     contact !== null &&
     (!editMode || (editable && !orderQuery.isFetching));
 
@@ -315,7 +336,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   // ---- submit -------------------------------------------------------------
 
   const seatCodeFor = (seatId: string) =>
-    seats?.seats.find((s) => s.id === seatId)?.seatCode ?? seatId;
+    seats?.seats.find((s) => s.id === seatId)?.seatCode ?? 'unknown';
 
   const handleOrderError = (error: unknown): boolean => {
     if (isOrderError(error, 'ORDER.SEAT_UNAVAILABLE')) {
@@ -323,17 +344,20 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       const codes = ids.map(seatCodeFor);
       const nextSeats = (seatIds ?? []).filter((sid) => !ids.includes(sid));
       setSeatIds(nextSeats);
-      updateSeatDraft(id, { seatIds: nextSeats });
+      updateSeatDraft(id, { seatIds: nextSeats, idempotency: null });
       seatsQuery.refetch();
       setActionError({
-        message: `Seat${codes.length === 1 ? '' : 's'} ${codes.join(', ') || 'you chose'} ${
-          codes.length === 1 ? 'is' : 'are'
-        } no longer available and ${codes.length === 1 ? 'was' : 'were'} removed from your order.`,
+        message: !ids.length
+          ? 'Some seats are no longer available. Check the refreshed seat map.'
+          : `Seat${codes.length === 1 ? '' : 's'} ${codes.join(', ') || 'you chose'} ${
+              codes.length === 1 ? 'is' : 'are'
+            } no longer available and ${codes.length === 1 ? 'was' : 'were'} removed from your selection.`,
         changeSeats: true,
       });
       return true;
     }
     if (isOrderError(error, 'ORDER.ALREADY_OPEN')) {
+      updateSeatDraft(id, { idempotency: null });
       setActionError({
         message: 'You already have an open order for this showtime.',
         checkoutOrderId: errorResourceIds(error)[0],
@@ -363,7 +387,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       setActionError({
         message: `${names.join(', ')} ${ids.length === 1 ? 'is' : 'are'} no longer available and ${
           ids.length === 1 ? 'was' : 'were'
-        } removed from your order.`,
+        } removed from your selection.`,
       });
       return true;
     }
@@ -411,15 +435,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const submitCreate = async () => {
     let payload;
     try {
-      payload = buildCreatePayload({
-        showtimeId: id,
-        seatIds: [...effective],
-        concessions: [...(quantities ?? new Map())].map(([cid, q]) => ({
-          concessionId: cid,
-          quantity: q,
-        })),
-        contact: contact!,
-      });
+      payload = buildCreatePayload({ ...selection, contact: contact! });
     } catch (e) {
       applyPayloadIssues(e);
       return;
@@ -435,6 +451,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     }
     const hash = payloadHash(payload);
     const stored = readSeatDraft(id)?.idempotency;
+    if (lostSeatCodes.length > 0 && (!recovering || stored?.payloadHash !== hash)) return;
     const { key } = resolveIdempotencyKey(stored, hash);
     updateSeatDraft(id, { idempotency: { key, payloadHash: hash } });
     const send = () => createOrder(payload, { headers: { 'Idempotency-Key': key } });
@@ -650,7 +667,13 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         </>
       )}
       <Button className="mt-4 w-full" disabled={!canSubmit} onClick={onSubmit}>
-        {submitting ? 'Submitting…' : editMode ? 'Save changes' : 'Create order'}
+        {submitting
+          ? 'Submitting…'
+          : editMode
+            ? 'Save changes'
+            : recovering
+              ? 'Recover order'
+              : 'Create order'}
       </Button>
     </aside>
   );
@@ -762,7 +785,15 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
           </Alert>
         )}
 
-        {lostSeatCodes.length > 0 && (
+        {recovering && (
+          <Alert>
+            <AlertDescription>
+              Your last request may have reserved these seats. Retry the same request to recover
+              your order.
+            </AlertDescription>
+          </Alert>
+        )}
+        {!recovering && lostSeatCodes.length > 0 && (
           <Alert variant="error">
             <AlertDescription>
               Seat{lostSeatCodes.length === 1 ? '' : 's'} {lostSeatCodes.join(', ')}{' '}
@@ -906,7 +937,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
             <p className="truncate text-xs text-subtle-foreground">Estimated total</p>
           </div>
           <Button disabled={!canSubmit} onClick={onSubmit}>
-            {editMode ? 'Save changes' : 'Create order'}
+            {editMode ? 'Save changes' : recovering ? 'Recover order' : 'Create order'}
           </Button>
         </div>
       </div>
