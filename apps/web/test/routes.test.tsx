@@ -541,6 +541,93 @@ describe('routes', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['/admin/orders', 'Orders'],
+    ['/admin/reports', 'Reports'],
+  ])('lazy loads %s for an admin', async (path, heading) => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt(path);
+
+    expect(
+      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('lazy loads the order detail page for a manager', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'manager', cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+      status: 'authenticated',
+    });
+    renderAt('/admin/orders/0d000000-0000-4000-8000-000000000001');
+
+    expect(
+      await screen.findByRole('heading', { name: /Order BK/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'customer'] as const)(
+    'redirects %s opening /admin/orders, /admin/orders/:id or /admin/reports to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role, cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+        status: 'authenticated',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      for (const path of [
+        '/admin/orders',
+        '/admin/orders/0d000000-0000-4000-8000-000000000001',
+        '/admin/reports',
+      ]) {
+        const view = renderAt(path);
+        expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+        view.unmount();
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows Orders and Reports in the admin overview for manager/admin but not staff', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    const staff = renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href') === '/admin/orders'),
+    ).toBe(false);
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href') === '/admin/reports'),
+    ).toBe(false);
+    staff.unmount();
+
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'manager', cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+      status: 'authenticated',
+    });
+    renderAt('/admin');
+    await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 });
+    for (const href of ['/admin/orders', '/admin/reports']) {
+      expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === href)).toBe(true);
+    }
+  });
+
   it.each(['staff', 'manager', 'customer'] as const)(
     'redirects %s opening /admin/pricing directly to /403',
     async (role) => {
