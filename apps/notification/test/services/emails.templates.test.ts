@@ -1,6 +1,58 @@
+import { inflateSync } from 'node:zlib';
 import type { EmailTemplate } from '@repo/backend';
+import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, renderEmailTemplate } from '@/services/emails.templates';
+import {
+  escapeHtml,
+  formatVietnamDateTime,
+  renderEmailTemplate,
+} from '@/services/emails.templates';
+
+function decodeQrPng(png: Buffer): string {
+  let offset = 8; // Skip PNG signature
+  let width = 0;
+  let height = 0;
+  const idatChunks: Buffer[] = [];
+
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.subarray(offset + 4, offset + 8).toString('ascii');
+    const data = png.subarray(offset + 8, offset + 8 + length);
+
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+    } else if (type === 'IDAT') {
+      idatChunks.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+
+    offset += 12 + length;
+  }
+
+  const raw = inflateSync(Buffer.concat(idatChunks));
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const rowStride = 1 + width;
+
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = y * rowStride + 1;
+    for (let x = 0; x < width; x += 1) {
+      const gray = raw[rowStart + x] ?? 255;
+      const rgbaIdx = (y * width + x) * 4;
+      rgba[rgbaIdx] = gray;
+      rgba[rgbaIdx + 1] = gray;
+      rgba[rgbaIdx + 2] = gray;
+      rgba[rgbaIdx + 3] = 255;
+    }
+  }
+
+  const decoded = jsQR(rgba, width, height);
+  if (!decoded) {
+    throw new Error('Failed to decode QR code from PNG buffer');
+  }
+  return decoded.data;
+}
 
 describe('renderEmailTemplate', () => {
   it.each<{ template: EmailTemplate; expectedSubject: string; expectedPhrase: string }>([
@@ -79,5 +131,161 @@ describe('renderEmailTemplate', () => {
 
   it('escapes special HTML characters directly via escapeHtml', () => {
     expect(escapeHtml(`& < > " '`)).toBe('&amp; &lt; &gt; &quot; &#39;');
+  });
+});
+
+describe('renderEmailTemplate (booking-ticket)', () => {
+  it('renders a single ticket with Vietnam showtime, inline QR, and readable decoded payload', () => {
+    const rendered = renderEmailTemplate(
+      'booking-ticket',
+      {
+        fullName: 'Tran Minh',
+        bookingCode: 'BK-20261225-001',
+        screening: {
+          movieTitle: 'Dune: Part Two',
+          cinemaName: 'Cinema District 1',
+          roomName: 'IMAX Hall 1',
+          startsAt: '2026-12-25T12:30:00.000Z',
+        },
+        tickets: [
+          {
+            seatLabel: 'E08',
+            ticketCode: 'TCK-0001-E08',
+            qrPayload: 'CINEMA:TICKET:BK-20261225-001:TCK-0001-E08',
+          },
+        ],
+      },
+      'minh@cinema.local',
+    );
+
+    expect(rendered.subject).toBe('Your Cinema e-tickets (BK-20261225-001)');
+    expect(rendered.html).toContain('BK-20261225-001');
+    expect(rendered.html).toContain('Dune: Part Two');
+    expect(rendered.html).toContain('Cinema District 1');
+    expect(rendered.html).toContain('IMAX Hall 1');
+    expect(rendered.html).toContain('19:30, 25/12/2026 (GMT+7)');
+    expect(rendered.html).toContain('E08');
+    expect(rendered.html).toContain('TCK-0001-E08');
+    expect(rendered.html).toContain('src="cid:ticket-qr-1@cinema.local"');
+    expect(rendered.html).toContain('Sent to minh@cinema.local');
+
+    expect(rendered.text).toContain('19:30, 25/12/2026 (GMT+7)');
+    expect(rendered.text).toContain('Seat E08 | Ticket code: TCK-0001-E08');
+
+    expect(rendered.attachments).toHaveLength(1);
+    const attachment = rendered.attachments![0]!;
+    expect(attachment).toMatchObject({
+      filename: 'ticket-qr-1.png',
+      contentType: 'image/png',
+      cid: 'ticket-qr-1@cinema.local',
+      contentDisposition: 'inline',
+    });
+    expect(decodeQrPng(attachment.content as Buffer)).toBe(
+      'CINEMA:TICKET:BK-20261225-001:TCK-0001-E08',
+    );
+  });
+
+  it('renders multiple tickets including couple seats without mixing QR attachments', () => {
+    const rendered = renderEmailTemplate('booking-ticket', {
+      bookingCode: 'BK-MULTI-02',
+      screening: {
+        movieTitle: 'Spider-Man: Across the Spider-Verse — Extended Collector Edition',
+        cinemaName: 'Cinema Landmark',
+        roomName: 'Room 04',
+        startsAt: '2026-12-25T16:45:00+07:00',
+      },
+      tickets: [
+        {
+          seatLabel: 'F05',
+          ticketCode: 'TCK-MULTI-F05',
+          qrPayload: 'QR-PAYLOAD-F05',
+        },
+        {
+          seatLabel: 'H12-H13',
+          ticketCode: 'TCK-MULTI-H12H13',
+          qrPayload: 'QR-PAYLOAD-H12H13',
+        },
+      ],
+    });
+
+    expect(rendered.html).toContain('16:45, 25/12/2026 (GMT+7)');
+    expect(rendered.html).toContain('Spider-Man: Across the Spider-Verse — Extended Collector Edition');
+    expect(rendered.html).toContain('H12-H13');
+    expect(rendered.html).toContain('src="cid:ticket-qr-1@cinema.local"');
+    expect(rendered.html).toContain('src="cid:ticket-qr-2@cinema.local"');
+    expect(rendered.attachments).toHaveLength(2);
+
+    expect(rendered.attachments![0]!.cid).toBe('ticket-qr-1@cinema.local');
+    expect(rendered.attachments![1]!.cid).toBe('ticket-qr-2@cinema.local');
+    expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('QR-PAYLOAD-F05');
+    expect(decodeQrPng(rendered.attachments![1]!.content as Buffer)).toBe('QR-PAYLOAD-H12H13');
+  });
+
+  it('renders fallback instructions when qrPayload is missing without breaking other tickets', () => {
+    const rendered = renderEmailTemplate('booking-ticket', {
+      bookingCode: 'BK-NOQR-03',
+      screening: {
+        movieTitle: 'Inside Out 2',
+        cinemaName: 'Cinema Go Vap',
+        roomName: 'Room 02',
+        startsAt: '2026-12-26T02:00:00.000Z',
+      },
+      tickets: [
+        {
+          seatLabel: 'A01',
+          ticketCode: 'TCK-NOQR-A01',
+        },
+        {
+          seatLabel: 'A02',
+          ticketCode: 'TCK-WITHQR-A02',
+          qrPayload: 'QR-PAYLOAD-A02',
+        },
+      ],
+    });
+
+    expect(rendered.html).toContain('QR image unavailable. Present ticket code <strong>TCK-NOQR-A01</strong>');
+    expect(rendered.html).not.toContain('cid:ticket-qr-1@cinema.local');
+    expect(rendered.html).toContain('src="cid:ticket-qr-2@cinema.local"');
+    expect(rendered.text).toContain('QR: Unavailable - present ticket code TCK-NOQR-A01 at admission');
+    expect(rendered.attachments).toHaveLength(1);
+    expect(rendered.attachments![0]!.cid).toBe('ticket-qr-2@cinema.local');
+    expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('QR-PAYLOAD-A02');
+  });
+
+  it('escapes HTML tags and quotes across all dynamic booking-ticket fields', () => {
+    const xss = '<script>alert("xss")</script> & \'test\'';
+    const rendered = renderEmailTemplate(
+      'booking-ticket',
+      {
+        fullName: xss,
+        bookingCode: 'BK-<XSS>',
+        screening: {
+          movieTitle: `Long Movie ${xss}`,
+          cinemaName: `Cinema ${xss}`,
+          roomName: `Room ${xss}`,
+          startsAt: '2026-12-25T10:00:00.000Z',
+        },
+        tickets: [
+          {
+            seatLabel: 'B<1>',
+            ticketCode: 'TCK-"001"',
+            qrPayload: 'SAFE-QR-XSS-TEST',
+          },
+        ],
+      },
+      '"guest"<svg>@cinema.local',
+    );
+
+    expect(rendered.html).not.toContain('<script>');
+    expect(rendered.html).not.toContain('<svg>');
+    expect(rendered.html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; &amp; &#39;test&#39;');
+    expect(rendered.html).toContain('BK-&lt;XSS&gt;');
+    expect(rendered.html).toContain('B&lt;1&gt;');
+    expect(rendered.html).toContain('TCK-&quot;001&quot;');
+    expect(rendered.text).toContain(`Hi ${xss},`);
+  });
+
+  it('formats Vietnam time cleanly across UTC midnight boundaries', () => {
+    expect(formatVietnamDateTime('2026-12-25T17:15:00.000Z')).toBe('00:15, 26/12/2026 (GMT+7)');
   });
 });

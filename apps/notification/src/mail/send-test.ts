@@ -1,6 +1,6 @@
 // Sends all email templates for local verification in Mailpit at http://localhost:8025.
 // Usage: npm run mail:test -w apps/notification -- [recipient]
-import { EMAIL_TEMPLATES } from '@repo/backend';
+import { OTP_EMAIL_TEMPLATES, type BookingTicketEmailData } from '@repo/backend';
 import { loadEnv } from '@/config';
 import { renderEmailTemplate } from '@/services/emails.templates';
 import { createMailer } from './mailer';
@@ -8,7 +8,7 @@ import { createMailer } from './mailer';
 const to = process.argv[2] ?? 'test@cinema.local';
 const mailer = createMailer(loadEnv());
 
-for (const [index, template] of EMAIL_TEMPLATES.entries()) {
+for (const [index, template] of OTP_EMAIL_TEMPLATES.entries()) {
   const code = String((index + 1) * 111111);
   const rendered = renderEmailTemplate(
     template,
@@ -18,3 +18,30 @@ for (const [index, template] of EMAIL_TEMPLATES.entries()) {
   const { messageId } = await mailer.send({ to, ...rendered });
   console.log(`Sent ${template} email to ${to} (${messageId})`);
 }
+
+const sampleTicketFixture: BookingTicketEmailData = {
+  fullName: 'Nguyen Van A',
+  bookingCode: 'BK-20261225-DEMO',
+  screening: {
+    movieTitle: 'Dune: Part Two (IMAX)',
+    cinemaName: 'Cinema District 1',
+    roomName: 'IMAX Hall 1',
+    startsAt: '2026-12-25T12:30:00.000Z',
+  },
+  tickets: [
+    {
+      seatLabel: 'E08',
+      ticketCode: 'TCK-DEMO-E08',
+      qrPayload: 'CINEMA:TICKET:BK-20261225-DEMO:TCK-DEMO-E08',
+    },
+    {
+      seatLabel: 'H12-H13',
+      ticketCode: 'TCK-DEMO-H12H13',
+      qrPayload: 'CINEMA:TICKET:BK-20261225-DEMO:TCK-DEMO-H12H13',
+    },
+  ],
+};
+
+const ticketEmail = renderEmailTemplate('booking-ticket', sampleTicketFixture, to);
+const { messageId } = await mailer.send({ to, ...ticketEmail });
+console.log(`Sent booking-ticket email to ${to} (${messageId})`);
