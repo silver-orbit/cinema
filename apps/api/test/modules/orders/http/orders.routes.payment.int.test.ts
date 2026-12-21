@@ -1,3 +1,4 @@
+import { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { AccessTokenService } from '@/common/auth';
 import type { NewOrder } from '@/modules/orders/model/orders.model';
 import { priceBill } from '@/modules/orders/services/bill.policy';
@@ -8,12 +9,13 @@ import { createOrderFixture, guestCookie, seedCheckout } from '@test/support/fac
 import { makeUserRow } from '@test/support/factories/users';
 import { createTestApp, testConfig } from '@test/support/helpers';
 import express from 'express';
+import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { db } = useTestDb();
 const origin = 'https://web.example';
@@ -309,6 +311,33 @@ describe('POST /orders/:id/payment', () => {
     });
   });
 
+  it('checks expiry in the confirmation UPDATE after a successful quote', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    await db('orders')
+      .where({ id })
+      .update({ expires_at: db.raw("clock_timestamp()+interval '1 second'") });
+    const original = OrdersRepository.prototype.confirmPending;
+    const write = vi
+      .spyOn(OrdersRepository.prototype, 'confirmPending')
+      .mockImplementationOnce(async function (this: OrdersRepository<Knex.Transaction>, ...args) {
+        await db.raw('SELECT pg_sleep_until(expires_at) FROM orders WHERE id=?', [id]);
+        return original.call(this, ...args);
+      });
+    try {
+      const res = await postAsGuest(id).expect(409);
+      expect(write).toHaveBeenCalledOnce();
+      expect(res.body.code).toBe('ORDER.EXPIRED');
+      expect(recordedCalls).toHaveLength(0);
+      expect(await db('orders').where({ id }).first()).toMatchObject({
+        status: 'pending',
+        version: 1,
+        confirmed_at: null,
+      });
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('rejects opening a link during the 1-minute reconciliation window', async () => {
     const id = await seedCheckout(db, order, 'pending');
     await postAsGuest(id, { version: 1 }).expect(200);
@@ -326,11 +355,38 @@ describe('POST /orders/:id/payment', () => {
 
     const res = await postAsGuest(id, { version: 2 }).expect(409);
     expect(res.body.code).toBe('ORDER.PAYMENT_EXPIRED');
+    await db('orders')
+      .where({ id })
+      .update({ expires_at: db.raw("clock_timestamp()-interval '1 second'") });
+    expect((await postAsGuest(id, { version: 1 }).expect(409)).body.code).toBe('ORDER.EXPIRED');
+    await db.transaction((trx) =>
+      new OrdersRepository(db).with(trx).expireForShowtime(order.showtimeId),
+    );
+    expect((await postAsGuest(id, { version: 1 }).expect(409)).body.code).toBe('ORDER.EXPIRED');
     expect(recordedCalls).toHaveLength(0);
+  });
+
+  it('allows only one transition when cancel and confirm race on the same version', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    const [confirmed, cancelled] = await Promise.all([
+      postAsGuest(id, { version: 1 }),
+      request(app)
+        .delete('/api/v1/orders/' + id + '?version=1')
+        .set('Origin', origin)
+        .set('Cookie', guestCookie(token)),
+    ]);
+    expect([confirmed.status, cancelled.status]).toEqual(
+      confirmed.status === 200 ? [200, 409] : [409, 204],
+    );
+    expect(recordedCalls).toHaveLength(confirmed.status === 200 ? 1 : 0);
+    expect(await db('order_seats').whereNull('released_at')).toHaveLength(
+      confirmed.status === 200 ? 1 : 0,
+    );
   });
 
   it('rejects competing edits and server price changes with 409 before charging', async () => {
     const editedId = await seedCheckout(db, order, 'pending');
+    const original = await db('orders').where({ id: editedId }).first<{ expires_at: Date }>();
     await db('orders').where({ id: editedId }).update({ version: 2 });
 
     const stale = await postAsGuest(editedId, { version: 1 }).expect(409);
@@ -344,7 +400,7 @@ describe('POST /orders/:id/payment', () => {
       version: 3,
       status: 'pending',
       total_amount: 250000,
-      expires_at: order.expiresAt,
+      expires_at: original!.expires_at,
     });
     expect(recordedCalls).toHaveLength(0);
   });

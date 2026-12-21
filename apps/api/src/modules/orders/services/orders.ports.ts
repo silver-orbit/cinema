@@ -11,7 +11,13 @@ export type OrderPaymentRequest = {
 };
 
 export type OrderPaymentLink =
-  | { status: 'pending'; paymentId: string; checkoutUrl: string; qr: PaymentQr | null }
+  | {
+      status: 'pending';
+      paymentId: string;
+      checkoutUrl: string;
+      checkoutExpiresAt?: Date;
+      qr: PaymentQr | null;
+    }
   | { status: 'expired' | 'amount_mismatch' | 'unavailable' };
 
 export interface OrderPayments {

@@ -19,7 +19,13 @@ type CheckoutActionsPanelProps = {
   isFetching: boolean;
   confirmLocked?: boolean;
   /** Latest payment link from confirm/continue; shown as a QR panel when it carries one. */
-  paymentLink?: { qr: NonNullable<OrderPaymentResponseDataQr>; checkoutUrl: string } | null;
+  paymentLink?: {
+    qr: NonNullable<OrderPaymentResponseDataQr>;
+    checkoutUrl: string;
+    expiresAt: string;
+  } | null;
+  /** Server-clock ms until the payment link's effective expiry, for the QR panel countdown. */
+  paymentLinkRemainingMs?: number;
   onConfirmOrContinue: () => void;
   onRequestCancel: () => void;
   onRefreshStatus: () => void;
@@ -36,6 +42,7 @@ export function CheckoutActionsPanel({
   isFetching,
   confirmLocked = false,
   paymentLink = null,
+  paymentLinkRemainingMs = 0,
   onConfirmOrContinue,
   onRequestCancel,
   onRefreshStatus,
@@ -162,7 +169,7 @@ export function CheckoutActionsPanel({
             <PaymentQrPanel
               qr={paymentLink.qr}
               checkoutUrl={paymentLink.checkoutUrl}
-              remainingMs={remainingMs}
+              remainingMs={paymentLinkRemainingMs}
             />
           )}
           {!paymentLink && (

@@ -14,7 +14,7 @@ npm run dev
 ```
 
 - Kiểm tra [health](http://localhost:3000/health). Xem [tài khoản demo và Google sign-in](../../docs/infra/local-development.md#tài-khoản-demo-và-google-sign-in).
-- Với DB có dữ liệu, đọc [preflight catalog](../../docs/feature/guide.md#migration-và-dữ-liệu-nền), [phân rạp nhân viên](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp) và [migration đơn hàng](../../docs/feature/orders.md#migration-và-kiểm-thử) trước khi chạy `npm run db:migrate`.
+- Với DB có dữ liệu, đọc [preflight catalog](../../docs/feature/guide.md#migration-và-dữ-liệu-nền), [phân rạp nhân viên](../../docs/feature/auth.md#nâng-cấp-phạm-vi-rạp), [kiểm tra trùng giờ chiếu](../../docs/feature/movies.md#kiểm-tra-trước-khi-thêm-index-giờ-bắt-đầu) và [migration đơn hàng](../../docs/feature/orders.md#migration-và-kiểm-thử) trước khi chạy `npm run db:migrate`.
 
 ### Tra cứu TMDB trên máy
 

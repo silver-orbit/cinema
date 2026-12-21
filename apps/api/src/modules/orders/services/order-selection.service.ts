@@ -1,8 +1,10 @@
 import { isOnSale, ShowtimeException, type Showtime } from '@/modules/showtimes';
 import type { CreateOrder, Dimension, Experience } from '@repo/contracts';
 import type { Knex } from 'knex';
+import type { Order } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
-import { OrderException } from '../orders.errors';
+import { effectiveStatus } from './order.policy';
+import { OrderNotFoundException, OrderException } from '../orders.errors';
 import { invalidTotal } from './bill.policy';
 import type { OrderCatalog } from './orders.ports';
 
@@ -17,6 +19,25 @@ type LockedScreening = {
 export function requireSales(show: Showtime, now: Date) {
   if (!isOnSale(show, now))
     throw new OrderException('ORDER.SALES_CLOSED', 'Screening is not on sale');
+}
+
+export async function lockOrderScreening(
+  selection: OrderSelectionService,
+  trx: Knex.Transaction,
+  orders: OrdersRepository<Knex.Transaction>,
+  initial: Order,
+) {
+  try {
+    return await selection.lockScreening(trx, initial.showtimeId);
+  } catch (error) {
+    if (!(error instanceof ShowtimeException) || error.code !== 'SHOWTIME.NOT_FOUND') throw error;
+    // Cancellation can win while an expired bill is waiting for the screening lock.
+    const latest = await orders.findOwnedState(initial.id, initial);
+    if (!latest) throw new OrderNotFoundException();
+    if (effectiveStatus(latest, await orders.now()) === 'expired')
+      throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+    throw new OrderException('ORDER.SALES_CLOSED', 'Screening is no longer on sale');
+  }
 }
 
 export class OrderSelectionService {
@@ -44,7 +65,6 @@ export class OrderSelectionService {
       show.movieVersionId !== initial.movieVersionId
     )
       throw hidden();
-    requireSales(show, await this.orders.with(trx).now());
     return {
       show,
       venue,

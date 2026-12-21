@@ -1,3 +1,4 @@
+import { databaseNow, type DatabaseClock } from '@/db/clock';
 import { scopeToCinema } from '@/common/auth';
 import { diffChanges, type AuditWriter, type Operator } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
@@ -25,7 +26,7 @@ export class ShowtimeCancellationService {
     private readonly repo: ShowtimesRepository,
     private readonly audit: AuditWriter,
     private readonly bookings: ShowtimeBookings,
-    private readonly clock: () => Date = () => new Date(),
+    private readonly clock: DatabaseClock = databaseNow,
   ) {}
 
   async cancel(id: string, input: CancelInput, { auth, actor }: Operator) {
@@ -44,7 +45,7 @@ export class ShowtimeCancellationService {
           'SHOWTIME.INVALID_STATUS',
           'Only published screenings can be cancelled; delete a draft instead',
         );
-      const now = this.clock();
+      const now = await this.clock(trx);
       if (now >= show.startAt)
         throw new ShowtimeException(
           'SHOWTIME.ALREADY_STARTED',
@@ -57,7 +58,12 @@ export class ShowtimeCancellationService {
           'Seats are held or sold for this screening',
         );
 
-      const cancelled = await repo.cancel(id, input.reason, input.note, now);
+      const cancelled = await repo.cancel(id, input.reason, input.note);
+      if (!cancelled)
+        throw new ShowtimeException(
+          'SHOWTIME.ALREADY_STARTED',
+          'The screening has already started',
+        );
       await this.audit.record(trx, {
         ...actor,
         action: 'showtime.cancel',
@@ -68,6 +74,6 @@ export class ShowtimeCancellationService {
       });
       return cancelled;
     });
-    return { show: result, now: this.clock() };
+    return { show: result, now: await this.clock(this.db) };
   }
 }

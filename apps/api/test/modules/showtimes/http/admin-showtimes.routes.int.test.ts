@@ -113,14 +113,12 @@ it('arbitrates concurrent overlapping drafts and admits the exact cleanup bounda
   await create({ startAt: '2099-01-02T06:55:00+07:00' }).expect(201);
 });
 
-it('accepts a touching interval and simultaneous screenings in different rooms', async () => {
-  const show = await draft({ prerollMinutes: 9 });
-  await create({ startAt: show.blockedUntil }).expect(201);
+async function secondRoom(cinemaId = catalog.cinemaId) {
   const roomId = randomUUID(),
     layoutId = randomUUID();
   await db('rooms').insert({
     id: roomId,
-    cinema_id: catalog.cinemaId,
+    cinema_id: cinemaId,
     name: 'Second',
     code: 'B',
     status: 'active',
@@ -135,7 +133,71 @@ it('accepts a touching interval and simultaneous screenings in different rooms',
     grid_cols: 5,
   });
   await db('seats').insert(seat(layoutId));
-  await create({ roomId }).expect(201);
+  return roomId;
+}
+
+it('allows touching intervals and staggered starts, rejecting duplicate instants across rooms', async () => {
+  const show = await draft({ prerollMinutes: 9 });
+  await create({ startAt: show.blockedUntil }).expect(201);
+  const roomId = await secondRoom();
+  const sameInstant = new Date(startAt).toISOString();
+  const duplicate = await create({ roomId, startAt: sameInstant }).expect(409);
+  expect(duplicate.body.code).toBe('SHOWTIME.DUPLICATE_START');
+  await publish(show.id).expect(200);
+  const next = await draft({ roomId, startAt: '2099-01-02T05:00:00+07:00' });
+  expect(next.showDate).toBe('2099-01-02');
+  const edit = await request(app)
+    .patch(path + '/' + next.id)
+    .set('authorization', token)
+    .send({ startAt: sameInstant })
+    .expect(409);
+  expect(edit.body.code).toBe('SHOWTIME.DUPLICATE_START');
+});
+
+it('arbitrates duplicate starts across rooms concurrently', async () => {
+  const roomId = await secondRoom();
+  const results = await Promise.all([create(), create({ roomId })]);
+  expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect(results.find((r) => r.status === 409)?.body.code).toBe('SHOWTIME.DUPLICATE_START');
+});
+
+it('scopes duplicate starts to one version and cinema and releases deleted drafts', async () => {
+  const show = await draft();
+  const roomId = await secondRoom();
+  const movieVersionId = randomUUID();
+  await db('movie_versions').insert({
+    ...catalog.version,
+    id: movieVersionId,
+    audio_language_code: 'vi',
+  });
+  const different = await draft({ roomId, movieVersionId });
+  const cinemaId = randomUUID();
+  await db('cinemas').insert(makeCinemaRow(cinemaId));
+  await create({ roomId: await secondRoom(cinemaId) }).expect(201);
+  await request(app)
+    .delete(path + '/' + show.id)
+    .set('authorization', token)
+    .expect(204);
+  await request(app)
+    .patch(path + '/' + different.id)
+    .set('authorization', token)
+    .send({ movieVersionId: catalog.versionId })
+    .expect(200);
+});
+
+it('allows only one of two edits targeting the same instant', async () => {
+  const one = await draft();
+  const two = await draft({ roomId: await secondRoom(), startAt: '2099-01-02T05:00:00+07:00' });
+  const results = await Promise.all(
+    [one, two].map((show) =>
+      request(app)
+        .patch(path + '/' + show.id)
+        .set('authorization', token)
+        .send({ startAt: '2099-01-02T15:00:00+07:00' }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(results.find((r) => r.status === 409)?.body.code).toBe('SHOWTIME.DUPLICATE_START');
 });
 
 it('validates the movie, version, room, layout and format again on publication', async () => {

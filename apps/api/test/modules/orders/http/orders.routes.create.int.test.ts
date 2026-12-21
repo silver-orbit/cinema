@@ -156,6 +156,25 @@ it('serializes duplicate submits and distinguishes a changed payload and a new k
   expect(await db('orders')).toHaveLength(1);
 });
 
+it('serializes cancellation and booking on the same screening', async () => {
+  const admin = makeUserRow();
+  await db('users').insert({ ...admin, role: 'admin' });
+  const auth = await adminBearer(db, admin.id);
+  const cancel = request(app)
+    .post('/api/v1/showtimes/' + fixture.order.showtimeId + '/cancel')
+    .set('authorization', auth)
+    .send({ reason: 'Projector failure' });
+  const [booking, cancellation] = await Promise.all([create(), cancel]);
+  if (booking.status === 201) {
+    expect(cancellation.body.code).toBe('SHOWTIME.HAS_BOOKINGS');
+    expect(await db('showtimes').pluck('status')).toEqual(['published']);
+  } else {
+    expect(booking.body.code).toBe('SHOWTIME.NOT_FOUND');
+    expect(cancellation.status).toBe(200);
+    expect(await db('orders')).toHaveLength(0);
+  }
+});
+
 it('admits only one guest for the same seat, without leaking the winning order', async () => {
   const responses = await Promise.all([create(), create(randomUUID(), newGuestSession())]);
   expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
@@ -168,7 +187,8 @@ it('admits only one guest for the same seat, without leaking the winning order',
 });
 
 it('reclaims expired seats without waiting for cleanup and snapshots a zero override', async () => {
-  await create().expect(201);
+  const key = randomUUID();
+  const old = await create(key).expect(201);
   await db('orders').update({
     created_at: db.raw("now()-interval '10 minutes'"),
     expires_at: db.raw("now()-interval '1 minute'"),
@@ -176,6 +196,14 @@ it('reclaims expired seats without waiting for cleanup and snapshots a zero over
   await db('cinema_concessions').update({ price_override: 0 });
   const res = await create().expect(201);
   expect(res.body.data.totalAmount).toBe(150000);
+  const retry = await create(key).expect(201);
+  expect(retry.body.data).toMatchObject({
+    orderId: orderReceiptSchema.parse(old.body.data).orderId,
+    status: 'expired',
+  });
+  expect(await db('order_seats').whereNull('released_at').pluck('order_id')).toEqual([
+    res.body.data.orderId,
+  ]);
   expect(await db('order_seats').whereNotNull('released_at')).toHaveLength(1);
   expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
 });

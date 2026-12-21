@@ -33,6 +33,15 @@ flowchart LR
 | Staging | `staging.<domain>`, `api-staging.<domain>`, payment và notification dùng `cinema-<app>-staging.onrender.com` | Tự động sau mỗi lần merge vào `develop`, image tag `sha-<7>` |
 | Production | `<domain>`, `api.<domain>`, payment và notification dùng URL `onrender.com` Render cấp cho service (có hậu tố ngẫu nhiên vì tên `cinema-<app>` đã có người dùng) | Manual: Release tạo version `vX.Y.Z`, Production deploy version đã chọn sau khi lead duyệt |
 
+## Checklist trước khi deploy migration suất chiếu
+
+Container API chạy migration trước khi mở cổng HTTP. Nếu còn lịch trùng, bản mới không khởi động được và Render giữ bản cũ.
+
+- [ ] Trước khi merge vào `develop`, lead chạy [truy vấn kiểm tra trùng lịch](../feature/movies.md#kiểm-tra-trước-khi-thêm-index-giờ-bắt-đầu) trên staging.
+- [ ] Trước khi duyệt Production cho version có migration `20261221000100_unique_showtime_start`, lead chạy lại truy vấn trên production.
+
+Chỉ tiếp tục khi truy vấn trả về 0 nhóm trùng. Nếu có kết quả, dừng và báo lead danh sách ID để xử lý. Không tự đổi giờ hoặc hủy suất.
+
 ## Staging
 
 Workflow [staging.yml](../../.github/workflows/staging.yml) chạy khi push vào `develop`, hoặc chạy manual (`workflow_dispatch`) trên `develop` để deploy lại cả bốn app.

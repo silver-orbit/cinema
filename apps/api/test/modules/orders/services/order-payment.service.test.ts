@@ -1,3 +1,4 @@
+import { paymentWindow } from '@/modules/orders/services/order.policy';
 import type {
   ConfirmOrderPaymentWindow,
   Order,
@@ -141,6 +142,7 @@ function createHarness(options?: {
       if (id !== stored.id || caller.userId !== stored.userId) return undefined;
       return stored;
     }),
+    findOwnedState: vi.fn(async () => stored),
     lockOwnedDetail: vi.fn(async (id: string, caller: OrderOwner) => {
       const target = lockedOverride ?? stored;
       if (id !== target.id || caller.userId !== target.userId) return undefined;
@@ -156,11 +158,13 @@ function createHarness(options?: {
         id: string,
         _caller: OrderOwner,
         version: number,
-        window: ConfirmOrderPaymentWindow,
+        salesCloseAt: Date,
       ): Promise<Order | undefined> => {
         if (stored.id !== id || stored.status !== 'pending' || stored.version !== version) {
           return undefined;
         }
+        const window = paymentWindow(stored, currentNow, salesCloseAt);
+        if (!window) return undefined;
         confirmCalls.push(window);
         stored = {
           ...stored,
@@ -232,6 +236,39 @@ function createHarness(options?: {
 
 describe('OrderPaymentService', () => {
   it.each([
+    [5, 'ORDER.PAYMENT_EXPIRED'],
+    [6, 'ORDER.EXPIRED'],
+  ] as const)('rejects a response at minute %i', async (minutes, code) => {
+    const h = createHarness();
+    h.createLink.mockImplementationOnce(async () => {
+      h.setNow(minutesFromNow(minutes));
+      return {
+        status: 'pending',
+        paymentId: randomUUID(),
+        checkoutUrl: 'https://example.org/link',
+        qr: null,
+      };
+    });
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({ code });
+    expect(h.getStored().expiresAt).toEqual(minutesFromNow(6));
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({ code });
+    expect(h.createLink).toHaveBeenCalledOnce();
+  });
+  it('checks the shorter provider deadline without changing the hold', async () => {
+    const h = createHarness();
+    h.createLink.mockResolvedValueOnce({
+      status: 'pending',
+      paymentId: randomUUID(),
+      checkoutUrl: 'https://example.org/link',
+      checkoutExpiresAt: baseNow,
+      qr: null,
+    });
+    await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({
+      code: 'ORDER.PAYMENT_EXPIRED',
+    });
+    expect(h.getStored().expiresAt).toEqual(minutesFromNow(6));
+  });
+  it.each([
     [4, 'ORDER.EXPIRED'],
     [2, 'ORDER.SALES_CLOSED'],
   ] as const)('rejects %s minutes of lock wait during the quote with %s', async (minutes, code) => {
@@ -288,6 +325,30 @@ describe('OrderPaymentService', () => {
         transferNote: null,
       },
     });
+  });
+
+  it('passes checkoutExpiresAt through with qr when the provider deadline is shorter', async () => {
+    const harness = createHarness();
+    const sooner = minutesFromNow(2);
+    harness.createLink.mockResolvedValueOnce({
+      status: 'pending',
+      paymentId: randomUUID(),
+      checkoutUrl: 'https://example.org/link',
+      checkoutExpiresAt: sooner,
+      qr: {
+        format: 'url' as const,
+        data: 'https://example.org/link',
+        bankBin: null,
+        accountNumber: null,
+        accountName: null,
+        transferNote: null,
+      },
+    });
+
+    const result = await harness.service.confirm(owner, harness.getStored().id, 1);
+
+    expect(result.checkoutExpiresAt).toEqual(sooner);
+    expect(result.qr?.format).toBe('url');
   });
 
   it('reuses the existing window on concurrent double-confirm without re-updating or extending deadline', async () => {

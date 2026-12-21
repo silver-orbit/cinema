@@ -49,7 +49,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       summary: 'Edit a draft screening',
       description:
         'Missing fields are kept; salesOpenAt null clears it. The room, version and times are checked again as when scheduling, and end, cleanup, sales close and business date are recalculated from the current movie duration. ' +
-        'Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS for a published or cancelled screening (cancel it instead), 409 SHOWTIME.SCHEDULE_CONFLICT for overlap and 422 for invalid time, room, version or format.',
+        'Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS for a published or cancelled screening (cancel it instead), 409 SHOWTIME.SCHEDULE_CONFLICT for room overlap or SHOWTIME.DUPLICATE_START for the same version starting at the same cinema and instant and 422 for invalid time, room, version or format.',
       access: 'showtimes:manage',
       request: { params, body: updateShowtimeBodySchema },
       response: showtimeResponseSchema,
@@ -88,7 +88,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       operationId: 'createShowtime',
       summary: 'Schedule a draft screening',
       description:
-        'Admin or manager of this cinema. Use a future five-minute mark with UTC offset. Preroll defaults to 10 minutes. The room stays reserved through cleanup. Returns 404 for missing or inaccessible resources, 409 SHOWTIME.SCHEDULE_CONFLICT for overlap and 422 for invalid time, format or catalog state.',
+        'Admin or manager of this cinema. Use a future five-minute mark with UTC offset. Preroll defaults to 10 minutes. The room stays reserved through cleanup. Returns 404 for missing or inaccessible resources, 409 SHOWTIME.SCHEDULE_CONFLICT for room overlap or SHOWTIME.DUPLICATE_START for the same version starting at the same cinema and instant and 422 for invalid time, format or catalog state.',
       access: 'showtimes:manage',
       request: { body: createShowtimeBodySchema },
       response: showtimeResponseSchema,

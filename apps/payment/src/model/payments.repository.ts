@@ -1,8 +1,11 @@
-import type { PaymentStatus } from '@repo/backend';
+import { ServiceUnavailableException, type PaymentStatus } from '@repo/backend';
 import { paymentQrSchema } from '@repo/contracts';
 import type { Db } from '@repo/backend/database';
 
-import { ProviderOrderCodeCollisionException } from '../payments.errors';
+import {
+  PaymentOrderExpiredException,
+  ProviderOrderCodeCollisionException,
+} from '../payments.errors';
 import type {
   AttachProviderLinkParams,
   CreateOrFindPaymentResult,
@@ -13,6 +16,7 @@ import type {
 } from './payments.model';
 
 type PaymentRow = {
+  xmin: string;
   id: string;
   order_id: string;
   amount: number;
@@ -28,6 +32,7 @@ type PaymentRow = {
 };
 
 const PAYMENT_COLUMNS: (keyof PaymentRow)[] = [
+  'xmin',
   'id',
   'order_id',
   'amount',
@@ -62,12 +67,17 @@ export class PaymentsRepository {
   }
 
   async settlePending(id: string, provider: PaymentProvider, status: 'failed' | 'succeeded') {
-    const [row] = await this.paymentRows()
-      .where({ id, provider, status: 'pending' })
-      .where('expires_at', '>', this.db.raw('clock_timestamp()'))
-      .update({ status, updated_at: this.db.fn.now() })
-      .returning<PaymentRow[]>(PAYMENT_COLUMNS);
-    return row ? toPayment(row) : null;
+    return this.db.transaction(async (trx) => {
+      const match = { id, provider, status: 'pending' };
+      const locked = await trx('payments').where(match).forUpdate().first<{ id: string }>('id');
+      if (!locked) return null;
+      const [row] = await trx('payments')
+        .where(match)
+        .where('expires_at', '>', trx.raw('clock_timestamp()'))
+        .update({ status, updated_at: trx.raw('clock_timestamp()') })
+        .returning<PaymentRow[]>(PAYMENT_COLUMNS);
+      return row ? toPayment(row) : null;
+    });
   }
 
   async findById(id: string): Promise<Payment | null> {
@@ -88,6 +98,17 @@ export class PaymentsRepository {
     return row ? toPayment(row) : null;
   }
 
+  async attempts(orderId: string): Promise<Payment[]> {
+    const rows = await this.paymentRows()
+      .where({ order_id: orderId })
+      .select<PaymentRow[]>(PAYMENT_COLUMNS)
+      .orderBy([
+        { column: 'created_at', order: 'desc' },
+        { column: 'id', order: 'desc' },
+      ]);
+    return rows.map(toPayment);
+  }
+
   async countByOrderId(orderId: string): Promise<number> {
     const result = await this.paymentRows()
       .where({ order_id: orderId })
@@ -99,26 +120,46 @@ export class PaymentsRepository {
 
   async createOrFindActive(input: NewPayment): Promise<CreateOrFindPaymentResult> {
     try {
-      const [inserted] = await this.paymentRows()
-        .insert({
-          order_id: input.orderId,
-          amount: input.amount,
-          provider: input.provider,
-          provider_order_code: input.providerOrderCode,
-          provider_ref: null,
-          checkout_url: null,
-          status: 'pending',
-          expires_at: input.expiresAt,
-          created_at: input.now,
-          updated_at: input.now,
-        })
-        .returning<PaymentRow[]>(PAYMENT_COLUMNS);
+      return await this.db.transaction(async (trx) => {
+        // A competing attempt may already have finished and left the active index.
+        await trx.raw(
+          "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':payment'), hashtext(?))",
+          [input.orderId.toLowerCase()],
+        );
+        const repo = new PaymentsRepository(trx);
+        const active = await repo.findActiveByOrderId(input.orderId);
+        if (active) return { payment: active, created: false };
+        if ((await repo.countByOrderId(input.orderId)) !== input.expectedAttempts)
+          throw new ServiceUnavailableException({
+            message: 'Payment history changed during reconciliation',
+          });
+        const { rows } = await trx.raw<{ rows: { now: Date }[] }>(
+          'SELECT clock_timestamp() AS now',
+        );
+        const now = rows[0]!.now;
+        if (now >= input.expiresAt) throw new PaymentOrderExpiredException();
+        const [inserted] = await repo
+          .paymentRows()
+          .insert({
+            order_id: input.orderId,
+            amount: input.amount,
+            provider: input.provider,
+            provider_order_code: input.providerOrderCode,
+            provider_ref: null,
+            checkout_url: null,
+            status: 'pending',
+            expires_at: input.expiresAt,
+            created_at: now,
+            updated_at: now,
+          })
+          .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
-      if (!inserted) {
-        throw new Error('Failed to insert payment record');
-      }
+        if (!inserted) {
+          throw new Error('Failed to insert payment record');
+        }
 
-      return { payment: toPayment(inserted), created: true };
+        return { payment: toPayment(inserted), created: true };
+      });
     } catch (error) {
       if (isPgUniqueViolation(error)) {
         if (error.constraint === PROVIDER_ORDER_CODE_CONSTRAINT) {
@@ -143,6 +184,7 @@ export class PaymentsRepository {
   async attachProviderLink(params: AttachProviderLinkParams): Promise<Payment | null> {
     const [updated] = await this.paymentRows()
       .where({ id: params.id, status: 'pending' })
+      .whereRaw('xmin = ?::xid', [params.revision])
       .andWhere((qb) => {
         qb.whereNull('provider_ref').orWhere('provider_ref', params.providerRef);
       })
@@ -151,7 +193,12 @@ export class PaymentsRepository {
         checkout_url: params.checkoutUrl,
         status: params.status,
         updated_at: params.updatedAt,
-        ...(params.qr === undefined ? {} : { qr: JSON.stringify(params.qr) }),
+        // A cleared URL retires the QR; an absent qr on a live link keeps the stored one.
+        ...(params.checkoutUrl === null
+          ? { qr: null }
+          : params.qr === undefined
+            ? {}
+            : { qr: params.qr === null ? null : JSON.stringify(params.qr) }),
       })
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
@@ -165,7 +212,10 @@ export class PaymentsRepository {
   async updateStatus(params: UpdatePaymentStatusParams): Promise<Payment | null> {
     const [updated] = await this.paymentRows()
       .where({ id: params.id, status: 'pending' })
+      .whereRaw('xmin = ?::xid', [params.revision])
       .update({
+        checkout_url: null,
+        qr: null,
         status: params.status,
         updated_at: params.updatedAt,
       })
@@ -177,6 +227,7 @@ export class PaymentsRepository {
 
 function toPayment(row: PaymentRow): Payment {
   return {
+    revision: row.xmin,
     id: row.id,
     orderId: row.order_id,
     amount: row.amount,

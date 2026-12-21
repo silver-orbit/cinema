@@ -5,6 +5,7 @@ export const PAYMENT_PROVIDERS = ['payos', 'mock'] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 export type Payment = {
+  revision: string;
   id: string;
   orderId: string;
   amount: number;
@@ -20,12 +21,12 @@ export type Payment = {
 };
 
 export type NewPayment = {
+  expectedAttempts: number;
   orderId: string;
   amount: number;
   provider: PaymentProvider;
   providerOrderCode: string;
   expiresAt: Date;
-  now: Date;
 };
 
 export type CreateOrFindPaymentResult = {
@@ -34,16 +35,18 @@ export type CreateOrFindPaymentResult = {
 };
 
 export type AttachProviderLinkParams = {
+  revision: string;
   id: string;
   providerRef: string;
-  checkoutUrl: string;
+  checkoutUrl: string | null;
   status: PaymentStatus;
   updatedAt: Date;
-  // Absent means the provider returned no QR on this call; keep the stored one.
-  qr?: PaymentQr;
+  // Absent means the provider returned no QR on this call; keep the stored one. Null clears it.
+  qr?: PaymentQr | null;
 };
 
 export type UpdatePaymentStatusParams = {
+  revision: string;
   id: string;
   status: PaymentStatus;
   updatedAt: Date;

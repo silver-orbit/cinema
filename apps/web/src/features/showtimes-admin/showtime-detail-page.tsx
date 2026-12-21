@@ -189,6 +189,11 @@ export function ShowtimeDetailPage() {
     if (!showtime || !action) return;
     try {
       if (action === 'publish') {
+        if (!availableActions(showtime).includes('publish')) {
+          toast.error('This screening can no longer be published. Check its start time.');
+          invalidate();
+          return;
+        }
         await publishMutation.mutateAsync({ id: showtime.id });
       } else if (action === 'delete') {
         await deleteMutation.mutateAsync({ id: showtime.id });

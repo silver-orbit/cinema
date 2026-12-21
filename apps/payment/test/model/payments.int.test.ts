@@ -39,7 +39,7 @@ describe('payments PostgreSQL integration', () => {
         amount: 150_000,
         provider: 'mock',
         status: 'processing',
-        expires_at: new Date(futureIso()),
+        expires_at: new Date(futureIso(15)),
       }),
     ).rejects.toMatchObject({ code: '23514' });
 
@@ -57,7 +57,7 @@ describe('payments PostgreSQL integration', () => {
         amount: 100_000,
         provider: 'mock',
         status: 'legacy_invalid',
-        expires_at: new Date(futureIso()),
+        expires_at: new Date(futureIso(15)),
       });
 
       await expect(payosColumnsMigration.up(legacyDb)).rejects.toThrow(
@@ -67,6 +67,31 @@ describe('payments PostgreSQL integration', () => {
       await legacyDb.raw('DROP SCHEMA IF EXISTS ?? CASCADE', [legacySchema]);
       await legacyDb.destroy();
     }
+  });
+
+  it('does not reserve from stale history when another attempt has already finished', async () => {
+    const repository = new PaymentsRepository(db);
+    const gateway = new FakeGateway();
+    const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: futureIso(5) };
+    const reserve = repository.createOrFindActive.bind(repository);
+    const entered = createDeferred(),
+      release = createDeferred();
+    vi.spyOn(repository, 'createOrFindActive').mockImplementationOnce(async (data) => {
+      entered.resolve();
+      await release.promise;
+      return reserve(data);
+    });
+    const delayed = service.createCheckout({ ...input, expiresAt: futureIso(15) });
+    await entered.promise;
+    try {
+      const first = await service.createCheckout(input);
+      await repository.settlePending(first.paymentId, 'mock', 'failed');
+    } finally {
+      release.resolve();
+    }
+    await expect(delayed).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect(await repository.countByOrderId(input.orderId)).toBe(1);
   });
 
   it('converges on a single active payment row across concurrent retries and timeout recovery', async () => {
@@ -144,16 +169,17 @@ describe('payments PostgreSQL integration', () => {
     };
 
     const { payment } = await repository.createOrFindActive({
+      expectedAttempts: 0,
       orderId,
       amount: 150_000,
       provider: 'mock',
       providerOrderCode: referenceFor(orderId, 0),
       expiresAt: new Date(futureIso(15)),
-      now: new Date(),
     });
 
     const attached = await repository.attachProviderLink({
       id: payment.id,
+      revision: payment.revision,
       providerRef: 'remote_ref_qr',
       checkoutUrl: 'https://example.org/first_url',
       status: 'pending',
@@ -165,6 +191,7 @@ describe('payments PostgreSQL integration', () => {
     // A lookup-path attach without qr must not wipe the stored payload.
     const reattached = await repository.attachProviderLink({
       id: payment.id,
+      revision: attached!.revision,
       providerRef: 'remote_ref_qr',
       checkoutUrl: 'https://example.org/lookup_url',
       status: 'pending',
@@ -174,20 +201,144 @@ describe('payments PostgreSQL integration', () => {
     expect(reattached?.qr).toEqual(qr);
   });
 
+  it('clears the stored qr when the link is cleared or the status changes', async () => {
+    const repository = new PaymentsRepository(db);
+    const orderId = randomUUID();
+    const qr = {
+      format: 'url' as const,
+      data: 'https://example.org/qr',
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    };
+
+    const { payment } = await repository.createOrFindActive({
+      expectedAttempts: 0,
+      orderId,
+      amount: 150_000,
+      provider: 'mock',
+      providerOrderCode: referenceFor(orderId, 0),
+      expiresAt: new Date(futureIso(15)),
+    });
+    const withQr = await repository.attachProviderLink({
+      id: payment.id,
+      revision: payment.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/first_url',
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(withQr?.qr).toEqual(qr);
+
+    const cleared = await repository.attachProviderLink({
+      id: payment.id,
+      revision: withQr!.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: null,
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(cleared?.qr).toBeNull();
+
+    const relinked = await repository.attachProviderLink({
+      id: payment.id,
+      revision: cleared!.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/second_url',
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(relinked?.qr).toEqual(qr);
+    const settled = await repository.updateStatus({
+      id: payment.id,
+      revision: relinked!.revision,
+      status: 'failed',
+      updatedAt: new Date(),
+    });
+    expect(settled?.qr).toBeNull();
+    expect(settled?.checkoutUrl).toBeNull();
+  });
+
+  it('retains a verified late settlement when another lookup records an uncertain result first', async () => {
+    const repository = new PaymentsRepository(db);
+    const gateway = new FakeGateway();
+    const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: futureIso(5) };
+    const { paymentId } = await service.createCheckout(input);
+    const current = (await repository.findById(paymentId))!;
+    const link = (await gateway.findLink(current.providerOrderCode!))!;
+    const entered = createDeferred(),
+      release = createDeferred();
+    const find = vi
+      .spyOn(gateway, 'findLink')
+      .mockImplementationOnce(async () => {
+        entered.resolve();
+        await release.promise;
+        return { ...link, state: 'paid', amountPaid: 100, amountRemaining: 0 };
+      })
+      .mockResolvedValueOnce({ ...link, state: 'unknown' });
+    const paid = service.createCheckout(input);
+    await entered.promise;
+    try {
+      await expect(service.createCheckout(input)).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    } finally {
+      release.resolve();
+    }
+    await expect(paid).resolves.toMatchObject({ status: 'succeeded', paymentId });
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(await repository.findById(paymentId)).toMatchObject({ status: 'succeeded' });
+  });
+
+  it('rejects a stale pending write after another lookup clears a previously cached link', async () => {
+    const repository = new PaymentsRepository(db);
+    const gateway = new FakeGateway();
+    const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+    const input = { orderId: randomUUID(), amount: 100, expiresAt: futureIso(5) };
+    const { paymentId } = await service.createCheckout(input);
+    const before = (await repository.findById(paymentId))!;
+    const original = (await gateway.findLink(before.providerOrderCode!))!;
+    vi.spyOn(gateway, 'findLink').mockResolvedValueOnce({
+      ...original,
+      state: 'in_progress',
+      amountPaid: 20,
+    });
+    await expect(service.createCheckout(input)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(
+      await repository.attachProviderLink({
+        id: paymentId,
+        revision: before.revision,
+        providerRef: original.providerRef,
+        checkoutUrl: original.checkoutUrl,
+        status: 'pending',
+        updatedAt: new Date(),
+      }),
+    ).toBeNull();
+    expect(await repository.findById(paymentId)).toMatchObject({
+      status: 'pending',
+      checkoutUrl: null,
+    });
+    expect(await repository.countByOrderId(input.orderId)).toBe(1);
+  });
+
   it('prevents a late attachProviderLink(pending) from overwriting a concurrent succeeded update', async () => {
     const repository = new PaymentsRepository(db);
     const orderId = randomUUID();
     const reference = referenceFor(orderId, 0);
-    const now = new Date();
     const expiresAtDate = new Date(futureIso(15));
 
     const { payment } = await repository.createOrFindActive({
+      expectedAttempts: 0,
       orderId,
       amount: 150_000,
       provider: 'mock',
       providerOrderCode: reference,
       expiresAt: expiresAtDate,
-      now,
     });
 
     const enteredLookupA = createDeferred();
@@ -269,19 +420,18 @@ describe('payments PostgreSQL integration', () => {
     const expiredAt = pastDate(5);
 
     const { payment } = await repository.createOrFindActive({
+      expectedAttempts: 0,
       orderId,
       amount: 180_000,
       provider: 'mock',
       providerOrderCode: reference,
-      expiresAt: expiredAt,
-      now: createdAt,
+      expiresAt: new Date(futureIso(15)),
     });
-    await repository.attachProviderLink({
-      id: payment.id,
-      providerRef: 'remote_ref_1',
-      checkoutUrl: 'https://example.org/remote_ref_1',
-      status: 'pending',
-      updatedAt: createdAt,
+    await db('payments').where({ id: payment.id }).update({
+      created_at: createdAt,
+      expires_at: expiredAt,
+      provider_ref: 'remote_ref_1',
+      checkout_url: 'https://example.org/remote_ref_1',
     });
 
     const enteredLookupA = createDeferred();

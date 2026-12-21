@@ -2,6 +2,8 @@
 
 [Chạy Payment](../../apps/payment/README.md) · [Luồng xác nhận đơn](orders.md) · [Khóa dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ)
 
+> Core dành tối đa 4 phút cho khách xem hóa đơn. Payment vẫn nhận hạn link tối đa 5 phút từ khi xác nhận. Phút đối soát thuộc thời gian giữ ghế ở Core. Khi cổng báo đang xử lý, nhận một phần tiền hoặc chưa rõ kết quả, Payment phải tra cứu lại trước khi cấp link. Chỉ được tạo giao dịch mới nếu lần trước đã thất bại hoặc hết hạn, chưa nhận tiền và vẫn còn trong hạn gốc. Kiểm lại hạn sau khi chờ DB và cổng thanh toán.
+
 ## API nội bộ
 
 API chính gọi `POST /api/v1/payments` sau khi xác nhận hóa đơn. Payment kiểm tra chữ ký Ed25519 bằng `API_SERVICE_PUBLIC_KEY`, với `aud=payment` và `scope=payments:create`. Web gọi qua API chính.
@@ -12,12 +14,13 @@ API chính gọi `POST /api/v1/payments` sau khi xác nhận hóa đơn. Payment
 | `amount` | Số nguyên từ 1 đến 2.000.000.000 VND |
 | `expiresAt` | Hạn link theo ISO 8601 có múi giờ. Không cộng phút đối soát |
 
-Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status`, `checkoutUrl` và `qr` (`null` khi provider không trả QR; `format` `vietqr` = chuỗi EMV chuyển khoản kèm `bankBin`/`accountNumber`/`accountName`/`transferNote`, `url` = link mở trang thanh toán). QR chỉ trả khi tạo link; lookup GET không có nên bản ghi cũ giữ nguyên QR đã lưu. Core chỉ trả qr ra web khi PAYMENT_QR_ENABLED=true (mặc định tắt cho tới khi kết quả thanh toán về Core).
+Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status`, `checkoutUrl` và `qr` (`null` khi provider không trả QR; `format` `vietqr` = chuỗi EMV chuyển khoản kèm `bankBin`/`accountNumber`/`accountName`/`transferNote`, `url` = link mở trang thanh toán). QR chỉ trả khi tạo link; lookup GET không có nên bản ghi cũ giữ nguyên QR đã lưu, còn ghi `checkout_url` về null thì xóa luôn QR. Core chỉ trả qr ra web khi PAYMENT_QR_ENABLED=true (mặc định tắt cho tới khi kết quả thanh toán về Core). Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.
 
 | Lỗi | Kiểm tra |
 | --- | --- |
 | 400 VALIDATION hoặc BAD_REQUEST | Body, số tiền và định dạng hạn |
 | 401 UNAUTHORIZED | Token, chữ ký, audience và scope |
+| 409 CONFLICT | Giao dịch đang xử lý hoặc đã nhận một phần tiền |
 | 409 PAYMENT.AMOUNT_MISMATCH | Số tiền khác giao dịch đang hoạt động |
 | 422 PAYMENT.ORDER_EXPIRED | Hạn đã qua hoặc vượt miền Int32 của PayOS |
 | 503 SERVICE_UNAVAILABLE | Cấu hình kênh hoặc phản hồi từ PayOS |
@@ -25,7 +28,20 @@ Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`
 
 ## Dữ liệu và retry
 
-Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. Mỗi lần thử có `provider_order_code` duy nhất trong phạm vi provider. PayOS dùng 13 chữ số sinh từ orderId và số lần thử. Mock dùng chuỗi có tiền tố `mock-`. Khi có kết quả, lưu `provider_ref` và `checkout_url` để dùng lại link còn hạn. Với PayOS, nếu timeout trước khi lưu kết quả, retry cùng orderId để dịch vụ tra `GET /v2/payment-requests/{orderCode}` trước khi tạo link mới. Bảng `provider_events` dành cho sự kiện từ cổng thanh toán, khóa theo ID sự kiện.
+Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. Mỗi lần thử có `provider_order_code` duy nhất trong phạm vi provider. PayOS dùng 13 chữ số sinh từ orderId và số lần thử. Mock dùng chuỗi có tiền tố `mock-`. Khi tiếp tục một giao dịch pending, luôn tra cứu lại provider dù DB đã có `checkout_url`. Nếu kết quả chưa rõ hoặc đã nhận một phần tiền, giữ `provider_ref` đã xác minh và đặt URL về null. Với PayOS, nếu timeout trước khi lưu kết quả, retry cùng orderId để dịch vụ tra `GET /v2/payment-requests/{orderCode}` trước khi tạo link mới. Bảng `provider_events` dành cho sự kiện từ cổng thanh toán, khóa theo ID sự kiện.
+
+| Kết quả tra cứu | Hành vi |
+| --- | --- |
+| Pending còn hạn, mã và số tiền khớp | Trả link sau khi kiểm tra lại hạn hiệu lực |
+| Chưa rõ hoặc đang xử lý | Chặn cấp link và tạo giao dịch mới |
+| Paid hợp lệ | Lưu succeeded. Core dừng mở link và chờ xác nhận tiền qua luồng tích hợp |
+| Failed hoặc expired, xác minh đã nhận 0 đồng | Chỉ tạo lần thử mới khi còn trong hạn gốc |
+| Provider xác nhận chưa có link và chưa lưu ref | Gửi lại cùng mã khi còn hạn |
+| Có ref nhưng không tra được, sai mã, sai tiền hoặc phản hồi không đáng tin | Dừng để đối soát |
+
+Khi tra cứu PayOS, `FAILED`, `CANCELLED` hoặc `EXPIRED` chỉ cho phép thử giao dịch mới nếu `amountPaid` bằng 0 và số tiền còn lại (nếu có) khớp tổng. Nếu `amountPaid` thiếu hoặc là `null` và không có dấu hiệu đã nhận tiền, Payment coi kết quả là `unknown`, trả 503 và tra cứu lại khi retry. Không suy ra đã nhận 0 đồng chỉ từ trạng thái hay `amountRemaining`.
+
+Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không tìm thấy. HTTP 404 và timeout không đủ căn cứ. Khi gặp mã trùng, tra cứu lại cùng mã. Mỗi lần thử bị giới hạn bởi hạn sớm nhất của đơn đã lưu tại Payment. Chỉ ghi vào dòng pending đúng phiên bản đã đọc, kiểm tra lại khi có phản hồi cạnh tranh. Trước khi ghi lần thử mới, Payment khóa theo đơn trong một transaction ngắn và kiểm tra lại số lần thử. Nếu đã có giao dịch đang hoạt động, dùng giao dịch đó. Nếu một lần thử khác vừa kết thúc, trả 503 để lần retry tiếp theo đối soát lại lịch sử. Không giữ khóa DB trong lúc chờ gateway. Phản hồi đến muộn không được hạ trạng thái succeeded hay tự động khôi phục quyền ghế.
 
 ## Thử tích hợp
 

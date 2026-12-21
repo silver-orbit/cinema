@@ -48,6 +48,9 @@ export class PaymentClient implements OrderPayments {
         status: 'pending',
         paymentId: payment.paymentId,
         checkoutUrl: payment.checkoutUrl,
+        ...(payment.checkoutExpiresAt
+          ? { checkoutExpiresAt: new Date(payment.checkoutExpiresAt) }
+          : {}),
         qr: this.qrEnabled ? (payment.qr ?? null) : null,
       };
     } catch (error) {

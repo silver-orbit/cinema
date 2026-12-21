@@ -4,10 +4,16 @@ import type { Payment } from '../model/payments.model';
 import type { GatewayLink } from './payments.ports';
 
 type Write =
-  | { kind: 'attach'; link: GatewayLink; status: PaymentStatus }
+  | {
+      kind: 'attach';
+      providerRef: string;
+      checkoutUrl: string | null;
+      status: PaymentStatus;
+      qr?: PaymentQr | null;
+    }
   | { kind: 'status'; status: 'failed' | 'expired' };
 type Outcome =
-  | { kind: 'return'; url: string; qr: PaymentQr | null }
+  | { kind: 'return'; url: string }
   | { kind: 'next' }
   | { kind: 'error'; reason: Failure };
 export type Decision = { write?: Write; outcome: Outcome };
@@ -23,27 +29,20 @@ export type Failure =
   | 'unknown'
   | 'missing_link';
 
-export function reusable(payment: Payment, now: Date): CreatePaymentDto | null {
-  if (payment.checkoutUrl === null || (payment.status === 'succeeded' && !payment.checkoutUrl))
-    return null;
-  if (
-    payment.status === 'succeeded' ||
-    (payment.status === 'pending' && payment.providerRef !== null && payment.expiresAt > now)
-  ) {
-    return {
-      paymentId: payment.id,
-      status: payment.status,
-      checkoutUrl: payment.checkoutUrl,
-      qr: payment.qr,
-    };
-  }
-  return null;
+export function settled(payment: Payment): CreatePaymentDto | null {
+  if (payment.status !== 'succeeded' || !payment.checkoutUrl) return null;
+  return {
+    paymentId: payment.id,
+    status: payment.status,
+    checkoutUrl: payment.checkoutUrl,
+    qr: null,
+  };
 }
 
 export function missingLink(payment: Payment, expired: boolean): Decision | null {
   if (payment.providerRef !== null) return { outcome: { kind: 'error', reason: 'missing_link' } };
   if (!expired) return null;
-  return { write: { kind: 'status', status: 'expired' }, outcome: { kind: 'next' } };
+  return { outcome: { kind: 'error', reason: 'pending_expired' } };
 }
 
 export function reconcile(
@@ -54,28 +53,42 @@ export function reconcile(
 ): Decision {
   const mismatch = verify(payment, link);
   if (mismatch) return { outcome: { kind: 'error', reason: mismatch } };
-  const { state } = link;
-  if (source === 'create' && state !== 'pending' && state !== 'paid')
-    return { outcome: { kind: 'error', reason: 'unexpected_initial_state' } };
-  if (state === 'paid' || (state === 'pending' && (source === 'create' || !expired))) {
+  const { state, providerRef, checkoutUrl } = link;
+  if (state === 'paid')
     return {
-      write: { kind: 'attach', link, status: state === 'paid' ? 'succeeded' : 'pending' },
-      outcome: { kind: 'return', url: link.checkoutUrl, qr: link.qr ?? payment.qr },
+      write: { kind: 'attach', providerRef, checkoutUrl, status: 'succeeded', qr: null },
+      outcome: { kind: 'return', url: checkoutUrl },
     };
-  }
-  if (state === 'failed' || state === 'expired') {
+  const partial =
+    (link.amountPaid ?? 0) > 0 ||
+    (link.amountRemaining !== undefined && link.amountRemaining !== payment.amount);
+  if (state === 'pending' && !partial && !expired)
+    return {
+      write: { kind: 'attach', providerRef, checkoutUrl, status: 'pending', qr: link.qr },
+      outcome: { kind: 'return', url: checkoutUrl },
+    };
+  if ((state === 'failed' || state === 'expired') && link.amountPaid === 0 && !partial) {
+    if (source === 'create')
+      return { outcome: { kind: 'error', reason: 'unexpected_initial_state' } };
     return {
       write:
         payment.providerRef === null
-          ? { kind: 'attach', link, status: state }
+          ? { kind: 'attach', providerRef, checkoutUrl: null, status: state, qr: null }
           : { kind: 'status', status: state },
       outcome: { kind: 'next' },
     };
   }
-  // A still-live or uncertain link must block a second charge.
   return {
-    write: payment.providerRef === null ? { kind: 'attach', link, status: 'pending' } : undefined,
-    outcome: { kind: 'error', reason: state === 'pending' ? 'pending_expired' : state },
+    write: { kind: 'attach', providerRef, checkoutUrl: null, status: 'pending', qr: null },
+    outcome: {
+      kind: 'error',
+      reason:
+        partial || state === 'in_progress'
+          ? 'in_progress'
+          : state === 'pending'
+            ? 'pending_expired'
+            : 'unknown',
+    },
   };
 }
 

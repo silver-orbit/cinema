@@ -14,10 +14,12 @@ export function toOrderPaymentDto(result: {
   paymentId: string;
   checkoutUrl: string;
   paymentExpiresAt: Date;
+  checkoutExpiresAt?: Date;
   qr: OrderPayment['qr'];
 }) {
   return orderPaymentSchema.parse({
     ...result,
+    checkoutExpiresAt: result.checkoutExpiresAt?.toISOString(),
     paymentExpiresAt: result.paymentExpiresAt.toISOString(),
   });
 }

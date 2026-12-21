@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 type PaymentQrPanelProps = {
   qr: NonNullable<OrderPaymentResponseDataQr>;
   checkoutUrl: string;
-  /** Milliseconds until paymentExpiresAt; at or below 0 the QR is treated as expired. */
+  /** Milliseconds until the link's effective expiry; at or below 0 the QR is treated as expired. */
   remainingMs: number;
 };
 

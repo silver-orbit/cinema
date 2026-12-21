@@ -112,6 +112,7 @@ export type PaymentQr = z.infer<typeof paymentQrSchema>;
 
 export const orderPaymentSchema = z.object({
   paymentId: z.uuid(),
+  checkoutExpiresAt: z.iso.datetime().optional(),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
   paymentExpiresAt: z.iso.datetime(),
   qr: paymentQrSchema.nullable(),

@@ -169,6 +169,10 @@
                             "expired"
                           ]
                         },
+                        "checkoutExpiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
                         "checkoutUrl": {
                           "type": "string",
                           "format": "uri"
