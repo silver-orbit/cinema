@@ -13,7 +13,7 @@ import { submitFixture } from '@/features/showtimes-admin/schedule.fixture';
 import { makeSchedule } from './showtimes-admin.mocks';
 
 const a = makeSchedule();
-const b = makeSchedule({ id: '55555555-5555-4555-8555-555555555555', roomId: 'hall-2' });
+const b = makeSchedule({ id: '55555555-5555-4555-8555-555555555555', roomId: 'room-2' });
 describe('Weekly schedule', () => {
   it('starts Monday at 05:00 in Vietnam and snaps to five minutes', () => {
     expect(monday('2027-01-10')).toBe('2027-01-04');

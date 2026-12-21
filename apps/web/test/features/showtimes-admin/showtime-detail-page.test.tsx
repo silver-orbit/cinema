@@ -87,7 +87,7 @@ describe('ShowtimeDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Stellar Odyssey' })).toBeInTheDocument();
     expect(screen.getByText('Rap Demo')).toBeInTheDocument();
-    expect(screen.getByText('Hall 1 · Layout v3')).toBeInTheDocument();
+    expect(screen.getByText('Room 1 · Layout v3')).toBeInTheDocument();
     expect(
       screen.getByText('2D · IMAX · English audio · Vietnamese subtitles'),
     ).toBeInTheDocument();

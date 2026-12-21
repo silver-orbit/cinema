@@ -51,7 +51,7 @@ export function makeSchedule(overrides: Partial<ShowtimeSchedule> = {}): Showtim
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     cinema: { id: CINEMA_ID, name: 'Rap Demo' },
-    room: { id: ROOM_ID, name: 'Hall 1' },
+    room: { id: ROOM_ID, name: 'Room 1' },
     movie: { id: 'm1', title: 'Stellar Odyssey', slug: 'stellar-odyssey', posterUrl: null },
     version: {
       id: 'v1',
@@ -76,7 +76,7 @@ export const room = {
   id: ROOM_ID,
   cinemaId: CINEMA_ID,
   code: 'H1',
-  name: 'Hall 1',
+  name: 'Room 1',
   status: RoomStatus.active,
   experiences: ['STANDARD', 'IMAX'],
   supports3D: false,

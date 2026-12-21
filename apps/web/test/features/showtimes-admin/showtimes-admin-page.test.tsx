@@ -77,7 +77,7 @@ describe('ShowtimesAdminPage', () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap([])));
     renderPage('/admin/showtimes', staffUser);
     fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
-    expect(await screen.findByText('Hall 1')).toBeInTheDocument();
+    expect(await screen.findByText('Room 1')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Cinema' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Add screenings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Select page' })).not.toBeInTheDocument();
@@ -142,7 +142,7 @@ describe('ShowtimesAdminPage', () => {
     renderPage();
 
     expect(await screen.findByText('Stellar Odyssey')).toBeInTheDocument();
-    expect(screen.getByText('Rap Demo · Hall 1')).toBeInTheDocument();
+    expect(screen.getByText('Rap Demo · Room 1')).toBeInTheDocument();
     expect(screen.getByText('Layout v3')).toBeInTheDocument();
     expect(screen.getByText('Draft')).toBeInTheDocument();
     expect(screen.getByText('Opens: default')).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe('ShowtimesAdminPage', () => {
 
     await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
     await waitFor(() => expect(router.state.location.search).toContain(`cinemaId=${CINEMA_ID}`));
-    await selectOption(screen.getByLabelText('Room'), 'Hall 1');
+    await selectOption(screen.getByLabelText('Room'), 'Room 1');
     await waitFor(() => expect(router.state.location.search).toContain(`roomId=${ROOM_ID}`));
     await waitFor(() =>
       expect(
@@ -228,7 +228,7 @@ describe('ShowtimesAdminPage', () => {
     const { router } = renderPage('/admin/showtimes', managerUser);
     await screen.findByText('Stellar Odyssey');
 
-    await selectOption(screen.getByLabelText('Room'), 'Hall 1');
+    await selectOption(screen.getByLabelText('Room'), 'Room 1');
     await waitFor(() => expect(router.state.location.search).toContain(`roomId=${ROOM_ID}`));
     expect(router.state.location.search).not.toContain('cinemaId=');
     await waitFor(() =>
@@ -240,7 +240,7 @@ describe('ShowtimesAdminPage', () => {
       ).toBe(true),
     );
     // The selection stays — it is not dropped once the rooms list has loaded.
-    expect(screen.getByLabelText('Room')).toHaveTextContent('Hall 1');
+    expect(screen.getByLabelText('Room')).toHaveTextContent('Room 1');
   });
 
   it('drops a saved roomId that is not in the cinema', async () => {
