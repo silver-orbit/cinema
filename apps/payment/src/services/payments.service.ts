@@ -77,7 +77,12 @@ export class PaymentsService {
       } else {
         const { outcome } = decision;
         if (outcome.kind === 'return')
-          return { paymentId: saved.id, status: saved.status, checkoutUrl: outcome.url };
+          return {
+            paymentId: saved.id,
+            status: saved.status,
+            checkoutUrl: outcome.url,
+            qr: outcome.qr ?? saved.qr,
+          };
         if (outcome.kind === 'error') {
           this.logger.warn(
             {
@@ -180,6 +185,7 @@ export class PaymentsService {
       ...fields,
       providerRef: write.link.providerRef,
       checkoutUrl: write.link.checkoutUrl,
+      qr: write.link.qr,
     });
   }
 

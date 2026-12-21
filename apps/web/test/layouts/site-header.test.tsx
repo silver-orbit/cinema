@@ -70,7 +70,7 @@ describe('SiteHeader', () => {
     mockSession('unauthenticated');
     renderAt('/');
 
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('shows a sign-in link pointing back to the current page when unauthenticated', () => {

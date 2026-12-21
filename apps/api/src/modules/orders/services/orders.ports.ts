@@ -1,5 +1,5 @@
 import type { Showtime } from '@/modules/showtimes';
-import type { Dimension, Experience } from '@repo/contracts';
+import type { Dimension, Experience, PaymentQr } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
 
@@ -11,7 +11,7 @@ export type OrderPaymentRequest = {
 };
 
 export type OrderPaymentLink =
-  | { status: 'pending'; paymentId: string; checkoutUrl: string }
+  | { status: 'pending'; paymentId: string; checkoutUrl: string; qr: PaymentQr | null }
   | { status: 'expired' | 'amount_mismatch' | 'unavailable' };
 
 export interface OrderPayments {

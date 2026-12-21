@@ -127,7 +127,7 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 | GET | `/orders/:id` | **Đã có (#150).** Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
 | PATCH | `/orders/:id` | Nhận `editOrderSchema` gồm version, toàn bộ seatIds, concessions và contact tùy chọn. Bỏ contact để giữ thông tin cũ. Không cho đổi suất |
 | DELETE | `/orders/:id?version=2` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
-| POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry |
+| POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry. Response có thể kèm `qr` (null khi provider không trả) |
 
 ### Sửa và hủy đơn (#149)
 

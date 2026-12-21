@@ -37,7 +37,7 @@ export function CheckoutReturnPage() {
       </h1>
       <p className="max-w-md text-sm leading-6 text-muted-foreground">
         The payment result is confirmed only by our server. If you just paid, your booking status
-        updates as soon as the transaction is verified — it is never read from this redirect.
+        updates as soon as the transaction is verified. It is never read from this redirect.
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
         {isCustomer ? (

@@ -99,10 +99,8 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'Now Showing' }, { timeout: 3000 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
-    expect(
-      screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
+    expect(screen.getByText(/CVA\. All rights reserved\./)).toBeInTheDocument();
   });
 
   it('renders the public cinema listing page at /cinemas even when signed in as staff', async () => {
@@ -207,7 +205,7 @@ describe('routes', () => {
         await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 5000 }),
       ).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+      expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
     },
   );
 
@@ -215,14 +213,14 @@ describe('routes', () => {
     renderAt('/forgot-password');
 
     expect(await screen.findByRole('heading', { name: 'Forgot password' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('renders the verify-email page inside the public layout', async () => {
     renderAt('/verify-email?email=a@b.c');
 
     expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('lazy loads the movie detail page at /movies/:slug', async () => {
@@ -339,7 +337,7 @@ describe('routes', () => {
       await screen.findByRole('heading', { name: 'Review your bill' }, { timeout: 3000 }),
     ).toBeInTheDocument();
     expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('lazy loads the movies page at /movies', async () => {
@@ -965,7 +963,7 @@ describe('routes', () => {
       const status = await screen.findByRole('status', { name: 'Loading account' });
       expect(status).toHaveAttribute('aria-busy', 'true');
       expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'CVA' })).toBeInTheDocument();
     },
   );
 
@@ -1060,7 +1058,7 @@ describe('routes', () => {
     renderAt('/nope/deeper');
 
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('renders the error page when a route throws', () => {

@@ -68,6 +68,7 @@ export class OrderPaymentService {
       paymentId: payment.paymentId,
       checkoutUrl: payment.checkoutUrl,
       paymentExpiresAt: target.paymentExpiresAt,
+      qr: payment.qr,
     };
   }
 

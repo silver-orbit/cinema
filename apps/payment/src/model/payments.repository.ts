@@ -1,4 +1,5 @@
 import type { PaymentStatus } from '@repo/backend';
+import { paymentQrSchema } from '@repo/contracts';
 import type { Db } from '@repo/backend/database';
 
 import { ProviderOrderCodeCollisionException } from '../payments.errors';
@@ -19,6 +20,7 @@ type PaymentRow = {
   provider_order_code: string | null;
   provider_ref: string | null;
   checkout_url: string | null;
+  qr: unknown;
   status: PaymentStatus;
   expires_at: Date;
   created_at: Date;
@@ -33,6 +35,7 @@ const PAYMENT_COLUMNS: (keyof PaymentRow)[] = [
   'provider_order_code',
   'provider_ref',
   'checkout_url',
+  'qr',
   'status',
   'expires_at',
   'created_at',
@@ -148,6 +151,7 @@ export class PaymentsRepository {
         checkout_url: params.checkoutUrl,
         status: params.status,
         updated_at: params.updatedAt,
+        ...(params.qr === undefined ? {} : { qr: JSON.stringify(params.qr) }),
       })
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
@@ -180,11 +184,18 @@ function toPayment(row: PaymentRow): Payment {
     providerOrderCode: row.provider_order_code,
     providerRef: row.provider_ref,
     checkoutUrl: row.checkout_url,
+    qr: parseQr(row.qr),
     status: row.status,
     expiresAt: row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseQr(raw: unknown): Payment['qr'] {
+  const candidate: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  const parsed = paymentQrSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : null;
 }
 
 function isPgUniqueViolation(

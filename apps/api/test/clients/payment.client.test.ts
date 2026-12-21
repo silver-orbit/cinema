@@ -59,6 +59,17 @@ describe('PaymentClient', () => {
               paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
               status,
               checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+              qr:
+                status === 'pending'
+                  ? {
+                      format: 'url',
+                      data: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+                      bankBin: null,
+                      accountNumber: null,
+                      accountName: null,
+                      transferNote: null,
+                    }
+                  : null,
             },
             message: 'OK',
             timestamp: '2026-12-19T10:00:00.000Z',
@@ -98,6 +109,14 @@ describe('PaymentClient', () => {
         paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
         status: 'pending',
         checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+        qr: {
+          format: 'url',
+          data: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+          bankBin: null,
+          accountNumber: null,
+          accountName: null,
+          transferNote: null,
+        },
       });
     },
   );

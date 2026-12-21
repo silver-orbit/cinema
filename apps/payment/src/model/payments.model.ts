@@ -1,4 +1,5 @@
 import type { PaymentStatus } from '@repo/backend';
+import type { PaymentQr } from '@repo/contracts';
 
 export const PAYMENT_PROVIDERS = ['payos', 'mock'] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
@@ -11,6 +12,7 @@ export type Payment = {
   providerOrderCode: string | null;
   providerRef: string | null;
   checkoutUrl: string | null;
+  qr: PaymentQr | null;
   status: PaymentStatus;
   expiresAt: Date;
   createdAt: Date;
@@ -37,6 +39,8 @@ export type AttachProviderLinkParams = {
   checkoutUrl: string;
   status: PaymentStatus;
   updatedAt: Date;
+  // Absent means the provider returned no QR on this call; keep the stored one.
+  qr?: PaymentQr;
 };
 
 export type UpdatePaymentStatusParams = {

@@ -164,18 +164,17 @@ export function getCheckoutHeading(phase: CheckoutPhase): { title: string; subti
     case 'pending':
       return {
         title: 'Review your bill',
-        subtitle: 'Check your seats, concessions, and total before continuing to PayOS.',
+        subtitle: 'Check your seats, concessions, and total before paying.',
       };
     case 'pending_payment_active':
       return {
         title: 'Complete your payment',
-        subtitle:
-          'Your order is locked for payment. Continue to PayOS before the payment link expires.',
+        subtitle: 'Your order is locked for payment. Complete the payment before the link expires.',
       };
     case 'pending_payment_reconciling':
       return {
         title: 'Verifying your payment',
-        subtitle: 'The payment link has expired while we check for a completed PayOS transaction.',
+        subtitle: 'The payment link has expired while we check for a completed transaction.',
       };
     case 'paid':
       return {

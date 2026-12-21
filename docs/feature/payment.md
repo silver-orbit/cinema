@@ -12,7 +12,7 @@ API chính gọi `POST /api/v1/payments` sau khi xác nhận hóa đơn. Payment
 | `amount` | Số nguyên từ 1 đến 2.000.000.000 VND |
 | `expiresAt` | Hạn link theo ISO 8601 có múi giờ. Không cộng phút đối soát |
 
-Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status` và `checkoutUrl`.
+Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status`, `checkoutUrl` và `qr` (`null` khi provider không trả QR; `format` `vietqr` = chuỗi EMV chuyển khoản kèm `bankBin`/`accountNumber`/`accountName`/`transferNote`, `url` = link mở trang thanh toán). QR chỉ trả khi tạo link; lookup GET không có nên bản ghi cũ giữ nguyên QR đã lưu.
 
 | Lỗi | Kiểm tra |
 | --- | --- |

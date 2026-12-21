@@ -52,7 +52,33 @@ describe('PaymentsService', () => {
       providerRef: `fake_${repository.payments[0]?.providerOrderCode}`,
       checkoutUrl: first.checkoutUrl,
       status: 'pending',
+      qr: null,
     });
+  });
+
+  it('returns the stored qr when reusing an active payment link', async () => {
+    const repository = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const qr = {
+      format: 'url' as const,
+      data: 'https://example.org/qr-page',
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    };
+    const originalCreate = gateway.createLink.bind(gateway);
+    gateway.createLink = async (input) => ({ ...(await originalCreate(input)), qr });
+    const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+    const orderId = randomUUID();
+    const expiresAt = '2026-12-17T03:15:00.000Z';
+
+    const first = await service.createCheckout({ orderId, amount: 150_000, expiresAt });
+    const second = await service.createCheckout({ orderId, amount: 150_000, expiresAt });
+
+    expect(first.qr).toEqual(qr);
+    // The reuse path serves the stored qr without another provider call.
+    expect(second.qr).toEqual(qr);
   });
 
   it('rejects duplicate orderId when requested amount differs', async () => {
@@ -140,6 +166,7 @@ describe('PaymentsService', () => {
       paymentId: repository.payments[0]?.id,
       status: 'pending',
       checkoutUrl: `https://example.org/remote_${stableCode}`,
+      qr: null,
     });
   });
 
@@ -156,6 +183,7 @@ describe('PaymentsService', () => {
         providerRef: null,
         checkoutUrl: null,
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T03:15:00.000Z'),
         createdAt: new Date('2026-12-17T02:58:00.000Z'),
         updatedAt: new Date('2026-12-17T02:58:00.000Z'),
@@ -253,6 +281,7 @@ describe('PaymentsService', () => {
         providerRef: 'remote_saved_ref',
         checkoutUrl: 'https://example.org/remote_saved_ref',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -299,6 +328,7 @@ describe('PaymentsService', () => {
         providerRef: 'remote_old_1',
         checkoutUrl: 'https://example.org/remote_old_1',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -425,6 +455,7 @@ describe('PaymentsService', () => {
           providerRef: 'remote_paid_1',
           checkoutUrl: 'https://example.org/remote_paid_1',
           status: 'pending',
+          qr: null,
           expiresAt: new Date('2026-12-17T02:55:00.000Z'),
           createdAt: new Date('2026-12-17T02:40:00.000Z'),
           updatedAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -505,6 +536,7 @@ describe('PaymentsService', () => {
         providerRef: null,
         checkoutUrl: null,
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),

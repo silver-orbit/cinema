@@ -1,3 +1,4 @@
+import { paymentQrSchema } from '@repo/contracts';
 import { z } from 'zod';
 
 export const PAYMENT_STATUSES = ['pending', 'succeeded', 'failed', 'expired'] as const;
@@ -24,5 +25,7 @@ export const createPaymentDtoSchema = z.object({
   paymentId: z.uuid(),
   status: z.enum(PAYMENT_STATUSES),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
+  // nullish so an older payment deploy without qr still parses.
+  qr: paymentQrSchema.nullish(),
 });
 export type CreatePaymentDto = z.infer<typeof createPaymentDtoSchema>;

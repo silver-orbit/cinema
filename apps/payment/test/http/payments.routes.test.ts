@@ -70,7 +70,7 @@ describe('POST /api/v1/payments', () => {
     const parsed = successEnvelopeSchema.parse(res.body);
     expect(parsed.data.status).toBe('pending');
     expect(parsed.data.checkoutUrl).toMatch(/^https:\/\/example\.org\/fake_/);
-    expect(Object.keys(parsed.data).sort()).toEqual(['checkoutUrl', 'paymentId', 'status']);
+    expect(Object.keys(parsed.data).sort()).toEqual(['checkoutUrl', 'paymentId', 'qr', 'status']);
   });
 
   it('returns 400 VALIDATION for invalid orderId, non-integer VND amount, or bad expiresAt', async () => {

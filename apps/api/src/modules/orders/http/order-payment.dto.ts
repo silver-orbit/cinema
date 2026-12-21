@@ -1,6 +1,6 @@
 import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
-import { confirmOrderPaymentSchema, orderPaymentSchema } from '@repo/contracts';
+import { confirmOrderPaymentSchema, orderPaymentSchema, type OrderPayment } from '@repo/contracts';
 
 export { confirmOrderPaymentSchema };
 
@@ -14,6 +14,7 @@ export function toOrderPaymentDto(result: {
   paymentId: string;
   checkoutUrl: string;
   paymentExpiresAt: Date;
+  qr: OrderPayment['qr'];
 }) {
   return orderPaymentSchema.parse({
     ...result,

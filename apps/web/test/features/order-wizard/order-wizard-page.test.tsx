@@ -300,7 +300,7 @@ async function renderLoaded(
   state?: Record<string, unknown>,
 ) {
   renderPage(undefined, { seatIds, ...state });
-  await screen.findByText('Concessions');
+  await screen.findByText('Add concessions');
   await screen.findByText('Popcorn Large');
 }
 

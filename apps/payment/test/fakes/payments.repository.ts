@@ -82,6 +82,7 @@ export function createFakePaymentsRepository(
         providerOrderCode: input.providerOrderCode,
         providerRef: null,
         checkoutUrl: null,
+        qr: null,
         status: 'pending',
         expiresAt: new Date(input.expiresAt),
         createdAt: new Date(input.now),
@@ -104,6 +105,7 @@ export function createFakePaymentsRepository(
 
       target.providerRef = params.providerRef;
       target.checkoutUrl = params.checkoutUrl;
+      if (params.qr !== undefined) target.qr = params.qr;
       target.status = params.status;
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);

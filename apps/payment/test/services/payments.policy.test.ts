@@ -12,6 +12,7 @@ const row: Payment = {
   providerRef: null,
   checkoutUrl: null,
   status: 'pending',
+  qr: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
   expiresAt: new Date(1000),

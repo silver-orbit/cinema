@@ -12,6 +12,7 @@ import {
   useGetOrderCheckout,
 } from '@/api/generated/endpoints/orders/orders';
 import { ErrorCode } from '@/api/generated/model';
+import type { OrderPaymentResponseDataQr } from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -114,6 +115,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const cancelMutation = useCancelPendingOrder();
 
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [paymentLink, setPaymentLink] = useState<{
+    qr: NonNullable<OrderPaymentResponseDataQr>;
+    checkoutUrl: string;
+  } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -277,6 +282,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       await queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
       // Remembered so the PayOS return/cancel landing can find this order again.
       rememberPaymentOrder(orderId);
+      if (response.data.qr) {
+        setPaymentLink({ qr: response.data.qr, checkoutUrl: response.data.checkoutUrl });
+        return;
+      }
       const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
       if (!redirected) {
         setActionError('Received an invalid payment link from the server. Please try again.');
@@ -473,7 +482,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       {query.isError && checkout && (
         <Alert variant="warning">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>Connection problem — showing the last status we received</AlertTitle>
+          <AlertTitle>Connection problem. Showing the last status we received</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>{getErrorMessage(query.error)}</span>
             <Button
@@ -511,6 +520,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
           isMutating={isMutating}
           isFetching={query.isFetching}
           confirmLocked={isConfirmLocked}
+          paymentLink={paymentLink}
           onConfirmOrContinue={() => void handleConfirmOrContinuePayment()}
           onRequestCancel={() => setCancelOpen(true)}
           onRefreshStatus={() => {

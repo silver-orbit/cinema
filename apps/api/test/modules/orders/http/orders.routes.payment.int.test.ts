@@ -70,6 +70,14 @@ beforeAll(async () => {
         paymentId: link.paymentId,
         status: 'pending',
         checkoutUrl: link.checkoutUrl,
+        qr: {
+          format: 'url',
+          data: link.checkoutUrl,
+          bankBin: null,
+          accountNumber: null,
+          accountName: null,
+          transferNote: null,
+        },
       },
       message: 'OK',
       timestamp: new Date().toISOString(),
@@ -209,6 +217,14 @@ describe('POST /orders/:id/payment', () => {
     const res = await postAsGuest(id, { version: 1 }).expect(200);
     expect(res.headers['cache-control']).toBe('no-store');
     const data = orderPaymentSchema.parse(res.body.data);
+    expect(data.qr).toEqual({
+      format: 'url',
+      data: data.checkoutUrl,
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    });
 
     const row = await db('orders').where({ id }).first<{
       status: string;

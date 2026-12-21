@@ -204,7 +204,7 @@ describe('CheckoutPage', () => {
     );
 
     // First confirm hits 409 conflict → reloads latest bill (v2, 230.000 ₫).
-    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay/ }));
     expect(
       await screen.findByText(/This order was updated elsewhere\. Reloading your latest bill\./),
     ).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe('CheckoutPage', () => {
     );
 
     // Rapid double-click on Confirm sends only ONE POST /orders/:id/payment with version 2.
-    const confirmButton = screen.getByRole('button', { name: /Confirm & pay with PayOS/ });
+    const confirmButton = screen.getByRole('button', { name: /Confirm & pay/ });
     fireEvent.click(confirmButton);
     fireEvent.click(confirmButton);
     await waitFor(() => {
@@ -311,8 +311,8 @@ describe('CheckoutPage', () => {
     expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
     expect(screen.getByText('Payment link expires in')).toBeInTheDocument();
 
-    // Before paymentExpiresAt: Continue to PayOS reuses the active link.
-    fireEvent.click(screen.getByRole('button', { name: /Continue to PayOS/ }));
+    // Before paymentExpiresAt: Continue to payment reuses the active link.
+    fireEvent.click(screen.getByRole('button', { name: /Continue to payment/ }));
     await waitFor(() => {
       expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/reused_link');
     });
@@ -320,7 +320,7 @@ describe('CheckoutPage', () => {
 
     const callsBeforeBoundary = getCalls;
 
-    // Cross paymentExpiresAt -> switches into reconciliation minute, removes Continue to PayOS, refetches once.
+    // Cross paymentExpiresAt -> switches into reconciliation minute, removes Continue to payment, refetches once.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_100);
     });
@@ -328,7 +328,7 @@ describe('CheckoutPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Verifying your payment' }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Continue to PayOS/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
     expect(screen.getByText('Verification ends in')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Check status now/ })).toBeInTheDocument();
@@ -495,12 +495,12 @@ describe('CheckoutPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay/ }));
     expect(
       await screen.findByText('The service is temporarily unavailable. Please try again later.'),
     ).toBeInTheDocument();
     // Button stays enabled for safe retry.
-    expect(screen.getByRole('button', { name: /Confirm & pay with PayOS/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Confirm & pay/ })).toBeEnabled();
   });
 
   it('never marks an order paid from PayOS return/cancel URL params and only shows paid after server confirms', async () => {
@@ -530,9 +530,7 @@ describe('CheckoutPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Complete your payment' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Returned from PayOS — awaiting server confirmation'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Returned from the payment page')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Payment confirmed' })).not.toBeInTheDocument();
     expect(screen.queryByText('Booking confirmed')).not.toBeInTheDocument();
 
@@ -546,8 +544,10 @@ describe('CheckoutPage', () => {
     // 2. PayOS cancel URL while server still returns pending_payment -> shows cancel notice and allows continuing.
     serverBill = awaitingBill;
     renderCheckout(`/checkout/${ORDER_ID}?code=00&status=CANCELLED&cancel=true`);
-    expect(await screen.findByText('Payment was not completed on PayOS')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Continue to PayOS/ })).toBeEnabled();
+    expect(
+      await screen.findByText('Payment was not completed on the payment page'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue to payment/ })).toBeEnabled();
   });
 
   it('reloads the updated bill on 409 ORDER.PRICE_CHANGED, shows the new total, and confirms with the new version', async () => {
@@ -668,12 +668,12 @@ describe('CheckoutPage', () => {
     expect(deleteUrls).toEqual([`/api/v1/orders/${ORDER_ID}?version=1`]);
 
     // 2. Confirm with v1 hits 409 ORDER.PRICE_CHANGED. First reload fails with 503 -> confirm stays locked & Retry is offered.
-    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay with PayOS/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & pay/ }));
     expect(
       await screen.findByText(/Prices changed since this bill was created/),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText('Connection problem — showing the last status we received'),
+      await screen.findByText('Connection problem. Showing the last status we received'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reload bill to continue/ })).toBeDisabled();
     expect(paymentBodies).toEqual([{ version: 1 }]);
@@ -688,8 +688,8 @@ describe('CheckoutPage', () => {
     expect(assignSpy).not.toHaveBeenCalled();
     expect(paymentBodies).toEqual([{ version: 1 }]);
 
-    // 4. Customer reviews updated bill and explicitly confirms again -> sends version: 2 -> opens PayOS.
-    const unlockedConfirm = screen.getByRole('button', { name: /Confirm & pay with PayOS/ });
+    // 4. Customer reviews updated bill and explicitly confirms again -> sends version: 2 -> opens the payment page.
+    const unlockedConfirm = screen.getByRole('button', { name: /Confirm & pay/ });
     expect(unlockedConfirm).toBeEnabled();
     fireEvent.click(unlockedConfirm);
     await waitFor(() => {
@@ -698,7 +698,7 @@ describe('CheckoutPage', () => {
     expect(paymentBodies).toEqual([{ version: 1 }, { version: 2 }]);
   });
 
-  it('remembers the order before redirecting to PayOS', async () => {
+  it('remembers the order before redirecting to the payment page', async () => {
     const pending = makeCheckout({ status: 'pending', version: 1 });
     const awaiting = makeCheckout({
       status: 'pending_payment',
@@ -734,7 +734,7 @@ describe('CheckoutPage', () => {
     const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
 
     renderCheckout();
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay with PayOS/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay/ }));
     await waitFor(() => {
       expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/fake_1');
     });
@@ -810,7 +810,7 @@ describe('CheckoutPage', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(
-      await screen.findByText('Connection problem — showing the last status we received'),
+      await screen.findByText('Connection problem. Showing the last status we received'),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
     expect(screen.getByText('Stellar Odyssey')).toBeInTheDocument();
@@ -821,7 +821,7 @@ describe('CheckoutPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => {
       expect(
-        screen.queryByText('Connection problem — showing the last status we received'),
+        screen.queryByText('Connection problem. Showing the last status we received'),
       ).not.toBeInTheDocument();
     });
     expect(screen.getByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
@@ -843,7 +843,7 @@ describe('CheckoutPage', () => {
 
     renderCheckout();
     expect(
-      await screen.findByText('Payment confirmed — preparing your tickets'),
+      await screen.findByText('Payment confirmed. Preparing your tickets'),
     ).toBeInTheDocument();
 
     // The slow notice appears on the first tick after the 12th poll.
@@ -894,5 +894,112 @@ describe('CheckoutPage', () => {
     renderCheckout();
     expect(await screen.findByText('Booking confirmed')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'View tickets' })).not.toBeInTheDocument();
+  });
+
+  it('shows the QR panel without redirecting when confirm returns a qr payload', async () => {
+    const bill = makeCheckout();
+    const pendingPayment = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    });
+    const qr = {
+      format: 'vietqr',
+      data: '0002010102123857EMV',
+      bankBin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      transferNote: 'DH7890123',
+    };
+    let confirmed = false;
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          confirmed = true;
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                paymentId: '0194f0c2-8a11-7000-8000-abcdef123456',
+                checkoutUrl: 'https://pay.example/p1',
+                paymentExpiresAt: pendingPayment.paymentExpiresAt,
+                qr,
+              },
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(confirmed ? pendingPayment : bill));
+      }),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay/ }));
+
+    expect(await screen.findByAltText('Payment QR code')).toBeInTheDocument();
+    expect(assignSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('CVA CINEMA')).toBeInTheDocument();
+    expect(screen.getByText('1234567890')).toBeInTheDocument();
+    expect(screen.getByText('DH7890123')).toBeInTheDocument();
+    // The panel's "Open payment page" replaces the Continue button while the QR is shown.
+    expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Your booking is confirmed automatically once the payment arrives.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open payment page' })).toHaveAttribute(
+      'href',
+      'https://pay.example/p1',
+    );
+    // Checkout copy stays provider-neutral.
+    expect(screen.queryByText(/PayOS/)).not.toBeInTheDocument();
+  });
+
+  it('shows the QR again after reloading a pending_payment order via continue', async () => {
+    const pendingPayment = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    });
+    const qr = {
+      format: 'url',
+      data: 'https://pay.example/p2',
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    };
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                paymentId: '0194f0c2-8a11-7000-8000-abcdef123457',
+                checkoutUrl: 'https://pay.example/p2',
+                paymentExpiresAt: pendingPayment.paymentExpiresAt,
+                qr,
+              },
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(pendingPayment));
+      }),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: /Continue to payment/ }));
+
+    expect(await screen.findByAltText('Payment QR code')).toBeInTheDocument();
+    expect(screen.getByText('Scan with your phone to open the payment page')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
+    expect(assignSpy).not.toHaveBeenCalled();
   });
 });

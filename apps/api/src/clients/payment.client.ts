@@ -42,7 +42,12 @@ export class PaymentClient implements OrderPayments {
       });
       if (payment.status === 'expired') return { status: 'expired' };
       if (payment.status !== 'pending') return { status: 'unavailable' };
-      return { status: 'pending', paymentId: payment.paymentId, checkoutUrl: payment.checkoutUrl };
+      return {
+        status: 'pending',
+        paymentId: payment.paymentId,
+        checkoutUrl: payment.checkoutUrl,
+        qr: payment.qr ?? null,
+      };
     } catch (error) {
       if (error instanceof ServiceCallException) {
         switch (error.body.code) {

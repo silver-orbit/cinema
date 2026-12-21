@@ -131,6 +131,49 @@ describe('payments PostgreSQL integration', () => {
     expect(persisted?.providerRef).toBe(`fake_${referenceFor(timeoutOrderId, 0)}`);
   });
 
+  it('keeps the stored qr when a later attachProviderLink provides none', async () => {
+    const repository = new PaymentsRepository(db);
+    const orderId = randomUUID();
+    const qr = {
+      format: 'vietqr' as const,
+      data: '0002010102123857EMV',
+      bankBin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      transferNote: 'DH7890123',
+    };
+
+    const { payment } = await repository.createOrFindActive({
+      orderId,
+      amount: 150_000,
+      provider: 'mock',
+      providerOrderCode: referenceFor(orderId, 0),
+      expiresAt: new Date(futureIso(15)),
+      now: new Date(),
+    });
+
+    const attached = await repository.attachProviderLink({
+      id: payment.id,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/first_url',
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(attached?.qr).toEqual(qr);
+
+    // A lookup-path attach without qr must not wipe the stored payload.
+    const reattached = await repository.attachProviderLink({
+      id: payment.id,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/lookup_url',
+      status: 'pending',
+      updatedAt: new Date(),
+    });
+    expect(reattached?.checkoutUrl).toBe('https://example.org/lookup_url');
+    expect(reattached?.qr).toEqual(qr);
+  });
+
   it('prevents a late attachProviderLink(pending) from overwriting a concurrent succeeded update', async () => {
     const repository = new PaymentsRepository(db);
     const orderId = randomUUID();

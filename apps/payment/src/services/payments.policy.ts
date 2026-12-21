@@ -1,4 +1,5 @@
 import type { CreatePaymentDto, PaymentStatus } from '@repo/backend';
+import type { PaymentQr } from '@repo/contracts';
 import type { Payment } from '../model/payments.model';
 import type { GatewayLink } from './payments.ports';
 
@@ -6,7 +7,9 @@ type Write =
   | { kind: 'attach'; link: GatewayLink; status: PaymentStatus }
   | { kind: 'status'; status: 'failed' | 'expired' };
 type Outcome =
-  { kind: 'return'; url: string } | { kind: 'next' } | { kind: 'error'; reason: Failure };
+  | { kind: 'return'; url: string; qr: PaymentQr | null }
+  | { kind: 'next' }
+  | { kind: 'error'; reason: Failure };
 export type Decision = { write?: Write; outcome: Outcome };
 export type Failure =
   | 'order_code_mismatch'
@@ -27,7 +30,12 @@ export function reusable(payment: Payment, now: Date): CreatePaymentDto | null {
     payment.status === 'succeeded' ||
     (payment.status === 'pending' && payment.providerRef !== null && payment.expiresAt > now)
   ) {
-    return { paymentId: payment.id, status: payment.status, checkoutUrl: payment.checkoutUrl };
+    return {
+      paymentId: payment.id,
+      status: payment.status,
+      checkoutUrl: payment.checkoutUrl,
+      qr: payment.qr,
+    };
   }
   return null;
 }
@@ -52,7 +60,7 @@ export function reconcile(
   if (state === 'paid' || (state === 'pending' && (source === 'create' || !expired))) {
     return {
       write: { kind: 'attach', link, status: state === 'paid' ? 'succeeded' : 'pending' },
-      outcome: { kind: 'return', url: link.checkoutUrl },
+      outcome: { kind: 'return', url: link.checkoutUrl, qr: link.qr ?? payment.qr },
     };
   }
   if (state === 'failed' || state === 'expired') {

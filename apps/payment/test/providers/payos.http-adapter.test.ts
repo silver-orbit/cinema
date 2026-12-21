@@ -293,6 +293,38 @@ describe('PayOS adapter over HTTP', () => {
     expect(JSON.stringify(err)).not.toContain('secret');
     expect(err).not.toHaveProperty('cause');
   });
+  it('maps VietQR fields from the create response into a qr payload', async () => {
+    const qrFields = {
+      qrCode:
+        '00020101021238570010A0000007270127000697042201131234567890208QRIBFTTA530370454061500005802VN6304AAAA',
+      bin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      description: 'DH7890123',
+    };
+    const adapter = await local((_, res) =>
+      res.end(JSON.stringify(signedSuccessEnvelope({ ...data, ...qrFields }))),
+    );
+    const link = await adapter.createLink(input);
+    expect(link.qr).toEqual({
+      format: 'vietqr',
+      data: qrFields.qrCode,
+      bankBin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      transferNote: 'DH7890123',
+    });
+  });
+
+  it('returns no qr when the create response lacks qrCode or on lookup', async () => {
+    const adapter = await local((_, res) =>
+      res.end(JSON.stringify(signedSuccessEnvelope({ ...data, id: 'lookup-id' }))),
+    );
+    expect((await adapter.createLink(input)).qr).toBeUndefined();
+    // GET lookups never carry bank details even if the provider echoes them.
+    expect((await adapter.findLink(input.reference))?.qr).toBeUndefined();
+  });
+
   it('bounds the request and strips the underlying Axios error', async () => {
     const adapter = await local(() => {}, 100);
     await expect(adapter.createLink(input)).rejects.toMatchObject({ kind: 'timeout', meta: {} });
