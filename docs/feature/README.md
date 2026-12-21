@@ -76,18 +76,19 @@ sequenceDiagram
   Web->>API: Tạo đơn và giữ ghế sau khi chọn bắp nước
   API-->>Web: Hóa đơn và hạn giữ
   Web->>API: Xác nhận hóa đơn
-  API->>Payment: Tạo thanh toán bằng API key và HMAC
-  Payment->>API: Webhook payment.succeeded có chữ ký HMAC
-  API->>API: Đánh dấu đơn paid và phát vé
+  API->>Payment: Tạo thanh toán bằng token Ed25519
+  Payment->>API: Callback đã ký về giao dịch thành công
+  API->>API: Ghi paid, phát vé và lưu yêu cầu gửi email
+  API-->>Payment: ACK sau commit
   API->>Notify: Yêu cầu gửi vé bằng token Ed25519
   Notify-->>Customer: Email vé có QR
 ```
 
-Xem [hợp đồng gọi giữa các dịch vụ](../architecture/api-contract.md#gọi-giữa-các-dịch-vụ).
+Xem [contract thanh toán và phát vé](ticket-delivery.md) và [hợp đồng gọi giữa các dịch vụ](../architecture/api-contract.md#gọi-giữa-các-dịch-vụ).
 
 ## Đặt vé cho khách vãng lai (thiết kế)
 
 - Đơn gắn với tài khoản hoặc hash phiên guest. Lưu họ tên và email nhận vé. Mã đặt chỗ không cấp quyền truy cập đơn.
 - Mã đặt chỗ gồm 10 ký tự base32 ngẫu nhiên, bỏ các ký tự dễ nhầm (`0`/`O`, `1`/`I`).
-- Để tra cứu hoặc hủy vé, cần xác minh quyền truy cập email đặt vé. Mã có thể lộ qua vé hoặc ảnh chụp. Cả hai thao tác giới hạn lượt theo IP và theo mã.
+- Tra cứu lại bằng email và OTP, giới hạn lượt theo IP và email. Mã đặt chỗ chỉ để lọc. Quyền tra cứu không cấp quyền hủy.
 - Trước khi gửi đơn, guest gọi `POST /api/v1/orders/guest-session` để nhận cookie. [Tạo đơn](orders.md#tạo-đơn-148) áp dụng giới hạn theo cả IP và chủ đơn.

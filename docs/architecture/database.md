@@ -68,7 +68,21 @@ erDiagram
     showtimes ||--o{ order_seats : "showtime_id + layout_id"
     orders ||--o{ order_concessions : order_id
     concessions ||--o{ order_concessions : concession_id
+    order_seats ||--o{ tickets : "order_id + seat_id"
+    orders ||--o{ ticket_email_requests : order_id
 ```
+
+### Vé và kết quả thanh toán
+
+[Migration Core](../../apps/api/src/db/migrations/20261222000100_booking_delivery.ts) bổ sung index lịch sử guest theo `(contact_email, created_at DESC, id DESC)` cho dòng có hash phiên guest. Email được chuẩn hóa giống lúc tạo đơn. Dữ liệu mới dùng UUID và timestamptz. Dấu `?` biểu thị cột nullable.
+
+| Bảng | Dữ liệu và ràng buộc |
+|---|---|
+| `tickets` | id, order_id, seat_id, ordinal 1–4, ticket_code unique, issued_at. FK ghép tới dòng ghế và unique trên (order_id, seat_id, ordinal). Service kiểm tra đủ số vé theo sức chứa snapshot |
+| `payment_events` | event_id PK, payment_id, order_id, fingerprint SHA-256, status, amount, currency, occurred_at, received_at, processed_at, outcome, reason?. Hai partial unique riêng theo đơn và payment khi applied. Không ép FK trên ID đầu vào để lưu được khoản chưa khớp. Index theo đơn, payment và các dòng review |
+| `ticket_email_requests` | id, order_id FK, kind initial/resend, idempotency_key unique, status, attempts, next_attempt_at, lease_until?, notification_message_id?, accepted_at?, last_error?, created_at. Unique một yêu cầu initial mỗi đơn. Index theo đơn và hạn gửi của dòng pending |
+
+Khi nâng cấp, không phát vé hay gửi thư cho các đơn cũ. `down()` chỉ chạy khi cả ba bảng mới trống. Cần tính thời gian tạo index trên orders khi triển khai. Không xóa lịch sử để ép rollback.
 
 ## Schema payment
 
@@ -76,12 +90,18 @@ Migration `20261221000000_scope_payment_references` chuyển mã giao dịch san
 
 Migration lấy khóa độc quyền và viết lại bảng. Chạy trong thời gian bảo trì khi có nhiều dữ liệu. Chỉ rollback về image cũ khi dữ liệu vẫn tương thích PayOS và không có giao dịch mock. `down()` từ chối mã vượt miền bigint, mã mất định dạng khi chuyển kiểu, ref dài hơn 100 ký tự hoặc giá trị trùng xuyên provider. Không xóa dữ liệu để ép rollback.
 
-`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
+[Migration sự kiện](../../apps/payment/src/db/migrations/20261221232000_expand_provider_events.ts) giữ PK text của provider_events. Dòng mới dùng UUID v4 làm eventId. Khóa unique (provider, provider_event_id) chống lặp đầu vào. ID cũ giữ nguyên, fingerprint chưa biết để null, sự kiện cũ không xếp gửi. Chỉ downgrade nếu bảng trống. Migration khóa và cập nhật bảng cũ trong transaction.
+
+- Dữ liệu đối chiếu gồm provider, payload, received_at, event_state, fingerprint?, provider_order_code?, provider_ref?, transaction_ref?, payment_id?, order_id? (FK ghép cùng provider để không ghép nhầm đơn khi đã khớp payment), amount?, currency?, occurred_at?, reconciliation_status, reconciliation_reason?, next_payment_status?. Lưu số lần xung đột và dấu vết xung đột gần nhất.
+- Chuyển tiếp dùng relay_status, relay_attempts, next_attempt_at, lease_until?, relayed_at?, relay_outcome?, last_error? và updated_at. Index theo payment, mã đơn provider, trạng thái đối soát và hạn chuyển tiếp. Xem [quy tắc retry và dữ liệu callback](../feature/ticket-delivery.md).
+- Nét đứt là liên kết logic giữa các service qua REST. Mỗi service chỉ truy vấn schema của mình.
 
 ```mermaid
 erDiagram
     orders ||..o{ payments : order_id
-    provider_events
+    payments o|--o{ provider_events : payment_id
+    provider_events ||..o| payment_events : eventId
+    ticket_email_requests ||..o| outbox_messages : idempotencyKey
 ```
 
 Xem [đơn hàng](../feature/orders.md), [rạp, phòng và sản phẩm](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
@@ -193,7 +213,7 @@ Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(s
 
 ### Gửi mail (đề xuất)
 
-`api` không có outbox riêng. `api` gọi `POST /emails` của `notification` (token dịch vụ Ed25519, có timeout), `notification` lưu vào bảng `outbox_messages` có sẵn từ #8 rồi gửi ngay.
+Với OTP tài khoản, `api` gọi `POST /emails` của `notification` (token dịch vụ Ed25519, có timeout), `notification` lưu vào bảng `outbox_messages` có sẵn từ #8 rồi gửi ngay.
 - `notification` nhận được request là coi như đã nhận việc; gửi lỗi thì job của `notification` gửi lại.
 - `notification` đang ngủ hoặc timeout: `api` vẫn trả thành công cho đăng ký, ghi log lỗi; người dùng bấm "gửi lại mã".
 - Request có `idempotencyKey` để gọi lại không gửi trùng.

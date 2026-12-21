@@ -28,7 +28,7 @@ Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`
 
 ## Dữ liệu và retry
 
-Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. Mỗi lần thử có `provider_order_code` duy nhất trong phạm vi provider. PayOS dùng 13 chữ số sinh từ orderId và số lần thử. Mock dùng chuỗi có tiền tố `mock-`. Khi tiếp tục một giao dịch pending, luôn tra cứu lại provider dù DB đã có `checkout_url`. Nếu kết quả chưa rõ hoặc đã nhận một phần tiền, giữ `provider_ref` đã xác minh và đặt URL về null. Với PayOS, nếu timeout trước khi lưu kết quả, retry cùng orderId để dịch vụ tra `GET /v2/payment-requests/{orderCode}` trước khi tạo link mới. Bảng `provider_events` dành cho sự kiện từ cổng thanh toán, khóa theo ID sự kiện.
+Dịch vụ ghi giao dịch pending vào `payments` trước khi gọi gateway. Mỗi lần thử có `provider_order_code` duy nhất trong phạm vi provider. PayOS dùng 13 chữ số sinh từ orderId và số lần thử. Mock dùng chuỗi có tiền tố `mock-`. Khi tiếp tục một giao dịch pending, luôn tra cứu lại provider dù DB đã có `checkout_url`. Nếu kết quả chưa rõ hoặc đã nhận một phần tiền, giữ `provider_ref` đã xác minh và đặt URL về null. Với PayOS, nếu timeout trước khi lưu kết quả, retry cùng orderId để dịch vụ tra `GET /v2/payment-requests/{orderCode}` trước khi tạo link mới. Bảng `provider_events` phân biệt ID sự kiện theo provider. Xem [contract chuyển kết quả](ticket-delivery.md).
 
 | Kết quả tra cứu | Hành vi |
 | --- | --- |

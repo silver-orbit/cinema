@@ -144,3 +144,11 @@ Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho
 `orderPaymentSchema` có thể trả thêm `checkoutExpiresAt` khi link hết hạn sớm. Web kiểm tra cả mốc này và `paymentExpiresAt` trước khi mở link. Hạn giữ ghế vẫn lấy từ `expiresAt` của hóa đơn.
 
 [Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. Cả tạo và sửa đơn dùng `countPortions(concessions)` để kiểm tra tổng số phần không vượt `MAX_ORDER_PORTIONS` (20), độc lập với số ghế. Mỗi combo tính một phần. `orderReceiptSchema` và kiểu `OrderReceipt` mô tả kết quả tạo đơn. Email được trim và chuyển thành chữ thường. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.
+
+### Vé và tra cứu đơn
+
+[Schema vé](src/tickets.ts) dùng cho [contract nhận vé](../../docs/feature/ticket-delivery.md). Các schema mới chưa thay đổi response checkout đang chạy.
+
+- `ticketSchema` kiểm tra ordinal, mã 16 ký tự và QR cùng vé. `orderTicketsSchema` là bộ vé ở kết quả checkout. `ticketAccessSchema` cho biết thời điểm phát và các thao tác được phép.
+- `bookingLookupSchema` chuẩn hóa email và mã đặt chỗ tùy chọn. `verifyBookingLookupSchema` nhận email và OTP sáu chữ số.
+- `bookingSummarySchema` dùng cho danh sách không QR. `bookingDetailSchema` dùng sau khi kiểm quyền. `resendTicketsHeadersSchema` và `ticketEmailReceiptSchema` mô tả khóa retry và biên nhận gửi lại.

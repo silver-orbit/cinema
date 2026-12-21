@@ -123,8 +123,8 @@ Với origin được phép, CORS công bố `x-request-id` trong `Access-Contro
 
 | Luồng | Xác thực |
 | --- | --- |
-| `api → payment` | Header `x-api-key` và `x-signature` (HMAC-SHA256 của `timestamp.body`), kèm `x-timestamp` |
-| `payment → api` | Webhook ký HMAC-SHA256, có `x-timestamp` và `x-event-id`. API từ chối request lệch quá 5 phút hoặc trùng `x-event-id` |
+| `api → payment` | Token Ed25519, `aud=payment`, `payments:create` cho link, dự kiến `payments:read` cho lịch sử |
+| `payment → api` | [Callback dự kiến](../feature/ticket-delivery.md) dùng API key và HMAC-SHA256. Từ chối nếu lệch quá 5 phút. Sự kiện trùng cùng nội dung trả lại ACK đã lưu |
 | `api → notification` | `Authorization: Bearer <token Ed25519>` có `aud=notification`, `scope`, hạn 60 giây |
 
 Mỗi cặp dịch vụ dùng một secret riêng, đặt trong env.
