@@ -46,9 +46,7 @@ export function buildSanitizedPayosWebhook(
         : overrides.transactionDateTime,
     currency: overrides.currency === undefined ? 'VND' : overrides.currency,
     paymentLinkId:
-      overrides.paymentLinkId === undefined
-        ? 'payos-link-sanitized-0001'
-        : overrides.paymentLinkId,
+      overrides.paymentLinkId === undefined ? 'payos-link-sanitized-0001' : overrides.paymentLinkId,
     code,
     desc,
     counterAccountBankId: '',

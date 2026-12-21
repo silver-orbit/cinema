@@ -157,10 +157,7 @@ export function parsePayosTransactionDateTime(raw: string | null | undefined): D
   return null;
 }
 
-export function interpretPayosWebhookState(
-  rawCode: string,
-  currency: string | null,
-): GatewayState {
+export function interpretPayosWebhookState(rawCode: string, currency: string | null): GatewayState {
   if (rawCode.trim() === PAYOS_SUCCESS_CODE && currency === PAYOS_CURRENCY_VND) {
     return 'paid';
   }
@@ -233,7 +230,10 @@ export function verifyAndMapPayosWebhook(rawBody: unknown, checksumKey: string):
 
   const parsed = payosWebhookDataSchema.safeParse(rawBody.data);
   if (!parsed.success) {
-    throw new WebhookVerificationError('invalid_payload', 'Incomplete or invalid PayOS webhook data');
+    throw new WebhookVerificationError(
+      'invalid_payload',
+      'Incomplete or invalid PayOS webhook data',
+    );
   }
 
   const data = parsed.data;
