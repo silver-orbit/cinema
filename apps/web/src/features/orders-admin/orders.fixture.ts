@@ -175,6 +175,14 @@ const DETAILS: AdminOrderDetail[] = Array.from({ length: 60 }, (_, i) => makeDet
 /** First fixture order — stable id for detail-page tests. */
 export const KNOWN_ORDER_ID = DETAILS[0].orderId;
 
+/** Deterministic picks for cross-feature fixtures/tests. */
+export function fixtureOrder(index: number): AdminOrderDetail {
+  return DETAILS[index]!;
+}
+export function fixtureOrderByStatus(status: AdminOrderStatus, skip = 0): AdminOrderDetail {
+  return DETAILS.filter((o) => o.status === status)[skip] ?? DETAILS[0]!;
+}
+
 const delay = () => new Promise((resolve) => setTimeout(resolve, 120));
 
 function notFound(): never {

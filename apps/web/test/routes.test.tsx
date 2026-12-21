@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
+import { DEMO_PAYMENT_CASES } from '@/features/payments-admin/payments.fixture';
 import { RouteError } from '@/features/public/route-error';
 import { routes } from '@/routes';
 import { createTestQueryClient } from './render';
@@ -544,6 +545,7 @@ describe('routes', () => {
   it.each([
     ['/admin/orders', 'Orders'],
     ['/admin/reports', 'Reports'],
+    ['/admin/payments', 'Payments'],
   ])('lazy loads %s for an admin', async (path, heading) => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     vi.stubGlobal(
@@ -578,6 +580,50 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: /Order BK/ }, { timeout: 3000 }),
     ).toBeInTheDocument();
+  });
+
+  it('lazy loads the payment detail page for an admin', async () => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    const { orderId, bookingCode } = Object.values(DEMO_PAYMENT_CASES)[0];
+    renderAt(`/admin/payments/${orderId}`);
+
+    expect(
+      await screen.findByRole('heading', { name: `Payment ${bookingCode}` }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager', 'customer'] as const)(
+    'redirects %s opening /admin/payments or /admin/payments/:orderId to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role, cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+        status: 'authenticated',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      for (const path of [
+        '/admin/payments',
+        `/admin/payments/${Object.values(DEMO_PAYMENT_CASES)[0].orderId}`,
+      ]) {
+        const view = renderAt(path);
+        expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+        view.unmount();
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('hides the Payments module from managers in the admin overview', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'manager', cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+      status: 'authenticated',
+    });
+    renderAt('/admin');
+    await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 });
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href') === '/admin/payments'),
+    ).toBe(false);
   });
 
   it.each(['staff', 'customer'] as const)(

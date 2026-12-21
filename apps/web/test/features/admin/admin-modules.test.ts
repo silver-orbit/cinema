@@ -14,6 +14,7 @@ describe('visibleAdminModules', () => {
       'pricing',
       'orders',
       'reports',
+      'payments',
     ]);
   });
 

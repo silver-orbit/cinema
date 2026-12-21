@@ -210,6 +210,11 @@ export function OrderDetailPage() {
               </dd>
             </div>
           </dl>
+          {user?.role === 'admin' && (
+            <Button asChild variant="link" className="mt-2 h-auto p-0 text-xs">
+              <Link to={`/admin/payments/${detail.orderId}`}>View payment history</Link>
+            </Button>
+          )}
         </section>
 
         <section
