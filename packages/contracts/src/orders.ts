@@ -101,6 +101,7 @@ export type ConfirmOrderPayment = z.infer<typeof confirmOrderPaymentSchema>;
 
 export const orderPaymentSchema = z.object({
   paymentId: z.uuid(),
+  checkoutExpiresAt: z.iso.datetime().optional(),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
   paymentExpiresAt: z.iso.datetime(),
 });

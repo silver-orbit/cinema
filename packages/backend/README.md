@@ -278,6 +278,8 @@ try {
 
 Chỉ bắt những mã cần xử lý riêng, còn lại để error handler trả 503.
 
+`createPaymentDtoSchema` hỗ trợ `checkoutExpiresAt` tùy chọn theo ISO UTC. Khi có trường này, Core kiểm tra thêm hạn hiệu lực của link trước khi trả URL cho Web.
+
 Hợp đồng dữ liệu giữa hai backend (ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`; và `createPaymentBodySchema`, `createPaymentDtoSchema`, `PAYMENT_ERROR_CODE` cho `POST /api/v1/payments` của `payment` với scope `payments:create`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
 
 ## Database

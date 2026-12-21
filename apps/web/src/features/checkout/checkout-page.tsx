@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Check, Copy, Loader2, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -6,7 +5,6 @@ import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
-  getGetOrderCheckoutQueryKey,
   useCancelPendingOrder,
   useConfirmOrderPayment,
   useGetOrderCheckout,
@@ -32,6 +30,7 @@ import {
   rememberPaymentOrder,
 } from './checkout.navigation';
 import {
+  checkoutTime,
   deriveCheckoutPhase,
   deriveTicketState,
   getActiveDeadline,
@@ -98,7 +97,7 @@ function CheckoutSkeleton() {
 function CheckoutPageContent({ orderId }: { orderId: string }) {
   const session = useSession();
   const location = useLocation();
-  const queryClient = useQueryClient();
+  const [checkingLink, setCheckingLink] = useState(false);
   const validId = isValidOrderId(orderId);
   const payosHint = parsePayosReturnHint(location.search);
 
@@ -113,7 +112,8 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const confirmMutation = useConfirmOrderPayment();
   const cancelMutation = useCancelPendingOrder();
 
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [localNow, setLocalNow] = useState(() => Date.now());
+  const nowMs = checkoutTime(query, localNow);
   const [actionError, setActionError] = useState<string | null>(null);
   const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -133,7 +133,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     ticketState === 'ready' ? buildTicketsPath(orderId, session.user?.role === 'customer') : null;
   const activeDeadline = checkout && phase ? getActiveDeadline(checkout, phase) : null;
   const activeDeadlineTargetMs = activeDeadline?.targetMs ?? null;
-  const isMutating = confirmMutation.isPending || cancelMutation.isPending;
+  const isMutating = checkingLink || confirmMutation.isPending || cancelMutation.isPending;
   const isConfirmLocked =
     staleVersionLocked !== null &&
     checkout !== undefined &&
@@ -153,23 +153,23 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   useEffect(() => {
     if (activeDeadlineTargetMs === null) return;
     const interval = setInterval(() => {
-      setNowMs(Date.now());
+      setLocalNow(Date.now());
     }, 1000);
     return () => clearInterval(interval);
   }, [activeDeadlineTargetMs]);
 
   // Refetch once when crossing paymentExpiresAt or expiresAt live (never refetch immediately on mount).
   const refetchOrder = query.refetch;
-  const dataUpdatedAt = query.dataUpdatedAt;
+  const evaluatedAt = checkoutTime(query, query.dataUpdatedAt);
   useEffect(() => {
-    if (!checkout || dataUpdatedAt <= 0) return;
+    if (!checkout || evaluatedAt <= 0) return;
     const crossedMs = getCrossedBoundaryMs(checkout, nowMs);
-    if (crossedMs === null || crossedMs <= dataUpdatedAt) return;
+    if (crossedMs === null || crossedMs <= evaluatedAt) return;
     const key = `${checkout.orderId}:${checkout.version}:${checkout.status}:${crossedMs}`;
     if (crossedBoundariesRef.current.has(key)) return;
     crossedBoundariesRef.current.add(key);
     void refetchOrder();
-  }, [checkout, nowMs, dataUpdatedAt, refetchOrder]);
+  }, [checkout, nowMs, evaluatedAt, refetchOrder]);
 
   // Revalidate with the server whenever the browser tab becomes visible or restores from bfcache.
   const checkoutStatus = checkout?.status;
@@ -179,12 +179,12 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     }
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
-      setNowMs(Date.now());
+      setLocalNow(Date.now());
       void refetchOrder();
     };
     const onPageShow = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      setNowMs(Date.now());
+      setLocalNow(Date.now());
       void refetchOrder();
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -204,7 +204,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     if (!shouldPoll) return;
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible' || isFetching) return;
-      setNowMs(Date.now());
+      setLocalNow(Date.now());
       void refetchOrder();
     }, RECONCILE_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
@@ -255,10 +255,11 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       return;
     }
 
-    const currentNow = Date.now();
+    const startedAt = performance.now();
+    const currentNow = checkoutTime(query);
     const currentPhase = deriveCheckoutPhase(checkout, currentNow);
     if (currentPhase !== 'pending' && currentPhase !== 'pending_payment_active') {
-      setNowMs(currentNow);
+      setLocalNow(Date.now());
       void query.refetch();
       return;
     }
@@ -269,12 +270,29 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
 
     setActionError(null);
     confirmInFlightRef.current = true;
+    setCheckingLink(true);
     try {
       const response = await confirmMutation.mutateAsync({
         id: orderId,
         data: { version: checkout.version },
       });
-      await queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
+      const refreshed = await query.refetch({ throwOnError: true });
+      const latest = refreshed.data?.data;
+      // A delayed GET must not make an older link appear usable again.
+      const now = Math.max(checkoutTime(refreshed), currentNow + (performance.now() - startedAt));
+      setLocalNow(Date.now());
+      const { paymentExpiresAt, checkoutExpiresAt } = response.data;
+      if (
+        !latest ||
+        latest.orderId !== orderId ||
+        deriveCheckoutPhase(latest, now) !== 'pending_payment_active' ||
+        !(Date.parse(paymentExpiresAt) > now) ||
+        (checkoutExpiresAt !== undefined && !(Date.parse(checkoutExpiresAt) > now))
+      ) {
+        if (latest && deriveCheckoutPhase(latest, now) === 'pending_payment_active')
+          setActionError('This payment link has expired. Refresh your order to check its status.');
+        return;
+      }
       // Remembered so the PayOS return/cancel landing can find this order again.
       rememberPaymentOrder(orderId);
       const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
@@ -310,6 +328,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       }
     } finally {
       confirmInFlightRef.current = false;
+      setCheckingLink(false);
     }
   };
 
@@ -507,7 +526,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
           ticketsPath={ticketsPath}
           activeDeadline={activeDeadline}
           remainingMs={remainingMs}
-          isConfirming={confirmMutation.isPending}
+          isConfirming={checkingLink || confirmMutation.isPending}
           isMutating={isMutating}
           isFetching={query.isFetching}
           confirmLocked={isConfirmLocked}
@@ -515,7 +534,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
           onRequestCancel={() => setCancelOpen(true)}
           onRefreshStatus={() => {
             setActionError(null);
-            setNowMs(Date.now());
+            setLocalNow(Date.now());
             void query.refetch();
           }}
         />

@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@repo/backend';
 import { randomUUID } from 'node:crypto';
 import type { PaymentsRepository } from '@/model/payments.repository';
 import type { Payment } from '@/model/payments.model';
@@ -8,9 +9,9 @@ export type FakePaymentsRepository = PaymentsRepository & {
 };
 
 export function createFakePaymentsRepository(
-  initialPayments: readonly Payment[] = [],
+  initialPayments: readonly Omit<Payment, 'revision'>[] = [],
 ): FakePaymentsRepository {
-  const payments: Payment[] = initialPayments.map(clonePayment);
+  const payments: Payment[] = initialPayments.map((p) => clonePayment({ revision: '1', ...p }));
 
   const fake = {
     payments,
@@ -30,6 +31,7 @@ export function createFakePaymentsRepository(
           row.expiresAt > new Date(),
       );
       if (!row) return null;
+      row.revision = String(Number(row.revision) + 1);
       row.status = status;
       return clonePayment(row);
     },
@@ -51,6 +53,13 @@ export function createFakePaymentsRepository(
       return active ? clonePayment(active) : null;
     },
 
+    async attempts(orderId) {
+      return payments
+        .filter((p) => p.orderId === orderId)
+        .reverse()
+        .map(clonePayment);
+    },
+
     async countByOrderId(orderId) {
       return payments.filter((item) => item.orderId === orderId).length;
     },
@@ -65,6 +74,10 @@ export function createFakePaymentsRepository(
         return { payment: clonePayment(existing), created: false };
       }
 
+      if (payments.filter((row) => row.orderId === input.orderId).length !== input.expectedAttempts)
+        throw new ServiceUnavailableException({
+          message: 'Payment history changed during reconciliation',
+        });
       if (
         payments.some(
           (item) =>
@@ -75,6 +88,7 @@ export function createFakePaymentsRepository(
       }
 
       const created: Payment = {
+        revision: '1',
         id: randomUUID(),
         orderId: input.orderId,
         amount: input.amount,
@@ -84,8 +98,8 @@ export function createFakePaymentsRepository(
         checkoutUrl: null,
         status: 'pending',
         expiresAt: new Date(input.expiresAt),
-        createdAt: new Date(input.now),
-        updatedAt: new Date(input.now),
+        createdAt: new Date(),
+        updatedAt: new Date(),
       };
       payments.push(created);
       return { payment: clonePayment(created), created: true };
@@ -95,6 +109,7 @@ export function createFakePaymentsRepository(
       const target = payments.find(
         (item) =>
           item.id === params.id &&
+          item.revision === params.revision &&
           item.status === 'pending' &&
           (item.providerRef === null || item.providerRef === params.providerRef),
       );
@@ -104,17 +119,22 @@ export function createFakePaymentsRepository(
 
       target.providerRef = params.providerRef;
       target.checkoutUrl = params.checkoutUrl;
+      target.revision = String(Number(target.revision) + 1);
       target.status = params.status;
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);
     },
 
     async updateStatus(params) {
-      const target = payments.find((item) => item.id === params.id && item.status === 'pending');
+      const target = payments.find(
+        (item) =>
+          item.id === params.id && item.revision === params.revision && item.status === 'pending',
+      );
       if (!target) {
         return null;
       }
 
+      target.revision = String(Number(target.revision) + 1);
       target.status = params.status;
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);

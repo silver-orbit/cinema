@@ -79,6 +79,24 @@ it('settles at most once across opposite simultaneous results', async () => {
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
 });
 
+it('rejects a mock settlement that waited for a locked payment past expiry', async () => {
+  const { paymentId: id } = createPaymentDtoSchema.parse((await checkout()).body.data);
+  await db('payments')
+    .where({ id })
+    .update({ expires_at: db.raw("clock_timestamp()+interval '1 second'") });
+  const trx = await db.transaction();
+  let response: ReturnType<typeof settle>;
+  try {
+    await trx('payments').where({ id }).forUpdate().first();
+    response = settle(id, 'succeeded');
+    await trx.raw('SELECT pg_sleep_until(expires_at) FROM payments WHERE id=?', [id]);
+  } finally {
+    await trx.rollback();
+  }
+  expect((await response).status).toBe(409);
+  expect(await db('payments').pluck('status')).toEqual(['pending']);
+});
+
 it('rejects expired payments and isolates other providers', async () => {
   const body = input();
   const { paymentId: id } = createPaymentDtoSchema.parse((await checkout(body)).body.data);
@@ -115,15 +133,15 @@ it('supports legacy configuration and never mounts simulation routes for live pa
     .expect(404);
 });
 
-it('resolves an expired mock link before assigning a new reference', async () => {
+it('never assigns a new reference after the original deadline', async () => {
   const body = input();
   const first = createPaymentDtoSchema.parse((await checkout(body)).body.data);
   await db('payments')
     .where({ id: first.paymentId })
     .update({ expires_at: new Date(0) });
-  const second = createPaymentDtoSchema.parse((await checkout(body)).body.data);
-  expect(second.paymentId).not.toBe(first.paymentId);
+  expect((await checkout(body)).status).toBe(422);
+  expect((await checkout(body)).status).toBe(422);
   expect(
     await db('payments').where({ order_id: body.orderId }).orderBy('created_at').pluck('status'),
-  ).toEqual(['expired', 'pending']);
+  ).toEqual(['expired']);
 });

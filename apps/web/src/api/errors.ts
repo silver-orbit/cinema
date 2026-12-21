@@ -105,6 +105,8 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.SHOWTIMENOT_FOUND]: 'This screening does not exist or is outside your assigned scope.',
   [ErrorCode.SHOWTIMEROOM_NOT_FOUND]: 'This room no longer exists or is outside your scope.',
   [ErrorCode.SHOWTIMEVERSION_NOT_FOUND]: 'This movie version no longer exists.',
+  [ErrorCode.SHOWTIMEDUPLICATE_START]:
+    'This movie version already starts at this cinema at that time. Choose another start time.',
   [ErrorCode.SHOWTIMESCHEDULE_CONFLICT]:
     'This room is already booked at this time (including cleanup). Choose another time or room.',
   [ErrorCode.SHOWTIMEINVALID_STATUS]:

@@ -11,6 +11,8 @@ import {
   redirectToExternalCheckoutUrl,
 } from '@/features/checkout/checkout.navigation';
 import {
+  checkoutTime,
+  orderEditable,
   deriveCheckoutPhase,
   deriveTicketState,
   formatRemainingDuration,
@@ -69,6 +71,18 @@ afterEach(() => {
 });
 
 describe('checkout.state', () => {
+  it.each([-300000, 300000])('allows editing until the server deadline at offset %i ms', (skew) => {
+    const order = makeCheckout({ expiresAt: new Date(baseNow + 1000).toISOString() });
+    const sample = {
+      data: { timestamp: new Date(baseNow).toISOString() },
+      dataUpdatedAt: baseNow + skew,
+    };
+    const now = (elapsed: number) => checkoutTime(sample, sample.dataUpdatedAt + elapsed);
+    expect(orderEditable(order, order.screening.showtimeId, now(999))).toBe(true);
+    expect(orderEditable(order, order.screening.showtimeId, now(1000))).toBe(false);
+    expect(deriveCheckoutPhase(order, now(1000))).toBe('expired');
+  });
+
   it('derives every phase directly from server timestamps without adding extra minutes', () => {
     const pending = makeCheckout({
       status: 'pending',

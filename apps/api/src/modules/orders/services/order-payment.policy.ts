@@ -1,7 +1,7 @@
 import { MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
-import type { OrderDetail } from '../model/orders.model';
+import type { Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
-import { paymentWindow } from './order.policy';
+import { effectiveStatus, paymentWindow } from './order.policy';
 
 export const PAYMENT_OUTCOME = { READY: 'ready', PRICE_CHANGED: 'price_changed' } as const;
 export type PaymentPreparation =
@@ -14,11 +14,17 @@ export type ConfirmedPaymentTarget = {
 };
 
 export function resolveNonPending(
-  order: OrderDetail,
+  order: Order,
   version: number,
   now: Date,
 ): ConfirmedPaymentTarget {
+  if (effectiveStatus(order, now) === 'expired')
+    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
   if (order.status === 'pending_payment') {
+    // Never open or extend a link once the payment window has ended (including the reconciliation minute).
+    if (!order.paymentExpiresAt || now >= order.paymentExpiresAt) {
+      throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Payment link has expired');
+    }
     // Allow retries with either the current confirmed version or the immediately preceding
     // pending version (e.g. lost response after commit or concurrent double-confirm).
     if (version !== order.version && version !== order.version - 1) {
@@ -27,20 +33,12 @@ export function resolveNonPending(
         'Order was updated; review the bill again',
       );
     }
-    // Never open or extend a link once the payment window has ended (including the reconciliation minute).
-    if (!order.paymentExpiresAt || now >= order.paymentExpiresAt) {
-      throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Payment link has expired');
-    }
     return {
       kind: PAYMENT_OUTCOME.READY,
       orderId: order.id,
       amount: order.totalAmount,
       paymentExpiresAt: order.paymentExpiresAt,
     };
-  }
-
-  if (order.status === 'expired') {
-    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
   }
 
   throw new OrderException('ORDER.INVALID_STATUS', 'Order can no longer be paid');

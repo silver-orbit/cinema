@@ -23,6 +23,7 @@ export type CreatePaymentBody = z.infer<typeof createPaymentBodySchema>;
 export const createPaymentDtoSchema = z.object({
   paymentId: z.uuid(),
   status: z.enum(PAYMENT_STATUSES),
+  checkoutExpiresAt: z.iso.datetime().optional(),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
 });
 export type CreatePaymentDto = z.infer<typeof createPaymentDtoSchema>;

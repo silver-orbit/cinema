@@ -1,3 +1,4 @@
+import { databaseNow, timedWrite } from '@/db/clock';
 import { toOffset } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
 import type { Page } from '@repo/contracts';
@@ -27,7 +28,7 @@ const columns = [
   'created_at as createdAt',
   'updated_at as updatedAt',
 ];
-type Draft = Pick<
+export type ShowtimeDraft = Pick<
   Showtime,
   | 'cinemaId'
   | 'roomId'
@@ -60,7 +61,39 @@ export class ShowtimesRepository<T extends Db = Db> {
     return query.forUpdate().first<Showtime | undefined>(columns);
   }
 
-  async create(this: ShowtimesRepository<Knex.Transaction>, draft: Draft) {
+  now() {
+    return databaseNow(this.db);
+  }
+
+  async conflicts(
+    this: ShowtimesRepository<Knex.Transaction>,
+    draft: ShowtimeDraft,
+    exceptId?: string,
+  ) {
+    // Serialize writes to this room so a double conflict consistently reports room overlap.
+    await this.db.raw(
+      "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':schedule'),hashtext(?))",
+      [draft.roomId],
+    );
+    const query = this.db('showtimes')
+      .where({ cinema_id: draft.cinemaId })
+      .whereNot('status', 'cancelled');
+    if (exceptId) query.whereNot('id', exceptId);
+    return query
+      .where((q) =>
+        q
+          .where((room) =>
+            room
+              .where({ room_id: draft.roomId })
+              .where('start_at', '<', draft.blockedUntil)
+              .where('blocked_until', '>', draft.startAt),
+          )
+          .orWhere({ movie_version_id: draft.movieVersionId, start_at: draft.startAt }),
+      )
+      .pluck<string[]>('room_id');
+  }
+
+  async create(this: ShowtimesRepository<Knex.Transaction>, draft: ShowtimeDraft) {
     const [row] = await this.db('showtimes')
       .insert(draftColumns(draft))
       .returning<Showtime[]>(columns);
@@ -72,9 +105,10 @@ export class ShowtimesRepository<T extends Db = Db> {
     id: string,
     layoutId: string,
     salesOpenAt: Date,
-    now: Date,
   ) {
-    const [row] = await this.db('showtimes')
+    const { query, now } = timedWrite(this.db, 'showtimes');
+    const [row] = await query
+      .where('start_at', '>', now)
       .where({ id })
       .update({
         status: 'published',
@@ -84,7 +118,7 @@ export class ShowtimesRepository<T extends Db = Db> {
         updated_at: now,
       })
       .returning<Showtime[]>(columns);
-    return row!;
+    return row;
   }
   /** Only a published row; the caller has locked it and checked the time. */
   async cancel(
@@ -92,9 +126,10 @@ export class ShowtimesRepository<T extends Db = Db> {
     id: string,
     reason: string,
     note: string | null,
-    now: Date,
   ) {
-    const [row] = await this.db('showtimes')
+    const { query, now } = timedWrite(this.db, 'showtimes');
+    const [row] = await query
+      .where('start_at', '>', now)
       .where({ id, status: 'published' })
       .update({
         status: 'cancelled',
@@ -104,20 +139,22 @@ export class ShowtimesRepository<T extends Db = Db> {
         updated_at: now,
       })
       .returning<Showtime[]>(columns);
-    return row!;
+    return row;
   }
 
   async changeSalesWindow(
     this: ShowtimesRepository<Knex.Transaction>,
     id: string,
     salesOpenAt: Date | null,
-    now: Date,
   ) {
-    const [row] = await this.db('showtimes')
+    const { query, now } = timedWrite(this.db, 'showtimes');
+    const [row] = await query
+      .where('start_at', '>', now)
       .where({ id })
+      .where((q) => q.where({ status: 'draft' }).orWhere('sales_open_at', '>', now))
       .update({ sales_open_at: salesOpenAt, updated_at: now })
       .returning<Showtime[]>(columns);
-    return row!;
+    return row;
   }
   /** `cinemaScope` narrows a manager to one cinema on top of the requested filters. */
   async list(
@@ -148,7 +185,7 @@ export class ShowtimesRepository<T extends Db = Db> {
     return { items, page: query.page, limit: query.limit, total: Number(total?.count ?? 0) };
   }
   /** Rewrites every derived column of a draft; the exclusion constraint still arbitrates overlap. */
-  async updateDraft(this: ShowtimesRepository<Knex.Transaction>, id: string, draft: Draft) {
+  async updateDraft(this: ShowtimesRepository<Knex.Transaction>, id: string, draft: ShowtimeDraft) {
     const [row] = await this.db('showtimes')
       .where({ id, status: 'draft' })
       .update({
@@ -164,7 +201,7 @@ export class ShowtimesRepository<T extends Db = Db> {
   }
 }
 
-function draftColumns(draft: Draft) {
+function draftColumns(draft: ShowtimeDraft) {
   return {
     cinema_id: draft.cinemaId,
     room_id: draft.roomId,

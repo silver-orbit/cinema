@@ -40,6 +40,24 @@ const past = async (id: string) =>
       expires_at: db.raw("now() - interval '1 minute'"),
     });
 
+it('uses one database instant at insert and rejects a stale confirmation at the write', async () => {
+  const created = await create();
+  expect(created.expiresAt.getTime() - created.createdAt.getTime()).toBe(240000);
+  await past(created.id);
+  await db.transaction(async (trx) => {
+    const orders = repo.with(trx);
+    await orders.lockOwnedDetail(created.id, data);
+    expect(
+      await orders.confirmPending(created.id, data, created.version, data.salesCloseAt),
+    ).toBeUndefined();
+  });
+  expect(await readOwned(created.id, data)).toMatchObject({
+    version: 1,
+    status: 'pending',
+    confirmedAt: null,
+  });
+});
+
 it('reads the original bill for its owner only and excludes private fields', async () => {
   const order = await create();
   await db('concessions').update({ name: 'New name', price: 0 });

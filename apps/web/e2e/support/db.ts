@@ -73,6 +73,24 @@ export function passExpiresAt(orderId: string) {
   return shiftOrder(orderId, 'expires_at', '1 second');
 }
 
+// Teardown only: shift active holds for this run after all browser assertions have finished.
+export async function expireTrackedHolds(orderIds: string[], showtimeIds: string[]) {
+  if (!process.env.E2E_DATABASE_URL || !orderIds.length) return;
+  await withDb((c) =>
+    c.query(
+      `
+    UPDATE api.orders SET created_at=created_at-interval '12 minutes',
+      confirmed_at=confirmed_at-interval '12 minutes',
+      payment_expires_at=payment_expires_at-interval '12 minutes',
+      expires_at=expires_at-interval '12 minutes'
+    WHERE id=ANY($1::uuid[]) AND showtime_id=ANY($2::uuid[])
+      AND status IN ('pending','pending_payment') AND expires_at>clock_timestamp()
+  `,
+      [orderIds, showtimeIds],
+    ),
+  );
+}
+
 export async function countPayments(orderId: string): Promise<number> {
   const { rows } = await withDb((c) =>
     c.query<{ n: number }>('SELECT count(*)::int AS n FROM payment.payments WHERE order_id = $1', [

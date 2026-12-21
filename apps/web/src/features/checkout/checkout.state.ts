@@ -1,5 +1,26 @@
 import type { CheckoutResponseData, CheckoutResponseDataItemsItem } from '@/api/generated/model';
 
+type CheckoutSample = { data?: { timestamp: string }; dataUpdatedAt: number };
+
+// dataUpdatedAt is local. Only elapsed time since receipt belongs on the server timeline.
+export function checkoutTime(sample: CheckoutSample, localNow = Date.now()) {
+  const serverTime = Date.parse(sample.data?.timestamp ?? '');
+  if (!Number.isFinite(serverTime) || !sample.dataUpdatedAt) return localNow;
+  return serverTime + Math.max(0, localNow - sample.dataUpdatedAt);
+}
+
+export function orderEditable(
+  order: CheckoutResponseData | undefined,
+  showtimeId: string,
+  now: number,
+) {
+  return (
+    order?.status === 'pending' &&
+    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
+    Date.parse(order.expiresAt) > now
+  );
+}
+
 export type CheckoutPhase =
   | 'pending'
   | 'pending_payment_active'

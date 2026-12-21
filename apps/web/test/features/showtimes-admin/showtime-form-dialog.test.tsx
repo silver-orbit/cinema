@@ -231,6 +231,22 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
     expect(posts()[1].body).toMatchObject({ roomId: ROOM_2 });
   });
 
+  it('keeps the scheduled time and explains duplicate starts across rooms', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          'POST /api/v1/showtimes': () => err(409, 'SHOWTIME.DUPLICATE_START', 'duplicate'),
+        }),
+      ),
+    );
+    renderDialog();
+    await fillForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
+    await screen.findAllByText(/already starts at this cinema/);
+    expect(screen.getByLabelText('Start time')).toHaveValue('19:30');
+  });
+
   it('maps FORMAT_MISMATCH to the version field', async () => {
     vi.stubGlobal(
       'fetch',
