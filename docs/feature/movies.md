@@ -236,6 +236,8 @@ erDiagram
 | Hết phim | 20/12 lúc 21:10 | Bắt đầu + 10 phút quảng cáo + 120 phút phim. |
 | Phòng trống | 20/12 lúc 21:25 | Ví dụ dọn 15 phút. Suất tiếp theo cùng phòng bắt đầu đúng 21:25 là hợp lệ. |
 
+> **Giờ bắt đầu theo phiên bản phim.** Trong cùng rạp, hai suất draft hoặc published của cùng phiên bản phim phải khác giờ bắt đầu dù ở hai phòng khác nhau. Ví dụ 19:00 và 19:05 hợp lệ nếu phòng trống. Khác phiên bản hoặc khác rạp vẫn có thể bắt đầu cùng giờ. Xóa draft hoặc hủy suất sẽ giải phóng mốc giờ đó. Quy tắc tránh chồng lịch trong từng phòng vẫn áp dụng.
+
 #### API lập lịch và mở bán
 
 Các đường dẫn dưới đây có tiền tố `/api/v1`. Quyền `showtimes:manage` dành cho admin toàn chuỗi và manager tại rạp được gán. API trả 404 khi phòng hoặc suất thuộc rạp khác. Các thao tác ghi audit trong cùng transaction.
@@ -246,7 +248,7 @@ Các đường dẫn dưới đây có tiền tố `/api/v1`. Quyền `showtimes
 | `POST /showtimes/:id/publish` | Không có body | 200, chốt layout mới nhất và điền giờ mở bán nếu còn trống. Chỉ áp dụng cho draft chưa bắt đầu. |
 | `PATCH /showtimes/:id/sales-window` | `salesOpenAt` là thời điểm trước giờ chiếu hoặc `null` | 200, `null` xóa giờ trên draft hoặc khôi phục mặc định trên suất đã publish. Mốc đã qua khiến suất published mở bán ngay. |
 
-Gửi thời gian ISO 8601 có `Z` hoặc độ lệch múi giờ, ví dụ `2026-12-21T01:00:00+07:00`. Giờ bắt đầu phải ở tương lai, đúng lưới 5 phút. Quảng cáo từ 0 đến 30 phút nguyên, mặc định 10. Giữ nguyên số phút phim khi tính giờ kết thúc và cộng 15 phút dọn phòng. Hai phòng khác nhau có thể chiếu cùng phim cùng giờ.
+Gửi thời gian ISO 8601 có `Z` hoặc độ lệch múi giờ, ví dụ `2026-12-21T01:00:00+07:00`. Giờ bắt đầu phải ở tương lai, đúng lưới 5 phút. Quảng cáo từ 0 đến 30 phút nguyên, mặc định 10. Giữ nguyên số phút phim khi tính giờ kết thúc và cộng 15 phút dọn phòng.
 
 Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules/showtimes/http/showtimes.dto.ts). DB lưu `status` là `draft`, `published` hoặc `cancelled`. Khi đọc, `phase` giữ nguyên draft và cancelled. Với published, giá trị lần lượt là `scheduled`, `started`, `completed` theo `startAt` và `endAt`. Trường `isOnSale` chỉ đúng khi published và `salesOpenAt <= now < salesCloseAt`. Suất đã bắt đầu vẫn có thể đang bán. Khi giữ ghế phải kiểm tra lại thời gian và tình trạng ghế tại server.
 
@@ -254,7 +256,7 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 | --- | --- |
 | 400 / 401 / 403 | Kiểm tra payload, phiên đăng nhập và quyền quản lý suất. |
 | 404 | `SHOWTIME.NOT_FOUND`, `SHOWTIME.ROOM_NOT_FOUND`, `SHOWTIME.VERSION_NOT_FOUND`. Kiểm tra ID và rạp của tài khoản. |
-| 409 | `SHOWTIME.SCHEDULE_CONFLICT` khi đụng lịch kể cả lúc dọn phòng. `SHOWTIME.INVALID_STATUS` khi trạng thái hoặc liên kết draft đã đổi. `SHOWTIME.SALES_LOCKED` khi đã đến giờ mở bán, kể cả sau khi đóng bán. |
+| 409 | `SHOWTIME.DUPLICATE_START` khi cùng rạp và phiên bản đã có suất cùng thời điểm ở phòng khác. `SHOWTIME.SCHEDULE_CONFLICT` khi đụng lịch kể cả lúc dọn phòng. `SHOWTIME.INVALID_STATUS` khi trạng thái hoặc liên kết draft đã đổi. `SHOWTIME.SALES_LOCKED` khi đã đến giờ mở bán, kể cả sau khi đóng bán. |
 | 422 | `SHOWTIME.INVALID_TIME`, `SHOWTIME.INVALID_ROOM`, `SHOWTIME.INVALID_VERSION`, `SHOWTIME.FORMAT_MISMATCH` hoặc `SHOWTIME.MISSING_PRICE`. Kiểm tra giờ, trạng thái catalog, định dạng và giá cho từng loại ghế active. Giá 0 hợp lệ. |
 
 #### Xem và sửa suất nháp (#116)
@@ -283,7 +285,7 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 
 #### Dùng lại trong các issue sau
 
-- #116 sửa draft bằng `resolveSchedule`, `scheduleTimes`, `checkSalesOpenAt` và `scheduleConflict`, xem [Xem và sửa suất nháp](#xem-và-sửa-suất-nháp-116). Thời lượng đã chốt khi publish không đổi.
+- #116 sửa draft bằng `resolveSchedule`, `scheduleTimes`, `checkSalesOpenAt` và `checkDraft`, xem [Xem và sửa suất nháp](#xem-và-sửa-suất-nháp-116). Thời lượng đã chốt khi publish không đổi.
 - #111 khóa suất theo phạm vi rạp khi hủy, xem [Hủy suất đã công bố](#hủy-suất-đã-công-bố-111). #117 và #148 dùng [screeningPhase và isOnSale](../../apps/api/src/modules/showtimes/services/schedule.policy.ts) với cùng một mốc thời gian cho mỗi lần đọc.
 - #108 dùng [calculateSeatPrice](../../apps/api/src/modules/pricing/services/pricing.policy.ts). Khi publish, `SchedulePricingReader` kiểm tra các loại ghế active trên layout mới nhất theo ngày kinh doanh. Mỗi thành phần ưu tiên bảng giá rạp rồi đến bảng toàn chuỗi. Thiếu giá gốc thì giữ draft.
 
@@ -291,8 +293,26 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 
 - Ba FK ghép kiểm tra đồng thời phòng thuộc rạp, layout thuộc phòng và phiên bản thuộc phim. FK dùng RESTRICT kể cả khi suất đã hủy. Service kiểm tra trạng thái tài nguyên, khả năng chiếu 3D và trải nghiệm của phòng sau khi khóa.
 - Khi ghi, bỏ qua `show_date`. PostgreSQL tự tính `((start_at AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '5 hours')::date`. Hai index theo rạp hoặc phim, tiếp đến ngày kinh doanh và giờ bắt đầu, phục vụ truy vấn lịch.
+- Index `showtimes_cinema_version_start_key` bảo vệ bộ rạp, phiên bản và giờ bắt đầu cho mọi suất chưa hủy. API kiểm tra lịch phòng trước để trả đúng lỗi khi cả hai quy tắc đều bị vi phạm. Khi sửa draft, bỏ qua chính suất đang sửa. Timestamp khác offset biểu diễn cùng thời điểm vẫn trùng.
 - Service tính `end_at` và `blocked_until`. DB kiểm tra `end_at` bằng `start_at` cộng đúng `preroll_minutes + duration_minutes` phút và `start_at < end_at <= blocked_until`. Exclusion GiST giữ khoảng `[start_at, blocked_until)` của cả draft và published. Nếu hai người xếp lịch đồng thời, ánh xạ lỗi `23P01` của `showtimes_room_overlap` thành HTTP 409.
 - `sales_close_at` bắt buộc ngay từ draft và không được sau giờ kết thúc phim. Nếu có giờ mở bán thì phải trước giờ bắt đầu và giờ đóng bán. Khi publish phải có cả `published_at` và `sales_open_at`. Khi hủy, ghi `cancel_reason` và `cancelled_at` cùng lúc để giải phóng lịch. Chỉ suất đã hủy được có `cancel_note`.
+
+#### Kiểm tra trước khi thêm index giờ bắt đầu
+
+Container tự migrate khi khởi động. Chạy truy vấn chỉ đọc trên DB hiện có trước khi cập nhật local, trước khi merge lên staging và trước khi deploy production. Kiểm tra cả lịch sử.
+
+```sql
+SELECT cinema_id, movie_version_id, start_at, count(*) AS screening_count,
+       array_agg(id ORDER BY id) AS screening_ids,
+       array_agg(room_id ORDER BY id) AS room_ids
+FROM api.showtimes
+WHERE status <> 'cancelled'
+GROUP BY cinema_id, movie_version_id, start_at
+HAVING count(*) > 1
+ORDER BY start_at, cinema_id, movie_version_id;
+```
+
+Nếu có kết quả, dừng deploy và gửi danh sách ID cho lead xử lý. Migration kiểm tra lại và dừng nếu phát hiện trùng. Không tự dời giờ hoặc hủy suất. Tạo index trong transaction có thể chặn ghi vào `showtimes` trong thời gian tạo. Rollback migration chỉ gỡ index này. Nếu rollback riêng ứng dụng, index vẫn chặn trùng và bản cũ có thể chưa nhận diện được mã lỗi mới.
 
 ### Bảng giá vé
 

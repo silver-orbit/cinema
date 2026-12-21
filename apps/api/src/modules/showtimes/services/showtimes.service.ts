@@ -9,7 +9,7 @@ import {
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type { ListShowtimesParams, Showtime } from '../model/showtimes.model';
-import type { ShowtimesRepository } from '../model/showtimes.repository';
+import type { ShowtimeDraft, ShowtimesRepository } from '../model/showtimes.repository';
 import { ShowtimeException } from '../showtimes.errors';
 import {
   assertFuture,
@@ -49,6 +49,13 @@ type ScheduleChange =
 
 const writeDraft = constraintTransaction(
   {
+    '23505': {
+      showtimes_cinema_version_start_key: [
+        'SHOWTIME.DUPLICATE_START',
+        'Movie version already starts at this cinema at this time',
+        'startAt',
+      ],
+    },
     '23P01': {
       showtimes_room_overlap: [
         'SHOWTIME.SCHEDULE_CONFLICT',
@@ -119,6 +126,27 @@ export class ShowtimesService {
     return requireSchedule(room, versions.get(movieVersionId));
   }
 
+  private async checkDraft(
+    repo: ShowtimesRepository<Knex.Transaction>,
+    draft: ShowtimeDraft,
+    id?: string,
+  ) {
+    const rooms = await repo.conflicts(draft, id);
+    assertFuture(draft.startAt, await repo.now());
+    if (rooms.includes(draft.roomId))
+      throw new ShowtimeException(
+        'SHOWTIME.SCHEDULE_CONFLICT',
+        'Room is occupied during this time',
+        'startAt',
+      );
+    if (rooms.length)
+      throw new ShowtimeException(
+        'SHOWTIME.DUPLICATE_START',
+        'Movie version already starts at this cinema at this time',
+        'startAt',
+      );
+  }
+
   async create(input: CreateDraft, { auth, actor }: Operator) {
     const result = await writeDraft(this.db, async (trx) => {
       const repo = this.repo.with(trx);
@@ -133,7 +161,7 @@ export class ShowtimesService {
         this.clock(),
         input.prerollMinutes,
       );
-      const show = await repo.create({
+      const draft = {
         ...times,
         roomId: input.roomId,
         movieVersionId: input.movieVersionId,
@@ -142,7 +170,9 @@ export class ShowtimesService {
         movieId,
         durationMinutes,
         salesOpenAt: checkSalesOpenAt(input.salesOpenAt, input.startAt),
-      });
+      };
+      await this.checkDraft(repo, draft);
+      const show = await repo.create(draft);
       await this.audit(trx, actor, { action: 'showtime.create', after: show });
       return show;
     });
@@ -245,7 +275,7 @@ export class ShowtimesService {
       );
       const salesOpenAt =
         changes.salesOpenAt === undefined ? show.salesOpenAt : changes.salesOpenAt;
-      const updated = await repo.updateDraft(id, {
+      const draft = {
         ...times,
         roomId,
         movieVersionId,
@@ -254,7 +284,9 @@ export class ShowtimesService {
         movieId,
         durationMinutes,
         salesOpenAt: checkSalesOpenAt(salesOpenAt, startAt),
-      });
+      };
+      await this.checkDraft(repo, draft, id);
+      const updated = await repo.updateDraft(id, draft);
       await this.audit(trx, actor, { action: 'showtime.update', before: show, after: updated });
       return updated;
     });
