@@ -1,9 +1,18 @@
-import type { EmailTemplate, EmailTemplateDataMap } from '@repo/backend';
+import type {
+  BookingTicketEmailData,
+  EmailTemplate,
+  EmailTemplateDataMap,
+  OtpEmailData,
+  OtpEmailTemplate,
+} from '@repo/backend';
+import type { MailAttachment } from '@/mail';
+import { renderQrPng } from './qr-code';
 
 export type RenderedEmail = {
   subject: string;
   text: string;
   html: string;
+  attachments?: MailAttachment[];
 };
 
 type TemplateCopy = {
@@ -13,7 +22,7 @@ type TemplateCopy = {
   ignoreNote: string;
 };
 
-const TEMPLATE_COPY: Record<EmailTemplate, TemplateCopy> = {
+const TEMPLATE_COPY: Record<OtpEmailTemplate, TemplateCopy> = {
   'email-verification': {
     subject: 'Verify your Cinema email address',
     heading: 'Verify your email address',
@@ -45,13 +54,50 @@ const HTML_ESCAPES: Record<string, string> = {
   "'": '&#39;',
 };
 
+const VIETNAM_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
+}
+
+/** Formats an ISO timestamp in Vietnam time (`Asia/Ho_Chi_Minh`, `HH:mm, DD/MM/YYYY (GMT+7)`). */
+export function formatVietnamDateTime(isoString: string): string {
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoString;
+  }
+  const parts = VIETNAM_DATE_TIME_FORMATTER.formatToParts(parsed);
+  const lookup = new Map(parts.map((part) => [part.type, part.value]));
+  const hour = lookup.get('hour') ?? '00';
+  const minute = lookup.get('minute') ?? '00';
+  const day = lookup.get('day') ?? '01';
+  const month = lookup.get('month') ?? '01';
+  const year = lookup.get('year') ?? '1970';
+  return `${hour}:${minute}, ${day}/${month}/${year} (GMT+7)`;
 }
 
 export function renderEmailTemplate<T extends EmailTemplate>(
   template: T,
   data: EmailTemplateDataMap[T],
+  recipient?: string,
+): RenderedEmail {
+  if (template === 'booking-ticket') {
+    return renderBookingTicketEmail(data as BookingTicketEmailData, recipient);
+  }
+  return renderOtpEmail(template as OtpEmailTemplate, data as OtpEmailData, recipient);
+}
+
+function renderOtpEmail(
+  template: OtpEmailTemplate,
+  data: OtpEmailData,
   recipient?: string,
 ): RenderedEmail {
   const copy = TEMPLATE_COPY[template];
@@ -73,7 +119,7 @@ export function renderEmailTemplate<T extends EmailTemplate>(
     ...(recipient ? ['', `Sent to ${recipient}`] : []),
   ];
 
-  const html = renderHtmlLayout({
+  const html = renderOtpHtmlLayout({
     heading: copy.heading,
     fullName: data.fullName,
     intro: copy.intro,
@@ -94,7 +140,106 @@ function formatMinutes(minutes: number): string {
   return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
 
-function renderHtmlLayout(params: {
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+type PreparedTicketView = {
+  index: number;
+  seatLabel: string;
+  ticketCode: string;
+  cid?: string;
+  filename?: string;
+};
+
+function renderBookingTicketEmail(data: BookingTicketEmailData, recipient?: string): RenderedEmail {
+  const attachments: MailAttachment[] = [];
+  const preparedTickets: PreparedTicketView[] = data.tickets.map((ticket, idx) => {
+    const index = idx + 1;
+    const qrPayload = ticket.qrPayload?.trim();
+    if (!qrPayload) {
+      return { index, seatLabel: ticket.seatLabel, ticketCode: ticket.ticketCode };
+    }
+
+    try {
+      const png = renderQrPng(qrPayload);
+      const cid = `ticket-qr-${index}@cinema.local`;
+      const filename = `ticket-qr-${index}.png`;
+      attachments.push({
+        filename,
+        content: png,
+        contentType: 'image/png',
+        cid,
+        contentDisposition: 'inline',
+      });
+      return {
+        index,
+        seatLabel: ticket.seatLabel,
+        ticketCode: ticket.ticketCode,
+        cid,
+        filename,
+      };
+    } catch {
+      return { index, seatLabel: ticket.seatLabel, ticketCode: ticket.ticketCode };
+    }
+  });
+
+  const trimmedName = data.fullName?.trim();
+  const greetingText = trimmedName ? `Hi ${trimmedName},` : 'Hello,';
+  const showtime = formatVietnamDateTime(data.screening.startsAt);
+
+  const ticketTextLines = preparedTickets.flatMap((ticket) => {
+    const qrLine = ticket.filename
+      ? `  QR: Attached inline (${ticket.filename}) - if images do not load, present ticket code ${ticket.ticketCode}`
+      : `  QR: Unavailable - present ticket code ${ticket.ticketCode} at admission`;
+    return [
+      `- Ticket #${ticket.index}: Seat ${ticket.seatLabel} | Ticket code: ${ticket.ticketCode}`,
+      qrLine,
+    ];
+  });
+
+  const textLines = [
+    'Cinema',
+    '',
+    'Your electronic tickets',
+    '',
+    greetingText,
+    '',
+    'Your booking is confirmed. Present the QR code or ticket code below at cinema admission.',
+    '',
+    `Booking code: ${data.bookingCode}`,
+    `Movie: ${data.screening.movieTitle}`,
+    `Cinema: ${data.screening.cinemaName}`,
+    `Room: ${data.screening.roomName}`,
+    `Showtime: ${showtime}`,
+    '',
+    `Tickets (${preparedTickets.length}):`,
+    ...ticketTextLines,
+    '',
+    'If QR images do not load in your mail client, use the booking code and ticket code above at the counter or kiosk.',
+    ...(recipient ? ['', `Sent to ${recipient}`] : []),
+  ];
+
+  const html = renderBookingTicketHtmlLayout({
+    fullName: trimmedName,
+    bookingCode: data.bookingCode,
+    movieTitle: data.screening.movieTitle,
+    cinemaName: data.screening.cinemaName,
+    roomName: data.screening.roomName,
+    showtime,
+    tickets: preparedTickets,
+    recipient,
+  });
+
+  return {
+    subject: `Your Cinema e-tickets (${sanitizeHeaderValue(data.bookingCode)})`,
+    text: textLines.join('\n'),
+    html,
+    attachments,
+  };
+}
+
+function renderOtpHtmlLayout(params: {
   heading: string;
   fullName: string;
   intro: string;
@@ -129,6 +274,86 @@ function renderHtmlLayout(params: {
     '</div>',
     `<p style="margin:0 0 16px;font-size:14px;line-height:20px;color:#374151;">This code expires in <strong>${safeExpires}</strong>. Do not share it with anyone.</p>`,
     `<p style="margin:0;font-size:13px;line-height:20px;color:#6b7280;">${safeIgnore}</p>`,
+    '</td></tr>',
+    '<tr><td style="padding:16px 28px;background-color:#f9fafb;border-top:1px solid #e5e7eb;">',
+    '<p style="margin:0;font-size:12px;color:#6b7280;">Cinema automated notification</p>',
+    recipientLine,
+    '</td></tr>',
+    '</table>',
+    '</body>',
+    '</html>',
+  ].join('');
+}
+
+function renderBookingTicketHtmlLayout(params: {
+  fullName?: string;
+  bookingCode: string;
+  movieTitle: string;
+  cinemaName: string;
+  roomName: string;
+  showtime: string;
+  tickets: PreparedTicketView[];
+  recipient?: string;
+}): string {
+  const safeGreeting = params.fullName ? `Hi ${escapeHtml(params.fullName)},` : 'Hello,';
+  const safeBookingCode = escapeHtml(params.bookingCode);
+  const safeMovieTitle = escapeHtml(params.movieTitle);
+  const safeCinemaName = escapeHtml(params.cinemaName);
+  const safeRoomName = escapeHtml(params.roomName);
+  const safeShowtime = escapeHtml(params.showtime);
+  const recipientLine = params.recipient
+    ? `<p style="margin:8px 0 0;font-size:12px;color:#6b7280;">Sent to ${escapeHtml(params.recipient)}</p>`
+    : '';
+
+  const ticketCardsHtml = params.tickets
+    .map((ticket) => {
+      const safeSeat = escapeHtml(ticket.seatLabel);
+      const safeTicketCode = escapeHtml(ticket.ticketCode);
+      const qrBlock = ticket.cid
+        ? [
+            `<div style="margin:12px 0;text-align:center;">`,
+            `<img src="cid:${escapeHtml(ticket.cid)}" alt="QR code for seat ${safeSeat} - Ticket code ${safeTicketCode}" width="180" height="180" style="display:block;margin:0 auto;width:180px;height:180px;border:0;" />`,
+            `<p style="margin:8px 0 0;font-size:12px;line-height:18px;color:#6b7280;">Can&#39;t view QR image? Present ticket code <strong style="color:#111827;">${safeTicketCode}</strong> at admission.</p>`,
+            `</div>`,
+          ].join('')
+        : [
+            `<div style="margin:12px 0;padding:12px;background-color:#fffbeb;border:1px dashed #d97706;border-radius:6px;text-align:center;">`,
+            `<p style="margin:0;font-size:13px;line-height:18px;color:#92400e;">QR image unavailable. Present ticket code <strong>${safeTicketCode}</strong> at the counter or kiosk.</p>`,
+            `</div>`,
+          ].join('');
+
+      return [
+        `<div data-ticket-card="${ticket.index}" style="margin:0 0 16px;padding:16px;background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;">`,
+        `<div style="margin:0 0 8px;font-size:13px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:0.04em;">Ticket #${ticket.index}</div>`,
+        `<p style="margin:0 0 6px;font-size:15px;line-height:22px;color:#111827;word-break:break-word;overflow-wrap:anywhere;">Seat: <strong>${safeSeat}</strong></p>`,
+        `<p style="margin:0 0 8px;font-size:14px;line-height:20px;color:#374151;word-break:break-word;overflow-wrap:anywhere;">Ticket code: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:15px;font-weight:700;color:#111827;">${safeTicketCode}</span></p>`,
+        qrBlock,
+        `</div>`,
+      ].join('');
+    })
+    .join('');
+
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>',
+    '<body style="margin:0;padding:24px;background-color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#111827;">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">',
+    '<tr><td style="padding:20px 28px;background-color:#111827;color:#ffffff;font-size:18px;font-weight:700;letter-spacing:0.02em;">Cinema</td></tr>',
+    '<tr><td style="padding:28px;">',
+    '<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#111827;">Your electronic tickets</h1>',
+    `<p style="margin:0 0 12px;font-size:15px;line-height:22px;word-break:break-word;overflow-wrap:anywhere;">${safeGreeting}</p>`,
+    '<p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#374151;">Your booking is confirmed. Present the QR code or ticket code below at cinema admission.</p>',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;padding:16px;background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;">',
+    `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;width:120px;vertical-align:top;">Booking code</td><td style="padding:4px 0;font-size:14px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:#111827;word-break:break-word;overflow-wrap:anywhere;">${safeBookingCode}</td></tr>`,
+    `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;vertical-align:top;">Movie</td><td style="padding:4px 0;font-size:14px;font-weight:600;color:#111827;word-break:break-word;overflow-wrap:anywhere;">${safeMovieTitle}</td></tr>`,
+    `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;vertical-align:top;">Cinema</td><td style="padding:4px 0;font-size:14px;color:#111827;word-break:break-word;overflow-wrap:anywhere;">${safeCinemaName}</td></tr>`,
+    `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;vertical-align:top;">Room</td><td style="padding:4px 0;font-size:14px;color:#111827;word-break:break-word;overflow-wrap:anywhere;">${safeRoomName}</td></tr>`,
+    `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;vertical-align:top;">Showtime</td><td style="padding:4px 0;font-size:14px;font-weight:600;color:#111827;">${safeShowtime}</td></tr>`,
+    '</table>',
+    `<h2 style="margin:0 0 12px;font-size:16px;line-height:24px;color:#111827;">Tickets (${params.tickets.length})</h2>`,
+    ticketCardsHtml,
+    '<p style="margin:8px 0 0;font-size:13px;line-height:20px;color:#6b7280;">If QR images do not load in your mail client, use your booking code and ticket code at the counter or kiosk.</p>',
     '</td></tr>',
     '<tr><td style="padding:16px 28px;background-color:#f9fafb;border-top:1px solid #e5e7eb;">',
     '<p style="margin:0;font-size:12px;color:#6b7280;">Cinema automated notification</p>',
