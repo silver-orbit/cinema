@@ -20,7 +20,8 @@ import { useSession } from '@/features/auth/session';
 import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { formatCurrency, formatDate } from '@/lib/format';
-import type { ReportDay, ReportMovie } from './reports.fixture';
+import { TimeSeriesChart, type ChartPoint } from './charts/time-series-chart';
+import type { ReportDay, ReportMovie, ReportResponse } from './reports.fixture';
 import { useAllMovies, useReport } from './reports.queries';
 import { parseReportsParams, serializeReportsParams, type ReportsQuery } from './reports.search';
 
@@ -34,6 +35,11 @@ const INVALID_HINTS = {
 
 const percent = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
 
+const chartPoints = (
+  report: ReportResponse | undefined,
+  key: 'revenue' | 'ticketsSold' | 'occupancyRate',
+): ChartPoint[] => (report?.byDay ?? []).map((d) => ({ date: d.date, value: d[key] }));
+
 const dayColumns: ColumnDef<ReportDay>[] = [
   {
     id: 'date',
@@ -43,9 +49,18 @@ const dayColumns: ColumnDef<ReportDay>[] = [
   {
     id: 'revenue',
     header: 'Revenue',
-    cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span>,
+    cell: ({ row }) =>
+      row.original.revenue === null ? (
+        <span className="text-muted-foreground">No screenings</span>
+      ) : (
+        <span className="font-medium">{formatCurrency(row.original.revenue)}</span>
+      ),
   },
-  { id: 'tickets', header: 'Tickets sold', cell: ({ row }) => row.original.ticketsSold },
+  {
+    id: 'tickets',
+    header: 'Tickets sold',
+    cell: ({ row }) => row.original.ticketsSold ?? '—',
+  },
   {
     id: 'occupancy',
     header: 'Occupancy',
@@ -219,6 +234,49 @@ export function ReportsPage() {
                 />
               </div>
 
+              <div
+                className={`space-y-2 ${reportQuery.isFetching ? 'opacity-60' : ''}`}
+                aria-busy={reportQuery.isFetching}
+              >
+                <p className="text-xs text-muted-foreground">Sample data</p>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <section aria-labelledby="chart-revenue" className="space-y-2 lg:col-span-2">
+                    <h2 id="chart-revenue" className="text-sm font-semibold">
+                      Revenue
+                    </h2>
+                    <TimeSeriesChart
+                      label="Revenue"
+                      variant="bar"
+                      points={chartPoints(report, 'revenue')}
+                      formatValue={formatCurrency}
+                    />
+                  </section>
+                  <section aria-labelledby="chart-tickets" className="space-y-2">
+                    <h2 id="chart-tickets" className="text-sm font-semibold">
+                      Tickets sold
+                    </h2>
+                    <TimeSeriesChart
+                      label="Tickets sold"
+                      variant="bar"
+                      points={chartPoints(report, 'ticketsSold')}
+                      formatValue={(v) => String(Math.round(v))}
+                    />
+                  </section>
+                  <section aria-labelledby="chart-occupancy" className="space-y-2">
+                    <h2 id="chart-occupancy" className="text-sm font-semibold">
+                      Occupancy
+                    </h2>
+                    <TimeSeriesChart
+                      label="Occupancy"
+                      variant="line"
+                      points={chartPoints(report, 'occupancyRate')}
+                      formatValue={percent}
+                      formatTick={(v) => `${Math.round(v * 100)}%`}
+                    />
+                  </section>
+                </div>
+              </div>
+
               <div className="grid gap-4 xl:grid-cols-2">
                 <section aria-labelledby="report-by-day" className="space-y-2">
                   <h2 id="report-by-day" className="text-sm font-semibold">
@@ -240,7 +298,10 @@ export function ReportsPage() {
                   <DataTable
                     label="Revenue by movie"
                     columns={movieColumns}
-                    data={report?.byMovie}
+                    data={report?.byMovie.map((m) => ({
+                      ...m,
+                      movieTitle: movies.find((x) => x.id === m.movieId)?.title ?? m.movieTitle,
+                    }))}
                     isLoading={reportQuery.isPending}
                     emptyMessage="No data in this period"
                     getRowId={(row) => row.movieId}
