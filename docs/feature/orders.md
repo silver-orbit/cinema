@@ -18,16 +18,32 @@ stateDiagram-v2
     paid --> cancelled : Hủy theo chính sách
 ```
 
+> **Thời hạn 4–5–1.** Đơn mới có tối đa 4 phút xem và sửa hóa đơn, 5 phút thanh toán tính ngay từ lần xác nhận đầu và 1 phút đối soát. Tổng thời gian giữ ghế tối đa 10 phút. Cả hạn xem hóa đơn và hạn thanh toán đều bị giới hạn bởi giờ đóng bán. Chỉ phút đối soát được vượt giờ đóng bán. Đơn chưa xác nhận không có phút này.
+>
+> Ví dụ nếu còn mở bán, tạo lúc 19:00 rồi xác nhận lúc 19:02 thì link hết hạn 19:07 và hết giữ ghế 19:08. Nếu chờ đến đúng 19:04 mới xác nhận thì đã quá hạn. Web dùng các mốc API trả về, kể cả khi khách sửa, reload hoặc thử lại.
+
+**Quy tắc theo giai đoạn**
+
 | Giai đoạn | Quy tắc |
 | --- | --- |
-| Xem hóa đơn | Tối đa 5 phút từ khi tạo. Chỉnh sửa ghế, bắp nước hoặc liên hệ giữ nguyên hạn |
-| Xác nhận | Kiểm lại trạng thái suất, giá và phiên bản đơn. Nếu tổng thay đổi, hiển thị lại để khách xác nhận. Chưa hỗ trợ thanh toán đơn tổng 0 đồng |
+| Xem hóa đơn | Tối đa 4 phút từ khi tạo. Chỉnh sửa ghế, bắp nước hoặc liên hệ giữ nguyên hạn |
+| Xác nhận | Kiểm lại trạng thái suất, giá và phiên bản đơn. Nếu giá từng dòng thay đổi, kể cả khi tổng giữ nguyên, hiển thị lại để khách xác nhận. Chưa hỗ trợ thanh toán đơn tổng 0 đồng |
 | Thanh toán | Đóng băng nội dung. Link có hiệu lực tối đa 5 phút từ lần xác nhận đầu. Retry không gia hạn |
-| Đối soát | Sau hạn link, giữ thêm 1 phút để nhận kết quả và đối chiếu giao dịch. Không mở link mới. Tối đa 11 phút từ lúc tạo đơn |
+| Đối soát | Sau hạn link, giữ thêm 1 phút để nhận kết quả và đối chiếu giao dịch. Không mở link mới. Tối đa 10 phút từ lúc tạo đơn |
 | Hết hạn hoặc hủy | Cập nhật trạng thái đơn và nhả tất cả ghế trong cùng transaction. Giữ các dòng cũ để tra cứu |
 | Đã thanh toán | Ghế tiếp tục thuộc đơn kể cả khi thời điểm hết hạn đã qua. Không tự động nhả |
 
-Ví dụ tạo lúc 10:00, đổi A1 sang B1 lúc 10:02 và xác nhận lúc 10:04. Hạn xem hóa đơn vẫn là 10:05. Link hết hạn lúc 10:09, hết thời gian đối soát lúc 10:10. [Quy tắc thời gian](../../apps/api/src/modules/orders/services/order.policy.ts) giới hạn cả bước xem hóa đơn và hạn link theo `salesCloseAt`. Khi đã đến giờ đóng bán, `billDeadline` trả `null` để service từ chối tạo đơn trước khi ghi DB. Phút đối soát có thể vượt giờ đóng bán, trong thời gian đó không nhận thanh toán mới.
+Ví dụ tạo lúc 19:56, đóng bán lúc 20:00. Nếu chưa xác nhận, đúng 20:00 đơn hết hạn và mất quyền giữ ghế. Nếu xác nhận lúc 19:58, hạn link vẫn là 20:00 và ghế được giữ đến trước 20:01. Đơn cũ giữ các mốc đã lưu khi deploy.
+
+Sau khi khóa tài nguyên, Core kiểm tra lại [thời gian](../../apps/api/src/modules/orders/services/order.policy.ts) và giá. [Repository](../../apps/api/src/modules/orders/model/orders.repository.ts) lấy một mốc `clock_timestamp()` trong từng câu ghi. INSERT dùng cùng mốc cho thời điểm tạo và hạn hóa đơn. UPDATE xác nhận kiểm tra hạn cũ rồi tính cả hai hạn mới từ thời điểm ghi. Đúng deadline là hết hạn.
+
+| Trạng thái thực tế | GET hóa đơn | Sửa hoặc hủy | Mở link |
+| --- | --- | --- | --- |
+| Đang thanh toán, link còn hạn | `pending_payment` | `ORDER.INVALID_STATUS` | Tra cứu lại giao dịch |
+| Hết hạn link nhưng còn giữ ghế | `pending_payment` | `ORDER.INVALID_STATUS` | `ORDER.PAYMENT_EXPIRED` |
+| Hết quyền giữ ghế của đơn chưa trả tiền | `expired` | `ORDER.EXPIRED` | `ORDER.EXPIRED` |
+
+Các lỗi trong bảng trả 409 kể cả khi job chưa dọn đơn. Sai chủ đơn luôn trả 404. Hủy lại đơn đã hủy trả 204. Đơn paid tiếp tục giữ ghế. Core kiểm tra lại đơn sau khi gọi Payment, kể cả khi bị timeout. Trước khi chuyển trang, Web đọc lại hóa đơn và kiểm tra thời điểm hiện tại với cả `paymentExpiresAt` và `checkoutExpiresAt` nếu có. Khi chưa tải được hóa đơn mới, Web dừng chuyển trang.
 
 Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên một suất. Đã có đơn thì tiếp tục chỉnh sửa hoặc chủ động hủy khi còn pending. Khi đã xác nhận thì chỉ tiếp tục thanh toán. Không tự hủy đơn cũ khi khách mở tab mới.
 
@@ -142,7 +158,7 @@ Hai route dùng cùng phiên customer hoặc guest với bước tạo đơn, b�
 
 Cả hai POST yêu cầu Origin trong danh sách cho phép và trả `Cache-Control: no-store`. Trình duyệt tự gửi Origin. Khách đăng nhập dùng Bearer của phiên customer còn hiệu lực. Token sai hoặc bị thu hồi trả 401 kể cả khi có cookie. Tài khoản vận hành không được tạo đơn tại đây.
 
-1. Guest gọi `startGuestSession()` từ client Orval trước lần gửi đầu tiên và chờ 204. Thao tác này không giữ ghế. Cookie `guest_session` có HttpOnly, Secure, SameSite=Lax, Path=/api/v1/orders và hạn 24 giờ. Gọi lại giữ nguyên cookie hợp lệ. Tránh khởi tạo đồng thời ở nhiều tab khi chưa có phiên.
+1. Guest gọi `startGuestSession()` từ client Orval trước lần gửi đầu tiên và chờ 204. Thao tác này không giữ ghế. Cookie `guest_session` có HttpOnly, Secure, SameSite=Lax, Path=/api/v1/orders và hạn 24 giờ. Gọi lại giữ nguyên cookie hợp lệ. Tránh khởi tạo đồng thời ở nhiều tab khi chưa có phiên. Nếu hai request đầu tiên đều thiếu cookie, phản hồi sau có thể thay cookie đã dùng để tạo đơn ở tab trước. Khi đó tab trước nhận 404 khi đọc lại đơn.
 2. Tạo UUID khi xác nhận lựa chọn. Gọi `createOrder(body, { headers: { 'Idempotency-Key': key } })`. Khi mạng lỗi, dùng lại key và payload, không đổi phiên. Mỗi lần thay đổi lựa chọn dùng key mới.
 3. HTTP 201 trả `data` gồm orderId, bookingCode, version, status, totalAmount và expiresAt. Retry trả đơn cũ theo trạng thái hiện tại, không tăng hạn. Dùng orderId để tải hóa đơn. Không tạo thêm bước giữ ghế.
 4. Trong 5 phút, giới hạn cấp cookie 10 lần/IP. Tạo đơn có hai bộ đếm riêng, tối đa 10 lần/IP và 5 lần theo tài khoản hoặc phiên guest. Khi nhận 429, đợi theo Retry-After.
@@ -180,7 +196,7 @@ Ví dụ phần data của hóa đơn cho lựa chọn trên
   "bookingCode": "C8A3B4J5X2",
   "status": "pending",
   "version": 1,
-  "expiresAt": "2026-12-20T03:05:00Z",
+  "expiresAt": "2026-12-20T03:04:00Z",
   "paymentExpiresAt": null,
   "currency": "VND",
   "totalAmount": 210000,
@@ -245,7 +261,7 @@ Cần API (3000), payment (3001, `PAYMENT_PROVIDER=mock`) và web (5173) đang c
 E2E_ADMIN_EMAIL=admin@cinema.local E2E_ADMIN_PASSWORD=... npm run e2e:smoke
 ```
 
-Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~5 phút), `E2E_FRESH_FIXTURES=1` để bỏ tái dùng fixture (xem dưới).
+Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~4 phút), `E2E_FRESH_FIXTURES=1` để bỏ tái dùng fixture (xem dưới).
 
 `E2E_DATABASE_URL` (URL Postgres có quyền UPDATE `api.orders`/`api.showtimes`, SELECT `payment.payments`) và `E2E_REDIS_URL` bật hai nhóm test phụ:
 
@@ -254,7 +270,7 @@ Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `
 
 Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/model/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout theo phản hồi từ Core và ID giao dịch mock.
 
-Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất — chạy được lặp lại, idempotent. Report HTML ở `apps/web/playwright-report`.
+Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất. Nếu có `E2E_DATABASE_URL`, sau tất cả kiểm tra, teardown dịch các mốc thời gian của đơn còn giữ ghế thuộc đúng lượt chạy và suất vừa tạo để không phải đợi hết phút đối soát. Chỉ dùng DB dành riêng cho E2E. Report HTML ở `apps/web/playwright-report`.
 
 Nếu DB trống (chỉ có seed Compose: tài khoản, giá vé, bắp nước), seed tự bootstrap fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
 
