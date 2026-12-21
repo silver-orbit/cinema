@@ -85,6 +85,7 @@ describe('PaymentClient', () => {
       const client = new PaymentClient({
         baseUrl: `http://127.0.0.1:${port}/api/v1`,
         timeoutMs: 2000,
+        qrEnabled: true,
         servicePrivateKey: keys.privateBase64,
       });
 
@@ -121,6 +122,57 @@ describe('PaymentClient', () => {
     },
   );
 
+  it('returns qr as null when PAYMENT_QR_ENABLED is off', async () => {
+    const keys = createKeys();
+    const app = express();
+    app.use(express.json());
+    app.post('/api/v1/payments', (_req, res) => {
+      res.json({
+        success: true,
+        data: {
+          paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
+          status: 'pending',
+          checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+          qr: {
+            format: 'vietqr',
+            data: '0002010102123857EMV',
+            bankBin: '970422',
+            accountNumber: '1234567890',
+            accountName: 'CVA CINEMA',
+            transferNote: 'DH7890123',
+          },
+        },
+        message: 'OK',
+        timestamp: '2026-12-19T10:00:00.000Z',
+      });
+    });
+    const server = createServer(app);
+    servers.push(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+
+    const client = new PaymentClient({
+      baseUrl: `http://127.0.0.1:${port}/api/v1`,
+      timeoutMs: 2000,
+      qrEnabled: false,
+      servicePrivateKey: keys.privateBase64,
+    });
+
+    await expect(
+      client.createLink({
+        orderId: '0195f1b2-0000-7000-8000-000000000001',
+        amount: 120_000,
+        expiresAt: new Date('2026-12-19T10:05:00.000Z'),
+      }),
+    ).resolves.toEqual({
+      paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
+      status: 'pending',
+      checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+      qr: null,
+    });
+  });
+
   it.each([
     ['PAYMENT.ORDER_EXPIRED', 'expired'],
     ['PAYMENT.AMOUNT_MISMATCH', 'amount_mismatch'],
@@ -154,6 +206,7 @@ describe('PaymentClient', () => {
     const client = new PaymentClient({
       baseUrl: `http://127.0.0.1:${port}/api/v1`,
       timeoutMs: 2000,
+      qrEnabled: false,
       servicePrivateKey: keys.privateBase64,
     });
 
@@ -181,6 +234,7 @@ describe('PaymentClient', () => {
     const client = new PaymentClient({
       baseUrl: `http://127.0.0.1:${port}/api/v1`,
       timeoutMs: 50,
+      qrEnabled: false,
       servicePrivateKey: keys.privateBase64,
     });
 

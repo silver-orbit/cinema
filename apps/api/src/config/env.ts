@@ -30,6 +30,8 @@ const envSchema = databaseEnvSchema.extend({
   NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   PAYMENT_URL: z.url().default('http://localhost:3001/api/v1'),
   PAYMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  /** Expose provider QR on checkout only once payment results reach Core. */
+  PAYMENT_QR_ENABLED: z.stringbool().default(false),
   /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
   /** TMDB API Read Access Token. Without it, the TMDB import routes answer 503. */

@@ -1,4 +1,12 @@
-import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, FilmIcon, TicketIcon } from 'lucide-react';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  FilmIcon,
+  PauseIcon,
+  PlayIcon,
+  TicketIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/container';
@@ -28,6 +36,9 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set());
   const [autoplayResetKey, setAutoplayResetKey] = useState(0);
+  const [isUserPaused, setIsUserPaused] = useState(false);
+  const [isFocusInside, setIsFocusInside] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [isTabVisible, setIsTabVisible] = useState(() =>
     typeof document === 'undefined' ? true : !document.hidden,
   );
@@ -57,15 +68,22 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
     return () => media.removeEventListener('change', onChange);
   }, []);
 
-  // Autoplay pauses on a hidden tab and under reduced motion; manual nav resets via autoplayResetKey.
+  // APG: autoplay also stops on user pause, focus inside, and hover; dep changes restart the 15s timer.
+  const isAutoplaying =
+    canNavigate &&
+    isTabVisible &&
+    !prefersReducedMotion &&
+    !isUserPaused &&
+    !isFocusInside &&
+    !isHovered;
   useEffect(() => {
-    if (!canNavigate || !isTabVisible || prefersReducedMotion) return undefined;
+    if (!isAutoplaying) return undefined;
     const id = window.setInterval(
       () => setActiveIndex((i) => (i + 1) % movies.length),
       HERO_AUTOPLAY_MS,
     );
     return () => window.clearInterval(id);
-  }, [canNavigate, isTabVisible, prefersReducedMotion, movies.length, autoplayResetKey]);
+  }, [isAutoplaying, movies.length, autoplayResetKey]);
 
   // Keep the active thumbnail inside the strip's viewport; scrollTo on the strip only, never the page.
   useEffect(() => {
@@ -133,7 +151,18 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
   const releaseYear = parseReleaseYear(active.releaseDate);
 
   return (
-    <section aria-label="Featured movies" className="relative w-full overflow-hidden bg-panel">
+    <section
+      aria-label="Featured movies"
+      className="relative w-full overflow-hidden bg-panel"
+      onFocus={() => setIsFocusInside(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setIsFocusInside(false);
+        }
+      }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
       {/* One backdrop layer per slide so switching slides cross-fades; the first loads eagerly for LCP. */}
       {movies.map((movie, index) => {
         const slideUrl = resolveSlideImageUrl(movie, failedUrls);
@@ -295,6 +324,21 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               >
                 <ChevronRightIcon className="size-4" aria-hidden="true" />
               </button>
+
+              {!prefersReducedMotion && (
+                <button
+                  type="button"
+                  aria-label={isUserPaused ? 'Play slideshow' : 'Pause slideshow'}
+                  onClick={() => setIsUserPaused((paused) => !paused)}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-foreground backdrop-blur-md transition-colors hover:bg-black/70"
+                >
+                  {isUserPaused ? (
+                    <PlayIcon className="size-4" aria-hidden="true" />
+                  ) : (
+                    <PauseIcon className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              )}
             </div>
           )}
         </div>

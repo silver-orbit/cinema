@@ -101,6 +101,60 @@ describe('HeroCarousel autoplay', () => {
     expect(activeHeading()).toBe('Slide One');
   });
 
+  it('stops advancing while user-paused and resumes on play', () => {
+    renderCarousel();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }));
+
+    act(() => vi.advanceTimersByTime(45_000));
+    expect(activeHeading()).toBe('Slide One');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play slideshow' }));
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(activeHeading()).toBe('Slide Two');
+  });
+
+  it('stops advancing while focus is inside and resumes when it leaves', () => {
+    renderCarousel();
+    const hero = heroSection();
+    fireEvent.focusIn(screen.getByRole('link', { name: 'Buy Tickets' }));
+
+    act(() => vi.advanceTimersByTime(45_000));
+    expect(activeHeading()).toBe('Slide One');
+
+    fireEvent.focusOut(hero.querySelector('a')!, { relatedTarget: document.body });
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(activeHeading()).toBe('Slide Two');
+  });
+
+  it('stays paused when focus moves between two controls inside', () => {
+    renderCarousel();
+    const prev = screen.getByRole('button', { name: 'Previous featured movie' });
+    const next = screen.getByRole('button', { name: 'Next featured movie' });
+    fireEvent.focusIn(prev);
+    fireEvent.focusOut(prev, { relatedTarget: next });
+
+    act(() => vi.advanceTimersByTime(45_000));
+    expect(activeHeading()).toBe('Slide One');
+  });
+
+  it('stops advancing on hover and resumes when the pointer leaves', () => {
+    renderCarousel();
+    fireEvent.mouseEnter(heroSection());
+
+    act(() => vi.advanceTimersByTime(45_000));
+    expect(activeHeading()).toBe('Slide One');
+
+    fireEvent.mouseLeave(heroSection());
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(activeHeading()).toBe('Slide Two');
+  });
+
+  it('hides the pause control with a single slide', () => {
+    renderCarousel([movies[0]]);
+    expect(screen.queryByRole('button', { name: 'Pause slideshow' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play slideshow' })).not.toBeInTheDocument();
+  });
+
   it('resets the autoplay timer after manual navigation', () => {
     renderCarousel();
     act(() => vi.advanceTimersByTime(10_000));

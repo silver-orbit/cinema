@@ -200,12 +200,13 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     };
   }, [checkoutStatus, refetchOrder]);
 
-  // Gently poll server status while reconciling or right after returning from PayOS.
+  // Gently poll server status while reconciling, after returning from the payment
+  // page, or while the QR panel waits for the payment to arrive.
   const isFetching = query.isFetching;
   useEffect(() => {
     const shouldPoll =
       phase === 'pending_payment_reconciling' ||
-      (phase === 'pending_payment_active' && payosHint === 'return');
+      (phase === 'pending_payment_active' && (payosHint === 'return' || paymentLink !== null));
     if (!shouldPoll) return;
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible' || isFetching) return;
@@ -213,7 +214,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       void refetchOrder();
     }, RECONCILE_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [phase, payosHint, isFetching, refetchOrder]);
+  }, [phase, payosHint, paymentLink, isFetching, refetchOrder]);
 
   // Drop the remembered order once the server reports a terminal state for it.
   useEffect(() => {

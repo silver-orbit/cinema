@@ -63,14 +63,6 @@ export class MockAdapter implements PaymentGateway {
       amount,
       state,
       checkoutUrl,
-      qr: {
-        format: 'url',
-        data: checkoutUrl,
-        bankBin: null,
-        accountNumber: null,
-        accountName: null,
-        transferNote: null,
-      },
     };
   }
 }

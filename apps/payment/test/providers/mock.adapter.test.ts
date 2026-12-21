@@ -4,7 +4,7 @@ import { MockAdapter } from '@/providers/mock/mock.adapter';
 import { createFakePaymentsRepository } from '../fakes/payments.repository';
 
 describe('MockAdapter', () => {
-  it('returns a url-format qr pointing at the mock checkout page', async () => {
+  it('returns a checkout link without qr', async () => {
     const adapter = new MockAdapter(
       createFakePaymentsRepository() as unknown as PaymentsRepository,
       'http://localhost:3001',
@@ -17,14 +17,8 @@ describe('MockAdapter', () => {
       expiresAt: new Date(Date.now() + 60_000),
       now: new Date(),
     });
-    expect(link.qr).toEqual({
-      format: 'url',
-      data: link.checkoutUrl,
-      bankBin: null,
-      accountNumber: null,
-      accountName: null,
-      transferNote: null,
-    });
-    expect(link.qr?.data).toContain('/api/v1/mock/payments/');
+    // The mock checkout URL is not reachable from a phone, so no QR is offered.
+    expect(link.qr).toBeUndefined();
+    expect(link.checkoutUrl).toContain('/api/v1/mock/payments/');
   });
 });

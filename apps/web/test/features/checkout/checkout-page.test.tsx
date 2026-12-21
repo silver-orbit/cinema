@@ -1002,4 +1002,61 @@ describe('CheckoutPage', () => {
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
     expect(assignSpy).not.toHaveBeenCalled();
   });
+
+  it('keeps polling while the QR panel is shown and lands on paid without user action', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const baseNow = Date.parse('2026-12-20T03:00:00.000Z');
+    vi.setSystemTime(baseNow);
+
+    const bill = makeCheckout();
+    const pendingPayment = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(baseNow + 5 * 60_000).toISOString(),
+    });
+    const paidBill = makeCheckout({ status: 'paid', version: 2 });
+    let serverBill = bill;
+    let paid = false;
+    const qr = {
+      format: 'url',
+      data: 'https://pay.example/p3',
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          serverBill = pendingPayment;
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                paymentId: '0194f0c2-8a11-7000-8000-abcdef123458',
+                checkoutUrl: 'https://pay.example/p3',
+                paymentExpiresAt: pendingPayment.paymentExpiresAt,
+                qr,
+              },
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(paid ? paidBill : serverBill));
+      }),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay/ }));
+    expect(await screen.findByAltText('Payment QR code')).toBeInTheDocument();
+
+    // Server reports paid; the next poll picks it up on its own.
+    paid = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_100);
+    });
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+  });
 });

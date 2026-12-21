@@ -113,6 +113,7 @@ beforeEach(async () => {
       CORS_ORIGINS: origin,
       PAYMENT_URL: paymentBaseUrl,
       PAYMENT_TIMEOUT_MS: '100',
+      PAYMENT_QR_ENABLED: 'true',
     },
   });
 
