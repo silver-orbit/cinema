@@ -13,6 +13,12 @@ await runServer({
   port: env.PORT,
   logger,
   start: () => checkDatabase(db),
-  app: () => createApp({ env, logger, endpoints: application.endpoints }),
+  app: () =>
+    createApp({
+      env,
+      logger,
+      endpoints: application.endpoints,
+      webhooks: application.webhooks,
+    }),
   stop: () => db.destroy(),
 });

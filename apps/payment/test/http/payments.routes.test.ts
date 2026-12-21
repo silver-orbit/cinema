@@ -1,16 +1,24 @@
 import { preparation } from '../fakes/gateway';
 import { GatewayError, type PaymentGateway } from '@/services/payments.ports';
 import { randomUUID } from 'node:crypto';
-import { createPaymentDtoSchema } from '@repo/backend';
+import { createLogger, createPaymentDtoSchema } from '@repo/backend';
 import { errorResponseSchema, successResponseSchema } from '@repo/contracts';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadEnv } from '@/config';
+import { PayosAdapter } from '@/providers/payos';
+import { ProviderEventsService } from '@/services/provider-events.service';
 
 import duplicateFixture from '../fixtures/payos-checkout.duplicate.json';
 import successFixture from '../fixtures/payos-checkout.success.json';
 import timeoutFixture from '../fixtures/payos-checkout.timeout.json';
+import {
+  buildSanitizedPayosProbeWebhook,
+  buildSanitizedPayosWebhook,
+  TEST_PAYOS_CHECKSUM_KEY,
+} from '../fixtures/payos-webhook.fixtures';
 import { createFakePaymentsRepository } from '../fakes/payments.repository';
+import { createFakeProviderEventsRepository } from '../fakes/provider-events.repository';
 import { createTestApp, signAsApi, TEST_API_SERVICE_PUBLIC_KEY } from '../helpers';
 
 const successEnvelopeSchema = successResponseSchema(createPaymentDtoSchema);
@@ -190,5 +198,231 @@ describe('POST /api/v1/payments', () => {
       exitSpy.mockRestore();
       errorSpy.mockRestore();
     }
+  });
+});
+
+function createPayosVerifier() {
+  return new PayosAdapter({
+    clientId: 'test-client-id',
+    apiKey: 'test-api-key',
+    checksumKey: TEST_PAYOS_CHECKSUM_KEY,
+    baseUrl: 'https://api-merchant.payos.vn',
+    checkoutBaseUrl: 'https://pay.payos.vn/web',
+    timeoutMs: 5000,
+    returnUrl: 'https://cinema.local/return',
+    cancelUrl: 'https://cinema.local/cancel',
+  });
+}
+
+describe('POST /webhooks/payos', () => {
+  const silentLogger = createLogger({ NODE_ENV: 'test', LOG_LEVEL: 'silent' }, 'payment');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-21T10:05:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('accepts PayOS connectivity probe without internal headers and writes nothing to DB', async () => {
+    const repository = createFakePaymentsRepository();
+    const eventsRepository = createFakeProviderEventsRepository();
+    const eventsService = new ProviderEventsService(repository, eventsRepository, silentLogger);
+    const ingestSpy = vi.spyOn(eventsService, 'ingest');
+
+    const app = createTestApp(
+      {},
+      {
+        repository,
+        eventsRepository,
+        eventsService,
+        webhookVerifier: createPayosVerifier(),
+      },
+    );
+
+    const res = await request(app).post('/webhooks/payos').send(buildSanitizedPayosProbeWebhook());
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ received: true, kind: 'probe' });
+    expect(ingestSpy).not.toHaveBeenCalled();
+    expect(eventsRepository.events).toHaveLength(0);
+  });
+
+  it('blocks missing/invalid signature, tampered body, and incomplete payloads before reaching persistence', async () => {
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId: randomUUID(),
+        amount: 120_000,
+        provider: 'payos',
+        providerOrderCode: '1234567890123',
+        providerRef: 'payos-link-sanitized-0001',
+        checkoutUrl: 'https://pay.payos.vn/web/payos-link-sanitized-0001',
+        status: 'pending',
+        expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+        createdAt: new Date('2026-12-21T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-21T10:00:00.000Z'),
+      },
+    ]);
+    const eventsRepository = createFakeProviderEventsRepository();
+    const eventsService = new ProviderEventsService(repository, eventsRepository, silentLogger);
+    const ingestSpy = vi.spyOn(eventsService, 'ingest');
+
+    const app = createTestApp(
+      {},
+      {
+        repository,
+        eventsRepository,
+        eventsService,
+        webhookVerifier: createPayosVerifier(),
+      },
+    );
+
+    const valid = buildSanitizedPayosWebhook();
+
+    const missingSig = await request(app)
+      .post('/webhooks/payos')
+      .send({ ...valid, signature: undefined });
+    expect(missingSig.status).toBe(401);
+    expect(errorResponseSchema.parse(missingSig.body).code).toBe('UNAUTHORIZED');
+
+    const wrongSig = await request(app)
+      .post('/webhooks/payos')
+      .send({ ...valid, signature: 'a'.repeat(64) });
+    expect(wrongSig.status).toBe(401);
+
+    const tampered = await request(app)
+      .post('/webhooks/payos')
+      .send({ ...valid, data: { ...valid.data, amount: 999_000 } });
+    expect(tampered.status).toBe(401);
+
+    const missingData = await request(app)
+      .post('/webhooks/payos')
+      .send({ code: '00', desc: 'success' });
+    expect(missingData.status).toBe(400);
+    expect(errorResponseSchema.parse(missingData.body).code).toBe('BAD_REQUEST');
+
+    expect(ingestSpy).not.toHaveBeenCalled();
+    expect(eventsRepository.events).toHaveLength(0);
+    expect(repository.payments[0]?.status).toBe('pending');
+  });
+
+  it('routes valid signed PayOS webhook to common handler without internal headers, handles replay, and rejects conflicting same-ID payload', async () => {
+    const paymentId = randomUUID();
+    const orderId = randomUUID();
+    const repository = createFakePaymentsRepository([
+      {
+        id: paymentId,
+        orderId,
+        amount: 120_000,
+        provider: 'payos',
+        providerOrderCode: '1234567890123',
+        providerRef: 'payos-link-sanitized-0001',
+        checkoutUrl: 'https://pay.payos.vn/web/payos-link-sanitized-0001',
+        status: 'pending',
+        expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+        createdAt: new Date('2026-12-21T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-21T10:00:00.000Z'),
+      },
+    ]);
+    const eventsRepository = createFakeProviderEventsRepository();
+    const app = createTestApp(
+      {},
+      {
+        repository,
+        eventsRepository,
+        webhookVerifier: createPayosVerifier(),
+      },
+    );
+
+    const payload = buildSanitizedPayosWebhook({
+      orderCode: 1_234_567_890_123,
+      amount: 120_000,
+      reference: 'TF261221000001',
+      paymentLinkId: 'payos-link-sanitized-0001',
+    });
+
+    const first = await request(app).post('/webhooks/payos').send(payload);
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({
+      received: true,
+      kind: 'event',
+      reconciliationStatus: 'verified',
+    });
+    expect(repository.payments[0]?.status).toBe('succeeded');
+    expect(eventsRepository.events).toHaveLength(1);
+    expect(eventsRepository.events[0]?.relayStatus).toBe('pending');
+
+    const replay = await request(app).post('/webhooks/payos').send(payload);
+    expect(replay.status).toBe(200);
+    expect(replay.body.data).toMatchObject({
+      received: true,
+      kind: 'duplicate',
+      eventId: first.body.data.eventId,
+      reconciliationStatus: 'verified',
+    });
+    expect(eventsRepository.events).toHaveLength(1);
+
+    const conflicting = buildSanitizedPayosWebhook({
+      orderCode: 1_234_567_890_123,
+      amount: 240_000,
+      reference: 'TF261221000001',
+      paymentLinkId: 'payos-link-sanitized-0001',
+    });
+    const conflictRes = await request(app).post('/webhooks/payos').send(conflicting);
+    expect(conflictRes.status).toBe(409);
+    expect(errorResponseSchema.parse(conflictRes.body).code).toBe('CONFLICT');
+    expect(eventsRepository.events[0]?.conflictCount).toBe(1);
+    expect(repository.payments[0]?.status).toBe('succeeded');
+  });
+
+  it('returns 500 when persistence fails so PayOS can retry, then succeeds on retry', async () => {
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId: randomUUID(),
+        amount: 120_000,
+        provider: 'payos',
+        providerOrderCode: '1234567890123',
+        providerRef: 'payos-link-sanitized-0001',
+        checkoutUrl: 'https://pay.payos.vn/web/payos-link-sanitized-0001',
+        status: 'pending',
+        expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+        createdAt: new Date('2026-12-21T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-21T10:00:00.000Z'),
+      },
+    ]);
+    const eventsRepository = createFakeProviderEventsRepository();
+    vi.spyOn(eventsRepository, 'insertIfAbsent').mockRejectedValueOnce(
+      new Error('Simulated PostgreSQL outage'),
+    );
+
+    const app = createTestApp(
+      {},
+      {
+        repository,
+        eventsRepository,
+        webhookVerifier: createPayosVerifier(),
+      },
+    );
+
+    const payload = buildSanitizedPayosWebhook();
+
+    const failed = await request(app).post('/webhooks/payos').send(payload);
+    expect(failed.status).toBe(500);
+    expect(errorResponseSchema.parse(failed.body).code).toBe('INTERNAL');
+    expect(repository.payments[0]?.status).toBe('pending');
+    expect(eventsRepository.events).toHaveLength(0);
+
+    const retried = await request(app).post('/webhooks/payos').send(payload);
+    expect(retried.status).toBe(200);
+    expect(retried.body.data).toMatchObject({
+      received: true,
+      kind: 'event',
+      reconciliationStatus: 'verified',
+    });
+    expect(repository.payments[0]?.status).toBe('succeeded');
   });
 });
