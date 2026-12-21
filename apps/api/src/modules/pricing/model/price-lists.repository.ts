@@ -65,6 +65,26 @@ export class PriceListsRepository<T extends Db = Db> {
     return this.details().where({ id }).first<PriceListDetail | undefined>();
   }
 
+  async findEffectiveMany(keys: { cinemaId: string; showDate: string; scopeKey: string }[]) {
+    const rows = await this.details()
+      .joinRaw(
+        `JOIN jsonb_to_recordset(?::jsonb) AS k("cinemaId" uuid, "showDate" date, "scopeKey" text)
+         ON (cinema_id IS NULL OR cinema_id = k."cinemaId")
+        AND daterange(valid_from, valid_to, '[]') @> k."showDate"`,
+        [JSON.stringify(keys)],
+      )
+      .where('active', true)
+      .orderBy('cinema_id', 'asc', 'last')
+      .select<(PriceListDetail & { scopeKey: string })[]>('k.scopeKey');
+    const result = new Map<string, PriceListDetail[]>();
+    for (const row of rows) {
+      const lists = result.get(row.scopeKey) ?? [];
+      lists.push(row);
+      result.set(row.scopeKey, lists);
+    }
+    return result;
+  }
+
   async findEffective(cinemaId: string, showDate: string) {
     return this.details()
       .where('active', true)
