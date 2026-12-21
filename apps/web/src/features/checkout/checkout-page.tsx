@@ -24,18 +24,24 @@ import { CheckoutBillCard } from './checkout-bill-card';
 import { CheckoutStatusBadge } from './checkout-status-badge';
 import { CheckoutStatusNotice } from './checkout-status-notice';
 import {
+  buildTicketsPath,
+  forgetPaymentOrder,
   isValidOrderId,
   parsePayosReturnHint,
   redirectToExternalCheckoutUrl,
+  rememberPaymentOrder,
 } from './checkout.navigation';
 import {
   deriveCheckoutPhase,
+  deriveTicketState,
   getActiveDeadline,
   getCheckoutHeading,
   getCrossedBoundaryMs,
 } from './checkout.state';
 
 const RECONCILE_POLL_INTERVAL_MS = 5_000;
+const TICKET_POLL_INTERVAL_MS = 5_000;
+const TICKET_POLL_MAX_ATTEMPTS = 12;
 
 const CONFIRM_CONFLICT_CODES = new Set<string>([
   ErrorCode.ORDERPRICE_CHANGED,
@@ -116,9 +122,15 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const confirmInFlightRef = useRef(false);
   const crossedBoundariesRef = useRef(new Set<string>());
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFetchingRef = useRef(false);
+  const ticketPollAttemptsRef = useRef(0);
+  const [ticketPollSlow, setTicketPollSlow] = useState(false);
 
   const checkout = query.data?.data;
   const phase = checkout ? deriveCheckoutPhase(checkout, nowMs) : null;
+  const ticketState = checkout ? deriveTicketState(checkout) : 'unknown';
+  const ticketsPath =
+    ticketState === 'ready' ? buildTicketsPath(orderId, session.user?.role === 'customer') : null;
   const activeDeadline = checkout && phase ? getActiveDeadline(checkout, phase) : null;
   const activeDeadlineTargetMs = activeDeadline?.targetMs ?? null;
   const isMutating = confirmMutation.isPending || cancelMutation.isPending;
@@ -126,6 +138,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     staleVersionLocked !== null &&
     checkout !== undefined &&
     checkout.version === staleVersionLocked;
+
+  useEffect(() => {
+    isFetchingRef.current = query.isFetching;
+  }, [query.isFetching]);
 
   useEffect(() => {
     return () => {
@@ -194,6 +210,34 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     return () => clearInterval(timer);
   }, [phase, payosHint, isFetching, refetchOrder]);
 
+  // Drop the remembered order once the server reports a terminal state for it.
+  useEffect(() => {
+    if (phase === 'paid' || phase === 'expired' || phase === 'cancelled') {
+      forgetPaymentOrder(orderId);
+    }
+  }, [phase, orderId]);
+
+  // Poll for issued tickets after payment, capped so it cannot run forever.
+  useEffect(() => {
+    if (phase !== 'paid' || ticketState !== 'preparing' || ticketPollSlow) return;
+    ticketPollAttemptsRef.current = 0;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible' || isFetchingRef.current) return;
+      if (ticketPollAttemptsRef.current >= TICKET_POLL_MAX_ATTEMPTS) {
+        setTicketPollSlow(true);
+        return;
+      }
+      ticketPollAttemptsRef.current += 1;
+      void refetchOrder();
+    }, TICKET_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [phase, ticketState, ticketPollSlow, refetchOrder]);
+
+  const handleCheckTickets = () => {
+    // One manual re-check per click; the slow state only clears on new data.
+    void refetchOrder();
+  };
+
   const handleCopyCode = async (code: string) => {
     try {
       await navigator.clipboard?.writeText(code);
@@ -231,6 +275,8 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         data: { version: checkout.version },
       });
       await queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
+      // Remembered so the PayOS return/cancel landing can find this order again.
+      rememberPaymentOrder(orderId);
       const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
       if (!redirected) {
         setActionError('Received an invalid payment link from the server. Please try again.');
@@ -413,12 +459,21 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         </div>
       </header>
 
-      <CheckoutStatusNotice phase={phase} checkout={checkout} payosHint={payosHint} />
+      <CheckoutStatusNotice
+        phase={phase}
+        checkout={checkout}
+        payosHint={payosHint}
+        ticketState={ticketState}
+        ticketPollSlow={ticketPollSlow}
+        ticketsPath={ticketsPath}
+        onCheckTickets={handleCheckTickets}
+        isFetching={query.isFetching}
+      />
 
-      {query.isRefetchError && (
+      {query.isError && checkout && (
         <Alert variant="warning">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>Could not refresh order status</AlertTitle>
+          <AlertTitle>Connection problem — showing the last status we received</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>{getErrorMessage(query.error)}</span>
             <Button
@@ -429,7 +484,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
               disabled={query.isFetching}
             >
               {query.isFetching && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-              Retry
+              Try again
             </Button>
           </AlertDescription>
         </Alert>
@@ -449,6 +504,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         <CheckoutActionsPanel
           checkout={checkout}
           phase={phase}
+          ticketsPath={ticketsPath}
           activeDeadline={activeDeadline}
           remainingMs={remainingMs}
           isConfirming={confirmMutation.isPending}
