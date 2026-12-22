@@ -49,3 +49,16 @@ export type UpdatePaymentStatusParams = {
   status: PaymentStatus;
   updatedAt: Date;
 };
+
+export type FindPaymentForEventParams = {
+  provider: PaymentProvider;
+  reference: string | null;
+  providerRef: string | null;
+};
+
+export type ApplyEventTransitionParams = {
+  id: string;
+  providerRef: string | null;
+  status: 'succeeded' | 'failed' | 'expired';
+  updatedAt: Date;
+};

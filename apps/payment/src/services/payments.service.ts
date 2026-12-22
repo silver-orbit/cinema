@@ -68,8 +68,20 @@ export class PaymentsService {
       if (payment.status === 'succeeded') {
         this.requireLive(expiresAt);
         const result = settled(payment);
-        if (!result) throw unavailable('Succeeded payment is missing checkout URL');
-        return result;
+        if (result) return result;
+        const remote = await this.lookup(payment);
+        if (
+          remote?.checkoutUrl &&
+          remote.reference === payment.providerOrderCode &&
+          (!payment.providerRef || remote.providerRef === payment.providerRef)
+        ) {
+          return {
+            paymentId: payment.id,
+            status: 'succeeded',
+            checkoutUrl: remote.checkoutUrl,
+          };
+        }
+        throw unavailable('Succeeded payment is missing checkout URL');
       }
 
       const decision = created

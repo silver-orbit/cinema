@@ -6,8 +6,10 @@ import {
   ProviderOrderCodeCollisionException,
 } from '../payments.errors';
 import type {
+  ApplyEventTransitionParams,
   AttachProviderLinkParams,
   CreateOrFindPaymentResult,
+  FindPaymentForEventParams,
   PaymentProvider,
   NewPayment,
   Payment,
@@ -54,6 +56,10 @@ const PROVIDER_ORDER_CODE_CONSTRAINT = 'payments_provider_order_code_unique';
 export class PaymentsRepository {
   constructor(private readonly db: Db) {}
 
+  with(db: Db): PaymentsRepository {
+    return new PaymentsRepository(db);
+  }
+
   private paymentRows() {
     return this.db<PaymentRow>('payments');
   }
@@ -63,6 +69,63 @@ export class PaymentsRepository {
       .where({ provider, provider_order_code: reference })
       .first<PaymentRow>(PAYMENT_COLUMNS);
     return row ? toPayment(row) : null;
+  }
+
+  async findForUpdateByEventRef(params: FindPaymentForEventParams): Promise<Payment | null> {
+    if (params.reference !== null) {
+      const byReference = await this.paymentRows()
+        .where({ provider: params.provider, provider_order_code: params.reference })
+        .forUpdate()
+        .first<PaymentRow>(PAYMENT_COLUMNS);
+      if (byReference) {
+        return toPayment(byReference);
+      }
+    }
+
+    if (params.providerRef !== null) {
+      const byProviderRef = await this.paymentRows()
+        .where({ provider: params.provider, provider_ref: params.providerRef })
+        .forUpdate()
+        .first<PaymentRow>(PAYMENT_COLUMNS);
+      if (byProviderRef) {
+        return toPayment(byProviderRef);
+      }
+    }
+
+    return null;
+  }
+
+  async applyEventTransition(params: ApplyEventTransitionParams): Promise<Payment | null> {
+    if (params.providerRef !== null) {
+      const conflicting = await this.paymentRows()
+        .where({ provider_ref: params.providerRef })
+        .whereNot({ id: params.id })
+        .first<{ id: string }>('id');
+      if (conflicting) {
+        return null;
+      }
+    }
+
+    const query = this.paymentRows().where({ id: params.id, status: 'pending' });
+    if (params.providerRef !== null) {
+      query.andWhere((qb) => {
+        qb.whereNull('provider_ref').orWhere('provider_ref', params.providerRef);
+      });
+    }
+
+    const changes: Record<string, unknown> = {
+      status: params.status,
+      updated_at: params.updatedAt,
+    };
+    if (params.providerRef !== null) {
+      changes.provider_ref = params.providerRef;
+    }
+    if (params.status === 'failed' || params.status === 'expired') {
+      changes.checkout_url = null;
+    }
+
+    const [updated] = await query.update(changes).returning<PaymentRow[]>(PAYMENT_COLUMNS);
+    return updated ? toPayment(updated) : null;
   }
 
   async settlePending(id: string, provider: PaymentProvider, status: 'failed' | 'succeeded') {
