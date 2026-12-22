@@ -126,3 +126,35 @@ it('rolls back case creation with its caller and migrates without replaying old 
   expect(await db('reconciliations')).toHaveLength(0);
   expect(await db('provider_events')).toHaveLength(1);
 });
+
+it('checks the order even when the case has no payment', async () => {
+  const event = await seed(230000, false);
+  const orderId = randomUUID();
+  const row = {
+    event_id: event.id,
+    payment_id: null,
+    order_id: orderId,
+    reason: 'payment_not_found',
+  };
+
+  await expect(db('reconciliations').insert(row)).rejects.toMatchObject({ code: '23503' });
+  await db('provider_events').where({ id: event.id }).update({ order_id: orderId });
+  const id = await open(event.id, row.reason);
+  expect(await db('reconciliations').where({ id }).first()).toMatchObject(row);
+  await expect(
+    db('reconciliations').where({ id }).update({ order_id: randomUUID() }),
+  ).rejects.toMatchObject({ code: '23503' });
+});
+
+it('rejects a mismatched payment even when the order matches', async () => {
+  const event = await seed(230000);
+  const other = await seed(230000);
+  await expect(
+    db('reconciliations').insert({
+      event_id: event.id,
+      payment_id: other.payment_id,
+      order_id: event.order_id,
+      reason: 'amount_mismatch',
+    }),
+  ).rejects.toMatchObject({ code: '23503' });
+});

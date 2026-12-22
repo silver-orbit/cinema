@@ -2,8 +2,9 @@ import type { Knex } from 'knex';
 
 export async function up(db: Knex) {
   await db.raw(`
-    ALTER TABLE provider_events ADD CONSTRAINT provider_events_case_key
-      UNIQUE (id, payment_id, order_id);
+    ALTER TABLE provider_events
+      ADD CONSTRAINT provider_events_case_payment_key UNIQUE (id, payment_id),
+      ADD CONSTRAINT provider_events_case_order_key UNIQUE (id, order_id);
 
     CREATE TABLE reconciliations (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -20,8 +21,9 @@ export async function up(db: Knex) {
       resolved_at timestamptz,
       created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
       CHECK (payment_id IS NULL OR order_id IS NOT NULL),
-      FOREIGN KEY (event_id, payment_id, order_id)
-        REFERENCES provider_events(id, payment_id, order_id) ON DELETE RESTRICT,
+      -- Each known ID must match its event even when the other ID is null.
+      FOREIGN KEY (event_id, payment_id) REFERENCES provider_events(id, payment_id) ON DELETE RESTRICT,
+      FOREIGN KEY (event_id, order_id) REFERENCES provider_events(id, order_id) ON DELETE RESTRICT,
       CHECK (
         (status = 'pending' AND num_nonnulls(resolution, resolved_by, resolved_at) = 0)
         OR (status IN ('resolved', 'dismissed')
@@ -41,6 +43,8 @@ export async function down(db: Knex) {
   }
   await db.raw(`
     DROP TABLE reconciliations;
-    ALTER TABLE provider_events DROP CONSTRAINT provider_events_case_key;
+    ALTER TABLE provider_events
+      DROP CONSTRAINT provider_events_case_order_key,
+      DROP CONSTRAINT provider_events_case_payment_key;
   `);
 }

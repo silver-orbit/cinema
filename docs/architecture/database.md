@@ -1,6 +1,6 @@
 # Database
 
-Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, người dùng, gửi mail và audit log. Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
+Thiết kế dữ liệu của Core, Payment và Notification. Xem [vé và kết quả thanh toán](#vé-và-kết-quả-thanh-toán) và [hồ sơ đối soát](#hồ-sơ-đối-soát). Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
 
 
 ## Quy ước
@@ -25,6 +25,10 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `users` (sửa), `auth_identities`, `auth_sessions`, `auth_refresh_tokens` | `api` | #37 |
 | `cinemas`, `users.cinema_id` | `api` | `20261215000000_create_cinemas.ts` (lead) |
 | `audit_logs` | `api` | `20261213000000_create_audit_logs.ts` (#53) |
+| `orders`, `order_seats`, `order_concessions` | `api` | `20261218000100_create_orders.ts` |
+| `tickets`, `payment_events`, `ticket_email_requests` | `api` | `20261222000100_booking_delivery.ts` |
+| `provider_events` (mở rộng) | `payment` | `20261221232000_expand_provider_events.ts` |
+| `reconciliations` | `payment` | `20261222000200_create_reconciliations.ts` |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
@@ -112,10 +116,12 @@ erDiagram
 | Cột | Ý nghĩa |
 |---|---|
 | id, event_id | UUID hồ sơ và khóa duy nhất tới provider_events.id, tương thích ID sự kiện cũ dạng chuỗi |
-| payment_id?, order_id? | Khi khớp giao dịch, FK ghép kiểm cả hai ID cùng thuộc sự kiện. Không FK sang Core |
+| payment_id?, order_id? | Hai FK ghép riêng với event_id kiểm từng ID có giá trị. Khi chưa có payment_id, order_id vẫn phải khớp sự kiện. Không FK sang Core |
 | reason, expected_amount?, received_amount? | Lý do ban đầu, số tiền cần trả và số tiền ghi nhận trên sự kiện. Null là chưa rõ, khác với đã xác minh số tiền bằng 0 |
 | status, resolution?, note? | pending khi chờ, resolved khi đã xử lý, dismissed khi xác minh không cần xử lý thêm. Cả hai trạng thái đóng cần kết luận |
 | resolved_by?, resolved_at?, created_at | ID admin do Core xác thực, thời điểm kết luận và thời điểm phát sinh. Hai trường xử lý phải có khi đóng, để trống khi pending |
+
+FK đơn trên `event_id` vẫn kiểm tra sự kiện tồn tại khi cả hai ID còn lại đều null. Nếu biết `payment_id` thì phải có `order_id`. Khi chỉ biết `order_id`, PostgreSQL vẫn từ chối ghi hoặc sửa thành ID đơn khác với sự kiện.
 
 Index theo trạng thái, thời điểm và ID để phân trang, thêm index theo payment_id và order_id. Xem [quy tắc mở hồ sơ](../feature/payment.md#hồ-sơ-đối-soát).
 

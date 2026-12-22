@@ -24,6 +24,7 @@ npm run dev
 
 ## Cấu trúc
 
+- [Nền phát vé](../../docs/feature/ticket-delivery.md) gồm các bảng, schema và ví dụ tích hợp. Xem [migration và điều kiện rollback](../../docs/architecture/database.md#vé-và-kết-quả-thanh-toán) khi nâng cấp DB cũ.
 - [src/clients](src/clients) gọi Payment và Notification qua HTTP. Orders, Auth và Users khai báo port mà từng module cần.
 - [src/app.module.ts](src/app.module.ts) nối các [module nghiệp vụ](src/modules) và job dọn đơn. Factory chuẩn bị các reader độc lập, sau đó `wire()` nhận dependency và trả module có mảng route group. Xem [quy tắc chia controller và route](../../docs/architecture/backend.md#chia-controller-và-route). Xem [cách thêm endpoint](../../docs/feature/guide.md#thêm-endpoint).
 - [src/db](src/db) chứa CLI, migration và seed. [test](test) tổ chức theo `src`, dùng chung [fixture](test/support/factories).

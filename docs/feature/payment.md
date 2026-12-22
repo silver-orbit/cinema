@@ -11,7 +11,7 @@ API chính gọi `POST /api/v1/internal/payments` sau khi xác nhận hóa đơn
 | Trường | Giá trị |
 | --- | --- |
 | `orderId` | UUID đơn hàng |
-| `amount` | Số nguyên từ 1 đến 2.000.000.000 VND |
+| `amount` | Trần kỹ thuật của Payment là 2.000.000.000 VND để xử lý cả dữ liệu cũ. Core chỉ xác nhận hóa đơn mới từ 1 đến 10.000.000 VND |
 | `expiresAt` | Hạn link theo ISO 8601 có múi giờ. Không cộng phút đối soát |
 
 Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status` và `checkoutUrl`. Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.

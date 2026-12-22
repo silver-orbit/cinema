@@ -236,7 +236,7 @@ Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, ph
 
 ## Giá thay đổi khi xác nhận
 
-Nếu giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link thanh toán trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
+Nếu tổng mới vượt 10.000.000đ, API trả 422 ORDER.INVALID_TOTAL và giữ hóa đơn cũ. Nếu tổng trong hạn mức và giá từng dòng đổi, kể cả khi tổng giữ nguyên, API lưu lại hóa đơn pending, tăng version, giữ nguyên hạn rồi mới trả 409 ORDER.PRICE_CHANGED. Web gọi GET để hiển thị giá mới và đợi khách xác nhận lại với version mới. Không tạo link thanh toán trong lượt đó. Nếu sản phẩm ngừng bán hoặc ghế không còn hợp lệ, giữ nguyên hóa đơn và yêu cầu khách sửa lựa chọn.
 
 ## Tích hợp Payment và nhận tại quầy
 

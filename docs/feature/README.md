@@ -16,6 +16,7 @@ Bảng trên mô tả phạm vi dự án, gồm cả module dự kiến. Xem [ra
 - [Phim, suất chiếu và giá vé](movies.md)
 - [Thanh toán PayOS](payment.md) và [gửi email](notification.md)
 - [Đơn hàng, giữ ghế và thanh toán](orders.md)
+- [Contract nhận tiền, phát vé và tra cứu](ticket-delivery.md)
 - [Rạp, phòng, sơ đồ ghế và sản phẩm](cinemas.md)
 
 ## Trạng thái dự kiến
