@@ -4,6 +4,8 @@ Payment chạy trên cổng `3001`, quản lý giao dịch và tạo link checko
 
 Khi retry, Payment tra cứu lại giao dịch pending trước khi cấp link. Xem [quy tắc đối soát và thời hạn](../../docs/feature/payment.md#dữ-liệu-và-retry) khi thử với mock hoặc PayOS.
 
+[Hồ sơ đối soát](../../docs/feature/payment.md#hồ-sơ-đối-soát) được tạo bằng `openReconciliation(trx, eventId, reason)` trong transaction của bên xử lý sự kiện. Dùng ID nội bộ của provider_events. Chạy `npm run test:int -- reconciliations` trong app để kiểm tra mở trùng, rollback và ràng buộc khi đóng.
+
 ## Chạy local
 
 Sau khi [bật PostgreSQL và tạo khóa](../../docs/infra/local-development.md), điền `.env` theo [file mẫu](.env.example). Đặt `DATABASE_URL`, `API_SERVICE_PUBLIC_KEY` và `PAYMENT_PROVIDER=mock`. Chạy `npm run db:setup` rồi `npm run dev` trong `apps/payment`. Kiểm tra [health](http://localhost:3001/health).

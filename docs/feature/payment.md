@@ -43,6 +43,14 @@ Khi tra cứu PayOS, `FAILED`, `CANCELLED` hoặc `EXPIRED` chỉ cho phép th�
 
 Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không tìm thấy. HTTP 404 và timeout không đủ căn cứ. Khi gặp mã trùng, tra cứu lại cùng mã. Mỗi lần thử bị giới hạn bởi hạn sớm nhất của đơn đã lưu tại Payment. Chỉ ghi vào dòng pending đúng phiên bản đã đọc, kiểm tra lại khi có phản hồi cạnh tranh. Trước khi ghi lần thử mới, Payment khóa theo đơn trong một transaction ngắn và kiểm tra lại số lần thử. Nếu đã có giao dịch đang hoạt động, dùng giao dịch đó. Nếu một lần thử khác vừa kết thúc, trả 503 để lần retry tiếp theo đối soát lại lịch sử. Không giữ khóa DB trong lúc chờ gateway. Phản hồi đến muộn không được hạ trạng thái succeeded hay tự động khôi phục quyền ghế.
 
+## Hồ sơ đối soát
+
+`provider_events` lưu bằng chứng từ provider. `api.payment_events` ghi quyết định công nhận đơn của Core. [payment.reconciliations](../architecture/database.md#hồ-sơ-đối-soát) theo dõi việc cần người xử lý riêng với hai kết quả trên.
+
+- Khi đối chiếu thấy tiền thiếu, thừa, muộn hoặc không khớp giao dịch, #218 gọi [openReconciliation](../../apps/payment/src/model/reconciliations.repository.ts) sau khi ghi sự kiện trong cùng transaction. #220 dùng cùng hàm khi Core trả ACK review hoặc callback hết lượt retry cần can thiệp.
+- Ví dụ đơn 230.000đ chỉ nhận 200.000đ. Hồ sơ pending có expected_amount 230000 và received_amount 200000. Nếu chưa tìm được payment thì giữ expected_amount null. Gọi lại cùng event_id trả ID hồ sơ cũ, kể cả sau khi đóng.
+- #214 cung cấp bảng, hàm mở hồ sơ và schema nội bộ. Luồng webhook và callback sẽ nối hàm này khi triển khai. Quyền admin, thao tác đóng hồ sơ và hoàn tiền thuộc Sprint 4. Đóng hồ sơ không tự chuyển paid hay tạo giao dịch hoàn.
+
 ## Thử tích hợp
 
 Với `PAYMENT_PROVIDER=mock`, tạo đơn qua Core hoặc tạo giao dịch riêng bằng Postman. Token nội bộ có hạn 60 giây. Từ thư mục gốc, dùng khóa **local** của API để tạo token trong biến môi trường của shell. Khi chạy bằng Compose, dùng khóa tương ứng trong `docker/.env` thay cho `apps/api/.env` và đọc biến `API_SERVICE_PRIVATE_KEY`.

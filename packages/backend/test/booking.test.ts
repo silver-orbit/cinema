@@ -16,6 +16,7 @@ import {
   paymentEventHeadersSchema,
   paymentEventHistorySchema,
   paymentEventSchema,
+  reconciliationCaseSchema,
 } from '../src';
 import { booking, email, event, signature, timestamp } from './booking.fixture';
 
@@ -203,4 +204,41 @@ it('limits checkout and email to eight physical seats regardless of capacity', (
     expect(orderTicketsSchema.safeParse(checkout).success).toBe(size === 8);
     expect(bookingTicketEmailSchema.safeParse(message).success).toBe(size === 8);
   }
+});
+
+it('keeps a review case distinct from the outcome of a payment event', () => {
+  const pending = {
+    id: '8e3ac5a7-45fc-41cf-b019-51fe898b2eb0',
+    eventId: event.eventId,
+    paymentId: event.paymentId,
+    orderId: event.orderId,
+    reason: 'partial_amount',
+    expectedAmount: event.amount,
+    receivedAmount: 200000,
+    status: 'pending',
+    resolution: null,
+    note: null,
+    resolvedBy: null,
+    resolvedAt: null,
+    createdAt: event.occurredAt,
+  };
+  expect(reconciliationCaseSchema.parse(pending)).toEqual(pending);
+  expect(reconciliationCaseSchema.safeParse({ ...pending, status: 'resolved' }).success).toBe(
+    false,
+  );
+  expect(reconciliationCaseSchema.safeParse({ ...pending, resolution: 'verified' }).success).toBe(
+    false,
+  );
+  const closed = {
+    ...pending,
+    status: 'dismissed',
+    resolution: 'duplicate',
+    resolvedAt: '2026-12-21T12:10:00.000Z',
+    resolvedBy: '5304def2-0306-4fd2-a57c-6be1a28729d4',
+  };
+  expect(reconciliationCaseSchema.parse(closed)).toEqual(closed);
+  expect(
+    reconciliationCaseSchema.safeParse({ ...closed, resolvedAt: '2026-12-20T12:00:00.000Z' })
+      .success,
+  ).toBe(false);
 });

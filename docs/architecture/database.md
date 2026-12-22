@@ -100,9 +100,24 @@ Migration lấy khóa độc quyền và viết lại bảng. Chạy trong thờ
 erDiagram
     orders ||..o{ payments : order_id
     payments o|--o{ provider_events : payment_id
+    provider_events ||--o| reconciliations : event_id
     provider_events ||..o| payment_events : eventId
     ticket_email_requests ||..o| outbox_messages : idempotencyKey
 ```
+
+### Hồ sơ đối soát
+
+[Migration reconciliations](../../apps/payment/src/db/migrations/20261222000200_create_reconciliations.ts) bổ sung bảng trong schema Payment, sau migration mở rộng provider_events. Mỗi sự kiện cần can thiệp có tối đa một hồ sơ. Không tự mở hồ sơ cho dữ liệu cũ. Không downgrade khi còn lịch sử xử lý.
+
+| Cột | Ý nghĩa |
+|---|---|
+| id, event_id | UUID hồ sơ và khóa duy nhất tới provider_events.id, tương thích ID sự kiện cũ dạng chuỗi |
+| payment_id?, order_id? | Khi khớp giao dịch, FK ghép kiểm cả hai ID cùng thuộc sự kiện. Không FK sang Core |
+| reason, expected_amount?, received_amount? | Lý do ban đầu, số tiền cần trả và số tiền ghi nhận trên sự kiện. Null là chưa rõ, khác với đã xác minh số tiền bằng 0 |
+| status, resolution?, note? | pending khi chờ, resolved khi đã xử lý, dismissed khi xác minh không cần xử lý thêm. Cả hai trạng thái đóng cần kết luận |
+| resolved_by?, resolved_at?, created_at | ID admin do Core xác thực, thời điểm kết luận và thời điểm phát sinh. Hai trường xử lý phải có khi đóng, để trống khi pending |
+
+Index theo trạng thái, thời điểm và ID để phân trang, thêm index theo payment_id và order_id. Xem [quy tắc mở hồ sơ](../feature/payment.md#hồ-sơ-đối-soát).
 
 Xem [đơn hàng](../feature/orders.md), [rạp, phòng và sản phẩm](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
 

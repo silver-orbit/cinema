@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import * as migration from '@/db/migrations/20261221232000_expand_provider_events';
+import * as cases from '@/db/migrations/20261222000200_create_reconciliations';
 import { useTestDb } from '../support/database';
 
 const { db } = useTestDb();
 const legacy = { id: 'old-event', provider: 'payos', payload: { historical: true } };
 it('preserves legacy events without relaying or assuming a verified fingerprint', async () => {
+  await db.transaction(cases.down);
   await db.transaction(migration.down);
   await db('provider_events').insert(legacy);
   await db.transaction(migration.up);
@@ -16,6 +18,7 @@ it('preserves legacy events without relaying or assuming a verified fingerprint'
     fingerprint: null,
   });
   await expect(db.transaction(migration.down)).rejects.toThrow('Cannot downgrade');
+  await db.transaction(cases.up);
 });
 it('deduplicates within a provider and supports full-length references', async () => {
   const row = {

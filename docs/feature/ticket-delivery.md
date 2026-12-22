@@ -2,6 +2,8 @@
 
 **Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Các route mới bên dưới là hợp đồng để tích hợp. Spec chạy thật chỉ công bố route đã có handler.
 
+[Trần đơn hàng](orders.md#giới-hạn-10000000đ-mỗi-đơn) là 10 triệu VND. Receipt của provider vẫn phải ghi nhận được số tiền bất thường hoặc giao dịch cũ. [Hồ sơ đối soát](payment.md#hồ-sơ-đối-soát) lưu kết quả xử lý riêng cho từng sự kiện.
+
 **Ví dụ xuyên suốt.** Khách mua A1 giá 80.000đ và D5 ghế đôi giá 150.000đ. Hóa đơn có hai dòng ghế, tổng 230.000đ. Khách nhận **2 vé, 2 QR cho 3 chỗ ngồi**. A1 có một mã, D5 có một mã dùng chung cho cả hai người. Ghế đôi, ghế ba hay ghế bốn đều chỉ quét một lần cho cả ghế. Tối đa 8 ghế và 8 vé mỗi đơn.
 
 Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổng `max_occupancy` của các ghế đó theo snapshot lúc mua. Dùng số chỗ đã bán để tính tỷ lệ lấp đầy. Một lần quét ghế đôi không cho biết thực tế có bao nhiêu người đến.
@@ -33,7 +35,7 @@ Mọi path trong tài liệu bỏ prefix `/api/v1`. Dùng [envelope chung](../ar
 
 **Định danh.** Một orderId có nhiều paymentId. Mỗi sự kiện có khóa ngoài theo provider và providerEventId, cùng một eventId nội bộ ổn định. Webhook và tra cứu cùng khoản thu phải quy về cùng giao dịch. Không lấy mã link làm mã cho mọi khoản thu. Nếu thiếu bằng chứng, lưu lý do đối soát. Không lấy giờ nhận webhook thay giờ giao dịch.
 
-**Ví dụ callback** dùng số tiền đã nhận. Succeeded yêu cầu 1–2.000.000.000 VND. Failed và expired chỉ chuyển khi xác minh nhận 0 đồng.
+**Ví dụ callback** dùng số tiền đã nhận. Contract callback succeeded hỗ trợ 1–2.000.000.000 VND để tương thích dữ liệu cũ. Core chỉ áp dụng khi khớp số tiền đã xác nhận. Failed và expired chỉ chuyển khi xác minh nhận 0 đồng.
 
 ```json
 {
