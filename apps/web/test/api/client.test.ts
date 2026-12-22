@@ -33,8 +33,8 @@ describe('apiFetch', () => {
     const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data: [] }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(apiFetch('/users')).resolves.toEqual({ success: true, data: [] });
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/users');
+    await expect(apiFetch('/admin/users')).resolves.toEqual({ success: true, data: [] });
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/users');
   });
 
   it('sends the in-memory access token', async () => {
@@ -42,7 +42,7 @@ describe('apiFetch', () => {
     vi.stubGlobal('fetch', fetchMock);
     setAccessToken('token-1');
 
-    await apiFetch('/users');
+    await apiFetch('/admin/users');
 
     const headers = fetchMock.mock.calls[0][1].headers as Headers;
     expect(headers.get('Authorization')).toBe('Bearer token-1');
@@ -65,7 +65,7 @@ describe('apiFetch', () => {
       ),
     );
 
-    const error = await apiFetch('/users').catch((e: unknown) => e);
+    const error = await apiFetch('/admin/users').catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 400, code: 'VALIDATION', requestId: 'req-1' });
@@ -75,13 +75,16 @@ describe('apiFetch', () => {
   it('turns network failures into ApiError', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
-    await expect(apiFetch('/users')).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+    await expect(apiFetch('/admin/users')).rejects.toMatchObject({
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
   });
 
   it('falls back when an error response does not match the contract', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ code: 502 }, 502)));
 
-    await expect(apiFetch('/users')).rejects.toMatchObject({
+    await expect(apiFetch('/admin/users')).rejects.toMatchObject({
       status: 502,
       code: 'UNKNOWN',
       errors: [],
@@ -136,7 +139,7 @@ describe('apiFetch', () => {
 
       const results = await Promise.all([
         apiFetch('/me'),
-        apiFetch('/users'),
+        apiFetch('/admin/users'),
         apiFetch('/bookings'),
       ]);
 

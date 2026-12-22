@@ -124,7 +124,7 @@ export type ChangeUserRoleValues = {
 const userRoleSchema = z.enum(USER_ROLES as [UserAdminRole, ...UserAdminRole[]]);
 
 /**
- * Enforces the #105 cinema assignment rule for `PATCH /users/:id/role`:
+ * Enforces the #105 cinema assignment rule for `PATCH /admin/users/:id/role`:
  * entering a cinema role (`staff` / `manager`) without an existing cinema requires a cinema UUID.
  */
 export function createChangeUserRoleSchema(hasExistingCinema: boolean) {
@@ -145,7 +145,7 @@ export function createChangeUserRoleSchema(hasExistingCinema: boolean) {
 }
 
 /**
- * Builds the `PATCH /users/:id/role` payload per #105:
+ * Builds the `PATCH /admin/users/:id/role` payload per #105:
  * - Entering a cinema role from admin/customer includes the chosen `cinemaId`.
  * - Switching between `staff` and `manager` omits `cinemaId` so the API keeps the current cinema.
  * - Switching to `admin` or `customer` omits `cinemaId` so the API clears it.
@@ -233,7 +233,7 @@ export const createEmployeeSchema = z
 
 export type CreateEmployeeValues = z.infer<typeof createEmployeeSchema>;
 
-/** Builds the `POST /users` payload per #56 and #105; always omits `cinemaId` for admins. */
+/** Builds the `POST /admin/users` payload per #56 and #105; always omits `cinemaId` for admins. */
 export function buildCreateUserRequest(values: CreateEmployeeValues): CreateUserRequest {
   const base = {
     fullName: values.fullName.trim(),

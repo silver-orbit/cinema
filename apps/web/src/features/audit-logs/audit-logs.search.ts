@@ -188,7 +188,7 @@ export function validateAuditLogsDraft(draft: AuditLogsFilterDraft): AuditLogsFi
 }
 
 /**
- * Converts a parsed query into OpenAPI `GET /audit-logs` query parameters.
+ * Converts a parsed query into OpenAPI `GET /admin/audit-logs` query parameters.
  * Only sends `actorId` and `targetId` when they are valid UUIDs, and converts
  * calendar dates to inclusive Vietnam time (`+07:00`) ISO 8601 bounds.
  */

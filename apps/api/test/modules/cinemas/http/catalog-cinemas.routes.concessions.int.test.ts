@@ -7,7 +7,7 @@ import { beforeEach, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
-const path = '/api/v1/concessions';
+const path = '/api/v1/admin/concessions';
 let adminToken: string;
 
 beforeEach(async () => {

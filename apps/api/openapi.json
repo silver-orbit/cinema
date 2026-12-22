@@ -6062,7 +6062,7 @@
     "parameters": {}
   },
   "paths": {
-    "/cinemas": {
+    "/admin/cinemas": {
       "get": {
         "operationId": "listCinemas",
         "summary": "List cinemas within caller scope (staff)",
@@ -6327,7 +6327,7 @@
         }
       }
     },
-    "/cinemas/{id}": {
+    "/admin/cinemas/{id}": {
       "get": {
         "operationId": "getCinema",
         "summary": "Read a cinema within caller scope (staff)",
@@ -6670,7 +6670,7 @@
         }
       }
     },
-    "/cinemas/{id}/rooms": {
+    "/admin/cinemas/{id}/rooms": {
       "get": {
         "operationId": "listRooms",
         "summary": "List rooms of a cinema within caller scope (staff)",
@@ -7297,7 +7297,7 @@
         }
       }
     },
-    "/rooms/{id}": {
+    "/admin/rooms/{id}": {
       "get": {
         "operationId": "getRoom",
         "summary": "Read a room within caller scope (staff)",
@@ -7640,7 +7640,7 @@
         }
       }
     },
-    "/rooms/{id}/layouts": {
+    "/admin/rooms/{id}/layouts": {
       "get": {
         "operationId": "listRoomLayouts",
         "summary": "List layout versions of a room within caller scope (staff)",
@@ -7759,7 +7759,7 @@
         }
       }
     },
-    "/rooms/{id}/layout-draft": {
+    "/admin/rooms/{id}/layout-draft": {
       "get": {
         "operationId": "getLayoutDraft",
         "summary": "Read the current draft or null (admin)",
@@ -8109,7 +8109,7 @@
         }
       }
     },
-    "/rooms/{id}/layout-draft/copy": {
+    "/admin/rooms/{id}/layout-draft/copy": {
       "post": {
         "operationId": "copyLayoutDraft",
         "summary": "Copy an existing room layout version into a new draft (admin)",
@@ -8247,7 +8247,7 @@
         }
       }
     },
-    "/rooms/{id}/layout-draft/publish": {
+    "/admin/rooms/{id}/layout-draft/publish": {
       "post": {
         "operationId": "publishLayoutDraft",
         "summary": "Publish the room draft and retire the previous layout (admin)",
@@ -8385,7 +8385,7 @@
         }
       }
     },
-    "/room-layouts/{id}": {
+    "/admin/room-layouts/{id}": {
       "get": {
         "operationId": "getRoomLayout",
         "summary": "Read a room layout version with seats within caller scope (staff)",
@@ -8483,7 +8483,7 @@
         }
       }
     },
-    "/seats/{id}/status": {
+    "/admin/seats/{id}/status": {
       "patch": {
         "operationId": "updateSeatStatus",
         "summary": "Activate or deactivate a seat (admin)",
@@ -8611,7 +8611,7 @@
         }
       }
     },
-    "/seat-types": {
+    "/admin/seat-types": {
       "get": {
         "operationId": "listSeatTypes",
         "summary": "List seat types (staff)",
@@ -8874,7 +8874,7 @@
         }
       }
     },
-    "/seat-types/{code}": {
+    "/admin/seat-types/{code}": {
       "patch": {
         "operationId": "updateSeatType",
         "summary": "Update seat type name or dimensions (admin)",
@@ -9103,7 +9103,7 @@
         }
       }
     },
-    "/concessions": {
+    "/admin/concessions": {
       "get": {
         "operationId": "listConcessions",
         "summary": "List concession catalog items (staff)",
@@ -9369,7 +9369,7 @@
         }
       }
     },
-    "/concessions/{id}": {
+    "/admin/concessions/{id}": {
       "get": {
         "operationId": "getConcession",
         "summary": "Read a concession catalog item (staff)",
@@ -9692,7 +9692,7 @@
         }
       }
     },
-    "/cinemas/{id}/concessions": {
+    "/admin/cinemas/{id}/concessions": {
       "get": {
         "operationId": "listCinemaConcessions",
         "summary": "List concession offerings of a cinema within caller scope (staff)",
@@ -9811,7 +9811,7 @@
         }
       }
     },
-    "/cinemas/{id}/concessions/{concessionId}": {
+    "/admin/cinemas/{id}/concessions/{concessionId}": {
       "get": {
         "operationId": "getCinemaConcession",
         "summary": "Read a cinema concession offering within caller scope (staff)",
@@ -10161,7 +10161,7 @@
         }
       }
     },
-    "/movies": {
+    "/admin/movies": {
       "get": {
         "operationId": "listMovies",
         "summary": "List movies in every status (staff)",
@@ -10444,7 +10444,7 @@
         }
       }
     },
-    "/movies/{id}": {
+    "/admin/movies/{id}": {
       "get": {
         "operationId": "getMovie",
         "summary": "Read a movie in any status (staff)",
@@ -10786,7 +10786,7 @@
         }
       }
     },
-    "/movies/{id}/publish": {
+    "/admin/movies/{id}/publish": {
       "post": {
         "operationId": "publishMovie",
         "summary": "Publish a draft or archived movie (admin)",
@@ -10894,7 +10894,7 @@
         }
       }
     },
-    "/movies/{id}/archive": {
+    "/admin/movies/{id}/archive": {
       "post": {
         "operationId": "archiveMovie",
         "summary": "Archive a published movie (admin)",
@@ -11012,7 +11012,7 @@
         }
       }
     },
-    "/movies/{id}/versions": {
+    "/admin/movies/{id}/versions": {
       "get": {
         "operationId": "listMovieVersions",
         "summary": "List the versions of a movie (staff)",
@@ -11295,11 +11295,11 @@
         }
       }
     },
-    "/movie-imports/tmdb": {
+    "/admin/movie-imports/tmdb": {
       "get": {
         "operationId": "searchTmdbMovies",
         "summary": "Search TMDB movies to prefill the movie form (admin)",
-        "description": "Pages of 20 in TMDB relevance order. Adult titles are excluded. Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, 502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. Nothing is saved: review the values, then create the movie with POST /movies.",
+        "description": "Pages of 20 in TMDB relevance order. Adult titles are excluded. Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, 502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. Nothing is saved: review the values, then create the movie with POST /admin/movies.",
         "tags": [
           "Movies"
         ],
@@ -11442,11 +11442,11 @@
         }
       }
     },
-    "/movie-imports/tmdb/{tmdbId}": {
+    "/admin/movie-imports/tmdb/{tmdbId}": {
       "get": {
         "operationId": "getTmdbMovie",
         "summary": "Read one TMDB movie as movie form values (admin)",
-        "description": "Genres are mapped to MOVIE_GENRES (Science Fiction becomes Sci-Fi); the others come back in unmatchedGenres. ageRating is never filled because TMDB ratings are not Vietnamese ratings. Returns 404 MOVIE_IMPORT.NOT_FOUND for an unknown id. Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, 502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. Nothing is saved: review the values, then create the movie with POST /movies.",
+        "description": "Genres are mapped to MOVIE_GENRES (Science Fiction becomes Sci-Fi); the others come back in unmatchedGenres. ageRating is never filled because TMDB ratings are not Vietnamese ratings. Returns 404 MOVIE_IMPORT.NOT_FOUND for an unknown id. Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, 502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. Nothing is saved: review the values, then create the movie with POST /admin/movies.",
         "tags": [
           "Movies"
         ],
@@ -11586,7 +11586,7 @@
         }
       }
     },
-    "/movie-versions/{id}": {
+    "/admin/movie-versions/{id}": {
       "patch": {
         "operationId": "updateMovieVersion",
         "summary": "Update a movie version (admin)",
@@ -12126,7 +12126,7 @@
         }
       }
     },
-    "/showtimes/bulk": {
+    "/admin/showtimes/bulk": {
       "post": {
         "operationId": "createShowtimes",
         "summary": "Create draft screenings",
@@ -12253,7 +12253,7 @@
         }
       }
     },
-    "/showtimes/bulk/publish": {
+    "/admin/showtimes/bulk/publish": {
       "post": {
         "operationId": "publishShowtimes",
         "summary": "Publish drafts with complete pricing",
@@ -12380,7 +12380,7 @@
         }
       }
     },
-    "/showtimes/bulk/cancel": {
+    "/admin/showtimes/bulk/cancel": {
       "post": {
         "operationId": "cancelShowtimes",
         "summary": "Cancel future screenings without active bookings",
@@ -12497,7 +12497,7 @@
         }
       }
     },
-    "/showtimes/bulk/delete": {
+    "/admin/showtimes/bulk/delete": {
       "post": {
         "operationId": "deleteShowtimes",
         "summary": "Delete draft screenings",
@@ -12614,7 +12614,7 @@
         }
       }
     },
-    "/showtimes": {
+    "/admin/showtimes": {
       "get": {
         "operationId": "listShowtimes",
         "summary": "List screenings of every status (staff)",
@@ -12901,7 +12901,7 @@
         }
       }
     },
-    "/showtimes/{id}": {
+    "/admin/showtimes/{id}": {
       "get": {
         "operationId": "getShowtime",
         "summary": "Read a screening of any status (staff)",
@@ -13234,7 +13234,7 @@
         }
       }
     },
-    "/showtimes/{id}/prices": {
+    "/admin/showtimes/{id}/prices": {
       "get": {
         "operationId": "previewShowtimePrices",
         "summary": "Preview stored ticket prices and components",
@@ -13342,7 +13342,7 @@
         }
       }
     },
-    "/showtimes/{id}/publish": {
+    "/admin/showtimes/{id}/publish": {
       "post": {
         "operationId": "publishShowtime",
         "summary": "Publish a draft with the latest room layout",
@@ -13460,7 +13460,7 @@
         }
       }
     },
-    "/showtimes/{id}/sales-window": {
+    "/admin/showtimes/{id}/sales-window": {
       "patch": {
         "operationId": "updateShowtimeSalesWindow",
         "summary": "Change the opening time before sales begin",
@@ -13598,7 +13598,7 @@
         }
       }
     },
-    "/showtimes/{id}/cancel": {
+    "/admin/showtimes/{id}/cancel": {
       "post": {
         "operationId": "cancelShowtime",
         "summary": "Cancel a published screening before it starts",
@@ -15008,7 +15008,7 @@
         }
       }
     },
-    "/price-lists": {
+    "/admin/price-lists": {
       "get": {
         "operationId": "listPriceLists",
         "summary": "List price lists (admin)",
@@ -15267,7 +15267,7 @@
         }
       }
     },
-    "/price-lists/{id}": {
+    "/admin/price-lists/{id}": {
       "get": {
         "operationId": "getPriceList",
         "summary": "Read a price list with its four groups (admin)",
@@ -15599,7 +15599,7 @@
         }
       }
     },
-    "/users": {
+    "/admin/users": {
       "get": {
         "operationId": "listUsers",
         "summary": "List users (admin)",
@@ -15890,7 +15890,7 @@
         }
       }
     },
-    "/users/{id}": {
+    "/admin/users/{id}": {
       "get": {
         "operationId": "getUser",
         "summary": "Get a user (admin)",
@@ -16114,7 +16114,7 @@
         }
       }
     },
-    "/users/{id}/cinema": {
+    "/admin/users/{id}/cinema": {
       "put": {
         "operationId": "changeUserCinema",
         "summary": "Assign a staff member or manager to a cinema (admin)",
@@ -16242,7 +16242,7 @@
         }
       }
     },
-    "/users/{id}/role": {
+    "/admin/users/{id}/role": {
       "patch": {
         "operationId": "changeUserRole",
         "summary": "Change a user's role (admin)",
@@ -16370,7 +16370,7 @@
         }
       }
     },
-    "/users/{id}/ban": {
+    "/admin/users/{id}/ban": {
       "post": {
         "operationId": "banUser",
         "summary": "Ban a user (admin)",
@@ -16508,7 +16508,7 @@
         }
       }
     },
-    "/users/{id}/unban": {
+    "/admin/users/{id}/unban": {
       "post": {
         "operationId": "unbanUser",
         "summary": "Unban a user (admin)",
@@ -16616,7 +16616,7 @@
         }
       }
     },
-    "/users/{id}/password": {
+    "/admin/users/{id}/password": {
       "post": {
         "operationId": "resetUserPassword",
         "summary": "Reset an employee password (admin)",
@@ -18439,7 +18439,7 @@
         }
       }
     },
-    "/audit-logs": {
+    "/admin/audit-logs": {
       "get": {
         "operationId": "listAuditLogs",
         "summary": "List employee actions, newest first (admin)",

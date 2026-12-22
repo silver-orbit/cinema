@@ -80,7 +80,7 @@ async function createMovie(
   api: AdminApi,
   tag: string,
 ): Promise<{ movie: Movie; version: MovieVersion }> {
-  const movie = await api.post<Movie>('/movies', {
+  const movie = await api.post<Movie>('/admin/movies', {
     title: `E2E Smoke Movie ${tag}`,
     slug: slugify(`e2e-smoke-movie-${tag}`),
     synopsis: `E2E ${tag} smoke fixture.`,
@@ -92,22 +92,22 @@ async function createMovie(
     isFeatured: false,
   });
   // Publish requires an active version plus duration/release/age/poster to be set.
-  const version = await api.post<MovieVersion>(`/movies/${movie.id}/versions`, {
+  const version = await api.post<MovieVersion>(`/admin/movies/${movie.id}/versions`, {
     dimension: '2D',
     experience: 'STANDARD',
     audioLanguageCode: 'en',
     status: 'active',
   });
-  await api.post(`/movies/${movie.id}/publish`, {});
+  await api.post(`/admin/movies/${movie.id}/publish`, {});
   return { movie, version };
 }
 
 async function pickVersion(api: AdminApi, tag: string) {
   if (!FRESH) {
-    const movies = await api.list<Movie>('/movies?status=published&limit=50');
+    const movies = await api.list<Movie>('/admin/movies?status=published&limit=50');
     for (const movie of movies) {
       const versions = await api.list<MovieVersion>(
-        `/movies/${movie.id}/versions?status=active&limit=5`,
+        `/admin/movies/${movie.id}/versions?status=active&limit=5`,
       );
       if (versions[0]) return { movie, version: versions[0], created: false };
     }
@@ -123,16 +123,16 @@ async function listConcessions(apiUrl: string, cinemaId: string): Promise<Conces
 }
 
 async function createVenue(api: AdminApi, apiUrl: string, tag: string) {
-  const cinema = await api.post<Cinema>('/cinemas', {
+  const cinema = await api.post<Cinema>('/admin/cinemas', {
     name: `E2E Smoke Cinema ${tag}`,
     slug: slugify(`e2e-smoke-cinema-${tag}`),
     streetAddress: `1 E2E ${tag}`,
     ward: 'E2E',
     province: 'E2E',
   });
-  await api.patch(`/cinemas/${cinema.id}`, { status: 'active' });
+  await api.patch(`/admin/cinemas/${cinema.id}`, { status: 'active' });
 
-  const room = await api.post<Room>(`/cinemas/${cinema.id}/rooms`, {
+  const room = await api.post<Room>(`/admin/cinemas/${cinema.id}/rooms`, {
     code: `E2E${tag}`.slice(0, 50),
     name: `E2E Smoke Room ${tag}`,
     experiences: ['STANDARD'],
@@ -144,31 +144,31 @@ async function createVenue(api: AdminApi, apiUrl: string, tag: string) {
   for (let y = 0; y < 5; y++) {
     for (let x = 0; x < 8; x++) seats.push({ x, y, seatTypeCode: 'STANDARD' });
   }
-  const draft = await api.put<Layout>(`/rooms/${room.id}/layout-draft`, {
+  const draft = await api.put<Layout>(`/admin/rooms/${room.id}/layout-draft`, {
     expectedDraftId: null,
     expectedUpdatedAt: null,
     gridRows: 5,
     gridCols: 8,
     seats,
   });
-  await api.post<Layout>(`/rooms/${room.id}/layout-draft/publish`, {
+  await api.post<Layout>(`/admin/rooms/${room.id}/layout-draft/publish`, {
     expectedDraftId: draft.id,
     expectedUpdatedAt: draft.updatedAt,
   });
-  await api.patch(`/rooms/${room.id}`, { status: 'active' });
+  await api.patch(`/admin/rooms/${room.id}`, { status: 'active' });
   return { cinema, room, concessions: [] as Concession[] };
 }
 
 async function ensureConcession(api: AdminApi, apiUrl: string, cinema: Cinema, tag: string) {
   const existing = await listConcessions(apiUrl, cinema.id);
   if (existing.length > 0) return existing;
-  const concession = await api.post<Concession>('/concessions', {
+  const concession = await api.post<Concession>('/admin/concessions', {
     code: slugify(`e2e-snack-${tag}`).toUpperCase(),
     name: `E2E Snack ${tag}`,
     type: 'food',
     price: 30_000,
   });
-  await api.put(`/cinemas/${cinema.id}/concessions/${concession.id}`, {
+  await api.put(`/admin/cinemas/${cinema.id}/concessions/${concession.id}`, {
     active: true,
     priceOverride: null,
   });
@@ -177,10 +177,10 @@ async function ensureConcession(api: AdminApi, apiUrl: string, cinema: Cinema, t
 
 async function pickRoom(api: AdminApi, apiUrl: string, tag: string) {
   if (!FRESH) {
-    const cinemas = await api.list<Cinema>('/cinemas?limit=50');
+    const cinemas = await api.list<Cinema>('/admin/cinemas?limit=50');
     let fallback: { cinema: Cinema; room: Room; concessions: Concession[] } | null = null;
     for (const cinema of cinemas) {
-      const rooms = await api.list<Room>(`/cinemas/${cinema.id}/rooms?limit=50`);
+      const rooms = await api.list<Room>(`/admin/cinemas/${cinema.id}/rooms?limit=50`);
       const concessions = await listConcessions(apiUrl, cinema.id);
       // Prefer a cinema with concessions and a room big enough that held seats can't starve the run.
       const seatCountOf = (r: Room) =>
@@ -207,15 +207,15 @@ async function pickRoom(api: AdminApi, apiUrl: string, tag: string) {
 /** An active chain list, or a cinema list, covering the show date must exist; otherwise create one. */
 async function ensurePriceList(api: AdminApi, cinemaId: string, showDate: string, tag: string) {
   // A covering active list always wins: a second overlapping one would be rejected as OVERLAP.
-  const lists = await api.list<PriceList>('/price-lists?limit=100');
+  const lists = await api.list<PriceList>('/admin/price-lists?limit=100');
   const covers = (l: PriceList) =>
     l.active &&
     l.validFrom <= showDate &&
     (!l.validTo || l.validTo >= showDate) &&
     (l.cinemaId === null || l.cinemaId === cinemaId);
   if (lists.some(covers)) return null;
-  const seatTypes = await api.list<SeatType>('/seat-types?limit=100');
-  const list = await api.post<PriceList>('/price-lists', {
+  const seatTypes = await api.list<SeatType>('/admin/seat-types?limit=100');
+  const list = await api.post<PriceList>('/admin/price-lists', {
     name: `E2E prices ${tag}`,
     cinemaId: null,
     validFrom: showDate,
@@ -243,13 +243,13 @@ export default async function globalSetup() {
   const createShowtime = async (startAt: Date): Promise<Showtime> => {
     for (let attempt = 0; ; attempt++) {
       try {
-        const created = await api.post<Showtime>('/showtimes', {
+        const created = await api.post<Showtime>('/admin/showtimes', {
           roomId: room.id,
           movieVersionId: version.id,
           startAt: startAt.toISOString(),
           salesOpenAt: new Date().toISOString(),
         });
-        return await api.post<Showtime>(`/showtimes/${created.id}/publish`, {});
+        return await api.post<Showtime>(`/admin/showtimes/${created.id}/publish`, {});
       } catch (error) {
         const conflict = error instanceof ApiError && error.code === 'SHOWTIME.SCHEDULE_CONFLICT';
         if (!conflict || attempt >= 4) throw error;

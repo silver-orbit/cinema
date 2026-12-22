@@ -30,7 +30,7 @@ const baseEmailFields = {
   idempotencyKey: idempotencyKeySchema,
 };
 
-/** Request body contract of `POST /api/v1/emails` between `api` and `notification`. */
+/** Request body contract of `POST /api/v1/internal/emails` between `api` and `notification`. */
 export const sendEmailBodySchema = z.discriminatedUnion('template', [
   z.object({
     ...baseEmailFields,
@@ -50,7 +50,7 @@ export const sendEmailBodySchema = z.discriminatedUnion('template', [
 ]);
 export type SendEmailBody = z.infer<typeof sendEmailBodySchema>;
 
-/** Response `data` contract of `POST /api/v1/emails` (`202 Accepted`). */
+/** Response `data` contract of `POST /api/v1/internal/emails` (`202 Accepted`). */
 export const sendEmailDtoSchema = z.object({
   id: z.uuid(),
 });
