@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
-const path = '/api/v1/seat-types';
+const path = '/api/v1/admin/seat-types';
 let adminToken: string;
 
 beforeEach(async () => {
@@ -63,7 +63,7 @@ async function auditActions(targetKey: string) {
   return rows.map((row: { action: string }) => row.action);
 }
 
-describe('/api/v1/seat-types with Postgres', () => {
+describe('/api/v1/admin/seat-types with Postgres', () => {
   it('normalizes code, keeps width/maxOccupancy independent, rejects out-of-range dimensions, enforces unique & immutable code, and audits via targetKey', async () => {
     const created = await create({
       code: '  sofa_vip  ',

@@ -35,14 +35,21 @@ export class PaymentClient implements OrderPayments {
     try {
       const payment = await this.call(createPaymentDtoSchema, {
         method: 'POST',
-        url: '/payments',
+        url: '/internal/payments',
         headers: { Authorization: `Bearer ${token}` },
         data,
         requestId,
       });
       if (payment.status === 'expired') return { status: 'expired' };
       if (payment.status !== 'pending') return { status: 'unavailable' };
-      return { status: 'pending', paymentId: payment.paymentId, checkoutUrl: payment.checkoutUrl };
+      return {
+        status: 'pending',
+        paymentId: payment.paymentId,
+        checkoutUrl: payment.checkoutUrl,
+        ...(payment.checkoutExpiresAt
+          ? { checkoutExpiresAt: new Date(payment.checkoutExpiresAt) }
+          : {}),
+      };
     } catch (error) {
       if (error instanceof ServiceCallException) {
         switch (error.body.code) {

@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 
 const post = (id: string, action: 'publish' | 'archive') =>
-  request(app).post(`/api/v1/movies/${id}/${action}`).set('authorization', token);
+  request(app).post(`/api/v1/admin/movies/${id}/${action}`).set('authorization', token);
 const status = async (id: string) =>
   (await db<{ id: string; status: string }>('movies').where({ id }).first())?.status;
 
@@ -61,11 +61,11 @@ async function schedule(fixture: Awaited<ReturnType<typeof readyMovie>>, hours: 
 describe('published movie versions', () => {
   const deactivate = (id: string) =>
     request(app)
-      .patch(`/api/v1/movie-versions/${id}`)
+      .patch(`/api/v1/admin/movie-versions/${id}`)
       .set('authorization', token)
       .send({ status: 'inactive' });
   const remove = (id: string) =>
-    request(app).delete(`/api/v1/movie-versions/${id}`).set('authorization', token);
+    request(app).delete(`/api/v1/admin/movie-versions/${id}`).set('authorization', token);
 
   it('protects the last active version until archive and ignores inactive alternatives', async () => {
     const { movieId, versionId, version } = await readyMovie();
@@ -150,7 +150,7 @@ describe('publish', () => {
     });
     const { movieId } = await readyMovie();
     await request(app)
-      .post(`/api/v1/movies/${movieId}/publish`)
+      .post(`/api/v1/admin/movies/${movieId}/publish`)
       .set('authorization', await bearer('customer'))
       .expect(403);
     expect(await status(movieId)).toBe('draft');

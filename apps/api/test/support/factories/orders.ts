@@ -70,7 +70,7 @@ export async function createOrderFixture(db: Db) {
     roomName: 'Room',
     movieTitle: 'Movie',
     startAt,
-    expiresAt: new Date(Date.now() + 300000),
+    salesCloseAt: startAt,
     ...priceBill({
       seats: [
         {

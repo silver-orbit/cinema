@@ -11,7 +11,7 @@ export const PAYMENT_ERROR_CODE = {
 } as const;
 export type PaymentErrorCode = (typeof PAYMENT_ERROR_CODE)[keyof typeof PAYMENT_ERROR_CODE];
 
-/** Request body contract of `POST /api/v1/payments` between `api` and `payment`. */
+/** Request body contract of `POST /api/v1/internal/payments` between `api` and `payment`. */
 export const createPaymentBodySchema = z.object({
   orderId: z.uuid(),
   amount: z.int().positive().max(MAX_PAYMENT_AMOUNT_VND),
@@ -19,10 +19,11 @@ export const createPaymentBodySchema = z.object({
 });
 export type CreatePaymentBody = z.infer<typeof createPaymentBodySchema>;
 
-/** Response `data` contract of `POST /api/v1/payments` (`200 OK`). */
+/** Response `data` contract of `POST /api/v1/internal/payments` (`200 OK`). */
 export const createPaymentDtoSchema = z.object({
   paymentId: z.uuid(),
   status: z.enum(PAYMENT_STATUSES),
+  checkoutExpiresAt: z.iso.datetime().optional(),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
 });
 export type CreatePaymentDto = z.infer<typeof createPaymentDtoSchema>;

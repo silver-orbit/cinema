@@ -39,7 +39,7 @@ it('accepts concurrent duplicates once and erases the code on delivery', async (
   const token = await signAsApi('notification', 'emails:send');
   const post = () =>
     request(app)
-      .post('/api/v1/emails')
+      .post('/api/v1/internal/emails')
       .set('Authorization', 'Bearer ' + token)
       .set('x-request-id', 'accept')
       .send(input)

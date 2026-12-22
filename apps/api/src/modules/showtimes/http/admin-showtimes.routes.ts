@@ -1,6 +1,11 @@
 import { defineRoutes, route } from '@/common/http';
 import type { AdminShowtimesController } from './admin-showtimes.controller';
 import {
+  MAX_BULK_SHOWTIMES,
+  bulkCreateShowtimesBodySchema,
+  bulkShowtimeIdsBodySchema,
+  bulkCancelShowtimesBodySchema,
+  bulkShowtimesResponseSchema,
   cancelShowtimeBodySchema,
   createShowtimeBodySchema,
   listShowtimesQuerySchema,
@@ -14,8 +19,68 @@ import {
 
 import { lowercaseIdParamsSchema as params } from '@/common/requests';
 
+const batchDescription = `Atomic batch of up to ${MAX_BULK_SHOWTIMES} screenings. IDs follow input order. Error fields use zero-based indices. Missing or inaccessible resources return 404 without resourceId. `;
+
 export function adminShowtimesRoutes(controller: AdminShowtimesController) {
-  return defineRoutes('/showtimes', 'Showtimes', [
+  return defineRoutes('/admin/showtimes', 'Showtimes', [
+    route({
+      method: 'post',
+      path: '/bulk',
+      operationId: 'createShowtimes',
+      summary: 'Create draft screenings',
+      description:
+        batchDescription +
+        'Send one item per screening. Room overlaps and duplicate starts return 409. Preflight errors identify items.i.startAt. A database conflict during insertion targets items.0.startAt for one item or items for multiple items.',
+      access: 'showtimes:manage',
+      request: { body: bulkCreateShowtimesBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 201,
+      errors: [404, 409, 422],
+      handler: ({ body, auth, req }) => controller.createMany(body.items, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/bulk/publish',
+      operationId: 'publishShowtimes',
+      summary: 'Publish drafts with complete pricing',
+      description:
+        batchDescription +
+        'Only future drafts with prices for every active seat type can be published. Changes to the room, movie version, start time, preroll or sales opening between the initial read and the lock reject the batch with SHOWTIME.INVALID_STATUS at ids.i.',
+      access: 'showtimes:manage',
+      request: { body: bulkShowtimeIdsBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 200,
+      errors: [404, 409, 422],
+      handler: ({ body, auth, req }) => controller.publishMany(body.ids, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/bulk/cancel',
+      operationId: 'cancelShowtimes',
+      summary: 'Cancel future screenings without active bookings',
+      description:
+        batchDescription +
+        'A single held or sold seat blocks the entire batch with 409 SHOWTIME.HAS_BOOKINGS.',
+      access: 'showtimes:manage',
+      request: { body: bulkCancelShowtimesBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 200,
+      errors: [404, 409],
+      handler: ({ body, auth, req }) => controller.cancelMany(body, auth, req),
+    }),
+    route({
+      method: 'post',
+      path: '/bulk/delete',
+      operationId: 'deleteShowtimes',
+      summary: 'Delete draft screenings',
+      description: batchDescription + 'Only drafts can be deleted, including past drafts.',
+      access: 'showtimes:manage',
+      request: { body: bulkShowtimeIdsBodySchema },
+      response: bulkShowtimesResponseSchema,
+      status: 200,
+      errors: [404, 409],
+      handler: ({ body, auth, req }) => controller.deleteMany(body.ids, auth, req),
+    }),
     route({
       method: 'get',
       path: '/',
@@ -49,7 +114,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       summary: 'Edit a draft screening',
       description:
         'Missing fields are kept; salesOpenAt null clears it. The room, version and times are checked again as when scheduling, and end, cleanup, sales close and business date are recalculated from the current movie duration. ' +
-        'Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS for a published or cancelled screening (cancel it instead), 409 SHOWTIME.SCHEDULE_CONFLICT for overlap and 422 for invalid time, room, version or format.',
+        'Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS for a published or cancelled screening (cancel it instead), 409 SHOWTIME.SCHEDULE_CONFLICT for room overlap or SHOWTIME.DUPLICATE_START for the same version starting at the same cinema and instant and 422 for invalid time, room, version or format.',
       access: 'showtimes:manage',
       request: { params, body: updateShowtimeBodySchema },
       response: showtimeResponseSchema,
@@ -88,7 +153,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       operationId: 'createShowtime',
       summary: 'Schedule a draft screening',
       description:
-        'Admin or manager of this cinema. Use a future five-minute mark with UTC offset. Preroll defaults to 10 minutes. The room stays reserved through cleanup. Returns 404 for missing or inaccessible resources, 409 SHOWTIME.SCHEDULE_CONFLICT for overlap and 422 for invalid time, format or catalog state.',
+        'Admin or manager of this cinema. Use a future five-minute mark with UTC offset. Preroll defaults to 10 minutes. The room stays reserved through cleanup. Returns 404 for missing or inaccessible resources, 409 SHOWTIME.SCHEDULE_CONFLICT for room overlap or SHOWTIME.DUPLICATE_START for the same version starting at the same cinema and instant and 422 for invalid time, format or catalog state.',
       access: 'showtimes:manage',
       request: { body: createShowtimeBodySchema },
       response: showtimeResponseSchema,
@@ -102,7 +167,7 @@ export function adminShowtimesRoutes(controller: AdminShowtimesController) {
       operationId: 'publishShowtime',
       summary: 'Publish a draft with the latest room layout',
       description:
-        'Check all active seat prices. Default sales opening is 05:00 in Vietnam three days before the business date. Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS or 422 for invalid resources, time or SHOWTIME.MISSING_PRICE.',
+        'Check all active seat prices. Default sales opening is 05:00 in Vietnam three days before the business date. Returns 404 outside scope, 409 SHOWTIME.INVALID_STATUS if the draft status or schedule changes while acquiring locks, or 422 for invalid resources, time or SHOWTIME.MISSING_PRICE.',
       access: 'showtimes:manage',
       request: { params },
       response: showtimeResponseSchema,

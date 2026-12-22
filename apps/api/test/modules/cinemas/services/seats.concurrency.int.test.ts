@@ -62,7 +62,7 @@ const showtimesService = new ShowtimesService(db, showtimesRepo, {
     films: { films: async () => new Map() },
     layoutVersions: async () => new Map(),
   },
-  audit: slowAudit,
+  audit: { recordMany: slowAudit.record },
 });
 
 const priceListsService = new PriceListsService(

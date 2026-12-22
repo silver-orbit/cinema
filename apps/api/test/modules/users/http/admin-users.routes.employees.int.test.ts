@@ -34,7 +34,7 @@ describe('employee accounts', () => {
 
   const post = async (path: string, body: object) =>
     request(app)
-      .post(`/api/v1/users${path}`)
+      .post(`/api/v1/admin/users${path}`)
       .set('authorization', await adminBearer(db, admin.id))
       .send(body);
   const login = (password: string) =>
@@ -150,7 +150,7 @@ describe('employee accounts', () => {
   it('is for admins only', async () => {
     for (const path of ['', `/${admin.id}/password`]) {
       const res = await request(app)
-        .post(`/api/v1/users${path}`)
+        .post(`/api/v1/admin/users${path}`)
         .set('authorization', await bearer('manager'))
         .send(employee);
       expect(res.status).toBe(403);

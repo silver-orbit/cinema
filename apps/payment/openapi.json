@@ -81,7 +81,7 @@
     "parameters": {}
   },
   "paths": {
-    "/payments": {
+    "/internal/payments": {
       "post": {
         "operationId": "createPayment",
         "summary": "Create or reuse a checkout link",
@@ -168,6 +168,10 @@
                             "failed",
                             "expired"
                           ]
+                        },
+                        "checkoutExpiresAt": {
+                          "type": "string",
+                          "format": "date-time"
                         },
                         "checkoutUrl": {
                           "type": "string",

@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const { db } = useTestDb();
 const app = createTestApp({ db });
 const concessionsRepo = new ConcessionsRepository(db);
-const path = '/api/v1/concessions';
+const path = '/api/v1/admin/concessions';
 let adminToken: string;
 
 beforeEach(async () => {
@@ -68,7 +68,7 @@ async function auditActions(targetId: string) {
   return rows.map((row: { action: string }) => row.action);
 }
 
-describe('/api/v1/concessions with Postgres', () => {
+describe('/api/v1/admin/concessions with Postgres', () => {
   it('validates price/imageUrl, normalizes & enforces unique code, strips unwhitelisted fields, and records audit logs', async () => {
     const created = await create({
       code: '  cb-solo  ',

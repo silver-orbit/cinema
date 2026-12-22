@@ -1,12 +1,17 @@
+import {
+  BILL_HOLD_MINUTES,
+  PAYMENT_WINDOW_MINUTES,
+  RECONCILIATION_MINUTES,
+} from '../model/order-deadlines';
 import type { OrderStatus } from '@repo/contracts';
-import type { Order, OrderDetail } from '../model/orders.model';
+import type { ConfirmOrderPaymentWindow, Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
 
 const MINUTE = 60_000;
 
 export function billDeadline(now: Date, salesCloseAt: Date) {
   if (now >= salesCloseAt) return null;
-  return new Date(Math.min(now.getTime() + 5 * MINUTE, salesCloseAt.getTime()));
+  return new Date(Math.min(now.getTime() + BILL_HOLD_MINUTES * MINUTE, salesCloseAt.getTime()));
 }
 
 /** Reserve the last minute for reconciliation, never extend a retry. */
@@ -14,7 +19,7 @@ export function paymentWindow(
   order: Pick<Order, 'status' | 'expiresAt' | 'totalAmount'>,
   now: Date,
   salesCloseAt: Date,
-) {
+): ConfirmOrderPaymentWindow | null {
   if (
     order.status !== 'pending' ||
     now >= order.expiresAt ||
@@ -22,11 +27,13 @@ export function paymentWindow(
     order.totalAmount <= 0
   )
     return null;
-  const paymentExpiresAt = new Date(Math.min(now.getTime() + 5 * MINUTE, salesCloseAt.getTime()));
+  const paymentExpiresAt = new Date(
+    Math.min(now.getTime() + PAYMENT_WINDOW_MINUTES * MINUTE, salesCloseAt.getTime()),
+  );
   return {
     confirmedAt: now,
     paymentExpiresAt,
-    expiresAt: new Date(paymentExpiresAt.getTime() + MINUTE),
+    expiresAt: new Date(paymentExpiresAt.getTime() + RECONCILIATION_MINUTES * MINUTE),
   };
 }
 
@@ -45,6 +52,7 @@ export function checkoutBill(order: OrderDetail, now: Date) {
     bookingCode: order.bookingCode,
     version: order.version,
     status: effectiveStatus(order, now),
+    evaluatedAt: now,
     expiresAt: order.expiresAt,
     paymentExpiresAt: order.paymentExpiresAt,
     totalAmount: order.totalAmount,
@@ -60,7 +68,7 @@ export function checkoutBill(order: OrderDetail, now: Date) {
 export type CheckoutBill = ReturnType<typeof checkoutBill>;
 
 export function requirePending(order: OrderDetail, version: number, now: Date) {
-  if (order.status === 'expired' || (order.status === 'pending' && now >= order.expiresAt))
+  if (effectiveStatus(order, now) === 'expired')
     throw new OrderException('ORDER.EXPIRED', 'Order has expired');
   if (order.status !== 'pending')
     throw new OrderException('ORDER.INVALID_STATUS', 'Only pending bills can be changed');

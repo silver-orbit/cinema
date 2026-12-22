@@ -54,6 +54,10 @@ export class PayosAdapter implements PaymentGateway {
     });
   }
 
+  checkoutDeadline(expiresAt: Date) {
+    return new Date(Math.floor(expiresAt.getTime() / 1000) * 1000);
+  }
+
   prepareAttempt({ orderId, attempt, expiresAt, now }: PrepareAttempt) {
     unixDeadline(expiresAt, now);
     return { reference: String(derivePayosOrderCode(orderId, attempt)) };

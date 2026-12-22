@@ -121,7 +121,7 @@ describe('getErrorMessage', () => {
       'Ticket sales for this screening have closed.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.INVALID_TOTAL', 'Zero total'))).toBe(
-      'Orders with a 0 ₫ total cannot proceed to online payment.',
+      'Check your bill. Online payment requires a total between 1 and 10,000,000 VND.',
     );
     expect(getErrorMessage(new ApiError(503, 'PAYMENT.PROVIDER_UNAVAILABLE', 'Down'))).toBe(
       'The service is temporarily unavailable. Please try again later.',
