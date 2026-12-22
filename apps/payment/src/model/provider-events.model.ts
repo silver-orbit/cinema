@@ -33,11 +33,14 @@ export type ReconciliationReason = (typeof RECONCILIATION_REASONS)[number];
 export const RELAY_STATUSES = ['not_required', 'pending', 'relayed', 'failed'] as const;
 export type RelayStatus = (typeof RELAY_STATUSES)[number];
 
+export const RELAY_OUTCOMES = ['applied', 'ignored', 'review'] as const;
+export type RelayOutcome = (typeof RELAY_OUTCOMES)[number];
+
 export type ProviderEventRecord = {
   id: string;
   provider: PaymentProvider;
   providerEventId: string;
-  fingerprint: string;
+  fingerprint: string | null;
   eventState: GatewayState;
   providerOrderCode: string | null;
   providerRef: string | null;
@@ -53,6 +56,7 @@ export type ProviderEventRecord = {
   nextPaymentStatus: PaymentStatus | null;
   relayStatus: RelayStatus;
   relayedAt: Date | null;
+  relayOutcome: RelayOutcome | null;
   conflictCount: number;
   lastConflictAt: Date | null;
   lastConflictFingerprint: string | null;

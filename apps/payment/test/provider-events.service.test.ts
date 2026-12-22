@@ -247,6 +247,13 @@ describe('ProviderEventsService', () => {
     expect(notFound.event.reconciliationStatus).toBe('needs_reconciliation');
     expect(notFound.event.reconciliationReason).toBe('payment_not_found');
 
+    expect(eventsRepo.reconciliations.map((item) => item.reason)).toEqual([
+      'incomplete_event_data',
+      'partial_amount',
+      'amount_mismatch',
+      'provider_ref_mismatch',
+      'payment_not_found',
+    ]);
     expect(paymentsRepo.payments[0]?.status).toBe('pending');
   });
 

@@ -1,124 +1,89 @@
 import type { Knex } from 'knex';
 
-export async function up(knex: Knex) {
-  await knex.schema.alterTable('provider_events', (table) => {
-    table.string('provider_event_id', 200);
-    table.string('fingerprint', 64);
-    table.string('event_state', 20);
-    table.string('provider_order_code', 100);
-    table.string('provider_ref', 100);
-    table.string('transaction_ref', 100);
-    table.integer('amount');
-    table.string('currency', 10);
-    table.timestamp('occurred_at', { useTz: true });
-    table.uuid('payment_id').references('id').inTable('payments').onDelete('SET NULL');
-    table.uuid('order_id');
-    table.string('reconciliation_status', 32);
-    table.string('reconciliation_reason', 64);
-    table.string('next_payment_status', 20);
-    table.string('relay_status', 20).notNullable().defaultTo('not_required');
-    table.timestamp('relayed_at', { useTz: true });
-    table.integer('conflict_count').notNullable().defaultTo(0);
-    table.timestamp('last_conflict_at', { useTz: true });
-    table.string('last_conflict_fingerprint', 64);
-    table.jsonb('last_conflict_payload');
-    table.timestamp('updated_at', { useTz: true }).notNullable().defaultTo(knex.fn.now());
-  });
-
-  await knex.raw(`
-    UPDATE provider_events
-    SET
-      provider_event_id = COALESCE(provider_event_id, id),
-      fingerprint = COALESCE(fingerprint, md5(payload::text) || md5(provider || ':' || id)),
-      event_state = COALESCE(event_state, 'unknown'),
-      reconciliation_status = COALESCE(reconciliation_status, 'needs_reconciliation')
-  `);
-
-  await knex.raw(`
+export async function up(db: Knex) {
+  await db.raw(`
+    ALTER TABLE payments ADD CONSTRAINT payments_event_owner_key UNIQUE (id, order_id, provider);
     ALTER TABLE provider_events
-      ALTER COLUMN id SET DEFAULT (gen_random_uuid()::text),
+      ALTER COLUMN id SET DEFAULT gen_random_uuid()::text,
+      ADD COLUMN provider_event_id text,
+      ADD COLUMN fingerprint text CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
+      ADD COLUMN event_state text NOT NULL DEFAULT 'unknown'
+        CHECK (event_state IN ('pending','paid','in_progress','failed','expired','unknown')),
+      ADD COLUMN provider_order_code varchar(255),
+      ADD COLUMN provider_ref varchar(255),
+      ADD COLUMN transaction_ref varchar(255),
+      ADD COLUMN amount integer CHECK (amount >= 0),
+      ADD COLUMN currency text,
+      ADD COLUMN occurred_at timestamptz,
+      ADD COLUMN payment_id uuid,
+      ADD COLUMN order_id uuid,
+      ADD COLUMN reconciliation_status text NOT NULL DEFAULT 'needs_reconciliation'
+        CHECK (reconciliation_status IN ('verified','missing_data','partial_payment','needs_reconciliation','ignored_stale')),
+      ADD COLUMN reconciliation_reason text,
+      ADD COLUMN next_payment_status text CHECK (next_payment_status IN ('pending','succeeded','failed','expired')),
+      ADD COLUMN conflict_count integer NOT NULL DEFAULT 0 CHECK (conflict_count >= 0),
+      ADD COLUMN last_conflict_at timestamptz,
+      ADD COLUMN last_conflict_fingerprint text,
+      ADD COLUMN last_conflict_payload jsonb,
+      ADD COLUMN relay_status text NOT NULL DEFAULT 'not_required'
+        CHECK (relay_status IN ('not_required','pending','relayed','failed')),
+      ADD COLUMN relay_attempts integer NOT NULL DEFAULT 0 CHECK (relay_attempts >= 0),
+      ADD COLUMN next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+      ADD COLUMN lease_until timestamptz,
+      ADD COLUMN relayed_at timestamptz,
+      ADD COLUMN relay_outcome text CHECK (relay_outcome IN ('applied','ignored','review')),
+      ADD COLUMN last_error text,
+      ADD COLUMN updated_at timestamptz NOT NULL DEFAULT clock_timestamp();
+
+    -- Old IDs are opaque. Never claim to have verified their contents or queue them.
+    UPDATE provider_events SET provider_event_id = id;
+    ALTER TABLE provider_events
       ALTER COLUMN provider_event_id SET NOT NULL,
-      ALTER COLUMN fingerprint SET NOT NULL,
-      ALTER COLUMN event_state SET NOT NULL,
-      ALTER COLUMN reconciliation_status SET NOT NULL
-  `);
+      ADD UNIQUE (provider, provider_event_id),
+      ADD CHECK (payment_id IS NULL OR order_id IS NOT NULL),
+      ADD FOREIGN KEY (payment_id, order_id, provider)
+        REFERENCES payments (id, order_id, provider) ON DELETE RESTRICT,
+      ADD CHECK (btrim(provider_event_id) <> ''),
+      ADD CHECK (relay_status = 'not_required' OR (
+        id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+        AND reconciliation_status = 'verified' AND fingerprint IS NOT NULL
+        AND payment_id IS NOT NULL AND order_id IS NOT NULL AND occurred_at IS NOT NULL
+        AND currency IS NOT NULL AND currency = 'VND' AND amount IS NOT NULL
+        AND next_payment_status IS NOT NULL
+        AND ((next_payment_status = 'succeeded' AND event_state = 'paid' AND amount BETWEEN 1 AND 2000000000)
+          OR (next_payment_status IN ('failed','expired') AND event_state = next_payment_status AND amount = 0))
+      )),
+      ADD CHECK ((relay_status = 'relayed') = (relayed_at IS NOT NULL)),
+      ADD CHECK ((relay_status = 'relayed') = (relay_outcome IS NOT NULL)),
+      ADD CHECK (relay_status = 'pending' OR lease_until IS NULL);
 
-  await knex.raw(`
-    ALTER TABLE provider_events
-      ADD CONSTRAINT provider_events_event_state_check
-        CHECK (event_state IN ('pending', 'paid', 'in_progress', 'failed', 'expired', 'unknown')),
-      ADD CONSTRAINT provider_events_reconciliation_status_check
-        CHECK (reconciliation_status IN ('verified', 'missing_data', 'partial_payment', 'needs_reconciliation', 'ignored_stale')),
-      ADD CONSTRAINT provider_events_relay_status_check
-        CHECK (relay_status IN ('not_required', 'pending', 'relayed', 'failed')),
-      ADD CONSTRAINT provider_events_next_payment_status_check
-        CHECK (next_payment_status IS NULL OR next_payment_status IN ('pending', 'succeeded', 'failed', 'expired')),
-      ADD CONSTRAINT provider_events_conflict_count_check
-        CHECK (conflict_count >= 0),
-      ADD CONSTRAINT provider_events_provider_event_key_unique
-        UNIQUE (provider, provider_event_id)
-  `);
-
-  await knex.raw(`
-    CREATE INDEX provider_events_payment_id_idx
-    ON provider_events (payment_id, received_at DESC, id DESC)
-  `);
-
-  await knex.raw(`
-    CREATE INDEX provider_events_provider_order_code_idx
-    ON provider_events (provider, provider_order_code)
-  `);
-
-  await knex.raw(`
+    CREATE INDEX provider_events_payment_id_idx ON provider_events (payment_id, received_at DESC, id DESC);
+    CREATE INDEX provider_events_provider_order_code_idx ON provider_events (provider, provider_order_code);
     CREATE INDEX provider_events_reconciliation_status_idx
-    ON provider_events (reconciliation_status, received_at DESC, id DESC)
-  `);
-
-  await knex.raw(`
-    CREATE INDEX provider_events_pending_relay_idx
-    ON provider_events (received_at ASC, id ASC)
-    WHERE relay_status = 'pending'
+      ON provider_events (reconciliation_status, received_at DESC, id DESC);
+    CREATE INDEX provider_events_pending_relay_idx ON provider_events (next_attempt_at, id)
+      WHERE relay_status = 'pending';
   `);
 }
 
-export async function down(knex: Knex) {
-  await knex.raw('DROP INDEX IF EXISTS provider_events_pending_relay_idx');
-  await knex.raw('DROP INDEX IF EXISTS provider_events_reconciliation_status_idx');
-  await knex.raw('DROP INDEX IF EXISTS provider_events_provider_order_code_idx');
-  await knex.raw('DROP INDEX IF EXISTS provider_events_payment_id_idx');
-
-  await knex.raw(`
+export async function down(db: Knex) {
+  await db.raw('LOCK TABLE provider_events IN ACCESS EXCLUSIVE MODE');
+  if (await db('provider_events').first()) {
+    throw new Error('Cannot downgrade while provider_events contains data');
+  }
+  await db.raw(`
     ALTER TABLE provider_events
-      DROP CONSTRAINT IF EXISTS provider_events_provider_event_key_unique,
-      DROP CONSTRAINT IF EXISTS provider_events_conflict_count_check,
-      DROP CONSTRAINT IF EXISTS provider_events_next_payment_status_check,
-      DROP CONSTRAINT IF EXISTS provider_events_relay_status_check,
-      DROP CONSTRAINT IF EXISTS provider_events_reconciliation_status_check,
-      DROP CONSTRAINT IF EXISTS provider_events_event_state_check,
-      ALTER COLUMN id DROP DEFAULT
+      ALTER COLUMN id DROP DEFAULT,
+      DROP COLUMN provider_event_id, DROP COLUMN fingerprint, DROP COLUMN event_state,
+      DROP COLUMN provider_order_code, DROP COLUMN provider_ref, DROP COLUMN transaction_ref,
+      DROP COLUMN amount, DROP COLUMN currency, DROP COLUMN occurred_at,
+      DROP COLUMN payment_id, DROP COLUMN order_id, DROP COLUMN reconciliation_status,
+      DROP COLUMN reconciliation_reason, DROP COLUMN next_payment_status,
+      DROP COLUMN conflict_count, DROP COLUMN last_conflict_at,
+      DROP COLUMN last_conflict_fingerprint, DROP COLUMN last_conflict_payload,
+      DROP COLUMN relay_status, DROP COLUMN relay_attempts, DROP COLUMN next_attempt_at,
+      DROP COLUMN lease_until, DROP COLUMN relayed_at, DROP COLUMN relay_outcome,
+      DROP COLUMN last_error, DROP COLUMN updated_at;
+    ALTER TABLE payments DROP CONSTRAINT payments_event_owner_key;
   `);
-
-  await knex.schema.alterTable('provider_events', (table) => {
-    table.dropColumn('updated_at');
-    table.dropColumn('last_conflict_payload');
-    table.dropColumn('last_conflict_fingerprint');
-    table.dropColumn('last_conflict_at');
-    table.dropColumn('conflict_count');
-    table.dropColumn('relayed_at');
-    table.dropColumn('relay_status');
-    table.dropColumn('next_payment_status');
-    table.dropColumn('reconciliation_reason');
-    table.dropColumn('reconciliation_status');
-    table.dropColumn('order_id');
-    table.dropColumn('payment_id');
-    table.dropColumn('occurred_at');
-    table.dropColumn('currency');
-    table.dropColumn('amount');
-    table.dropColumn('transaction_ref');
-    table.dropColumn('provider_ref');
-    table.dropColumn('provider_order_code');
-    table.dropColumn('event_state');
-    table.dropColumn('fingerprint');
-    table.dropColumn('provider_event_id');
-  });
 }

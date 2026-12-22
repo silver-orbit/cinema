@@ -2,7 +2,7 @@ import { BadRequestException } from '@repo/backend';
 import type { Logger } from 'pino';
 import type { Payment, PaymentProvider } from '../model/payments.model';
 import type { PaymentsRepository } from '../model/payments.repository';
-import type { ProviderEventRecord } from '../model/provider-events.model';
+import type { ProviderEventRecord, RelayOutcome } from '../model/provider-events.model';
 import type { ProviderEventsRepository } from '../model/provider-events.repository';
 import {
   normalizeProviderEventInput,
@@ -191,6 +191,10 @@ export class ProviderEventsService {
           finalized.reconciliationStatus === 'missing_data' ||
           finalized.reconciliationStatus === 'partial_payment'
         ) {
+          await events.openReconciliationCase(
+            finalized.id,
+            finalized.reconciliationReason ?? finalized.reconciliationStatus,
+          );
           this.logger.warn(
             {
               eventId: finalized.id,
@@ -218,7 +222,10 @@ export class ProviderEventsService {
     return this.eventsRepository.listPendingRelay(limit);
   }
 
-  async markRelayed(id: string): Promise<ProviderEventRecord | null> {
-    return this.eventsRepository.markRelayed({ id, relayedAt: this.clock() });
+  async markRelayed(
+    id: string,
+    outcome: RelayOutcome = 'applied',
+  ): Promise<ProviderEventRecord | null> {
+    return this.eventsRepository.markRelayed({ id, relayedAt: this.clock(), outcome });
   }
 }

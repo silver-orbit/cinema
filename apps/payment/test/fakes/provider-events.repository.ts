@@ -7,18 +7,27 @@ import type {
 } from '@/model/provider-events.repository';
 import type { FakePaymentsRepository } from './payments.repository';
 
+export type FakeReconciliationCase = {
+  id: string;
+  eventId: string;
+  reason: string;
+};
+
 export type FakeProviderEventsRepository = ProviderEventsRepository & {
   readonly events: ProviderEventRecord[];
+  readonly reconciliations: FakeReconciliationCase[];
 };
 
 export function createFakeProviderEventsRepository(
   initialEvents: readonly ProviderEventRecord[] = [],
 ): FakeProviderEventsRepository {
   const events: ProviderEventRecord[] = initialEvents.map(cloneEvent);
+  const reconciliations: FakeReconciliationCase[] = [];
   let mutex: Promise<void> = Promise.resolve();
 
   const fake = {
     events,
+    reconciliations,
 
     with(): ProviderEventsRepository {
       return fake as unknown as ProviderEventsRepository;
@@ -36,6 +45,7 @@ export function createFakeProviderEventsRepository(
       await previous;
 
       const eventsSnapshot = events.map(cloneEvent);
+      const reconciliationsSnapshot = reconciliations.map((item) => ({ ...item }));
       const fakePayments = isFakePaymentsRepository(payments) ? payments : null;
       const paymentsSnapshot = fakePayments
         ? fakePayments.payments.map((p) => ({
@@ -53,6 +63,7 @@ export function createFakeProviderEventsRepository(
         });
       } catch (error) {
         events.splice(0, events.length, ...eventsSnapshot);
+        reconciliations.splice(0, reconciliations.length, ...reconciliationsSnapshot);
         if (fakePayments && paymentsSnapshot) {
           fakePayments.restorePayments(paymentsSnapshot);
         }
@@ -118,6 +129,7 @@ export function createFakeProviderEventsRepository(
         nextPaymentStatus: input.nextPaymentStatus ?? null,
         relayStatus: input.relayStatus ?? 'not_required',
         relayedAt: null,
+        relayOutcome: null,
         conflictCount: 0,
         lastConflictAt: null,
         lastConflictFingerprint: null,
@@ -159,6 +171,18 @@ export function createFakeProviderEventsRepository(
       return cloneEvent(target);
     },
 
+    async openReconciliationCase(eventId, reason) {
+      const existing = reconciliations.find((item) => item.eventId === eventId);
+      if (existing) return existing.id;
+      const target = events.find((item) => item.id === eventId);
+      if (!target) {
+        throw new Error('Missing provider event for reconciliation');
+      }
+      const created = { id: randomUUID(), eventId, reason };
+      reconciliations.push(created);
+      return created.id;
+    },
+
     async markRelayed(params) {
       const target = events.find((item) => item.id === params.id && item.relayStatus === 'pending');
       if (!target) {
@@ -167,6 +191,7 @@ export function createFakeProviderEventsRepository(
 
       target.relayStatus = 'relayed';
       target.relayedAt = new Date(params.relayedAt);
+      target.relayOutcome = params.outcome ?? 'applied';
       target.updatedAt = new Date(params.relayedAt);
       return cloneEvent(target);
     },

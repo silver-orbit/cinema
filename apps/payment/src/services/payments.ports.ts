@@ -115,13 +115,17 @@ export function computeProviderEventFingerprint(
 
 export function normalizeProviderEventInput(input: ProviderEventInput): NormalizedProviderEvent {
   const occurredAt = input.occurredAt ? new Date(input.occurredAt) : null;
+  const amount =
+    input.amount !== null && Number.isInteger(input.amount) && input.amount >= 0
+      ? input.amount
+      : null;
   const base = {
     provider: input.provider,
     providerEventId: input.providerEventId.trim(),
     reference: input.reference?.trim() || null,
     providerRef: input.providerRef?.trim() || null,
     transactionRef: input.transactionRef?.trim() || null,
-    amount: input.amount,
+    amount,
     currency: input.currency?.trim().toUpperCase() || null,
     state: input.state,
     occurredAt: occurredAt && !Number.isNaN(occurredAt.getTime()) ? occurredAt : null,

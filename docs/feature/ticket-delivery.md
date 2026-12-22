@@ -1,0 +1,98 @@
+# Từ thanh toán đến nhận vé
+
+**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Các route mới bên dưới là hợp đồng để tích hợp. Spec chạy thật chỉ công bố route đã có handler.
+
+[Trần đơn hàng](orders.md#giới-hạn-10000000đ-mỗi-đơn) là 10 triệu VND. Receipt của provider vẫn phải ghi nhận được số tiền bất thường hoặc giao dịch cũ. [Hồ sơ đối soát](payment.md#hồ-sơ-đối-soát) lưu kết quả xử lý riêng cho từng sự kiện.
+
+**Ví dụ xuyên suốt.** Khách mua A1 giá 80.000đ và D5 ghế đôi giá 150.000đ. Hóa đơn có hai dòng ghế, tổng 230.000đ. Khách nhận **2 vé, 2 QR cho 3 chỗ ngồi**. A1 có một mã, D5 có một mã dùng chung cho cả hai người. Ghế đôi, ghế ba hay ghế bốn đều chỉ quét một lần cho cả ghế. Tối đa 8 ghế và 8 vé mỗi đơn.
+
+Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổng `max_occupancy` của các ghế đó theo snapshot lúc mua. Dùng số chỗ đã bán để tính tỷ lệ lấp đầy. Một lần quét ghế đôi không cho biết thực tế có bao nhiêu người đến.
+
+## 1. Điều kiện phát vé
+
+| Trạng thái | Ai quyết định | Kết quả |
+|---|---|---|
+| Payment pending → succeeded, failed hoặc expired | Payment | Đối chiếu số tiền, mã lần thử, giao dịch và thời gian. Failed hoặc expired của một lần thử không làm hết hạn cả đơn |
+| Order pending → pending_payment | Core | Đóng băng hóa đơn và hai hạn theo [4–5–1](orders.md). Đơn mở có thể expired. Chỉ đơn pending cho phép khách hủy tại checkout |
+| Order pending_payment → paid | Core | Khóa suất → đơn → dòng ghế. Kiểm đúng tiền và còn đủ ghế. Ghi sự kiện, tăng version, chuyển paid, phát đủ vé và lưu yêu cầu email trong cùng transaction |
+| Ticket issued | Tickets | Mỗi cặp (order_id, seat_id) có đúng một vé khi phát hành thành công. Thiếu vé thì rollback. Gửi lại không phát mã mới |
+| Email pending → accepted hoặc failed | Core | Chỉ gọi Notification sau commit. Khách xem được vé dù thư đến chậm |
+
+Link hết hạn 19:07, ghế giữ đến trước 19:08. Tiền về 19:06:59 và Core ghi lúc 19:07:30 vẫn hợp lệ. Tiền về đúng 19:07 hoặc Core ghi lần đầu từ 19:08 chuyển đối soát. Payment kiểm hạn thực tế của provider. Core kiểm `confirmedAt ≤ occurredAt < paymentExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Không xét lại giá hay lấy lại ghế đã nhả.
+
+## 2. Payment → Core
+
+Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payos` ở root của Payment. Web chỉ gọi Core cho nghiệp vụ. Dùng [envelope chung](../architecture/api-contract.md), UUID, tiền nguyên VND và giờ ISO có múi giờ. Danh sách dùng page từ 1, limit mặc định 20 và tối đa 100, mới nhất trước với ID làm khóa phụ. Dấu `?` là trường có thể bỏ, nullable là trường có mặt nhưng có thể null.
+
+| Service và route | Xác thực | Input → kết quả |
+|---|---|---|
+| Payment `POST /internal/payments` đã có | Token payments:create | orderId, amount, expiresAt → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
+| Payment `POST /webhooks/payos` (#218) | Chữ ký provider | Tách probe, xác minh trước khi ghi. Giao dịch thật chỉ trả 200 sau commit |
+| Payment `POST /mock/payments/:id/result` đã có, local/test | Token payments:create | succeeded hoặc failed → 200. #220 đưa mock vào cùng luồng sự kiện |
+| Core `POST /internal/payment-events` (#253) | API key và HMAC | paymentEventSchema → 200 paymentEventAckSchema sau commit |
+| Payment `GET /internal/payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema |
+| Payment `GET /internal/payment-events` (#220) | Token payments:read | eventId?, paymentId?, reconciliationStatus?, relayStatus? → 200 danh sách paymentEventHistorySchema |
+
+**Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Cả hai đang chờ handler.
+
+**Định danh.** Một orderId có nhiều paymentId. Mỗi sự kiện có khóa ngoài theo provider và providerEventId, cùng một eventId nội bộ ổn định. Webhook và tra cứu cùng khoản thu phải quy về cùng giao dịch. Không lấy mã link làm mã cho mọi khoản thu. Nếu thiếu bằng chứng, lưu lý do đối soát. Không lấy giờ nhận webhook thay giờ giao dịch.
+
+**Ví dụ callback** dùng số tiền đã nhận. Contract callback succeeded hỗ trợ 1–2.000.000.000 VND để tương thích dữ liệu cũ. Core chỉ áp dụng khi khớp số tiền đã xác nhận. Failed và expired chỉ chuyển khi xác minh nhận 0 đồng.
+
+```json
+{
+  "eventId": "643682a3-ec53-45bd-9e50-60254a98bc41",
+  "paymentId": "fc34aeab-c748-4488-9f30-9c138fa232c6",
+  "orderId": "e9a25399-ca49-4b36-aebd-74aebcb21181",
+  "status": "succeeded",
+  "amount": 230000,
+  "currency": "VND",
+  "occurredAt": "2026-12-21T12:06:30.000Z"
+}
+```
+
+**Chữ ký nội bộ.** Dùng x-api-key và secret HMAC riêng cho Payment → Core. x-event-id trùng ID trong body, x-timestamp là Unix giây của lần gửi. x-signature là hex thường của HMAC-SHA256 trên tiền tố UTF-8 `timestamp.eventId.` nối đúng bytes body. So sánh khóa và chữ ký an toàn thời gian. Lệch quá 300 giây trả 401. Chuyển tiếp x-request-id, che chữ ký, không log body. [Vector kiểm thử](../../packages/backend/test/booking.test.ts) dùng JSON.stringify(event) không xuống dòng. Xác thực PayOS chỉ diễn ra ở adapter.
+
+| Kết quả | Xử lý |
+|---|---|
+| 200 với data gồm eventId khớp, outcome và duplicate | Dừng gửi. applied đã ghi paid, ignored không đổi đơn, review cần đối soát. Khi mất ACK, cùng ID và nội dung trả kết quả cũ với duplicate true kể cả sau hạn |
+| 400 VALIDATION, 401 UNAUTHORIZED, 409 PAYMENT.EVENT_CONFLICT | Dừng tự gửi. Cùng ID khác fingerprint giữ bản gốc, ghi nhận xung đột |
+| Timeout, 408, 429, 5xx hoặc ACK sai | Timeout 5 giây, chờ lần lượt 2, 5, 10, 20, 60 giây rồi 5 và 15 phút. Tôn trọng Retry-After. Ký lại mỗi lần, giữ nguyên bytes body |
+| Sai tiền, tiền muộn, đơn đã nhả ghế | Giữ lý do review tại service phát hiện. Không tự cấp vé. Khoản chưa khớp có thể thiếu paymentId và orderId |
+
+Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callback được dựng cố định từ id, payment_id, order_id, next_payment_status, amount, currency, occurred_at của sự kiện đã xác minh. Chuẩn hóa thời gian UTC và giữ nguyên thứ tự như ví dụ. Khi đã xếp gửi, chỉ cập nhật trạng thái chuyển tiếp và dấu vết xung đột. Worker nhận việc có lease, không giữ transaction khi gọi mạng. Hết lượt thử chuyển failed. Khi mất webhook, #218 tra cứu chủ động, kể cả succeeded chưa có sự kiện.
+
+## 3. Khách xem và nhận lại vé
+
+| Route Core | Quyền và dữ liệu | Kết quả |
+|---|---|---|
+| `GET /orders/:id` đã có | Chủ đơn checkout | 200 hóa đơn. #253 bổ sung ticketAccessSchema gồm ticketsIssuedAt nullable và availableActions |
+| `POST /orders/:id/payment` đã có | Chủ đơn, version | 200 paymentId, checkoutUrl, paymentExpiresAt, checkoutExpiresAt?. #245 bổ sung qr nullable |
+| `GET /orders/:id/tickets` (#253) | Chủ đơn xem kết quả ngay sau thanh toán | 200 orderTicketsSchema gồm screening, ticketsIssuedAt nullable và tickets |
+| `POST /orders/lookup` (#224) | email, bookingCode? | 202 phản hồi chung kể cả không có đơn. Gửi lại OTP dùng cùng route |
+| `POST /orders/lookup/verify` (#224) | email, code | 200 với thời điểm hết quyền và Set-Cookie riêng. OTP sai hoặc hết hạn cùng trả 422 |
+| `GET /orders/lookup/results` và `GET /orders/lookup/results/:id` (#224) | Cookie tra cứu | 200 danh sách bookingSummarySchema hoặc chi tiết bookingDetailSchema |
+| `GET /me/orders` và `GET /me/orders/:id` (#225) | Access token customer | 200 danh sách hoặc chi tiết theo userId. Không ghép guest theo email |
+| `POST /orders/:id/tickets/resend` (#254) | Customer đúng chủ hoặc guest đã xác minh email, Idempotency-Key UUID. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi |
+
+- **Checkout.** QR thanh toán có format vietqr/url, data và thông tin chuyển khoản tùy cổng. Chỉ dùng đến hạn sớm nhất của link. Không suy trạng thái tiền từ URL quay về. Chưa có bộ vé thì ticketsIssuedAt null, tickets rỗng. Dùng availableActions để hiển thị view_tickets và resend_tickets khi được phép.
+- **Vé.** Mã gồm 16 ký tự ngẫu nhiên từ `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. QR mang đúng mã. Khi nhập tay bỏ khoảng trắng và gạch nối, đổi sang chữ hoa. Mã và QR cùng null khi vé vô hiệu hoặc thiếu quyền. Danh sách không trả QR. Không log OTP, mã vé, email hoặc thông tin xác thực.
+- **Guest.** guest_session chỉ phục vụ đặt vé, thanh toán và kết quả ngay sau đó. Tìm lại đơn luôn xác minh email. OTP 6 số, hạn 10 phút, gửi lại sau 60 giây, tối đa 5 lần sai. Lưu mục đích, email chuẩn hóa và bộ lọc bookingCode tùy chọn trong phiên xác minh. Sau xác minh cấp cookie riêng HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders trong 10 phút. Chỉ đọc dòng guest đúng email. Nếu nhập mã thì lọc thêm theo mã. Không cấp quyền sửa đơn. Che liên hệ và kiểm quyền từng lần đọc hoặc gửi lại.
+- **Lỗi.** Dùng no-store, kiểm Origin khi ghi bằng cookie. 400 VALIDATION, 401 thiếu phiên bắt buộc, 403 sai quyền, 404 ORDER.NOT_FOUND sai chủ, 409 ORDER.PAYMENT_EXPIRED hết hạn link, 409 ORDER.EXPIRED hết quyền giữ. Giới hạn theo IP và email đã băm, quá lượt trả 429.
+
+Ví dụ lỗi khi đọc đơn người khác
+
+```json
+{"success":false,"code":"ORDER.NOT_FOUND","message":"Order not found","timestamp":"2026-12-21T12:08:00.000Z"}
+```
+
+## 4. Core → Notification
+
+#254 lưu yêu cầu gửi đầu trong transaction của #253 cùng bộ vé #222. Gửi sau commit tới `POST /internal/emails` bằng token emails:send, gồm to, idempotencyKey, template và data. #221 đăng ký hai [schema dữ liệu](../../packages/backend/src/booking-emails.ts) khi có renderer.
+
+| Template | data |
+|---|---|
+| booking-ticket | bookingCode, screening (movieTitle, cinemaName, roomName, startsAt), tickets[] (seatLabel, ticketCode, qrPayload?). Dùng nguyên nhãn ghế, ví dụ D5 chỉ xuất hiện một lần. Thiếu ảnh vẫn có mã nhập tay |
+| booking-lookup-otp | code, expiresInMinutes. Không cần tài khoản |
+
+Core chỉ gửi tới email snapshot. Cùng thao tác dùng lại khóa, khi trùng khóa phải đối chiếu đúng đơn và loại yêu cầu. Khách chủ động gửi lại dùng khóa mới, cùng mã vé hợp lệ. Mất phản hồi hoặc restart thì Core thử lại tới khi nhận 202 và data.id, hoặc lưu failed khi hết lượt. Từ lúc tiếp nhận, [Notification](notification.md) xử lý retry SMTP. 202 không bảo đảm thư đã đến hộp thư.

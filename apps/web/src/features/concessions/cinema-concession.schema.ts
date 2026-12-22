@@ -87,7 +87,7 @@ export function offeringToFormValues(offering: CinemaConcession): CinemaConcessi
 }
 
 /**
- * Builds the `PUT /cinemas/:id/concessions/:concessionId` payload:
+ * Builds the `PUT /admin/cinemas/:id/concessions/:concessionId` payload:
  * `priceOverride: null` inherits the catalog price; `0` is a valid free override.
  */
 export function toUpsertCinemaConcessionRequest(

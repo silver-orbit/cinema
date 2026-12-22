@@ -36,7 +36,7 @@ const issuedLinks = new Map<string, { paymentId: string; checkoutUrl: string }>(
 beforeAll(async () => {
   const mockPayment = express();
   mockPayment.use(express.json());
-  mockPayment.post('/api/v1/payments', async (req, res) => {
+  mockPayment.post('/api/v1/internal/payments', async (req, res) => {
     const body = req.body as RecordedPaymentCall;
     recordedCalls.push(body);
 
@@ -535,4 +535,29 @@ it.each([
   expect(recordedCalls).toHaveLength(2);
   expect(recordedCalls[1]).toEqual(recordedCalls[0]);
   expect(retry.body.data.paymentExpiresAt).toBe(recordedCalls[0]!.expiresAt);
+});
+
+it('rejects a repriced bill above the cap without calling Payment or replacing the pending bill', async () => {
+  const id = await seedCheckout(db, order, 'pending');
+  await db('seat_prices').update({ amount: 9_940_001 });
+  const before = await db('orders').where({ id }).first<{ id: string }>();
+  expect((await postAsGuest(id).expect(422)).body.code).toBe('ORDER.INVALID_TOTAL');
+  expect(await db('orders').where({ id }).first()).toEqual(before);
+  expect(recordedCalls).toHaveLength(0);
+});
+
+it('can retry a previously confirmed order above the new ceiling at its original amount', async () => {
+  const id = await seedCheckout(db, order, 'pending');
+  await db('orders')
+    .where({ id })
+    .update({
+      status: 'pending_payment',
+      version: 2,
+      total_amount: 10_000_001,
+      confirmed_at: db.raw('clock_timestamp()'),
+      payment_expires_at: db.raw("expires_at - interval '1 minute'"),
+    });
+  await db('order_seats').where({ order_id: id }).update({ unit_amount: 9_940_001 });
+  await postAsGuest(id, { version: 2 }).expect(200);
+  expect(recordedCalls).toMatchObject([{ orderId: id, amount: 10_000_001 }]);
 });

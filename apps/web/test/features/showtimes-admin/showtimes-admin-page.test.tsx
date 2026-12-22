@@ -34,13 +34,14 @@ const useSessionMock = vi.mocked(useSession);
 const listCalls = () =>
   calls.filter(
     (c) =>
-      c.method === 'GET' && new URL(c.url, 'http://localhost').pathname === '/api/v1/showtimes',
+      c.method === 'GET' &&
+      new URL(c.url, 'http://localhost').pathname === '/api/v1/admin/showtimes',
   );
 
 const defaultMap = (showtimes: ShowtimeSchedule[] = [makeSchedule()]): FetchMap => ({
-  '/api/v1/showtimes': () => page(showtimes),
-  '/api/v1/cinemas': () => page([cinemaAdmin]),
-  [`/api/v1/cinemas/${CINEMA_ID}/rooms`]: () => page([room]),
+  '/api/v1/admin/showtimes': () => page(showtimes),
+  '/api/v1/admin/cinemas': () => page([cinemaAdmin]),
+  [`/api/v1/admin/cinemas/${CINEMA_ID}/rooms`]: () => page([room]),
 });
 
 function renderPage(url = '/admin/showtimes', user: SessionUser = adminUser) {
@@ -133,7 +134,7 @@ describe('ShowtimesAdminPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        '/api/v1/cinemas': () => page([cinemaAdmin, other]),
+        '/api/v1/admin/cinemas': () => page([cinemaAdmin, other]),
       }),
     );
     const { router } = renderPage(`/admin/showtimes?cinemaId=${CINEMA_ID}&roomId=${ROOM_ID}`);
@@ -236,7 +237,7 @@ describe('ShowtimesAdminPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        '/api/v1/showtimes': () =>
+        '/api/v1/admin/showtimes': () =>
           jsonResponse({
             success: true,
             data: [makeSchedule()],
@@ -276,7 +277,7 @@ describe('ShowtimesAdminPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        '/api/v1/showtimes': () =>
+        '/api/v1/admin/showtimes': () =>
           failed
             ? jsonResponse({ success: false, code: 'X', message: 'boom' }, 500)
             : page([makeSchedule()]),

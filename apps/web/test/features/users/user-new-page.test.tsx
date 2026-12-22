@@ -171,7 +171,7 @@ describe('UserNewPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (init?.method === 'POST' && url.endsWith('/users')) {
+        if (init?.method === 'POST' && url.endsWith('/api/v1/admin/users')) {
           postBodies.push(JSON.parse(String(init.body)));
           return Promise.resolve(jsonResponse({ success: true, data: createdAdmin }, 201));
         }
@@ -232,14 +232,14 @@ describe('UserNewPage', () => {
     expect(getAccessToken()).toBe('admin-session-token');
   });
 
-  it('searches and paginates cinemas via GET /cinemas and creates a Manager with a cinema from page 2', async () => {
+  it('searches and paginates cinemas via GET /admin/cinemas and creates a Manager with a cinema from page 2', async () => {
     const cinemaUrls: string[] = [];
     const postBodies: unknown[] = [];
 
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (init?.method === 'POST' && url.endsWith('/users')) {
+        if (init?.method === 'POST' && url.endsWith('/api/v1/admin/users')) {
           const parsed = JSON.parse(String(init.body)) as Record<string, unknown>;
           postBodies.push(parsed);
           return Promise.resolve(
@@ -314,7 +314,7 @@ describe('UserNewPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (init?.method === 'POST' && url.endsWith('/users')) {
+        if (init?.method === 'POST' && url.endsWith('/api/v1/admin/users')) {
           postAttempt += 1;
           if (postAttempt === 1) {
             return Promise.resolve(

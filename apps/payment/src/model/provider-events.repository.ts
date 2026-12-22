@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import type { Knex } from 'knex';
 import type { PaymentStatus } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { GatewayState } from '@/services/payments.ports';
 import type { PaymentProvider } from './payments.model';
 import type { PaymentsRepository } from './payments.repository';
+import { openReconciliation } from './reconciliations.repository';
 import type {
   NewProviderEventRecord,
   ProviderEventRecord,
   ReconciliationReason,
   ReconciliationStatus,
   RecordProviderEventConflictParams,
+  RelayOutcome,
   RelayStatus,
   UpdateProviderEventReconciliationParams,
 } from './provider-events.model';
@@ -18,7 +21,7 @@ type ProviderEventRow = {
   id: string;
   provider: PaymentProvider;
   provider_event_id: string;
-  fingerprint: string;
+  fingerprint: string | null;
   event_state: GatewayState;
   provider_order_code: string | null;
   provider_ref: string | null;
@@ -33,7 +36,9 @@ type ProviderEventRow = {
   reconciliation_reason: ReconciliationReason | null;
   next_payment_status: PaymentStatus | null;
   relay_status: RelayStatus;
+  lease_until?: Date | null;
   relayed_at: Date | null;
+  relay_outcome: RelayOutcome | null;
   conflict_count: number;
   last_conflict_at: Date | null;
   last_conflict_fingerprint: string | null;
@@ -62,6 +67,7 @@ const PROVIDER_EVENT_COLUMNS: (keyof ProviderEventRow)[] = [
   'next_payment_status',
   'relay_status',
   'relayed_at',
+  'relay_outcome',
   'conflict_count',
   'last_conflict_at',
   'last_conflict_fingerprint',
@@ -131,7 +137,7 @@ export class ProviderEventsRepository {
       .where({ relay_status: 'pending' })
       .select<ProviderEventRow[]>(PROVIDER_EVENT_COLUMNS)
       .orderBy([
-        { column: 'received_at', order: 'asc' },
+        { column: 'next_attempt_at', order: 'asc' },
         { column: 'id', order: 'asc' },
       ])
       .limit(limit);
@@ -220,12 +226,22 @@ export class ProviderEventsRepository {
     return updated ? toProviderEventRecord(updated) : null;
   }
 
-  async markRelayed(params: { id: string; relayedAt: Date }): Promise<ProviderEventRecord | null> {
+  async openReconciliationCase(eventId: string, reason: string): Promise<string> {
+    return openReconciliation(this.db as Knex.Transaction, eventId, reason);
+  }
+
+  async markRelayed(params: {
+    id: string;
+    relayedAt: Date;
+    outcome?: RelayOutcome;
+  }): Promise<ProviderEventRecord | null> {
     const [updated] = await this.eventRows()
       .where({ id: params.id, relay_status: 'pending' })
       .update({
         relay_status: 'relayed',
         relayed_at: params.relayedAt,
+        relay_outcome: params.outcome ?? 'applied',
+        lease_until: null,
         updated_at: params.relayedAt,
       })
       .returning<ProviderEventRow[]>(PROVIDER_EVENT_COLUMNS);
@@ -255,6 +271,7 @@ function toProviderEventRecord(row: ProviderEventRow): ProviderEventRecord {
     nextPaymentStatus: row.next_payment_status,
     relayStatus: row.relay_status,
     relayedAt: row.relayed_at,
+    relayOutcome: row.relay_outcome,
     conflictCount: row.conflict_count,
     lastConflictAt: row.last_conflict_at,
     lastConflictFingerprint: row.last_conflict_fingerprint,

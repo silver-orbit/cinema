@@ -30,6 +30,7 @@ export type ReconcileProviderEventInput = {
 };
 
 const DEFAULT_SUPPORTED_CURRENCY = 'VND';
+const MAX_VERIFIED_AMOUNT = 2_000_000_000;
 
 /**
  * Provider-agnostic policy for reconciling a normalized provider event against an existing
@@ -172,9 +173,13 @@ function hasIncompleteEventData(event: NormalizedProviderEvent): boolean {
   if (event.amount === null || !Number.isInteger(event.amount) || event.amount < 0) return true;
 
   if (event.state === 'paid') {
-    if (event.amount <= 0) return true;
-    if (event.currency === null) return true;
+    if (event.amount <= 0 || event.amount > MAX_VERIFIED_AMOUNT) return true;
+    if (event.currency === null || event.occurredAt === null) return true;
     if (event.providerRef === null || event.transactionRef === null) return true;
+  }
+
+  if (event.state === 'failed' || event.state === 'expired') {
+    if (event.currency === null || event.occurredAt === null) return true;
   }
 
   return false;

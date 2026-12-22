@@ -6,7 +6,7 @@ import {
 import { errorResponseSchema } from '@repo/contracts';
 import { STATUS_CODES } from 'node:http';
 import { z } from 'zod';
-import { INTERNAL_PREFIX, type InternalRoute } from './internal-http';
+import { API_PREFIX, type InternalRoute } from './internal-http';
 import type { ServiceName } from './service-name';
 
 extendZodWithOpenApi(z);
@@ -78,6 +78,6 @@ export function serviceDocument(service: ServiceName, routes: InternalRoute[]) {
       version: '0.1.0',
       license: { name: 'UNLICENSED', identifier: 'UNLICENSED' },
     },
-    servers: [{ url: INTERNAL_PREFIX }],
+    servers: [{ url: API_PREFIX }],
   });
 }

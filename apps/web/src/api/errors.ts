@@ -155,7 +155,8 @@ const MESSAGES: Record<string, string> = {
     'One or more selected seats are no longer valid for this screening.',
   [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
     'One or more selected concessions are no longer available.',
-  [ErrorCode.ORDERINVALID_TOTAL]: 'Orders with a 0 ₫ total cannot proceed to online payment.',
+  [ErrorCode.ORDERINVALID_TOTAL]:
+    'Check your bill. Online payment requires a total between 1 and 10,000,000 VND.',
   'PAYMENT.AMOUNT_MISMATCH':
     'The order total changed before payment could start. Reloading your latest bill.',
   'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',

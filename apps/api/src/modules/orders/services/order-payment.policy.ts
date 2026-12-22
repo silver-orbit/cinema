@@ -1,4 +1,4 @@
-import { MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
+import { MAX_ORDER_TOTAL_VND } from '@repo/contracts';
 import type { Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
 import { effectiveStatus, paymentWindow } from './order.policy';
@@ -59,10 +59,10 @@ export function requirePaymentWindow(
   confirmedAt: Date,
   salesCloseAt: Date,
 ) {
-  if (latestTotal <= 0 || latestTotal > MAX_PAYMENT_AMOUNT_VND) {
+  if (latestTotal <= 0 || latestTotal > MAX_ORDER_TOTAL_VND) {
     throw new OrderException(
       'ORDER.INVALID_TOTAL',
-      'Order total must be between 1 and 2,000,000,000 VND',
+      `Order total must be between 1 and ${MAX_ORDER_TOTAL_VND} VND`,
     );
   }
   const window = paymentWindow(order, confirmedAt, salesCloseAt);

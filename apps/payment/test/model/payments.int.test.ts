@@ -434,20 +434,25 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
         payload: { orderCode: 1001 },
       });
 
-      await expandEventsMigration.up(migDb);
+      await migDb.transaction(expandEventsMigration.up);
       const upgraded = await migDb('provider_events').where({ id: 'legacy-evt-001' }).first();
       expect(upgraded).toMatchObject({
         id: 'legacy-evt-001',
         provider: 'payos',
         provider_event_id: 'legacy-evt-001',
+        fingerprint: null,
         event_state: 'unknown',
         reconciliation_status: 'needs_reconciliation',
         relay_status: 'not_required',
         conflict_count: 0,
       });
 
-      await expandEventsMigration.down(migDb);
-      await expandEventsMigration.up(migDb);
+      await expect(migDb.transaction(expandEventsMigration.down)).rejects.toThrow(
+        'Cannot downgrade',
+      );
+      await migDb('provider_events').del();
+      await migDb.transaction(expandEventsMigration.down);
+      await migDb.transaction(expandEventsMigration.up);
     } finally {
       await migDb.raw('DROP SCHEMA IF EXISTS ?? CASCADE', [migSchema]);
       await migDb.destroy();
@@ -718,6 +723,23 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     expect(unmatched.kind === 'processed' && unmatched.event.reconciliationReason).toBe(
       'payment_not_found',
     );
+
+    const openCases = await db('reconciliations')
+      .whereIn('reason', [
+        'late_payment_after_succeeded',
+        'late_payment_after_terminal',
+        'partial_amount',
+        'amount_mismatch',
+        'payment_not_found',
+      ])
+      .select('event_id', 'reason', 'expected_amount', 'received_amount');
+    expect(openCases.map((c) => c.reason).sort()).toEqual([
+      'amount_mismatch',
+      'late_payment_after_succeeded',
+      'late_payment_after_terminal',
+      'partial_amount',
+      'payment_not_found',
+    ]);
   });
 
   it('reconciles webhook after createCheckout timeout, rolls back mid-transaction failures cleanly, and preserves pending relay across restart', async () => {
@@ -821,7 +843,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     expect(pendingRelays.some((item) => item.paymentId === pendingRow!.id)).toBe(true);
     const targetRelay = pendingRelays.find((item) => item.paymentId === pendingRow!.id)!;
     const marked = await restartedEventsService.markRelayed(targetRelay.id);
-    expect(marked?.relayStatus).toBe('relayed');
+    expect(marked).toMatchObject({ relayStatus: 'relayed', relayOutcome: 'applied' });
     expect(await restartedEventsService.markRelayed(targetRelay.id)).toBeNull();
   });
 });
