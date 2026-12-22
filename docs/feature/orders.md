@@ -122,7 +122,14 @@ erDiagram
 - FK ghép kiểm tra cùng lúc ba cặp `(order_id, showtime_id)`, `(showtime_id, layout_id)`, `(seat_id, layout_id)`. Ghế phải thuộc đúng layout của suất ngay cả khi phòng đã công bố sơ đồ mới.
 - Unique index `order_seats_occupied_key` giới hạn mỗi cặp suất và ghế ở một dòng có `released_at IS NULL`. Khi sửa đơn pending, xóa trực tiếp ghế bỏ và thêm ghế mới trong cùng transaction. Nếu có xung đột, rollback để khách vẫn giữ ghế ban đầu.
 - Thời gian trôi qua không tự loại dòng khỏi index. Khi đọc sơ đồ ghế, chỉ tính các đơn paid hoặc đang mở còn hạn và dòng chưa nhả. Trước khi cấp ghế, dùng `expireForShowtime` dưới khóa suất để xử lý cả đơn cũ của owner ở lô khác. Worker có thể dùng chung thao tác này. Hai lần dọn liên tiếp không được ảnh hưởng đơn mới.
-- Tổng quantity của tất cả sản phẩm tối đa 20 phần mỗi đơn, không phụ thuộc số ghế. Một combo tính một phần. Có thể mua 10 bắp và 10 nước hoặc 20 phần cùng một món. Email liên hệ được bỏ khoảng trắng hai đầu và chuyển thành chữ thường trước khi tính hash. Tối đa 8 ghế, mỗi ghế đôi hoặc ba tính một đơn vị. Giá từ [Pricing](movies.md), bắp nước lấy giá theo [rạp](cinemas.md), kể cả giá 0. Tổng VND bằng tổng giá trọn ghế cộng số lượng nhân đơn giá từng sản phẩm. Repository tính từ giá trên server và từ chối tổng vượt giới hạn 2.000.000.000 VND của Payment. Đọc hóa đơn từ các dòng đã lưu.
+- Tổng quantity của tất cả sản phẩm tối đa 20 phần mỗi đơn, không phụ thuộc số ghế. Một combo tính một phần. Có thể mua 10 bắp và 10 nước hoặc 20 phần cùng một món. Email liên hệ được bỏ khoảng trắng hai đầu và chuyển thành chữ thường trước khi tính hash. Tối đa 8 ghế, mỗi ghế đôi hoặc ba tính một đơn vị. Giá từ [Pricing](movies.md), bắp nước lấy giá theo [rạp](cinemas.md), kể cả giá 0. Tổng VND bằng tổng giá trọn ghế cộng số lượng nhân đơn giá từng sản phẩm. Core tính từ giá trên server. Đọc hóa đơn từ các dòng đã lưu.
+
+### Giới hạn 10.000.000đ mỗi đơn
+
+Tính cả giá ghế, phụ thu và bắp nước. Web cảnh báo khi dự tính vượt trần và cho khách chỉnh lựa chọn. Core kiểm lại khi tạo, sửa hoặc xác nhận giá. Đúng 10.000.000đ được phép. Từ 10.000.001đ trả 422 `ORDER.INVALID_TOTAL`.
+
+- Tạo vượt trần không giữ ghế. Sửa hoặc xác nhận lại giá vượt trần giữ nguyên hóa đơn, ghế, version và hạn cũ. Khách có thể giảm số lượng rồi thử lại. Không gọi Payment.
+- Với đơn đã chuyển sang pending_payment trước khi áp dụng trần, retry dùng đúng tổng và hạn đã xác nhận. Lịch sử, đối soát và callback vẫn đọc được giao dịch cũ. Trần kỹ thuật của Payment vẫn là 2 tỷ VND.
 
 ### Giao dịch đồng thời
 

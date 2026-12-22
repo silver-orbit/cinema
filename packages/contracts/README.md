@@ -141,6 +141,8 @@ Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho
 
 ### Đơn hàng
 
+`MAX_ORDER_TOTAL_VND` là trần 10.000.000đ cho Web và Core khi lập hóa đơn hoặc xác nhận lại giá. Schema đọc lịch sử vẫn chấp nhận đơn cũ vượt trần.
+
 `orderPaymentSchema` có thể trả thêm `checkoutExpiresAt` khi link hết hạn sớm. Web kiểm tra cả mốc này và `paymentExpiresAt` trước khi mở link. Hạn giữ ghế vẫn lấy từ `expiresAt` của hóa đơn.
 
 [Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. Cả tạo và sửa đơn dùng `countPortions(concessions)` để kiểm tra tổng số phần không vượt `MAX_ORDER_PORTIONS` (20), độc lập với số ghế. Mỗi combo tính một phần. `orderReceiptSchema` và kiểu `OrderReceipt` mô tả kết quả tạo đơn. Email được trim và chuyển thành chữ thường. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.

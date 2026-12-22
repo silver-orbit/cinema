@@ -57,12 +57,12 @@ it('admits eight seats, twenty portions and the inclusive amount ceiling', () =>
   const seats = Array.from({ length: 8 }, () => ({
     ...seat,
     seatId: randomUUID(),
-    unitAmount: 250000000,
+    unitAmount: 1_000_000,
   }));
   const concessions = [
-    { concessionId: randomUUID(), concessionName: 'Water', quantity: 20, unitAmount: 0 },
+    { concessionId: randomUUID(), concessionName: 'Water', quantity: 20, unitAmount: 100_000 },
   ];
-  expect(orderTotal({ seats, concessions })).toBe(2000000000);
+  expect(orderTotal({ seats, concessions })).toBe(10_000_000);
   expect(() => orderTotal({ seats: [...seats, seat], concessions })).toThrow(RangeError);
   expect(() => orderTotal({ seats, concessions: [{ ...concessions[0]!, quantity: 21 }] })).toThrow(
     RangeError,
@@ -77,13 +77,13 @@ it.each([-1, 0, 1])('checks the exact review boundary with offset %i ms', (offse
   expect(billDeadline(at, bill.expiresAt)).toEqual(offset < 0 ? bill.expiresAt : null);
 });
 
-it('charges once per seat and checks the database limit before persisting', () => {
+it('charges once per seat and checks the order limit before persisting', () => {
   expect(orderTotal({ seats: [seat], concessions: [] })).toBe(150000);
   expect(() =>
     orderTotal({
       seats: [seat],
       concessions: [
-        { concessionId: 'id', concessionName: 'Cola', quantity: 2, unitAmount: 2000000000 },
+        { concessionId: 'id', concessionName: 'Cola', quantity: 1, unitAmount: 9_850_001 },
       ],
     }),
   ).toThrow(RangeError);

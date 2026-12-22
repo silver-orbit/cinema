@@ -1146,3 +1146,23 @@ describe('OrderWizardPage edit mode review fixes', () => {
     expect(screen.getByRole('button', { name: 'Add one Cola' })).toBeEnabled();
   });
 });
+
+it('allows exactly ten million VND and blocks a higher estimated bill', async () => {
+  vi.stubGlobal(
+    'fetch',
+    stubFetch({
+      ...defaultMap(),
+      [PRICES_URL]: () =>
+        ok({ ...pricesBody, prices: [{ ...pricesBody.prices[0], amount: 9_950_000 }] }),
+    }),
+  );
+  await renderLoaded();
+  fillContact();
+  const add = screen.getByRole('button', { name: 'Add one Popcorn Large' });
+  fireEvent.click(add);
+  const buttons = screen.getAllByRole('button', { name: 'Create order' });
+  for (const button of buttons) expect(button).toBeEnabled();
+  fireEvent.click(add);
+  expect(screen.getByText(/The order limit is/)).toBeInTheDocument();
+  for (const button of buttons) expect(button).toBeDisabled();
+});

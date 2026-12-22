@@ -358,3 +358,17 @@ it('skips expiration while an edit holds the screening lock', async () => {
     lock.mockRestore();
   }
 });
+
+it('keeps the original seats, version and deadline when an edit exceeds the cap', async () => {
+  await db('seat_prices').update({ amount: 9_940_001 });
+  const result = await patch(1, [second], fixture.input.concessions).expect(422);
+  expect(result.body.code).toBe('ORDER.INVALID_TOTAL');
+  expect(await db('orders').where({ id }).first()).toMatchObject({
+    version: 1,
+    total_amount: 210000,
+    expires_at: new Date(originalDeadline),
+  });
+  expect(await db('order_seats').where({ order_id: id }).pluck('seat_id')).toEqual(
+    fixture.input.seatIds,
+  );
+});

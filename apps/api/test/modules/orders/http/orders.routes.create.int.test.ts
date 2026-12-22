@@ -489,3 +489,11 @@ it('keeps the booking conflict unindexed for single cancel and identifies the so
   expect(await db('showtimes').pluck('status')).toEqual(['published']);
   expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(0);
 });
+
+it('caps the combined seat and concession bill at exactly ten million VND', async () => {
+  await db('seat_prices').update({ amount: 9_940_001 });
+  expect((await create().expect(422)).body.code).toBe('ORDER.INVALID_TOTAL');
+  expect(await db('order_seats')).toHaveLength(0);
+  await db('seat_prices').update({ amount: 9_940_000 });
+  expect((await create().expect(201)).body.data.totalAmount).toBe(10_000_000);
+});
