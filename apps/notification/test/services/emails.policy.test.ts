@@ -140,3 +140,28 @@ describe('prepareDelivery (booking-ticket)', () => {
     expect(result).toEqual({ kind: 'invalid' });
   });
 });
+
+it('accepts guest lookup codes without an account and expires them at ten minutes', () => {
+  const createdAt = new Date();
+  const message: OutboxMessage = {
+    id: 'guest',
+    idempotencyKey: 'guest',
+    type: 'booking-lookup-otp',
+    recipient: 'guest@example.com',
+    payload: { code: '012345', expiresInMinutes: 10 },
+    status: 'pending',
+    attempts: 0,
+    lastError: null,
+    availableAt: createdAt,
+    createdAt,
+    updatedAt: createdAt,
+    sentAt: null,
+  };
+  expect(prepareDelivery(message, createdAt)).toMatchObject({
+    kind: 'ready',
+    data: message.payload,
+  });
+  expect(prepareDelivery(message, new Date(createdAt.getTime() + 600000))).toEqual({
+    kind: 'expired',
+  });
+});

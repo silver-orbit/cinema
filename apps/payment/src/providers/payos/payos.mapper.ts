@@ -101,6 +101,16 @@ const getLinkDataSchema = z.object({
   id: z.string().min(1),
   ...linkFields,
   checkoutUrl: z.url({ protocol: /^https?$/ }).nullish(),
+  transactions: z
+    .array(
+      z.object({
+        amount: z.number().int().nonnegative(),
+        reference: z.string().nullish(),
+        transactionDateTime: z.string().nullish(),
+        currency: z.string().nullish(),
+      }),
+    )
+    .nullish(),
 });
 
 export function mapLink(
@@ -133,6 +143,30 @@ export function mapLink(
     amountPaid: data.amountPaid ?? undefined,
     amountRemaining: data.amountRemaining ?? undefined,
     qr,
+    ...('transactions' in data && data.transactions?.length
+      ? {
+          receipts: data.transactions.map((tx) => {
+            const transactionRef = normalizeNonEmpty(tx.reference);
+            return {
+              provider: 'payos' as const,
+              reference: String(data.orderCode),
+              providerRef,
+              transactionRef,
+              providerEventId: derivePayosWebhookEventId({
+                orderCode: data.orderCode,
+                providerRef,
+                transactionRef,
+                code: '00',
+                rawTransactionDateTime: tx.transactionDateTime,
+              }),
+              amount: tx.amount,
+              currency: tx.currency ?? PAYOS_CURRENCY_VND,
+              state: 'paid' as const,
+              occurredAt: parsePayosTransactionDateTime(tx.transactionDateTime),
+            };
+          }),
+        }
+      : {}),
   };
 }
 

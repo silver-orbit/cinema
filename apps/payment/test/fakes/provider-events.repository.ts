@@ -141,6 +141,17 @@ export function createFakeProviderEventsRepository(
       return { record: cloneEvent(created), inserted: true };
     },
 
+    async completeEvidence(id, input) {
+      const target = events.find((item) => item.id === id)!;
+      Object.assign(target, {
+        eventState: input.eventState,
+        occurredAt: input.occurredAt,
+        providerRef: input.providerRef,
+        currency: input.currency,
+        fingerprint: input.fingerprint,
+        payload: input.payload,
+      });
+    },
     async updateReconciliation(params) {
       const target = events.find((item) => item.id === params.id);
       if (!target) {

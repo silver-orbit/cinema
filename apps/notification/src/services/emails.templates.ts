@@ -22,7 +22,13 @@ type TemplateCopy = {
   ignoreNote: string;
 };
 
-const TEMPLATE_COPY: Record<OtpEmailTemplate, TemplateCopy> = {
+const TEMPLATE_COPY: Record<OtpEmailTemplate | 'booking-lookup-otp', TemplateCopy> = {
+  'booking-lookup-otp': {
+    subject: 'Your Cinema booking lookup code',
+    heading: 'Find your tickets',
+    intro: 'Enter this code to view your guest bookings.',
+    ignoreNote: 'If you did not request this code, you can ignore this email.',
+  },
   'email-verification': {
     subject: 'Verify your Cinema email address',
     heading: 'Verify your email address',
@@ -92,11 +98,17 @@ export function renderEmailTemplate<T extends EmailTemplate>(
   if (template === 'booking-ticket') {
     return renderBookingTicketEmail(data as BookingTicketEmail, recipient);
   }
+  if (template === 'booking-lookup-otp')
+    return renderOtpEmail(
+      template,
+      { ...(data as EmailTemplateDataMap['booking-lookup-otp']), fullName: 'Guest' },
+      recipient,
+    );
   return renderOtpEmail(template as OtpEmailTemplate, data as OtpEmailData, recipient);
 }
 
 function renderOtpEmail(
-  template: OtpEmailTemplate,
+  template: OtpEmailTemplate | 'booking-lookup-otp',
   data: OtpEmailData,
   recipient?: string,
 ): RenderedEmail {

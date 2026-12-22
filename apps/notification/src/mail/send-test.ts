@@ -23,6 +23,13 @@ for (const [index, template] of OTP_EMAIL_TEMPLATES.entries()) {
   console.log(`Sent ${template} email to ${to} (${messageId})`);
 }
 
+const lookup = renderEmailTemplate(
+  'booking-lookup-otp',
+  { code: '123456', expiresInMinutes: 10 },
+  to,
+);
+await mailer.send({ to, ...lookup });
+
 const sampleTicketFixture: BookingTicketEmail = bookingTicketEmailSchema.parse({
   bookingCode: 'BK26DEC25A',
   screening: {

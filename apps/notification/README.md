@@ -13,7 +13,7 @@ npm run db:setup
 npm run dev
 ```
 
-Kiểm tra [health](http://localhost:3002/health). Để xem các mẫu email (3 mẫu OTP và 1 fixture mẫu vé điện tử `booking-ticket` kèm QR nội tuyến), chạy `npm run mail:test -- user@cinema.local` ở terminal khác rồi mở [Mailpit](http://localhost:8025).
+Kiểm tra [health](http://localhost:3002/health). Để xem các mẫu email (4 mẫu OTP và 1 fixture mẫu vé điện tử `booking-ticket` kèm QR nội tuyến), chạy `npm run mail:test -- user@cinema.local` ở terminal khác rồi mở [Mailpit](http://localhost:8025).
 
 ## Cấu trúc và kiểm tra
 

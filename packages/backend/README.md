@@ -338,9 +338,9 @@ Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vites
 
 ## Thanh toán và phát vé
 
-[Contract](../../docs/feature/ticket-delivery.md) và [fixture chung](test/booking.fixture.ts) dùng để kiểm tra dữ liệu trước khi nối handler.
+[Contract](../../docs/feature/ticket-delivery.md) và [fixture chung](test/booking.fixture.ts) dùng để kiểm tra dữ liệu giữa các dịch vụ. `signPaymentEvent` ký đúng bytes gửi qua HTTP bằng secret riêng cho Payment → Core.
 
 - `reconciliationCaseSchema` mô tả hồ sơ đối soát nội bộ. `RECONCILIATION_CASE_STATUSES` gồm pending, resolved và dismissed. Trạng thái này độc lập với kết quả xác minh giao dịch và ACK của Core.
 - [Payment events](src/payment-events.ts) xuất `paymentEventHeadersSchema`, `paymentEventSchema`, `paymentEventAckSchema`. Schema chỉ kiểm tra hình dạng. Bên nhận vẫn phải xác thực chữ ký trên raw body và kiểm tra thời gian, ID, quyền ghế.
 - `paymentAttemptsQuerySchema` và `paymentEventsQuerySchema` dành cho truy vấn nội bộ với scope `payments:read`. Bọc `paymentAttemptSchema` và `paymentEventHistorySchema` trong envelope phân trang.
-- [Booking emails](src/booking-emails.ts) xuất `bookingTicketEmailSchema` và `bookingLookupOtpEmailSchema` cho trường data. Mỗi ghế xuất hiện một lần trên email, tối đa 8 vé và không trùng mã. Chỉ đăng ký vào `sendEmailBodySchema` cùng lúc Notification hỗ trợ renderer tương ứng.
+- [Booking emails](src/booking-emails.ts) xuất `bookingTicketEmailSchema` và `bookingLookupOtpEmailSchema` cho trường data. Mỗi ghế xuất hiện một lần trên email, tối đa 8 vé và không trùng mã. Cả hai template đã được đăng ký trong `sendEmailBodySchema`.

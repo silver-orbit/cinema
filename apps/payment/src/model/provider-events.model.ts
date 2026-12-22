@@ -27,6 +27,7 @@ export const RECONCILIATION_REASONS = [
   'late_payment_after_succeeded',
   'late_payment_after_terminal',
   'paid_after_expiry',
+  'multiple_receipts',
 ] as const;
 export type ReconciliationReason = (typeof RECONCILIATION_REASONS)[number];
 

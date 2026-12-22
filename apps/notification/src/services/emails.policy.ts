@@ -1,3 +1,4 @@
+import { bookingLookupOtpEmailSchema, type BookingLookupOtpEmail } from '@repo/backend';
 import type { BookingTicketEmail, OtpEmailData, OtpEmailTemplate } from '@repo/backend';
 import type { OutboxMessage } from '../model/emails.model';
 
@@ -57,6 +58,7 @@ export function planFailureOutcome(previousAttempts: number, now: Date): Failure
 }
 
 export type PreparedDelivery =
+  | { kind: 'ready'; template: 'booking-lookup-otp'; data: BookingLookupOtpEmail }
   | { kind: 'ready'; template: 'booking-ticket'; data: BookingTicketEmail }
   | { kind: 'ready'; template: OtpEmailTemplate; data: OtpEmailData }
   | { kind: 'expired' }
@@ -66,6 +68,13 @@ export type PreparedDelivery =
 export function prepareDelivery(message: OutboxMessage, now: Date): PreparedDelivery {
   if (message.type === 'booking-ticket') {
     return prepareBookingTicketDelivery(message.payload);
+  }
+  if (message.type === 'booking-lookup-otp') {
+    const parsed = bookingLookupOtpEmailSchema.safeParse(message.payload);
+    if (!parsed.success) return { kind: 'invalid' };
+    if (isEmailExpired(message.createdAt, parsed.data.expiresInMinutes, now))
+      return { kind: 'expired' };
+    return { kind: 'ready', template: message.type, data: parsed.data };
   }
   return prepareOtpDelivery(message.type, message, now);
 }

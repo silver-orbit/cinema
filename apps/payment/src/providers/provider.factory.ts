@@ -1,3 +1,4 @@
+import type { ProviderEventsService } from '@/services/provider-events.service';
 import type { Env } from '@/config';
 import type { PaymentsRepository } from '@/model/payments.repository';
 import type { PaymentGateway, PaymentWebhookVerifier } from '@/services/payments.ports';
@@ -8,6 +9,7 @@ import type { Endpoint } from '@repo/backend/internal-http';
 export function createProvider(
   env: Env,
   repository: PaymentsRepository,
+  events: ProviderEventsService,
 ): {
   gateway: PaymentGateway;
   endpoints: Endpoint[];
@@ -20,7 +22,7 @@ export function createProvider(
     );
     return {
       gateway,
-      endpoints: mockEndpoints(new MockController(gateway)),
+      endpoints: mockEndpoints(new MockController(gateway, events)),
       webhookVerifier: null,
     };
   }

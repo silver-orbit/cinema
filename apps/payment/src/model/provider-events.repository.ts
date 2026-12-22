@@ -117,6 +117,7 @@ export class ProviderEventsRepository {
   ): Promise<ProviderEventRecord | null> {
     const row = await this.eventRows()
       .where({ provider, provider_event_id: providerEventId })
+      .forUpdate()
       .first<ProviderEventRow>(PROVIDER_EVENT_COLUMNS);
     return row ? toProviderEventRecord(row) : null;
   }
@@ -184,6 +185,20 @@ export class ProviderEventsRepository {
     }
 
     return { record: existing, inserted: false };
+  }
+
+  async completeEvidence(id: string, event: NewProviderEventRecord) {
+    const updated = await this.eventRows()
+      .where({ id, reconciliation_status: 'missing_data', relay_status: 'not_required' })
+      .update({
+        event_state: event.eventState,
+        occurred_at: event.occurredAt,
+        provider_ref: event.providerRef,
+        currency: event.currency,
+        fingerprint: event.fingerprint,
+        payload: event.payload,
+      });
+    if (updated !== 1) throw new Error('Receipt evidence changed concurrently');
   }
 
   async updateReconciliation(

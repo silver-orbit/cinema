@@ -19,3 +19,9 @@ Sau khi [bật PostgreSQL và tạo khóa](../../docs/infra/local-development.md
 [app.module.ts](src/app.module.ts) nối [HTTP](src/http), [nghiệp vụ](src/services), [repository](src/model) và [provider](src/providers). Thêm cổng bằng cách triển khai `PaymentGateway`, khai báo provider trong model, cấu hình và đăng ký tại factory. Giữ quy tắc giao thức trong adapter. Schema `payment` do [migration](src/db/migrations) quản lý.
 
 Chạy `npm test` và `npm run test:int` với `TEST_DATABASE_URL` trỏ đến PostgreSQL test. Test dùng gateway giả và server HTTP local. Chạy thêm `npm run typecheck`, `npm run lint`, `npm run build`, `npm run openapi:generate` và `npm run openapi:lint`.
+
+## Tự khôi phục và gửi kết quả
+
+Đặt `CORE_URL` trỏ đến API có hậu tố `/api/v1`. Tạo hai giá trị ngẫu nhiên độc lập cho `PAYMENT_CALLBACK_KEY` và `PAYMENT_CALLBACK_SECRET` (mỗi giá trị có thể dùng `openssl rand -hex 32`). Cấu hình cùng cặp ở Core và Payment, hoặc trong `docker/.env` khi chạy Compose. Không đưa vào Web. Nếu thiếu cặp khóa, worker chưa gửi và Core từ chối callback. Để `JOBS_ENABLED=true` ở cả hai app.
+
+Migration `20261223000100_payment_recovery` thêm lịch tra cứu bền vững cho PayOS. Worker ưu tiên kiểm tra lại gần hạn, kể cả giao dịch đã succeeded nhưng thiếu sự kiện. Chỉ ghi nhận tự động khi có một giao dịch đủ bằng chứng. Giao dịch mâu thuẫn hoặc chưa rõ cần đối soát. Worker relay giữ nguyên ID và bytes, thử lại theo [contract](../../docs/feature/ticket-delivery.md). Khi restart, chỉ nhận lại việc đã hết lease. Dùng scope `payments:read` để đọc `GET /internal/payments?orderId=…` và `GET /internal/payment-events` dưới prefix chung.

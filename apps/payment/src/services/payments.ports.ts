@@ -26,6 +26,7 @@ export type GatewayLink = PreparedAttempt & {
   checkoutUrl: string;
   amountPaid?: number;
   amountRemaining?: number;
+  receipts?: ProviderEventInput[];
   // Undefined means the provider returned no QR on this call.
   qr?: PaymentQr;
 };

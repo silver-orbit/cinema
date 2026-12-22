@@ -271,6 +271,50 @@
                       "template": {
                         "type": "string",
                         "enum": [
+                          "booking-lookup-otp"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "pattern": "^\\d{6}$"
+                          },
+                          "expiresInMinutes": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 10
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "expiresInMinutes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
                           "booking-ticket"
                         ]
                       },

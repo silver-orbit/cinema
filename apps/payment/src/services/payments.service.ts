@@ -39,6 +39,8 @@ export class PaymentsService {
 
   async createCheckout(input: CreatePaymentInput): Promise<CreatePaymentResult> {
     const history = await this.repository.attempts(input.orderId);
+    if (history.length && (await this.repository.hasUnresolvedReceipt(input.orderId)))
+      throw unavailable('Payment requires review');
     for (const previous of history) this.checkPayment(previous, input.amount);
     const normalize = this.gateway.checkoutDeadline?.bind(this.gateway);
     let deadlines = resolvePaymentDeadlines(input, history, normalize);
@@ -102,6 +104,11 @@ export class PaymentsService {
       }
       const { outcome } = decision;
       if (outcome.kind === 'return') {
+        if (
+          saved.status === 'pending' &&
+          (await this.repository.hasUnresolvedReceipt(input.orderId))
+        )
+          throw unavailable('Payment requires review');
         this.requireLive(expiresAt);
         return {
           paymentId: saved.id,

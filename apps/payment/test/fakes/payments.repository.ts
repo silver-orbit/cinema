@@ -83,6 +83,19 @@ export function createFakePaymentsRepository(
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);
     },
+    async now() {
+      return new Date();
+    },
+    async hasUnresolvedReceipt() {
+      return false;
+    },
+    async mockForUpdate(id) {
+      return payments.find((row) => row.id === id && row.provider === 'mock') ?? null;
+    },
+    async claimLookup() {
+      return undefined;
+    },
+    async scheduleLookup() {},
     async settlePending(id, provider, status) {
       const row = payments.find(
         (row) =>
