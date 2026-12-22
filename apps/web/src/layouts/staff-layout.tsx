@@ -142,10 +142,12 @@ export function StaffLayout() {
           >
             <MenuIcon className="size-5" />
           </Button>
-          <p className="text-sm font-semibold">{sectionTitle(location.pathname)}</p>
-          {cinemaName && (
-            <p className="hidden text-sm text-muted-foreground sm:block">{cinemaName}</p>
-          )}
+          <div className="flex min-w-0 flex-col sm:flex-row sm:items-center sm:gap-3">
+            <p className="truncate text-sm font-semibold">{sectionTitle(location.pathname)}</p>
+            {cinemaName && (
+              <p className="truncate text-xs text-muted-foreground sm:text-sm">{cinemaName}</p>
+            )}
+          </div>
           <div className="ml-auto">
             <UserMenu />
           </div>

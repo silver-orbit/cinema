@@ -190,6 +190,7 @@ export const routes: RouteObject[] = [
               },
               ...staffModules.map((m) => ({
                 path: m.path,
+                element: <RequireAuth roles={[...m.roles]} />,
                 children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
               })),
               { path: '*', Component: NotFound },
