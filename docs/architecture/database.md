@@ -1,6 +1,6 @@
 # Database
 
-Thiết kế bảng của các dịch vụ. Phạm vi Sprint 1 gồm auth, người dùng, gửi mail và audit log. Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
+Thiết kế dữ liệu của Core, Payment và Notification. Xem [vé và kết quả thanh toán](#vé-và-kết-quả-thanh-toán) và [hồ sơ đối soát](#hồ-sơ-đối-soát). Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
 
 
 ## Quy ước
@@ -25,6 +25,10 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `users` (sửa), `auth_identities`, `auth_sessions`, `auth_refresh_tokens` | `api` | #37 |
 | `cinemas`, `users.cinema_id` | `api` | `20261215000000_create_cinemas.ts` (lead) |
 | `audit_logs` | `api` | `20261213000000_create_audit_logs.ts` (#53) |
+| `orders`, `order_seats`, `order_concessions` | `api` | `20261218000100_create_orders.ts` |
+| `tickets`, `payment_events`, `ticket_email_requests` | `api` | `20261222000100_booking_delivery.ts` |
+| `provider_events` (mở rộng) | `payment` | `20261221232000_expand_provider_events.ts` |
+| `reconciliations` | `payment` | `20261222000200_create_reconciliations.ts` |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
@@ -68,7 +72,21 @@ erDiagram
     showtimes ||--o{ order_seats : "showtime_id + layout_id"
     orders ||--o{ order_concessions : order_id
     concessions ||--o{ order_concessions : concession_id
+    order_seats ||--o| tickets : "order_id + seat_id"
+    orders ||--o{ ticket_email_requests : order_id
 ```
+
+### Vé và kết quả thanh toán
+
+[Migration Core](../../apps/api/src/db/migrations/20261222000100_booking_delivery.ts) bổ sung index lịch sử guest theo `(contact_email, created_at DESC, id DESC)` cho dòng có hash phiên guest. Email được chuẩn hóa giống lúc tạo đơn. Dữ liệu mới dùng UUID và timestamptz. Dấu `?` biểu thị cột nullable.
+
+| Bảng | Dữ liệu và ràng buộc |
+|---|---|
+| `tickets` | id, order_id, seat_id, ticket_code unique, issued_at. FK và unique trên (order_id, seat_id). Mỗi dòng ghế có tối đa một vé. Service kiểm tra đủ một vé cho mỗi ghế khi phát hành |
+| `payment_events` | event_id PK, payment_id, order_id, fingerprint SHA-256, status, amount, currency, occurred_at, received_at, processed_at, outcome, reason?. Hai partial unique riêng theo đơn và payment khi applied. Không ép FK trên ID đầu vào để lưu được khoản chưa khớp. Index theo đơn, payment và các dòng review |
+| `ticket_email_requests` | id, order_id FK, kind initial/resend, idempotency_key unique, status, attempts, next_attempt_at, lease_until?, notification_message_id?, accepted_at?, last_error?, created_at. Unique một yêu cầu initial mỗi đơn. Index theo đơn và hạn gửi của dòng pending |
+
+Khi nâng cấp, không phát vé hay gửi thư cho các đơn cũ. `down()` chỉ chạy khi cả ba bảng mới trống. Cần tính thời gian tạo index trên orders khi triển khai. Không xóa lịch sử để ép rollback.
 
 ## Schema payment
 
@@ -76,13 +94,36 @@ Migration `20261221000000_scope_payment_references` chuyển mã giao dịch san
 
 Migration lấy khóa độc quyền và viết lại bảng. Chạy trong thời gian bảo trì khi có nhiều dữ liệu. Chỉ rollback về image cũ khi dữ liệu vẫn tương thích PayOS và không có giao dịch mock. `down()` từ chối mã vượt miền bigint, mã mất định dạng khi chuyển kiểu, ref dài hơn 100 ký tự hoặc giá trị trùng xuyên provider. Không xóa dữ liệu để ép rollback.
 
-`payments` lưu các lần thanh toán. `provider_events` lưu sự kiện từ cổng thanh toán và hiện đứng độc lập. Đường nét đứt thể hiện liên kết nghiệp vụ với bảng `api.orders` qua `order_id`. Hai dịch vụ không dùng FK chéo.
+[Migration sự kiện](../../apps/payment/src/db/migrations/20261221232000_expand_provider_events.ts) giữ PK text của provider_events. Dòng mới dùng UUID v4 làm eventId. Khóa unique (provider, provider_event_id) chống lặp đầu vào. ID cũ giữ nguyên, fingerprint chưa biết để null, sự kiện cũ không xếp gửi. Chỉ downgrade nếu bảng trống. Migration khóa và cập nhật bảng cũ trong transaction.
+
+- Dữ liệu đối chiếu gồm provider, payload, received_at, event_state, fingerprint?, provider_order_code?, provider_ref?, transaction_ref?, payment_id?, order_id? (FK ghép cùng provider để không ghép nhầm đơn khi đã khớp payment), amount?, currency?, occurred_at?, reconciliation_status, reconciliation_reason?, next_payment_status?. Lưu số lần xung đột và dấu vết xung đột gần nhất.
+- Chuyển tiếp dùng relay_status, relay_attempts, next_attempt_at, lease_until?, relayed_at?, relay_outcome?, last_error? và updated_at. Index theo payment, mã đơn provider, trạng thái đối soát và hạn chuyển tiếp. Xem [quy tắc retry và dữ liệu callback](../feature/ticket-delivery.md).
+- Nét đứt là liên kết logic giữa các service qua REST. Mỗi service chỉ truy vấn schema của mình.
 
 ```mermaid
 erDiagram
     orders ||..o{ payments : order_id
-    provider_events
+    payments o|--o{ provider_events : payment_id
+    provider_events ||--o| reconciliations : event_id
+    provider_events ||..o| payment_events : eventId
+    ticket_email_requests ||..o| outbox_messages : idempotencyKey
 ```
+
+### Hồ sơ đối soát
+
+[Migration reconciliations](../../apps/payment/src/db/migrations/20261222000200_create_reconciliations.ts) bổ sung bảng trong schema Payment, sau migration mở rộng provider_events. Mỗi sự kiện cần can thiệp có tối đa một hồ sơ. Không tự mở hồ sơ cho dữ liệu cũ. Không downgrade khi còn lịch sử xử lý.
+
+| Cột | Ý nghĩa |
+|---|---|
+| id, event_id | UUID hồ sơ và khóa duy nhất tới provider_events.id, tương thích ID sự kiện cũ dạng chuỗi |
+| payment_id?, order_id? | Hai FK ghép riêng với event_id kiểm từng ID có giá trị. Khi chưa có payment_id, order_id vẫn phải khớp sự kiện. Không FK sang Core |
+| reason, expected_amount?, received_amount? | Lý do ban đầu, số tiền cần trả và số tiền ghi nhận trên sự kiện. Null là chưa rõ, khác với đã xác minh số tiền bằng 0 |
+| status, resolution?, note? | pending khi chờ, resolved khi đã xử lý, dismissed khi xác minh không cần xử lý thêm. Cả hai trạng thái đóng cần kết luận |
+| resolved_by?, resolved_at?, created_at | ID admin do Core xác thực, thời điểm kết luận và thời điểm phát sinh. Hai trường xử lý phải có khi đóng, để trống khi pending |
+
+FK đơn trên `event_id` vẫn kiểm tra sự kiện tồn tại khi cả hai ID còn lại đều null. Nếu biết `payment_id` thì phải có `order_id`. Khi chỉ biết `order_id`, PostgreSQL vẫn từ chối ghi hoặc sửa thành ID đơn khác với sự kiện.
+
+Index theo trạng thái, thời điểm và ID để phân trang, thêm index theo payment_id và order_id. Xem [quy tắc mở hồ sơ](../feature/payment.md#hồ-sơ-đối-soát).
 
 Xem [đơn hàng](../feature/orders.md), [rạp, phòng và sản phẩm](../feature/cinemas.md), [phim, lịch và giá](../feature/movies.md) và [hướng dẫn migration, reader](../feature/guide.md#triển-khai-catalog).
 
@@ -191,13 +232,12 @@ Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(s
 | `sent_at` | timestamptz null | Thời điểm gửi thành công |
 | `created_at`, `updated_at` | timestamptz | |
 
-### Gửi mail (đề xuất)
+### Gửi email
 
-`api` không có outbox riêng. `api` gọi `POST /internal/emails` của `notification` (token dịch vụ Ed25519, có timeout), `notification` lưu vào bảng `outbox_messages` có sẵn từ #8 rồi gửi ngay.
-- `notification` nhận được request là coi như đã nhận việc; gửi lỗi thì job của `notification` gửi lại.
-- `notification` đang ngủ hoặc timeout: `api` vẫn trả thành công cho đăng ký, ghi log lỗi; người dùng bấm "gửi lại mã".
-- Request có `idempotencyKey` để gọi lại không gửi trùng.
-- `payload` chứa mã OTP; gửi xong thì xóa mã khỏi `payload`.
+Core gọi `POST /api/v1/internal/emails` của Notification bằng token Ed25519. Notification lưu yêu cầu vào `outbox_messages` và trả 202 kèm ID. Nếu gọi lại cùng `idempotencyKey`, Notification trả ID cũ. Khi SMTP lỗi, Notification [thử lại theo lịch](../feature/notification.md).
+
+- Với OTP tài khoản, Core gọi trực tiếp. Notification ngừng thử khi OTP hết hạn và xóa mã khỏi payload khi kết thúc.
+- Với vé, [contract gửi vé](../feature/ticket-delivery.md) yêu cầu Core lưu `ticket_email_requests` cùng transaction phát vé. Sau commit, Core chuyển yêu cầu sang Notification và dùng lại khóa cũ nếu mất phản hồi.
 
 ### Job nền (đề xuất)
 

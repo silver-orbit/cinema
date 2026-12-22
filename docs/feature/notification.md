@@ -10,6 +10,8 @@ Body gồm `template`, `to`, `data` và `idempotencyKey`. Ba mẫu `email-verifi
 
 HTTP 202 kèm `data.id` xác nhận đã tiếp nhận yêu cầu. Khi gửi lại cùng `idempotencyKey`, kể cả đồng thời, dịch vụ trả cùng ID và không tạo thêm lần gửi mới.
 
+Xem [contract vé và OTP tra cứu](ticket-delivery.md). Hai mẫu này đã có schema dữ liệu dùng chung, chờ tích hợp renderer trước khi nhận qua API.
+
 ## Outbox và retry
 
 1. Dịch vụ ghi `outbox_messages` ở trạng thái pending, giữ quyền xử lý trong 60 giây và thử gửi ngay. Ba pha kết nối, chào và truyền dữ liệu SMTP có timeout 10 giây mỗi pha.
