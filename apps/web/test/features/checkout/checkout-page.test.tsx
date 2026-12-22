@@ -785,7 +785,7 @@ describe('CheckoutPage', () => {
     expect(paymentBodies).toEqual([{ version: 1 }]);
 
     // 3. Customer clicks Retry -> loads v2 with updated line price 185.000 ₫ and total 245.000 ₫, without auto-retrying payment.
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => {
       expect(screen.getByText('Order v2')).toBeInTheDocument();
     });
@@ -802,5 +802,199 @@ describe('CheckoutPage', () => {
       expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/price_updated_v2');
     });
     expect(paymentBodies).toEqual([{ version: 1 }, { version: 2 }]);
+  });
+
+  it('remembers the order before redirecting to PayOS', async () => {
+    const pending = makeCheckout({ status: 'pending', version: 1 });
+    const awaiting = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(Date.now() + 4 * 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    });
+    let currentBill = pending;
+    const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET' && url === `/api/v1/orders/${ORDER_ID}`) {
+        return Promise.resolve(checkoutSuccess(currentBill));
+      }
+      if (method === 'POST' && url === `/api/v1/orders/${ORDER_ID}/payment`) {
+        currentBill = awaiting;
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              paymentId: 'p1',
+              checkoutUrl: 'https://pay.payos.vn/web/fake_1',
+              paymentExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+            },
+            message: 'OK',
+            timestamp: new Date().toISOString(),
+          }),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected ${method} ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const assignSpy = vi.spyOn(checkoutRedirector, 'assign').mockImplementation(() => {});
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay with PayOS/ }));
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/fake_1');
+    });
+    expect(window.localStorage.getItem('cts.checkout.paymentOrder')).toContain(ORDER_ID);
+  });
+
+  it.each(['paid', 'expired', 'cancelled'] as const)(
+    'forgets the remembered order once the server reports %s',
+    async (status) => {
+      const terminal = makeCheckout({ status, version: 2, paymentExpiresAt: null });
+      window.localStorage.setItem(
+        'cts.checkout.paymentOrder',
+        JSON.stringify({ orderId: ORDER_ID, savedAt: Date.now() }),
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(terminal))),
+      );
+
+      renderCheckout();
+      await waitFor(() => {
+        expect(window.localStorage.getItem('cts.checkout.paymentOrder')).toBeNull();
+      });
+    },
+  );
+
+  it('makes zero payment requests when reloading with a PayOS return hint', async () => {
+    const bill = makeCheckout({
+      status: 'pending_payment',
+      paymentExpiresAt: new Date(Date.now() + 3 * 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 4 * 60_000).toISOString(),
+    });
+    const paymentPosts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+        const url = String(input);
+        if ((init?.method ?? 'GET').toUpperCase() === 'POST' && url.endsWith('/payment')) {
+          paymentPosts.push(url);
+        }
+        return Promise.resolve(checkoutSuccess(bill));
+      }),
+    );
+
+    renderCheckout(`/checkout/${ORDER_ID}?payment=return`);
+    expect(
+      await screen.findByRole('heading', { name: 'Complete your payment' }),
+    ).toBeInTheDocument();
+    expect(paymentPosts).toHaveLength(0);
+  });
+
+  it('keeps the bill and status on a transient refetch error and recovers with Try again', async () => {
+    const bill = makeCheckout({ status: 'pending', version: 1 });
+    let failReads = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => {
+        if (failReads) {
+          return Promise.resolve(
+            jsonResponse({ success: false, code: 'SERVICE_UNAVAILABLE', message: 'down' }, 503),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(bill));
+      }),
+    );
+
+    renderCheckout();
+    expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+
+    // A background revalidation fails: last server data stays, a warning shows instead.
+    failReads = true;
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await screen.findByText('Could not refresh order status')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+    expect(screen.getByText('Stellar Odyssey')).toBeInTheDocument();
+    expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Payment confirmed' })).not.toBeInTheDocument();
+
+    failReads = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Could not refresh order status')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
+  });
+
+  it('shows preparing state, polls at most 12 times, then offers a single manual Check again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const preparing = makeCheckout({ status: 'paid', version: 2 });
+    (preparing as { ticketsIssuedAt?: string | null }).ticketsIssuedAt = null;
+
+    let readCount = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => {
+        readCount += 1;
+        return Promise.resolve(checkoutSuccess(preparing));
+      }),
+    );
+
+    renderCheckout();
+    expect(
+      await screen.findByText('Payment confirmed — preparing your tickets'),
+    ).toBeInTheDocument();
+
+    // The slow notice appears on the first tick after the 12th poll.
+    await vi.advanceTimersByTimeAsync(13 * 5_000 + 500);
+    expect(await screen.findByText('This is taking longer than usual.')).toBeInTheDocument();
+    const readsAfterCap = readCount;
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(readCount).toBe(readsAfterCap);
+
+    const readsBeforeClick = readCount;
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await act(async () => {});
+    expect(readCount).toBe(readsBeforeClick + 1);
+  });
+
+  it('shows ready tickets with a customer link, and guest code lookup without a link', async () => {
+    const ready = makeCheckout({ status: 'paid', version: 2 });
+    (ready as { ticketsIssuedAt?: string | null }).ticketsIssuedAt = new Date().toISOString();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(ready))),
+    );
+
+    // Guest: no tickets link, booking code shown.
+    useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
+    const guest = renderCheckout();
+    expect(await screen.findByText('Your tickets are ready')).toBeInTheDocument();
+    expect(screen.getByText(/Use your booking code to look up your tickets/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View tickets' })).not.toBeInTheDocument();
+    guest.unmount();
+
+    // Customer: View tickets links to the order detail route (#234).
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    renderCheckout();
+    expect(await screen.findByRole('link', { name: 'View tickets' })).toHaveAttribute(
+      'href',
+      `/account/orders/${ORDER_ID}`,
+    );
+  });
+  it('does not link a paid customer order to tickets before they are issued', async () => {
+    const paid = makeCheckout({ status: 'paid', version: 2 });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(paid))),
+    );
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    renderCheckout();
+    expect(await screen.findByText('Booking confirmed')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View tickets' })).not.toBeInTheDocument();
   });
 });

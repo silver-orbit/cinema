@@ -127,6 +127,20 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'checkout/return',
+            lazy: () =>
+              import('@/features/checkout/checkout-return-page').then((m) => ({
+                Component: m.CheckoutReturnPage,
+              })),
+          },
+          {
+            path: 'checkout/cancel',
+            lazy: () =>
+              import('@/features/checkout/checkout-return-page').then((m) => ({
+                Component: m.CheckoutReturnPage,
+              })),
+          },
+          {
             path: 'checkout/:orderId',
             lazy: () =>
               import('@/features/checkout/checkout-page').then((m) => ({
