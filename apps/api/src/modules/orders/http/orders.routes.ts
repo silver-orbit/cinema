@@ -106,7 +106,7 @@ export function ordersRoutes(
       operationId: 'createOrder',
       summary: 'Create a pending bill and reserve its seats',
       description:
-        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. The bill is held for up to 4 minutes, capped at salesCloseAt. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
+        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
@@ -163,8 +163,8 @@ export function ordersRoutes(
       description:
         `Requires an allowed Origin and either a customer Bearer token or the \`${GUEST_SESSION_COOKIE}\` cookie. ` +
         'Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. ' +
-        'Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. ' +
-        'A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED during reconciliation and ORDER.EXPIRED after the seat hold ends.',
+        'Confirms the pending order at most once into pending_payment, allows opening checkout for 5 minutes, accepts payment for one more minute and holds seats for a final reconciliation minute. Legacy orders retain their original deadlines. ' +
+        'A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED after the checkout window and ORDER.EXPIRED after the seat hold ends.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,

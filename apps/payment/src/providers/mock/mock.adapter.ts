@@ -30,7 +30,7 @@ export class MockAdapter implements PaymentGateway {
     const state =
       row.status === 'succeeded'
         ? 'paid'
-        : row.status === 'pending' && row.expiresAt <= new Date()
+        : row.status === 'pending' && row.providerExpiresAt <= new Date()
           ? 'expired'
           : row.status;
     return this.link(row.id, reference, row.amount, state);

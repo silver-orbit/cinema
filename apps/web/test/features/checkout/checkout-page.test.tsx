@@ -166,7 +166,7 @@ describe('CheckoutPage', () => {
       );
       renderCheckout();
       const button = await screen.findByRole('button', { name: /Continue to PayOS/ });
-      expect(screen.getByRole('timer')).toHaveAccessibleName('Payment link expires in 00:30');
+      expect(screen.getByRole('timer')).toHaveAccessibleName('Checkout closes in 00:30');
       fireEvent.click(button);
       await waitFor(() => expect(assign).toHaveBeenCalledOnce());
       expired = true;
@@ -410,7 +410,7 @@ describe('CheckoutPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Payment link expires in')).toBeInTheDocument();
+    expect(screen.getByText('Checkout closes in')).toBeInTheDocument();
 
     // Before paymentExpiresAt: Continue to PayOS reuses the active link.
     fireEvent.click(screen.getByRole('button', { name: /Continue to PayOS/ }));

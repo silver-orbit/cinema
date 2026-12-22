@@ -1,4 +1,4 @@
-import type { CreatePaymentDto, PaymentStatus } from '@repo/backend';
+import type { CreatePaymentBody, CreatePaymentDto, PaymentStatus } from '@repo/backend';
 import type { Payment } from '../model/payments.model';
 import type { GatewayLink } from './payments.ports';
 
@@ -19,6 +19,28 @@ export type Failure =
   | 'in_progress'
   | 'unknown'
   | 'missing_link';
+
+export type PaymentDeadlines = Pick<Payment, 'expiresAt' | 'providerExpiresAt'>;
+
+export function resolvePaymentDeadlines(
+  input: Pick<CreatePaymentBody, 'expiresAt' | 'providerExpiresAt'>,
+  history: readonly PaymentDeadlines[],
+  normalize?: (deadline: Date) => Date,
+): PaymentDeadlines {
+  // Only the first reservation takes deadlines from the caller.
+  let expiresAt = history[0]?.expiresAt ?? new Date(input.expiresAt);
+  let providerExpiresAt =
+    history[0]?.providerExpiresAt ?? new Date(input.providerExpiresAt ?? input.expiresAt);
+  for (const attempt of history) {
+    if (attempt.expiresAt < expiresAt) expiresAt = attempt.expiresAt;
+    if (attempt.providerExpiresAt < providerExpiresAt)
+      providerExpiresAt = attempt.providerExpiresAt;
+  }
+  const effective = normalize?.(providerExpiresAt);
+  if (effective && effective < providerExpiresAt) providerExpiresAt = effective;
+  if (providerExpiresAt < expiresAt) expiresAt = providerExpiresAt;
+  return { expiresAt, providerExpiresAt };
+}
 
 export function settled(payment: Payment): CreatePaymentDto | null {
   if (payment.status !== 'succeeded' || !payment.checkoutUrl) return null;

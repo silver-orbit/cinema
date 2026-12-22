@@ -2,7 +2,7 @@
 
 [Chạy Payment](../../apps/payment/README.md) · [Luồng xác nhận đơn](orders.md) · [Khóa dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ)
 
-> Core dành tối đa 4 phút cho khách xem hóa đơn. Payment vẫn nhận hạn link tối đa 5 phút từ khi xác nhận. Phút đối soát thuộc thời gian giữ ghế ở Core. Khi cổng báo đang xử lý, nhận một phần tiền hoặc chưa rõ kết quả, Payment phải tra cứu lại trước khi cấp link. Chỉ được tạo giao dịch mới nếu lần trước đã thất bại hoặc hết hạn, chưa nhận tiền và vẫn còn trong hạn gốc. Kiểm lại hạn sau khi chờ DB và cổng thanh toán.
+> Theo [3–5–1–1](orders.md), sau khi khách xác nhận, Payment cho mở link trong 5 phút và cổng nhận tiền tối đa 6 phút. Core giữ ghế thêm một phút để chờ kết quả. Khi cổng báo đang xử lý, nhận một phần tiền hoặc chưa rõ kết quả, Payment phải tra cứu lại trước khi cấp link. Chỉ được tạo giao dịch mới nếu lần trước đã thất bại hoặc hết hạn, chưa nhận tiền và vẫn còn trong hạn gốc. Kiểm lại hạn sau khi chờ DB và cổng thanh toán.
 
 ## API nội bộ
 
@@ -12,7 +12,10 @@ API chính gọi `POST /api/v1/internal/payments` sau khi xác nhận hóa đơn
 | --- | --- |
 | `orderId` | UUID đơn hàng |
 | `amount` | Trần kỹ thuật của Payment là 2.000.000.000 VND để xử lý cả dữ liệu cũ. Core chỉ xác nhận hóa đơn mới từ 1 đến 10.000.000 VND |
-| `expiresAt` | Hạn link theo ISO 8601 có múi giờ. Không cộng phút đối soát |
+| `expiresAt` | Hạn cấp và mở lại link, ISO 8601 có múi giờ |
+| `providerExpiresAt` | Hạn nhận tiền có thể trùng `expiresAt` hoặc muộn hơn tối đa 60 giây. Bỏ qua trường này thì hai hạn bằng nhau |
+
+`payments.expires_at` lưu hạn cấp link. `payments.provider_expires_at` ghi hạn cổng sau khi chuẩn hóa. Dòng cũ để null và dùng hạn cũ theo độ chính xác của cổng. Từ lần thử thứ hai, Payment lấy cả hai hạn từ lịch sử, kể cả khi client cũ bỏ qua hạn cổng hoặc gửi mốc khác. Nếu lịch sử cũ có nhiều giá trị, ưu tiên mốc sớm nhất của từng loại. Mock GET trả `expiresAt` theo hạn cổng, POST kết quả dùng cùng hạn này dưới khóa. Cả hai mốc đều loại trừ thời điểm bằng hạn.
 
 Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status` và `checkoutUrl`. Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.
 

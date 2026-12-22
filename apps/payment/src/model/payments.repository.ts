@@ -25,6 +25,7 @@ type PaymentRow = {
   checkout_url: string | null;
   status: PaymentStatus;
   expires_at: Date;
+  provider_expires_at: Date | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -40,6 +41,7 @@ const PAYMENT_COLUMNS: (keyof PaymentRow)[] = [
   'checkout_url',
   'status',
   'expires_at',
+  'provider_expires_at',
   'created_at',
   'updated_at',
 ];
@@ -70,7 +72,7 @@ export class PaymentsRepository {
       if (!locked) return null;
       const [row] = await trx('payments')
         .where(match)
-        .where('expires_at', '>', trx.raw('clock_timestamp()'))
+        .whereRaw('coalesce(provider_expires_at, expires_at) > clock_timestamp()')
         .update({ status, updated_at: trx.raw('clock_timestamp()') })
         .returning<PaymentRow[]>(PAYMENT_COLUMNS);
       return row ? toPayment(row) : null;
@@ -146,6 +148,7 @@ export class PaymentsRepository {
             checkout_url: null,
             status: 'pending',
             expires_at: input.expiresAt,
+            provider_expires_at: input.providerExpiresAt,
             created_at: now,
             updated_at: now,
           })
@@ -227,6 +230,7 @@ function toPayment(row: PaymentRow): Payment {
     checkoutUrl: row.checkout_url,
     status: row.status,
     expiresAt: row.expires_at,
+    providerExpiresAt: row.provider_expires_at ?? row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -61,11 +61,11 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="warning">
         <RefreshCw className="animate-spin" aria-hidden="true" />
-        <AlertTitle>Payment link expired — verifying status</AlertTitle>
+        <AlertTitle>Checking payment status</AlertTitle>
         <AlertDescription>
           {payosHint === 'return'
             ? 'We received your return from PayOS and are still waiting for server verification. '
-            : 'The PayOS payment link has expired. '}
+            : 'Checkout has closed. '}
           We are reconciling any payment already submitted until {formatTime(checkout.expiresAt)}.
           Do not start a new payment while verification is in progress.
         </AlertDescription>
@@ -92,8 +92,8 @@ export function CheckoutStatusNotice({
         <AlertCircle aria-hidden="true" />
         <AlertTitle>Payment was not completed on PayOS</AlertTitle>
         <AlertDescription>
-          Your order is still locked while awaiting payment. You can continue to PayOS before the
-          payment link expires, or refresh to check the latest server status.
+          Your order is still locked while awaiting payment. You can continue to PayOS before
+          checkout closes, or refresh to check the latest server status.
         </AlertDescription>
       </Alert>
     );

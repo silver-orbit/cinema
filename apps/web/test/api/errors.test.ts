@@ -115,7 +115,7 @@ describe('getErrorMessage', () => {
       'This reservation has expired. Reloading your order status.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.PAYMENT_EXPIRED', 'Payment expired'))).toBe(
-      'This payment link has expired. Reloading your order status.',
+      'Checkout has closed. Reloading your order status.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.SALES_CLOSED', 'Closed'))).toBe(
       'Ticket sales for this screening have closed.',

@@ -14,6 +14,7 @@ export type Payment = {
   checkoutUrl: string | null;
   status: PaymentStatus;
   expiresAt: Date;
+  providerExpiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -25,6 +26,7 @@ export type NewPayment = {
   provider: PaymentProvider;
   providerOrderCode: string;
   expiresAt: Date;
+  providerExpiresAt: Date;
 };
 
 export type CreateOrFindPaymentResult = {

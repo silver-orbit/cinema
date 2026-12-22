@@ -1,3 +1,4 @@
+import { serverTime } from '@/lib/server-time';
 import { AlertCircle, Check, Copy, Loader2, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -27,7 +28,6 @@ import {
   redirectToExternalCheckoutUrl,
 } from './checkout.navigation';
 import {
-  checkoutTime,
   deriveCheckoutPhase,
   getActiveDeadline,
   getCheckoutHeading,
@@ -107,7 +107,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const cancelMutation = useCancelPendingOrder();
 
   const [localNow, setLocalNow] = useState(() => Date.now());
-  const nowMs = checkoutTime(query, localNow);
+  const nowMs = serverTime(query, localNow);
   const [actionError, setActionError] = useState<string | null>(null);
   const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -144,7 +144,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
 
   // Refetch once when crossing paymentExpiresAt or expiresAt live (never refetch immediately on mount).
   const refetchOrder = query.refetch;
-  const evaluatedAt = checkoutTime(query, query.dataUpdatedAt);
+  const evaluatedAt = serverTime(query, query.dataUpdatedAt);
   useEffect(() => {
     if (!checkout || evaluatedAt <= 0) return;
     const crossedMs = getCrossedBoundaryMs(checkout, nowMs);
@@ -212,7 +212,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     }
 
     const startedAt = performance.now();
-    const currentNow = checkoutTime(query);
+    const currentNow = serverTime(query);
     const currentPhase = deriveCheckoutPhase(checkout, currentNow);
     if (currentPhase !== 'pending' && currentPhase !== 'pending_payment_active') {
       setLocalNow(Date.now());
@@ -235,7 +235,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       const refreshed = await query.refetch({ throwOnError: true });
       const latest = refreshed.data?.data;
       // A delayed GET must not make an older link appear usable again.
-      const now = Math.max(checkoutTime(refreshed), currentNow + (performance.now() - startedAt));
+      const now = Math.max(serverTime(refreshed), currentNow + (performance.now() - startedAt));
       setLocalNow(Date.now());
       const { paymentExpiresAt, checkoutExpiresAt } = response.data;
       if (

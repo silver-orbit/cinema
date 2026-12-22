@@ -205,7 +205,7 @@ describe('POST /orders/:id/payment', () => {
     }
   });
 
-  it('confirms a pending order into pending_payment and sends paymentExpiresAt (without reconciliation minute) to payment', async () => {
+  it('separates checkout, provider and seat deadlines when confirming a new order', async () => {
     const id = await seedCheckout(db, order, 'pending');
 
     const res = await postAsGuest(id, { version: 1 }).expect(200);
@@ -226,14 +226,15 @@ describe('POST /orders/:id/payment', () => {
     expect(row!.version).toBe(2);
     expect(row!.confirmed_at).not.toBeNull();
     expect(row!.payment_expires_at.toISOString()).toBe(data.paymentExpiresAt);
-    // Seat hold includes 1 extra reconciliation minute beyond the payment link deadline.
-    expect(row!.expires_at.getTime() - row!.payment_expires_at.getTime()).toBe(60_000);
+    expect(row!.payment_expires_at.getTime() - row!.confirmed_at.getTime()).toBe(300_000);
+    expect(row!.expires_at.getTime() - row!.payment_expires_at.getTime()).toBe(120_000);
 
     expect(recordedCalls).toEqual([
       {
         orderId: id,
         amount: 210_000,
         expiresAt: row!.payment_expires_at.toISOString(),
+        providerExpiresAt: new Date(row!.confirmed_at.getTime() + 360_000).toISOString(),
       },
     ]);
   });
@@ -560,4 +561,27 @@ it('can retry a previously confirmed order above the new ceiling at its original
   await db('order_seats').where({ order_id: id }).update({ unit_amount: 9_940_001 });
   await postAsGuest(id, { version: 2 }).expect(200);
   expect(recordedCalls).toMatchObject([{ orderId: id, amount: 10_000_001 }]);
+});
+
+it('lets an existing order confirm after online creation closes, preserving both deadlines on retry', async () => {
+  const id = await seedCheckout(db, order, 'pending');
+  await db('showtimes').update({
+    sales_close_at: db.raw("clock_timestamp()+interval '9 minutes'"),
+  });
+  await postAsGuest(id).expect(200);
+  await postAsGuest(id).expect(200);
+  expect(recordedCalls).toHaveLength(2);
+  expect(recordedCalls[0]).toEqual(recordedCalls[1]);
+  expect(recordedCalls[0]).toHaveProperty('providerExpiresAt');
+});
+
+it('preserves legacy pending orders without granting another minute', async () => {
+  const id = await seedCheckout(db, order, 'pending');
+  await db('orders').where({ id }).update({ timing_policy: 'legacy' });
+  await postAsGuest(id).expect(200);
+  const row = await db('orders')
+    .where({ id })
+    .first<{ expires_at: Date; payment_expires_at: Date }>('expires_at', 'payment_expires_at');
+  expect(row!.expires_at.getTime() - row!.payment_expires_at.getTime()).toBe(60_000);
+  expect(recordedCalls[0]).not.toHaveProperty('providerExpiresAt');
 });

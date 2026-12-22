@@ -77,6 +77,7 @@ function makeOrderDetail(
     idempotencyKey: randomUUID(),
     requestHash: 'hash-1',
     expiresAt: minutesFromNow(4),
+    timingPolicy: 'legacy',
     confirmedAt: null,
     paymentExpiresAt: null,
     paidAt: null,
@@ -155,12 +156,7 @@ function createHarness(options?: {
       return stored;
     }),
     confirmPending: vi.fn(
-      async (
-        id: string,
-        _caller: OrderOwner,
-        version: number,
-        salesCloseAt: Date,
-      ): Promise<Order | undefined> => {
+      async ({ id, version }: Order, salesCloseAt: Date): Promise<Order | undefined> => {
         if (stored.id !== id || stored.status !== 'pending' || stored.version !== version) {
           return undefined;
         }

@@ -28,7 +28,7 @@ export function createFakePaymentsRepository(
           row.id === id &&
           row.provider === provider &&
           row.status === 'pending' &&
-          row.expiresAt > new Date(),
+          row.providerExpiresAt > new Date(),
       );
       if (!row) return null;
       row.revision = String(Number(row.revision) + 1);
@@ -98,6 +98,7 @@ export function createFakePaymentsRepository(
         checkoutUrl: null,
         status: 'pending',
         expiresAt: new Date(input.expiresAt),
+        providerExpiresAt: new Date(input.providerExpiresAt),
         createdAt: new Date(),
         updatedAt: new Date(),
       };

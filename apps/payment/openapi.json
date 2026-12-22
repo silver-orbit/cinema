@@ -119,7 +119,13 @@
                   },
                   "expiresAt": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "description": "Exclusive deadline for issuing or reopening checkout"
+                  },
+                  "providerExpiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Payment acceptance deadline, defaults to expiresAt"
                   }
                 },
                 "required": [

@@ -149,7 +149,7 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERPRICE_CHANGED]:
     'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
   [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
-  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'This payment link has expired. Reloading your order status.',
+  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'Checkout has closed. Reloading your order status.',
   [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
   [ErrorCode.ORDERINVALID_SEAT]:
     'One or more selected seats are no longer valid for this screening.',

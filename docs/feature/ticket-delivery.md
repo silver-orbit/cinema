@@ -13,12 +13,12 @@ Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổn
 | Trạng thái | Ai quyết định | Kết quả |
 |---|---|---|
 | Payment pending → succeeded, failed hoặc expired | Payment | Đối chiếu số tiền, mã lần thử, giao dịch và thời gian. Failed hoặc expired của một lần thử không làm hết hạn cả đơn |
-| Order pending → pending_payment | Core | Đóng băng hóa đơn và hai hạn theo [4–5–1](orders.md). Đơn mở có thể expired. Chỉ đơn pending cho phép khách hủy tại checkout |
+| Order pending → pending_payment | Core | Đóng băng hóa đơn và các hạn theo [3–5–1–1](orders.md). Đơn mở có thể expired. Chỉ đơn pending cho phép khách hủy tại checkout |
 | Order pending_payment → paid | Core | Khóa suất → đơn → dòng ghế. Kiểm đúng tiền và còn đủ ghế. Ghi sự kiện, tăng version, chuyển paid, phát đủ vé và lưu yêu cầu email trong cùng transaction |
 | Ticket issued | Tickets | Mỗi cặp (order_id, seat_id) có đúng một vé khi phát hành thành công. Thiếu vé thì rollback. Gửi lại không phát mã mới |
 | Email pending → accepted hoặc failed | Core | Chỉ gọi Notification sau commit. Khách xem được vé dù thư đến chậm |
 
-Link hết hạn 19:07, ghế giữ đến trước 19:08. Tiền về 19:06:59 và Core ghi lúc 19:07:30 vẫn hợp lệ. Tiền về đúng 19:07 hoặc Core ghi lần đầu từ 19:08 chuyển đối soát. Payment kiểm hạn thực tế của provider. Core kiểm `confirmedAt ≤ occurredAt < paymentExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Không xét lại giá hay lấy lại ghế đã nhả.
+Xác nhận lúc 19:02, Web ngừng mở link lúc 19:07. Tiền về 19:07:59 và Core ghi lúc 19:08:59 vẫn hợp lệ. Tiền về từ 19:08 hoặc Core ghi lần đầu từ 19:09 chuyển đối soát. Payment kiểm hạn thực tế của cổng. Core kiểm `confirmedAt ≤ occurredAt < providerExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Hạn thu danh nghĩa của đơn standard là `expiresAt − 1 phút`, đơn legacy dùng `paymentExpiresAt`. Không tính lại giá hoặc lấy lại ghế đã nhả.
 
 ## 2. Payment → Core
 
@@ -26,7 +26,7 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 
 | Service và route | Xác thực | Input → kết quả |
 |---|---|---|
-| Payment `POST /internal/payments` đã có | Token payments:create | orderId, amount, expiresAt → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
+| Payment `POST /internal/payments` đã có | Token payments:create | orderId, amount, expiresAt, providerExpiresAt? → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
 | Payment `POST /webhooks/payos` (#218) | Chữ ký provider | Tách probe, xác minh trước khi ghi. Giao dịch thật chỉ trả 200 sau commit |
 | Payment `POST /mock/payments/:id/result` đã có, local/test | Token payments:create | succeeded hoặc failed → 200. #220 đưa mock vào cùng luồng sự kiện |
 | Core `POST /internal/payment-events` (#253) | API key và HMAC | paymentEventSchema → 200 paymentEventAckSchema sau commit |

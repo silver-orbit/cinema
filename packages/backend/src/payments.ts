@@ -12,11 +12,29 @@ export const PAYMENT_ERROR_CODE = {
 export type PaymentErrorCode = (typeof PAYMENT_ERROR_CODE)[keyof typeof PAYMENT_ERROR_CODE];
 
 /** Request body contract of `POST /api/v1/internal/payments` between `api` and `payment`. */
-export const createPaymentBodySchema = z.object({
-  orderId: z.uuid(),
-  amount: z.int().positive().max(MAX_PAYMENT_AMOUNT_VND),
-  expiresAt: z.iso.datetime({ offset: true }),
-});
+export const createPaymentBodySchema = z
+  .object({
+    orderId: z.uuid(),
+    amount: z.int().positive().max(MAX_PAYMENT_AMOUNT_VND),
+    expiresAt: z.iso
+      .datetime({ offset: true })
+      .describe('Exclusive deadline for issuing or reopening checkout'),
+    providerExpiresAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe('Payment acceptance deadline, defaults to expiresAt'),
+  })
+  .refine(
+    ({ expiresAt, providerExpiresAt }) => {
+      if (!providerExpiresAt) return true;
+      const graceMs = Date.parse(providerExpiresAt) - Date.parse(expiresAt);
+      return graceMs >= 0 && graceMs <= 60_000;
+    },
+    {
+      path: ['providerExpiresAt'],
+      message: 'Provider deadline must be within 60 seconds after checkout closes',
+    },
+  );
 export type CreatePaymentBody = z.infer<typeof createPaymentBodySchema>;
 
 /** Response `data` contract of `POST /api/v1/internal/payments` (`200 OK`). */

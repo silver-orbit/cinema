@@ -10,6 +10,7 @@ import {
   bookingLookupOtpEmailSchema,
   bookingTicketEmailSchema,
   paymentAttemptSchema,
+  createPaymentBodySchema,
   paymentEventsQuerySchema,
   paymentAttemptsQuerySchema,
   paymentEventAckSchema,
@@ -18,7 +19,15 @@ import {
   paymentEventSchema,
   reconciliationCaseSchema,
 } from '../src';
-import { booking, email, event, signature, timestamp } from './booking.fixture';
+import {
+  booking,
+  email,
+  event,
+  signature,
+  timestamp,
+  standardBooking,
+  standardPayment,
+} from './booking.fixture';
 
 it('matches the signed raw payment fixture and ACK', () => {
   const headers = paymentEventHeadersSchema.parse({
@@ -241,4 +250,13 @@ it('keeps a review case distinct from the outcome of a payment event', () => {
     reconciliationCaseSchema.safeParse({ ...closed, resolvedAt: '2026-12-20T12:00:00.000Z' })
       .success,
   ).toBe(false);
+});
+
+it('matches a two-seat bill with drinks across checkout, provider and seat deadlines', () => {
+  const detail = bookingDetailSchema.parse(standardBooking);
+  const payment = createPaymentBodySchema.parse(standardPayment);
+  expect(detail.items.reduce((total, item) => total + item.lineAmount, 0)).toBe(payment.amount);
+  expect(detail.paymentExpiresAt).toBe(payment.expiresAt);
+  expect(Date.parse(payment.providerExpiresAt!) - Date.parse(payment.expiresAt)).toBe(60_000);
+  expect(Date.parse(detail.expiresAt) - Date.parse(payment.providerExpiresAt!)).toBe(60_000);
 });

@@ -7,6 +7,7 @@ export type OrderPaymentRequest = {
   orderId: string;
   amount: number;
   expiresAt: Date;
+  providerExpiresAt?: Date;
   requestId?: string;
 };
 

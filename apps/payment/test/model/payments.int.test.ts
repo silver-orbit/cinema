@@ -1,3 +1,4 @@
+import { PaymentOrderExpiredException } from '@/payments.errors';
 import { FakeGateway, preparation, referenceFor } from '../fakes/gateway';
 import { PaymentsRepository } from '@/model/payments.repository';
 import { GatewayError, type PaymentGateway } from '@/services/payments.ports';
@@ -6,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createLogger } from '@repo/backend';
 import { createDb } from '@repo/backend/database';
 import { describe, expect, it, vi } from 'vitest';
+import * as deadlineMigration from '@/db/migrations/20261222000300_add_provider_deadline';
 import * as initMigration from '@/db/migrations/20261129000000_create_payments';
 import * as payosColumnsMigration from '@/db/migrations/20261217000000_add_payos_checkout_columns';
 
@@ -232,6 +234,7 @@ describe('payments PostgreSQL integration', () => {
       provider: 'mock',
       providerOrderCode: reference,
       expiresAt: expiresAtDate,
+      providerExpiresAt: expiresAtDate,
     });
 
     const enteredLookupA = createDeferred();
@@ -317,10 +320,12 @@ describe('payments PostgreSQL integration', () => {
       provider: 'mock',
       providerOrderCode: reference,
       expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
     });
     await db('payments').where({ id: payment.id }).update({
       created_at: createdAt,
       expires_at: expiredAt,
+      provider_expires_at: expiredAt,
       provider_ref: 'remote_ref_1',
       checkout_url: 'https://example.org/remote_ref_1',
     });
@@ -372,25 +377,38 @@ describe('payments PostgreSQL integration', () => {
     const promiseA = serviceA.createCheckout(retryInput);
     await enteredLookupA.promise;
 
-    const resultB = await serviceB.createCheckout(retryInput);
-    expect(resultB).toEqual({
-      paymentId: payment.id,
-      status: 'succeeded',
-      checkoutUrl: 'https://example.org/remote_ref_1',
-    });
-
+    // Reconciliation can record the receipt, but neither request may return a closed link.
+    await expect(serviceB.createCheckout(retryInput)).rejects.toBeInstanceOf(
+      PaymentOrderExpiredException,
+    );
     releaseLookupA.resolve();
-    const resultA = await promiseA;
-
-    expect(resultA).toEqual({
-      paymentId: payment.id,
-      status: 'succeeded',
-      checkoutUrl: 'https://example.org/remote_ref_1',
-    });
+    await expect(promiseA).rejects.toBeInstanceOf(PaymentOrderExpiredException);
     expect(createSpyA).not.toHaveBeenCalled();
     expect(await repository.countByOrderId(orderId)).toBe(1);
 
     const persisted = await repository.findById(payment.id);
     expect(persisted?.status).toBe('succeeded');
   });
+});
+
+it('keeps legacy provider deadlines through migration and guards rollback', async () => {
+  const repository = new PaymentsRepository(db);
+  const service = new PaymentsService(repository, new FakeGateway(), TEST_LOGGER);
+  const expiresAt = futureIso(5);
+  const { paymentId } = await service.createCheckout({
+    orderId: randomUUID(),
+    amount: 280_000,
+    expiresAt,
+  });
+  await expect(db.transaction(deadlineMigration.down)).rejects.toThrow('Cannot discard');
+  await db.transaction(async (trx) => {
+    await trx('payments').update({ provider_expires_at: null });
+    await deadlineMigration.down(trx);
+    await deadlineMigration.up(trx);
+    const payment = await new PaymentsRepository(trx).findById(paymentId);
+    expect(payment?.providerExpiresAt.toISOString()).toBe(expiresAt);
+  });
+  await expect(
+    db('payments').update({ provider_expires_at: db.raw("expires_at + interval '61 seconds'") }),
+  ).rejects.toMatchObject({ code: '23514' });
 });

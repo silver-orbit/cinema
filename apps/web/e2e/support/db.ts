@@ -24,7 +24,7 @@ async function withDb<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   }
 }
 
-/** Cap sales close to soon after now so a new bill's deadlines are capped by it. */
+/** Move a screening into the final ten minutes of sales. */
 export async function closeSalesSoon(showtimeId: string): Promise<string> {
   const { rows } = await withDb((c) =>
     c.query<{ sales_close_at: Date }>(
@@ -63,9 +63,9 @@ async function shiftOrder(orderId: string, anchorColumn: string, gap: string) {
   } satisfies ShiftedOrder;
 }
 
-/** Move a confirmed order's clock so paymentExpiresAt passed a few seconds ago. */
+/** Move a confirmed order's clock so the provider deadline passed a few seconds ago. */
 export function enterReconciliationMinute(orderId: string) {
-  return shiftOrder(orderId, 'payment_expires_at', '5 seconds');
+  return shiftOrder(orderId, 'payment_expires_at', '65 seconds');
 }
 
 /** Move a confirmed order's clock so expiresAt just passed. */

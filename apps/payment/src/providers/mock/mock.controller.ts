@@ -13,6 +13,6 @@ export class MockController {
   }
 }
 
-function response({ id, amount, status, expiresAt }: Payment) {
-  return SuccessResponse.of({ id, amount, status, expiresAt: expiresAt.toISOString() });
+function response({ id, amount, status, providerExpiresAt }: Payment) {
+  return SuccessResponse.of({ id, amount, status, expiresAt: providerExpiresAt.toISOString() });
 }

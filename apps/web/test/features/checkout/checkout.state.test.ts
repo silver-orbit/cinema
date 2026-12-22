@@ -1,3 +1,4 @@
+import { serverTime } from '@/lib/server-time';
 import { checkoutSchema } from '@repo/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutResponseData } from '@/api/generated/model';
@@ -11,7 +12,6 @@ import {
   redirectToExternalCheckoutUrl,
 } from '@/features/checkout/checkout.navigation';
 import {
-  checkoutTime,
   orderEditable,
   deriveCheckoutPhase,
   formatRemainingDuration,
@@ -76,7 +76,7 @@ describe('checkout.state', () => {
       data: { timestamp: new Date(baseNow).toISOString() },
       dataUpdatedAt: baseNow + skew,
     };
-    const now = (elapsed: number) => checkoutTime(sample, sample.dataUpdatedAt + elapsed);
+    const now = (elapsed: number) => serverTime(sample, sample.dataUpdatedAt + elapsed);
     expect(orderEditable(order, order.screening.showtimeId, now(999))).toBe(true);
     expect(orderEditable(order, order.screening.showtimeId, now(1000))).toBe(false);
     expect(deriveCheckoutPhase(order, now(1000))).toBe('expired');
@@ -134,7 +134,7 @@ describe('checkout.state', () => {
     });
     expect(getActiveDeadline(pay, 'pending_payment_active')).toMatchObject({
       targetIso: '2026-12-20T03:04:00.000Z',
-      label: 'Payment link expires in',
+      label: 'Checkout closes in',
     });
     expect(getActiveDeadline(pay, 'pending_payment_reconciling')).toMatchObject({
       targetIso: '2026-12-20T03:05:00.000Z',
@@ -208,4 +208,17 @@ describe('checkout.navigation', () => {
     expect(redirectToExternalCheckoutUrl('not a url')).toBe(false);
     expect(assignSpy).not.toHaveBeenCalled();
   });
+});
+
+it('keeps checkout closed during both grace and reconciliation until expiry', () => {
+  const order = makeCheckout({
+    status: 'pending_payment',
+    paymentExpiresAt: new Date(baseNow + 5 * 60_000).toISOString(),
+    expiresAt: new Date(baseNow + 7 * 60_000).toISOString(),
+  });
+  expect(deriveCheckoutPhase(order, baseNow + 299_999)).toBe('pending_payment_active');
+  for (const ms of [300_000, 359_999, 360_000, 419_999]) {
+    expect(deriveCheckoutPhase(order, baseNow + ms)).toBe('pending_payment_reconciling');
+  }
+  expect(deriveCheckoutPhase(order, baseNow + 420_000)).toBe('expired');
 });

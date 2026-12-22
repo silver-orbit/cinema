@@ -52,6 +52,7 @@ export class OrderPaymentService {
         orderId: target.orderId,
         amount: target.amount,
         expiresAt: target.paymentExpiresAt,
+        providerExpiresAt: target.providerExpiresAt,
         requestId,
       })
       .then(
@@ -66,6 +67,7 @@ export class OrderPaymentService {
       const latest = resolveNonPending(order, order.version, at);
       if (
         latest.amount !== target.amount ||
+        latest.providerExpiresAt?.getTime() !== target.providerExpiresAt?.getTime() ||
         latest.paymentExpiresAt.getTime() !== target.paymentExpiresAt.getTime()
       )
         throw new OrderException('ORDER.INVALID_STATUS', 'Payment details changed');
@@ -141,12 +143,7 @@ export class OrderPaymentService {
           return { kind: PAYMENT_OUTCOME.PRICE_CHANGED } as const;
         }
         requirePaymentWindow(order, bill.totalAmount, confirmedAt, screening.show.salesCloseAt);
-        const confirmed = await orders.confirmPending(
-          order.id,
-          owner,
-          version,
-          screening.show.salesCloseAt,
-        );
+        const confirmed = await orders.confirmPending(order, screening.show.salesCloseAt);
         if (!confirmed?.paymentExpiresAt) {
           const atWrite = await orders.now();
           requireCurrentBill(order, version, atWrite);
@@ -157,12 +154,7 @@ export class OrderPaymentService {
           );
         }
 
-        return {
-          kind: PAYMENT_OUTCOME.READY,
-          orderId: confirmed.id,
-          amount: confirmed.totalAmount,
-          paymentExpiresAt: confirmed.paymentExpiresAt,
-        };
+        return resolveNonPending(confirmed, confirmed.version, confirmedAt);
       });
     } catch (error) {
       throw (
