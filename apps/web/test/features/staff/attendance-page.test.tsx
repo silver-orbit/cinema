@@ -45,9 +45,10 @@ const second = makeSchedule({ id: SECOND_ID });
 const foreign = makeSchedule({ id: FOREIGN_ID, cinemaId: FOREIGN_CINEMA_ID });
 
 const showtimeMap = (overrides: FetchMap = {}): FetchMap => ({
-  [`/api/v1/showtimes/${SHOWTIME_ID}`]: () => jsonResponse({ success: true, data: published }),
-  [`/api/v1/showtimes/${SECOND_ID}`]: () => jsonResponse({ success: true, data: second }),
-  [`/api/v1/showtimes/${FOREIGN_ID}`]: () => jsonResponse({ success: true, data: foreign }),
+  [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
+    jsonResponse({ success: true, data: published }),
+  [`/api/v1/admin/showtimes/${SECOND_ID}`]: () => jsonResponse({ success: true, data: second }),
+  [`/api/v1/admin/showtimes/${FOREIGN_ID}`]: () => jsonResponse({ success: true, data: foreign }),
   ...overrides,
 });
 
@@ -181,7 +182,7 @@ describe('AttendancePage', () => {
       'fetch',
       stubFetch(
         showtimeMap({
-          [`/api/v1/showtimes/${SHOWTIME_ID}`]: () =>
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
             jsonResponse({ success: true, data: cancelled }),
         }),
       ),
@@ -210,7 +211,7 @@ describe('AttendancePage', () => {
       'fetch',
       stubFetch(
         showtimeMap({
-          [`/api/v1/showtimes/${emptyId}`]: () =>
+          [`/api/v1/admin/showtimes/${emptyId}`]: () =>
             jsonResponse({ success: true, data: makeSchedule({ id: emptyId }) }),
         }),
       ),
@@ -250,7 +251,7 @@ describe('AttendancePage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/api/v1/showtimes/${SHOWTIME_ID}`)) return pendingShowtime;
+        if (url.endsWith(`/api/v1/admin/showtimes/${SHOWTIME_ID}`)) return pendingShowtime;
         return Promise.resolve(jsonResponse({ success: false, code: 'NOT_FOUND' }, 404));
       }),
     );
@@ -297,7 +298,7 @@ describe('AttendancePage', () => {
       'fetch',
       stubFetch(
         showtimeMap({
-          [`/api/v1/showtimes/${SHOWTIME_ID}`]: () =>
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
             jsonResponse({ success: false, code: 'SHOWTIME.NOT_FOUND', message: 'Missing' }, 404),
         }),
       ),
@@ -323,7 +324,7 @@ describe('AttendancePage', () => {
       'fetch',
       stubFetch(
         showtimeMap({
-          [`/api/v1/showtimes/${SHOWTIME_ID}`]: () => {
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () => {
             attempts += 1;
             if (attempts === 1) {
               return jsonResponse(

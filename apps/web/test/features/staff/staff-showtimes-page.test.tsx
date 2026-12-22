@@ -37,8 +37,8 @@ const cancelled = makeSchedule({
 });
 
 const showtimesMap = (overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => page([cinemaAdmin]),
-  '/api/v1/showtimes': () => page([published, cancelled]),
+  '/api/v1/admin/cinemas': () => page([cinemaAdmin]),
+  '/api/v1/admin/showtimes': () => page([published, cancelled]),
   ...overrides,
 });
 
@@ -71,7 +71,7 @@ describe('StaffShowtimesPage', () => {
     expect(screen.getByText('Silent Comet')).toBeInTheDocument();
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0);
 
-    const listCall = calls.find((c) => c.url.startsWith('/api/v1/showtimes'));
+    const listCall = calls.find((c) => c.url.startsWith('/api/v1/admin/showtimes'));
     expect(listCall?.url).toContain(`cinemaId=${CINEMA_ID}`);
     expect(listCall?.url).toContain('from=2026-12-20');
     expect(listCall?.url).toContain('to=2026-12-20');
@@ -82,7 +82,7 @@ describe('StaffShowtimesPage', () => {
     renderPage(`/staff/showtimes?date=2026-12-20&cinemaId=${OTHER_CINEMA_ID}`);
 
     await screen.findByText('Stellar Odyssey');
-    const listCall = calls.find((c) => c.url.startsWith('/api/v1/showtimes'));
+    const listCall = calls.find((c) => c.url.startsWith('/api/v1/admin/showtimes'));
     expect(listCall?.url).toContain(`cinemaId=${CINEMA_ID}`);
   });
 
@@ -99,7 +99,7 @@ describe('StaffShowtimesPage', () => {
     const router = renderPage('/staff/showtimes?date=2026-12-20', adminUser);
     expect(screen.getByText(/Select a working cinema/)).toBeInTheDocument();
     expect(
-      calls.find((c) => c.url.startsWith('/api/v1/showtimes') && c.url.includes('from')),
+      calls.find((c) => c.url.startsWith('/api/v1/admin/showtimes') && c.url.includes('from')),
     ).toBeUndefined();
 
     router.navigate(`/staff/showtimes?date=2026-12-20&cinemaId=${OTHER_CINEMA_ID}`);
@@ -131,7 +131,10 @@ describe('StaffShowtimesPage', () => {
         },
       }),
     );
-    vi.stubGlobal('fetch', stubFetch(showtimesMap({ '/api/v1/showtimes': () => page(many) })));
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(showtimesMap({ '/api/v1/admin/showtimes': () => page(many) })),
+    );
 
     const router = renderPage('/staff/showtimes?date=2026-12-20&page=2');
     expect(await screen.findByText('Movie 11')).toBeInTheDocument();

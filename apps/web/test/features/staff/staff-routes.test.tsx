@@ -31,7 +31,7 @@ afterEach(() => {
 
 describe('staff module route guards', () => {
   it('blocks direct URL access when a staff user lacks the module role', async () => {
-    vi.stubGlobal('fetch', stubFetch({ '/api/v1/cinemas': () => page([cinemaAdmin]) }));
+    vi.stubGlobal('fetch', stubFetch({ '/api/v1/admin/cinemas': () => page([cinemaAdmin]) }));
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
 
     const { routes } = await import('@/routes');

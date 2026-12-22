@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe('StaffLayout', () => {
   it('shows nav entries from the staff module registry', async () => {
-    vi.stubGlobal('fetch', stubFetch({ '/api/v1/cinemas': () => page([cinemaAdmin]) }));
+    vi.stubGlobal('fetch', stubFetch({ '/api/v1/admin/cinemas': () => page([cinemaAdmin]) }));
     renderLayout();
 
     await screen.findByRole('navigation', { name: 'Staff' });
@@ -58,13 +58,13 @@ describe('StaffLayout', () => {
   });
 
   it('shows the working cinema name for a cinema-scoped staff user', async () => {
-    vi.stubGlobal('fetch', stubFetch({ '/api/v1/cinemas': () => page([cinemaAdmin]) }));
+    vi.stubGlobal('fetch', stubFetch({ '/api/v1/admin/cinemas': () => page([cinemaAdmin]) }));
     renderLayout();
     expect(await screen.findByText('Rap Demo')).toBeInTheDocument();
   });
 
   it('does not show a cinema name for an admin until one is chosen', async () => {
-    vi.stubGlobal('fetch', stubFetch({ '/api/v1/cinemas': () => page([cinemaAdmin]) }));
+    vi.stubGlobal('fetch', stubFetch({ '/api/v1/admin/cinemas': () => page([cinemaAdmin]) }));
     renderLayout('/staff', adminUser);
     // admin has no ?cinemaId -> no working cinema name in the header
     await screen.findByRole('button', { name: /Admin/ });
