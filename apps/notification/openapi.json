@@ -277,33 +277,24 @@
                       "data": {
                         "type": "object",
                         "properties": {
-                          "fullName": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 100
-                          },
                           "bookingCode": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
+                            "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
                           },
                           "screening": {
                             "type": "object",
                             "properties": {
                               "movieTitle": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
+                                "minLength": 1
                               },
                               "cinemaName": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 150
+                                "minLength": 1
                               },
                               "roomName": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 100
+                                "minLength": 1
                               },
                               "startsAt": {
                                 "type": "string",
@@ -315,7 +306,8 @@
                               "cinemaName",
                               "roomName",
                               "startsAt"
-                            ]
+                            ],
+                            "additionalProperties": false
                           },
                           "tickets": {
                             "type": "array",
@@ -324,34 +316,33 @@
                               "properties": {
                                 "seatLabel": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 32
+                                  "minLength": 1
                                 },
                                 "ticketCode": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 64
+                                  "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
                                 },
                                 "qrPayload": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 1024
+                                  "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
                                 }
                               },
                               "required": [
                                 "seatLabel",
                                 "ticketCode"
-                              ]
+                              ],
+                              "additionalProperties": false
                             },
                             "minItems": 1,
-                            "maxItems": 50
+                            "maxItems": 8
                           }
                         },
                         "required": [
                           "bookingCode",
                           "screening",
                           "tickets"
-                        ]
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [

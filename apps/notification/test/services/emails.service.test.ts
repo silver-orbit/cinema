@@ -254,8 +254,7 @@ describe('EmailsService', () => {
       to: 'guest@cinema.local',
       idempotencyKey: 'booking-ticket-1',
       data: {
-        fullName: 'Le Van B',
-        bookingCode: 'BK-SVC-01',
+        bookingCode: 'BK26DEC25B',
         screening: {
           movieTitle: 'Inception',
           cinemaName: 'Cinema Q3',
@@ -263,19 +262,18 @@ describe('EmailsService', () => {
           startsAt: '2026-12-25T13:00:00.000Z',
         },
         tickets: [
-          { seatLabel: 'D05', ticketCode: 'TCK-D05', qrPayload: 'QR-D05' },
-          { seatLabel: 'D06', ticketCode: 'TCK-D06', qrPayload: 'QR-D06' },
+          { seatLabel: 'D05', ticketCode: 'TCK26DEC25SEATD5', qrPayload: 'TCK26DEC25SEATD5' },
+          { seatLabel: 'D06', ticketCode: 'TCK26DEC25SEATD6', qrPayload: 'TCK26DEC25SEATD6' },
         ],
       },
     });
 
     expect(result.id).toBe(repository.messages[0]?.id);
     expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0]?.subject).toBe('Your Cinema e-tickets (BK-SVC-01)');
+    expect(mailer.sent[0]?.subject).toBe('Your Cinema e-tickets (BK26DEC25B)');
     expect(mailer.sent[0]?.attachments).toHaveLength(2);
     expect(repository.messages[0]?.payload).toEqual({
-      fullName: 'Le Van B',
-      bookingCode: 'BK-SVC-01',
+      bookingCode: 'BK26DEC25B',
       screening: {
         movieTitle: 'Inception',
         cinemaName: 'Cinema Q3',

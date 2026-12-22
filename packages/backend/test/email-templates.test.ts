@@ -94,19 +94,18 @@ describe('sendEmailBodySchema', () => {
       to: '  Guest@Cinema.Local  ',
       idempotencyKey: '  booking-123  ',
       data: {
-        fullName: '  Tran Minh  ',
-        bookingCode: '  BK-001  ',
+        bookingCode: '  bk26dec25a  ',
         screening: {
-          movieTitle: '  Dune: Part Two  ',
-          cinemaName: '  Cinema Q1  ',
-          roomName: '  Room 1  ',
+          movieTitle: 'Dune: Part Two',
+          cinemaName: 'Cinema Q1',
+          roomName: 'Room 1',
           startsAt: '2026-12-25T12:30:00+07:00',
         },
         tickets: [
           {
-            seatLabel: '  E08  ',
-            ticketCode: '  TCK-01  ',
-            qrPayload: '  QR-01  ',
+            seatLabel: 'E08',
+            ticketCode: 'TCK26DEC25SEATE8',
+            qrPayload: 'TCK26DEC25SEATE8',
           },
         ],
       },
@@ -117,8 +116,7 @@ describe('sendEmailBodySchema', () => {
       to: 'guest@cinema.local',
       idempotencyKey: 'booking-123',
       data: {
-        fullName: 'Tran Minh',
-        bookingCode: 'BK-001',
+        bookingCode: 'BK26DEC25A',
         screening: {
           movieTitle: 'Dune: Part Two',
           cinemaName: 'Cinema Q1',
@@ -128,8 +126,8 @@ describe('sendEmailBodySchema', () => {
         tickets: [
           {
             seatLabel: 'E08',
-            ticketCode: 'TCK-01',
-            qrPayload: 'QR-01',
+            ticketCode: 'TCK26DEC25SEATE8',
+            qrPayload: 'TCK26DEC25SEATE8',
           },
         ],
       },
@@ -141,7 +139,7 @@ describe('sendEmailBodySchema', () => {
         to: 'guest@cinema.local',
         idempotencyKey: 'booking-123',
         data: {
-          bookingCode: 'BK-001',
+          bookingCode: 'BK26DEC25A',
           screening: {
             movieTitle: 'Dune: Part Two',
             cinemaName: 'Cinema Q1',

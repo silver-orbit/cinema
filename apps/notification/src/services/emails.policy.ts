@@ -1,9 +1,4 @@
-import type {
-  BookingTicketEmailData,
-  OtpEmailData,
-  OtpEmailTemplate,
-  TicketItem,
-} from '@repo/backend';
+import type { BookingTicketEmail, OtpEmailData, OtpEmailTemplate } from '@repo/backend';
 import type { OutboxMessage } from '../model/emails.model';
 
 const MINUTE_MS = 60 * 1000;
@@ -62,7 +57,7 @@ export function planFailureOutcome(previousAttempts: number, now: Date): Failure
 }
 
 export type PreparedDelivery =
-  | { kind: 'ready'; template: 'booking-ticket'; data: BookingTicketEmailData }
+  | { kind: 'ready'; template: 'booking-ticket'; data: BookingTicketEmail }
   | { kind: 'ready'; template: OtpEmailTemplate; data: OtpEmailData }
   | { kind: 'expired' }
   | { kind: 'invalid' };
@@ -102,8 +97,7 @@ function isNonEmptyString(value: unknown): value is string {
 function prepareBookingTicketDelivery(
   payload: Record<string, unknown> | null | undefined,
 ): PreparedDelivery {
-  const { fullName, bookingCode, screening, tickets } = payload ?? {};
-  if (fullName !== undefined && typeof fullName !== 'string') return { kind: 'invalid' };
+  const { bookingCode, screening, tickets } = payload ?? {};
   if (!isNonEmptyString(bookingCode)) return { kind: 'invalid' };
   if (!screening || typeof screening !== 'object') return { kind: 'invalid' };
 
@@ -118,7 +112,7 @@ function prepareBookingTicketDelivery(
   }
 
   if (!Array.isArray(tickets) || tickets.length === 0) return { kind: 'invalid' };
-  const parsedTickets: TicketItem[] = [];
+  const parsedTickets: BookingTicketEmail['tickets'] = [];
   for (const rawItem of tickets) {
     if (!rawItem || typeof rawItem !== 'object') return { kind: 'invalid' };
     const { seatLabel, ticketCode, qrPayload } = rawItem as Record<string, unknown>;
@@ -135,7 +129,6 @@ function prepareBookingTicketDelivery(
     kind: 'ready',
     template: 'booking-ticket',
     data: {
-      ...(fullName !== undefined ? { fullName } : {}),
       bookingCode,
       screening: { movieTitle, cinemaName, roomName, startsAt },
       tickets: parsedTickets,

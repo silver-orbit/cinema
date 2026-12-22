@@ -139,8 +139,7 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     const rendered = renderEmailTemplate(
       'booking-ticket',
       {
-        fullName: 'Tran Minh',
-        bookingCode: 'BK-20261225-001',
+        bookingCode: 'BK26DEC25A',
         screening: {
           movieTitle: 'Dune: Part Two',
           cinemaName: 'Cinema District 1',
@@ -150,27 +149,27 @@ describe('renderEmailTemplate (booking-ticket)', () => {
         tickets: [
           {
             seatLabel: 'E08',
-            ticketCode: 'TCK-0001-E08',
-            qrPayload: 'CINEMA:TICKET:BK-20261225-001:TCK-0001-E08',
+            ticketCode: 'TCK26DEC25SEATE8',
+            qrPayload: 'TCK26DEC25SEATE8',
           },
         ],
       },
       'minh@cinema.local',
     );
 
-    expect(rendered.subject).toBe('Your Cinema e-tickets (BK-20261225-001)');
-    expect(rendered.html).toContain('BK-20261225-001');
+    expect(rendered.subject).toBe('Your Cinema e-tickets (BK26DEC25A)');
+    expect(rendered.html).toContain('BK26DEC25A');
     expect(rendered.html).toContain('Dune: Part Two');
     expect(rendered.html).toContain('Cinema District 1');
     expect(rendered.html).toContain('IMAX Hall 1');
     expect(rendered.html).toContain('19:30, 25/12/2026 (GMT+7)');
     expect(rendered.html).toContain('E08');
-    expect(rendered.html).toContain('TCK-0001-E08');
+    expect(rendered.html).toContain('TCK26DEC25SEATE8');
     expect(rendered.html).toContain('src="cid:ticket-qr-1@cinema.local"');
     expect(rendered.html).toContain('Sent to minh@cinema.local');
 
     expect(rendered.text).toContain('19:30, 25/12/2026 (GMT+7)');
-    expect(rendered.text).toContain('Seat E08 | Ticket code: TCK-0001-E08');
+    expect(rendered.text).toContain('Seat E08 | Ticket code: TCK26DEC25SEATE8');
 
     expect(rendered.attachments).toHaveLength(1);
     const attachment = rendered.attachments![0]!;
@@ -180,14 +179,12 @@ describe('renderEmailTemplate (booking-ticket)', () => {
       cid: 'ticket-qr-1@cinema.local',
       contentDisposition: 'inline',
     });
-    expect(decodeQrPng(attachment.content as Buffer)).toBe(
-      'CINEMA:TICKET:BK-20261225-001:TCK-0001-E08',
-    );
+    expect(decodeQrPng(attachment.content as Buffer)).toBe('TCK26DEC25SEATE8');
   });
 
   it('renders multiple tickets including couple seats without mixing QR attachments', () => {
     const rendered = renderEmailTemplate('booking-ticket', {
-      bookingCode: 'BK-MULTI-02',
+      bookingCode: 'BKMULTI002',
       screening: {
         movieTitle: 'Spider-Man: Across the Spider-Verse — Extended Collector Edition',
         cinemaName: 'Cinema Landmark',
@@ -197,13 +194,13 @@ describe('renderEmailTemplate (booking-ticket)', () => {
       tickets: [
         {
           seatLabel: 'F05',
-          ticketCode: 'TCK-MULTI-F05',
-          qrPayload: 'QR-PAYLOAD-F05',
+          ticketCode: 'TCKMULTIF0500001',
+          qrPayload: 'TCKMULTIF0500001',
         },
         {
           seatLabel: 'H12-H13',
-          ticketCode: 'TCK-MULTI-H12H13',
-          qrPayload: 'QR-PAYLOAD-H12H13',
+          ticketCode: 'TCKMULTIH12H1302',
+          qrPayload: 'TCKMULTIH12H1302',
         },
       ],
     });
@@ -219,13 +216,13 @@ describe('renderEmailTemplate (booking-ticket)', () => {
 
     expect(rendered.attachments![0]!.cid).toBe('ticket-qr-1@cinema.local');
     expect(rendered.attachments![1]!.cid).toBe('ticket-qr-2@cinema.local');
-    expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('QR-PAYLOAD-F05');
-    expect(decodeQrPng(rendered.attachments![1]!.content as Buffer)).toBe('QR-PAYLOAD-H12H13');
+    expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('TCKMULTIF0500001');
+    expect(decodeQrPng(rendered.attachments![1]!.content as Buffer)).toBe('TCKMULTIH12H1302');
   });
 
   it('renders fallback instructions when qrPayload is missing without breaking other tickets', () => {
     const rendered = renderEmailTemplate('booking-ticket', {
-      bookingCode: 'BK-NOQR-03',
+      bookingCode: 'BKNOQR0003',
       screening: {
         movieTitle: 'Inside Out 2',
         cinemaName: 'Cinema Go Vap',
@@ -235,27 +232,27 @@ describe('renderEmailTemplate (booking-ticket)', () => {
       tickets: [
         {
           seatLabel: 'A01',
-          ticketCode: 'TCK-NOQR-A01',
+          ticketCode: 'TCKNOQRA01000001',
         },
         {
           seatLabel: 'A02',
-          ticketCode: 'TCK-WITHQR-A02',
-          qrPayload: 'QR-PAYLOAD-A02',
+          ticketCode: 'TCKWITHQRA020002',
+          qrPayload: 'TCKWITHQRA020002',
         },
       ],
     });
 
     expect(rendered.html).toContain(
-      'QR image unavailable. Present ticket code <strong>TCK-NOQR-A01</strong>',
+      'QR image unavailable. Present ticket code <strong>TCKNOQRA01000001</strong>',
     );
     expect(rendered.html).not.toContain('cid:ticket-qr-1@cinema.local');
     expect(rendered.html).toContain('src="cid:ticket-qr-2@cinema.local"');
     expect(rendered.text).toContain(
-      'QR: Unavailable - present ticket code TCK-NOQR-A01 at admission',
+      'QR: Unavailable - present ticket code TCKNOQRA01000001 at admission',
     );
     expect(rendered.attachments).toHaveLength(1);
     expect(rendered.attachments![0]!.cid).toBe('ticket-qr-2@cinema.local');
-    expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('QR-PAYLOAD-A02');
+    expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('TCKWITHQRA020002');
   });
 
   it('escapes HTML tags and quotes across all dynamic booking-ticket fields', () => {
@@ -263,7 +260,6 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     const rendered = renderEmailTemplate(
       'booking-ticket',
       {
-        fullName: xss,
         bookingCode: 'BK-<XSS>',
         screening: {
           movieTitle: `Long Movie ${xss}`,
@@ -290,7 +286,7 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     expect(rendered.html).toContain('BK-&lt;XSS&gt;');
     expect(rendered.html).toContain('B&lt;1&gt;');
     expect(rendered.html).toContain('TCK-&quot;001&quot;');
-    expect(rendered.text).toContain(`Hi ${xss},`);
+    expect(rendered.text).toContain(`Movie: Long Movie ${xss}`);
   });
 
   it('formats Vietnam time cleanly across UTC midnight boundaries', () => {

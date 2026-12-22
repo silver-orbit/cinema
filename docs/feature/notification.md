@@ -6,11 +6,11 @@
 
 API chính gọi `POST /api/v1/internal/emails` bằng Bearer token Ed25519 có `aud=notification` và `scope=emails:send`. Notification xác minh bằng `API_SERVICE_PUBLIC_KEY`. Thiếu hoặc sai token trả 401 kèm `WWW-Authenticate: Bearer`.
 
-Body gồm `template`, `to`, `data` và `idempotencyKey`. Ba mẫu OTP (`email-verification`, `password-reset`, `email-change`) nhận `data` gồm `fullName`, `code` và `expiresInMinutes`. Mẫu vé điện tử `booking-ticket` nhận `data` gồm `bookingCode`, `screening` (`movieTitle`, `cinemaName`, `roomName`, `startsAt`), `tickets[]` (`seatLabel`, `ticketCode`, `qrPayload?`) và `fullName?`. Mẫu lạ hoặc dữ liệu sai trả 400 VALIDATION. Mỗi email có bản HTML đã escape dữ liệu người dùng và bản văn bản thuần; riêng `booking-ticket` định dạng giờ chiếu theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`), đính kèm ảnh QR PNG nội tuyến (`cid:`) riêng cho từng vé và hiển thị sẵn `ticketCode` để đọc khi ảnh không tải.
+Body gồm `template`, `to`, `data` và `idempotencyKey`. Ba mẫu OTP (`email-verification`, `password-reset`, `email-change`) nhận `data` gồm `fullName`, `code` và `expiresInMinutes`. Mẫu vé điện tử `booking-ticket` dùng schema chung `bookingTicketEmailSchema` với `data` gồm `bookingCode`, `screening` (`movieTitle`, `cinemaName`, `roomName`, `startsAt`) và `tickets[]` (`seatLabel`, `ticketCode`, `qrPayload?`). Mẫu lạ hoặc dữ liệu sai trả 400 VALIDATION. Mỗi email có bản HTML đã escape dữ liệu người dùng và bản văn bản thuần; riêng `booking-ticket` định dạng giờ chiếu theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`), đính kèm ảnh QR PNG nội tuyến (`cid:`) riêng cho từng vé và hiển thị sẵn `ticketCode` để đọc khi ảnh không tải.
 
 HTTP 202 kèm `data.id` xác nhận đã tiếp nhận yêu cầu. Khi gửi lại cùng `idempotencyKey`, kể cả đồng thời, dịch vụ trả cùng ID và không tạo thêm lần gửi mới.
 
-Xem [contract vé và OTP tra cứu](ticket-delivery.md). Hai mẫu này đã có schema dữ liệu dùng chung, chờ tích hợp renderer trước khi nhận qua API.
+Xem [contract vé và OTP tra cứu](ticket-delivery.md). Mẫu `booking-ticket` đã được tích hợp renderer và nhận qua API; mẫu `booking-lookup-otp` đã có schema dữ liệu dùng chung, chờ tích hợp renderer trước khi nhận qua API.
 
 ## Outbox và retry
 

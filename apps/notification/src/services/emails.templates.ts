@@ -1,5 +1,5 @@
 import type {
-  BookingTicketEmailData,
+  BookingTicketEmail,
   EmailTemplate,
   EmailTemplateDataMap,
   OtpEmailData,
@@ -90,7 +90,7 @@ export function renderEmailTemplate<T extends EmailTemplate>(
   recipient?: string,
 ): RenderedEmail {
   if (template === 'booking-ticket') {
-    return renderBookingTicketEmail(data as BookingTicketEmailData, recipient);
+    return renderBookingTicketEmail(data as BookingTicketEmail, recipient);
   }
   return renderOtpEmail(template as OtpEmailTemplate, data as OtpEmailData, recipient);
 }
@@ -152,7 +152,7 @@ type PreparedTicketView = {
   filename?: string;
 };
 
-function renderBookingTicketEmail(data: BookingTicketEmailData, recipient?: string): RenderedEmail {
+function renderBookingTicketEmail(data: BookingTicketEmail, recipient?: string): RenderedEmail {
   const attachments: MailAttachment[] = [];
   const preparedTickets: PreparedTicketView[] = data.tickets.map((ticket, idx) => {
     const index = idx + 1;
@@ -184,8 +184,6 @@ function renderBookingTicketEmail(data: BookingTicketEmailData, recipient?: stri
     }
   });
 
-  const trimmedName = data.fullName?.trim();
-  const greetingText = trimmedName ? `Hi ${trimmedName},` : 'Hello,';
   const showtime = formatVietnamDateTime(data.screening.startsAt);
 
   const ticketTextLines = preparedTickets.flatMap((ticket) => {
@@ -203,7 +201,7 @@ function renderBookingTicketEmail(data: BookingTicketEmailData, recipient?: stri
     '',
     'Your electronic tickets',
     '',
-    greetingText,
+    'Hello,',
     '',
     'Your booking is confirmed. Present the QR code or ticket code below at cinema admission.',
     '',
@@ -221,7 +219,6 @@ function renderBookingTicketEmail(data: BookingTicketEmailData, recipient?: stri
   ];
 
   const html = renderBookingTicketHtmlLayout({
-    fullName: trimmedName,
     bookingCode: data.bookingCode,
     movieTitle: data.screening.movieTitle,
     cinemaName: data.screening.cinemaName,
@@ -286,7 +283,6 @@ function renderOtpHtmlLayout(params: {
 }
 
 function renderBookingTicketHtmlLayout(params: {
-  fullName?: string;
   bookingCode: string;
   movieTitle: string;
   cinemaName: string;
@@ -295,7 +291,6 @@ function renderBookingTicketHtmlLayout(params: {
   tickets: PreparedTicketView[];
   recipient?: string;
 }): string {
-  const safeGreeting = params.fullName ? `Hi ${escapeHtml(params.fullName)},` : 'Hello,';
   const safeBookingCode = escapeHtml(params.bookingCode);
   const safeMovieTitle = escapeHtml(params.movieTitle);
   const safeCinemaName = escapeHtml(params.cinemaName);
@@ -342,7 +337,7 @@ function renderBookingTicketHtmlLayout(params: {
     '<tr><td style="padding:20px 28px;background-color:#111827;color:#ffffff;font-size:18px;font-weight:700;letter-spacing:0.02em;">Cinema</td></tr>',
     '<tr><td style="padding:28px;">',
     '<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#111827;">Your electronic tickets</h1>',
-    `<p style="margin:0 0 12px;font-size:15px;line-height:22px;word-break:break-word;overflow-wrap:anywhere;">${safeGreeting}</p>`,
+    '<p style="margin:0 0 12px;font-size:15px;line-height:22px;">Hello,</p>',
     '<p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#374151;">Your booking is confirmed. Present the QR code or ticket code below at cinema admission.</p>',
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;padding:16px;background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;">',
     `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;width:120px;vertical-align:top;">Booking code</td><td style="padding:4px 0;font-size:14px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:#111827;word-break:break-word;overflow-wrap:anywhere;">${safeBookingCode}</td></tr>`,
