@@ -1293,58 +1293,64 @@ describe('CheckoutPage', () => {
     expect(assignSpy).not.toHaveBeenCalled();
   });
 
-  it('expires the QR on the earlier checkoutExpiresAt, not paymentExpiresAt', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const baseNow = Date.parse('2026-12-20T03:00:00.000Z');
-    vi.setSystemTime(baseNow);
+  it.each([
+    { checkoutMs: 3_000, paymentMs: 300_000 },
+    { checkoutMs: 63_000, paymentMs: 3_000 },
+  ])(
+    'expires the QR and link at the earlier deadline (checkout $checkoutMs, payment $paymentMs)',
+    async ({ checkoutMs, paymentMs }) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const baseNow = Date.parse('2026-12-20T03:00:00.000Z');
+      vi.setSystemTime(baseNow);
 
-    const bill = makeCheckout();
-    const pendingPayment = makeCheckout({
-      status: 'pending_payment',
-      version: 2,
-      paymentExpiresAt: new Date(baseNow + 5 * 60_000).toISOString(),
-    });
-    let confirmed = false;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation((input: string, init?: RequestInit) => {
-        if (init?.method === 'POST') {
-          confirmed = true;
-          return Promise.resolve(
-            jsonResponse({
-              success: true,
-              data: {
-                paymentId: '0194f0c2-8a11-7000-8000-abcdef123461',
-                checkoutUrl: 'https://pay.example/p6',
-                paymentExpiresAt: pendingPayment.paymentExpiresAt,
-                checkoutExpiresAt: new Date(baseNow + 3_000).toISOString(),
-                qr: {
-                  format: 'url',
-                  data: 'https://pay.example/p6',
-                  bankBin: null,
-                  accountNumber: null,
-                  accountName: null,
-                  transferNote: null,
+      const bill = makeCheckout();
+      const pendingPayment = makeCheckout({
+        status: 'pending_payment',
+        version: 2,
+        paymentExpiresAt: new Date(baseNow + 5 * 60_000).toISOString(),
+      });
+      let confirmed = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+          if (init?.method === 'POST') {
+            confirmed = true;
+            return Promise.resolve(
+              jsonResponse({
+                success: true,
+                data: {
+                  paymentId: '0194f0c2-8a11-7000-8000-abcdef123461',
+                  checkoutUrl: 'https://pay.example/p6',
+                  paymentExpiresAt: new Date(baseNow + paymentMs).toISOString(),
+                  checkoutExpiresAt: new Date(baseNow + checkoutMs).toISOString(),
+                  qr: {
+                    format: 'url',
+                    data: 'https://pay.example/p6',
+                    bankBin: null,
+                    accountNumber: null,
+                    accountName: null,
+                    transferNote: null,
+                  },
                 },
-              },
-              message: 'OK',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        }
-        return Promise.resolve(checkoutSuccess(confirmed ? pendingPayment : bill));
-      }),
-    );
+                message: 'OK',
+                timestamp: new Date().toISOString(),
+              }),
+            );
+          }
+          return Promise.resolve(checkoutSuccess(confirmed ? pendingPayment : bill));
+        }),
+      );
 
-    renderCheckout();
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay/ }));
-    expect(await screen.findByAltText('Payment QR code')).toBeInTheDocument();
+      renderCheckout();
+      fireEvent.click(await screen.findByRole('button', { name: /Confirm & pay/ }));
+      expect(await screen.findByAltText('Payment QR code')).toBeInTheDocument();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_500);
-    });
-    expect(await screen.findByText('This QR has expired')).toBeInTheDocument();
-    expect(screen.queryByAltText('Payment QR code')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Open payment page' })).not.toBeInTheDocument();
-  });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_500);
+      });
+      expect(await screen.findByText('This QR has expired')).toBeInTheDocument();
+      expect(screen.queryByAltText('Payment QR code')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Open payment page' })).not.toBeInTheDocument();
+    },
+  );
 });
