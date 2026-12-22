@@ -5,6 +5,7 @@ import {
   isOnSale,
   isPublicShowtime,
   scheduleTimes,
+  scheduleConflicts,
   screeningPhase,
 } from '@/modules/showtimes/services/schedule.policy';
 import { describe, expect, it } from 'vitest';
@@ -70,4 +71,34 @@ it.each([
   ['02:00', true, 1260],
 ])('counts %s (end=%s) as minute %i of the business day', (time, end, minute) => {
   expect(businessMinute(time, end)).toBe(minute);
+});
+
+describe('batch scheduling', () => {
+  const draft = {
+    cinemaId: 'A',
+    roomId: 'R1',
+    movieVersionId: 'V1',
+    ...scheduleTimes(start, 90, now),
+  };
+  it('prioritizes room conflicts on both rows over a saved duplicate start', () => {
+    const result = scheduleConflicts([draft, draft], new Map([[0, false]]));
+    expect([...result.values()].map((e) => e.code)).toEqual([
+      'SHOWTIME.SCHEDULE_CONFLICT',
+      'SHOWTIME.SCHEDULE_CONFLICT',
+    ]);
+  });
+  it('accepts touching intervals and simultaneous starts for distinct versions or cinemas', () => {
+    const next = { ...draft, ...scheduleTimes(draft.blockedUntil, 90, now) };
+    expect(
+      scheduleConflicts(
+        [
+          draft,
+          next,
+          { ...draft, roomId: 'R2', movieVersionId: 'V2' },
+          { ...draft, roomId: 'R3', cinemaId: 'B' },
+        ],
+        new Map(),
+      ).size,
+    ).toBe(0);
+  });
 });

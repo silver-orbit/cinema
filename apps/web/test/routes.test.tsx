@@ -727,7 +727,7 @@ describe('routes', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/cinemas/${cinemaId}`)) {
+        if (url.endsWith(`/api/v1/admin/cinemas/${cinemaId}`)) {
           return Promise.resolve(
             new Response(
               JSON.stringify({
@@ -871,10 +871,13 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'Users' }, { timeout: 3000 }),
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/users'),
-      expect.anything(),
-    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          (init?.method ?? 'GET') === 'GET' &&
+          new URL(url, 'http://localhost').pathname === '/api/v1/admin/users',
+      ),
+    ).toBe(true);
   });
 
   it('renders /admin/audit-logs directly for an admin', async () => {
@@ -905,10 +908,13 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'Audit logs' }, { timeout: 3000 }),
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/audit-logs'),
-      expect.anything(),
-    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          (init?.method ?? 'GET') === 'GET' &&
+          new URL(url, 'http://localhost').pathname === '/api/v1/admin/audit-logs',
+      ),
+    ).toBe(true);
   });
 
   it('renders /admin/users/:id directly for an admin (valid user and missing user)', async () => {

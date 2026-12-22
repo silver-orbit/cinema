@@ -81,7 +81,7 @@
     "parameters": {}
   },
   "paths": {
-    "/emails": {
+    "/internal/emails": {
       "post": {
         "operationId": "sendEmail",
         "summary": "Accept a templated email for delivery",

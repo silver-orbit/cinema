@@ -1,6 +1,10 @@
 # Payment
 
-Payment chạy trên cổng `3001`, quản lý giao dịch và tạo link checkout. [OpenAPI](openapi.json) mô tả hợp đồng nội bộ. Xem [cách thử bằng Postman hoặc cURL](../../docs/feature/payment.md#thử-tích-hợp).
+Payment chạy trên cổng `3001`, quản lý giao dịch và tạo link checkout cho Core qua `POST /api/v1/internal/payments`. [OpenAPI](openapi.json) mô tả hợp đồng nội bộ. Xem [cách thử bằng Postman hoặc cURL](../../docs/feature/payment.md#thử-tích-hợp).
+
+Khi retry, Payment tra cứu lại giao dịch pending trước khi cấp link. Xem [quy tắc đối soát và thời hạn](../../docs/feature/payment.md#dữ-liệu-và-retry) khi thử với mock hoặc PayOS.
+
+[Hồ sơ đối soát](../../docs/feature/payment.md#hồ-sơ-đối-soát) được tạo bằng `openReconciliation(trx, eventId, reason)` trong transaction của bên xử lý sự kiện. Dùng ID nội bộ của provider_events. Chạy `npm run test:int -- reconciliations` trong app để kiểm tra mở trùng, rollback và ràng buộc khi đóng.
 
 ## Chạy local
 

@@ -207,6 +207,12 @@ function ShowtimeFormContent({
       setFormError(getErrorMessage(error));
       return;
     }
+    if (error.code === ErrorCode.SHOWTIMEDUPLICATE_START) {
+      const message = getErrorMessage(error);
+      form.setError('time', { message }, { shouldFocus: true });
+      setFormError(message);
+      return;
+    }
     if (error.code === ErrorCode.SHOWTIMESCHEDULE_CONFLICT) {
       form.setError('time', { message: CONFLICT_MESSAGE });
       setFormError(CONFLICT_MESSAGE);

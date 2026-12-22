@@ -1,3 +1,4 @@
+import { databaseNow, type DatabaseClock } from '@/db/clock';
 import { inCinemaScope } from '@/common/auth';
 import { diffChanges, type AuditWriter, type Operator } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
@@ -27,13 +28,13 @@ export class SeatsService {
     private readonly claims: OrderSeatClaims,
     private readonly pricing: SeatPricingCoverage,
     private readonly audit: AuditWriter,
-    private readonly clock: () => Date = () => new Date(),
+    private readonly clock: DatabaseClock = databaseNow,
   ) {}
 
   getScreeningInventory(showtimeId: string): Promise<ScreeningSeatInventory> {
-    const now = this.clock();
     return this.db.transaction(
       async (trx) => {
+        const now = await this.clock(trx);
         const screening = await this.screenings.findPublicById(trx, showtimeId, now);
         if (!screening) {
           throw new SeatException('SEAT.SHOWTIME_NOT_FOUND', 'Screening not found');
@@ -91,7 +92,11 @@ export class SeatsService {
       // Lock active screenings before the seat row to match #148 (showtime -> seat) lock order.
       const showtimeIds =
         input.status === 'inactive'
-          ? await this.showtimes.lockActiveShowtimeIdsByLayout(trx, scoped.layoutId, this.clock())
+          ? await this.showtimes.lockActiveShowtimeIdsByLayout(
+              trx,
+              scoped.layoutId,
+              await this.clock(trx),
+            )
           : [];
 
       const before = await seats.lockById(id);
@@ -109,7 +114,7 @@ export class SeatsService {
           trx,
           showtimeIds,
           [id],
-          this.clock(),
+          await this.clock(trx),
         );
         if (claimed.has(id)) {
           throw new SeatException(
@@ -121,8 +126,8 @@ export class SeatsService {
       }
 
       if (input.status === 'active') {
-        const priced = await this.pricing.ensureSeatTypePriced(trx, before.seatTypeCode, () =>
-          this.showtimes.onSaleScreeningDatesByLayout(trx, scoped.layoutId, this.clock()),
+        const priced = await this.pricing.ensureSeatTypePriced(trx, before.seatTypeCode, async () =>
+          this.showtimes.onSaleScreeningDatesByLayout(trx, scoped.layoutId, await this.clock(trx)),
         );
         if (!priced) {
           throw new SeatException(

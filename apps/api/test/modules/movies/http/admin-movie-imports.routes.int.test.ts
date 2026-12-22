@@ -11,7 +11,7 @@ const { db } = useTestDb();
 const app = createTestApp({ db, env: { TMDB_ACCESS_TOKEN: TOKEN } });
 const unconfigured = createTestApp({ db });
 const admin = makeUserRow();
-const search = '/api/v1/movie-imports/tmdb';
+const search = '/api/v1/admin/movie-imports/tmdb';
 let token: string;
 
 const dune: TmdbMovie = {
@@ -59,7 +59,7 @@ describe('access', () => {
   });
 });
 
-describe('GET /movie-imports/tmdb', () => {
+describe('GET /admin/movie-imports/tmdb', () => {
   it('returns a page of TMDB results without writing to the database', async () => {
     const before = await rowCounts();
     const spy = vi.spyOn(TmdbClient.prototype, 'search').mockResolvedValue({
@@ -105,7 +105,7 @@ describe('GET /movie-imports/tmdb', () => {
   });
 });
 
-describe('GET /movie-imports/tmdb/:tmdbId', () => {
+describe('GET /admin/movie-imports/tmdb/:tmdbId', () => {
   it('returns form values without writing to the database', async () => {
     const before = await rowCounts();
     const spy = vi.spyOn(TmdbClient.prototype, 'movie').mockResolvedValue(dune);

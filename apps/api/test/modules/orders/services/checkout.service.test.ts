@@ -168,6 +168,8 @@ it('returns the same checkout fields on read and edit for a valid bill', async (
   const bill = await checkout.get('id', owner);
   const read = checkoutResponse(bill, { validate: true });
   const edit = checkoutResponse(bill, { validate: false });
+  expect(read.timestamp).toBe(new Date(EXPIRES.getTime() - 1).toISOString());
+  expect(edit.timestamp).toBe(read.timestamp);
   expect(edit.data).toEqual(read.data);
   expect(edit.data).not.toHaveProperty('guestSessionHash');
   expect(edit.data).not.toHaveProperty('contactEmail');

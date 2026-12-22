@@ -49,6 +49,7 @@ export class CreateOrderService {
 
         const screening = await this.selection.lockScreening(trx, input.showtimeId);
         const { show, venue, movieTitle } = screening;
+        requireSales(show, await orders.now());
         await orders.expireForShowtime(show.id);
         const open = await orders.findOpen(owner, show.id);
         if (open)
@@ -75,9 +76,9 @@ export class CreateOrderService {
           idempotencyKey: key,
           requestHash,
           bookingCode: newBookingCode(),
-          expiresAt,
+          salesCloseAt: show.salesCloseAt,
         });
-        return createdOrder(order, now);
+        return createdOrder(order, await orders.now());
       });
     } catch (error) {
       throw (

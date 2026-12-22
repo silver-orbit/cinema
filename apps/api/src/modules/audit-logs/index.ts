@@ -6,5 +6,10 @@ export {
 } from './audit-logs.module';
 export { auditContext, operator } from './http/audit-context';
 export type { AuditAction, AuditContext, NewAuditLog, Operator } from './model/audit-logs.model';
-export type { AuditActor, AuditActors, AuditWriter } from './services/audit-logs.service';
+export type {
+  BatchAuditWriter,
+  AuditActor,
+  AuditActors,
+  AuditWriter,
+} from './services/audit-logs.service';
 export { diffChanges } from './services/diff-changes';

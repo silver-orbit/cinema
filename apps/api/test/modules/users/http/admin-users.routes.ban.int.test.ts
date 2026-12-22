@@ -43,7 +43,7 @@ describe('ban and unban', () => {
 
   const post = async (path: string, body?: object, actorId = admin.id) =>
     request(app)
-      .post(`/api/v1/users/${path}`)
+      .post(`/api/v1/admin/users/${path}`)
       .set('authorization', await adminBearer(db, actorId))
       .send(body);
   const login = (email: string) =>
@@ -196,22 +196,69 @@ describe('ban and unban', () => {
     expect(self.body.code).toBe('USER.CANNOT_BAN_SELF');
   });
 
-  it('keeps one active admin when two admins ban each other at the same time', async () => {
+  it('keeps one active admin when both requests pass authentication before the first ban commits', async () => {
     const other = await insertUser('admin');
+    const first = await adminBearer(db, admin.id);
+    const second = await adminBearer(db, other.id);
+    const { lockForAdminWrite } = UsersRepository.prototype;
+    const lock = vi.spyOn(UsersRepository.prototype, 'lockForAdminWrite');
+    let competing: Promise<request.Response> | undefined;
+    try {
+      lock.mockImplementationOnce(async function (
+        this: UsersRepository<Knex.Transaction>,
+        ...args
+      ) {
+        const rows = await lockForAdminWrite.call(this, ...args);
+        competing = request(app)
+          .post('/api/v1/admin/users/' + admin.id + '/ban')
+          .set('authorization', second)
+          .send({})
+          .then((res) => res);
+        await vi.waitFor(() => expect(lock).toHaveBeenCalledWith(other.id, admin.id, true), {
+          timeout: 3000,
+        });
+        return rows;
+      });
+      await request(app)
+        .post('/api/v1/admin/users/' + other.id + '/ban')
+        .set('authorization', first)
+        .send({})
+        .expect(200);
+      expect(await competing).toMatchObject({ status: 422, body: { code: 'USER.LAST_ADMIN' } });
+      expect(await db('users').where({ role: 'admin', status: 'active' }).pluck('id')).toEqual([
+        admin.id,
+      ]);
+      expect(await db('audit_logs').where({ action: 'user.ban' }).pluck('target_id')).toEqual([
+        other.id,
+      ]);
+    } finally {
+      lock.mockRestore();
+      await Promise.allSettled([competing]);
+    }
+  });
 
-    const results = await Promise.all([
-      post(`${other.id}/ban`, {}, admin.id),
-      post(`${admin.id}/ban`, {}, other.id),
+  it('rejects the old session when the other admin has already committed the ban', async () => {
+    const other = await insertUser('admin');
+    const token = await adminBearer(db, other.id);
+    expect((await post(other.id + '/ban')).status).toBe(200);
+    const denied = await request(app)
+      .post('/api/v1/admin/users/' + admin.id + '/ban')
+      .set('authorization', token)
+      .send({})
+      .expect(401);
+    expect(denied.body.code).toBe('UNAUTHORIZED');
+    expect(await db('auth_sessions').where({ user_id: other.id }).pluck('revoked_reason')).toEqual([
+      'account_banned',
     ]);
-
-    expect(results.map(({ status }) => status).sort()).toEqual([200, 422]);
-    expect(await db('users').where({ role: 'admin', status: 'active' })).toHaveLength(1);
+    expect(await db('users').where({ role: 'admin', status: 'active' }).pluck('id')).toEqual([
+      admin.id,
+    ]);
   });
 
   it('is for admins only', async () => {
     for (const action of ['ban', 'unban']) {
       const res = await request(app)
-        .post(`/api/v1/users/${admin.id}/${action}`)
+        .post(`/api/v1/admin/users/${admin.id}/${action}`)
         .set('authorization', await bearer('manager'));
       expect(res.status).toBe(403);
     }

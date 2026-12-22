@@ -28,6 +28,7 @@ export type GatewayLink = PreparedAttempt & {
 
 export interface PaymentGateway {
   readonly provider: PaymentProvider;
+  checkoutDeadline?(expiresAt: Date): Date;
   /** Pure. Reserve the returned reference in PostgreSQL before any external request. */
   prepareAttempt(input: PrepareAttempt): PreparedAttempt;
   createLink(input: CreateLink): Promise<GatewayLink>;

@@ -16,7 +16,7 @@ import { expect, it } from 'vitest';
 
 const now = new Date('2026-12-20T03:00Z');
 const later = (minutes: number) => new Date(now.getTime() + minutes * 60000);
-const bill = { status: 'pending', expiresAt: later(5), totalAmount: 75000 } as const;
+const bill = { status: 'pending', expiresAt: later(4), totalAmount: 75000 } as const;
 const input = {
   showtimeId: randomUUID(),
   seatIds: [randomUUID(), randomUUID()],
@@ -33,33 +33,57 @@ const seat = {
 };
 
 it('caps the bill and payment link at sales close', () => {
-  expect(billDeadline(now, later(60))).toEqual(later(5));
+  expect(billDeadline(now, later(60))).toEqual(later(4));
   expect(billDeadline(now, later(2))).toEqual(later(2));
-  expect(paymentWindow(bill, later(4), later(6))?.paymentExpiresAt).toEqual(later(6));
+  expect(paymentWindow(bill, later(3), later(6))?.paymentExpiresAt).toEqual(later(6));
 });
 it('reserves only the final minute for reconciliation', () => {
-  expect(paymentWindow(bill, later(4), later(60))).toEqual({
-    confirmedAt: later(4),
-    paymentExpiresAt: later(9),
-    expiresAt: later(10),
+  expect(paymentWindow(bill, later(3), later(60))).toEqual({
+    confirmedAt: later(3),
+    paymentExpiresAt: later(8),
+    expiresAt: later(9),
   });
 });
 it('does not restart payment or confirm a free or expired bill', () => {
   expect(paymentWindow({ ...bill, status: 'pending_payment' }, now, later(60))).toBeNull();
   expect(paymentWindow({ ...bill, totalAmount: 0 }, now, later(60))).toBeNull();
-  expect(paymentWindow(bill, later(5), later(60))).toBeNull();
+  expect(paymentWindow(bill, later(4), later(60))).toBeNull();
 });
 it('expires at the exact boundary and never expires paid orders', () => {
   expect(effectiveStatus(bill, later(5))).toBe('expired');
   expect(effectiveStatus({ ...bill, status: 'paid' }, later(30))).toBe('paid');
 });
-it('charges once per seat and checks the database limit before persisting', () => {
+it('admits eight seats, twenty portions and the inclusive amount ceiling', () => {
+  const seats = Array.from({ length: 8 }, () => ({
+    ...seat,
+    seatId: randomUUID(),
+    unitAmount: 1_000_000,
+  }));
+  const concessions = [
+    { concessionId: randomUUID(), concessionName: 'Water', quantity: 20, unitAmount: 100_000 },
+  ];
+  expect(orderTotal({ seats, concessions })).toBe(10_000_000);
+  expect(() => orderTotal({ seats: [...seats, seat], concessions })).toThrow(RangeError);
+  expect(() => orderTotal({ seats, concessions: [{ ...concessions[0]!, quantity: 21 }] })).toThrow(
+    RangeError,
+  );
+});
+
+it.each([-1, 0, 1])('checks the exact review boundary with offset %i ms', (offset) => {
+  const at = new Date(bill.expiresAt.getTime() + offset);
+  const window = paymentWindow(bill, at, later(60));
+  if (offset < 0) expect(window?.expiresAt.getTime()).toBe(later(10).getTime() - 1);
+  else expect(window).toBeNull();
+  expect(billDeadline(at, bill.expiresAt)).toEqual(offset < 0 ? bill.expiresAt : null);
+});
+
+it('charges once per seat and checks the order limit before persisting', () => {
   expect(orderTotal({ seats: [seat], concessions: [] })).toBe(150000);
   expect(() =>
     orderTotal({
       seats: [seat],
       concessions: [
-        { concessionId: 'id', concessionName: 'Cola', quantity: 2, unitAmount: 2000000000 },
+        { concessionId: 'id', concessionName: 'Cola', quantity: 1, unitAmount: 9_850_001 },
       ],
     }),
   ).toThrow(RangeError);

@@ -48,7 +48,7 @@ describe('password options, forgot, and reset with Postgres and Redis', () => {
     await redis.connect();
     const notifyApp = express();
     notifyApp.use(express.json());
-    notifyApp.post('/api/v1/emails', (req, res) => {
+    notifyApp.post('/api/v1/internal/emails', (req, res) => {
       capturedEmails.push({
         body: req.body as SendEmailBody,
         requestId: req.header('x-request-id'),

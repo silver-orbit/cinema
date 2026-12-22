@@ -228,7 +228,7 @@ const headers = { Authorization: `Bearer ${token}` };
 import { importServicePublicKey, requireServiceToken } from '@repo/backend';
 
 app.post(
-  '/api/v1/emails',
+  '/api/v1/internal/emails',
   requireServiceToken({
     audience: 'notification',
     scope: 'emails:send',
@@ -254,7 +254,7 @@ const payment = createServiceClient({
 try {
   const result = await payment(paymentSchema, {
     method: 'POST',
-    url: '/payments',
+    url: '/internal/payments',
     data: body,
     requestId: String(req.id), // để log hai dịch vụ cùng id
   });
@@ -278,7 +278,9 @@ try {
 
 Chỉ bắt những mã cần xử lý riêng, còn lại để error handler trả 503.
 
-Hợp đồng dữ liệu giữa hai backend (ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`; và `createPaymentBodySchema`, `createPaymentDtoSchema`, `PAYMENT_ERROR_CODE` cho `POST /api/v1/payments` của `payment` với scope `payments:create`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
+`createPaymentDtoSchema` hỗ trợ `checkoutExpiresAt` tùy chọn theo ISO UTC. Khi có trường này, Core kiểm tra thêm hạn hiệu lực của link trước khi trả URL cho Web.
+
+Hợp đồng dữ liệu giữa hai backend (ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/internal/emails` của `notification`; và `createPaymentBodySchema`, `createPaymentDtoSchema`, `PAYMENT_ERROR_CODE` cho `POST /api/v1/internal/payments` của `payment` với scope `payments:create`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
 
 ## Database
 
@@ -328,6 +330,15 @@ Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vites
 ## Entry cho dịch vụ nội bộ
 
 - `@repo/backend/env` cung cấp schema DB, public key của API và hàm parse env. CLI migrate chỉ cần phần DB.
-- `@repo/backend/internal-http` mount endpoint theo khai báo method, path và scope. `@repo/backend/openapi` dùng cùng khai báo để sinh spec trong môi trường development và CI.
+- `@repo/backend/internal-http` mount endpoint theo khai báo method, path và scope. `API_PREFIX` là `/api/v1`. Đặt `/internal` hoặc `/mock` trong `route.path`, ví dụ `/internal/payments`. `@repo/backend/openapi` dùng cùng khai báo để sinh spec trong môi trường development và CI.
 - `@repo/backend/test-database` chỉ dành cho Vitest. `databaseTests(service, root)` nhận tên app và đường dẫn tuyệt đối tới thư mục app, cung cấp `testDatabase()` và `useTestDb()`. Mỗi file dùng schema ngẫu nhiên và dọn schema khi kết thúc.
 - Contract thanh toán giữ status và DTO liên dịch vụ. Danh sách provider do Payment quản lý.
+
+## Thanh toán và phát vé
+
+[Contract](../../docs/feature/ticket-delivery.md) và [fixture chung](test/booking.fixture.ts) dùng để kiểm tra dữ liệu trước khi nối handler.
+
+- `reconciliationCaseSchema` mô tả hồ sơ đối soát nội bộ. `RECONCILIATION_CASE_STATUSES` gồm pending, resolved và dismissed. Trạng thái này độc lập với kết quả xác minh giao dịch và ACK của Core.
+- [Payment events](src/payment-events.ts) xuất `paymentEventHeadersSchema`, `paymentEventSchema`, `paymentEventAckSchema`. Schema chỉ kiểm tra hình dạng. Bên nhận vẫn phải xác thực chữ ký trên raw body và kiểm tra thời gian, ID, quyền ghế.
+- `paymentAttemptsQuerySchema` và `paymentEventsQuerySchema` dành cho truy vấn nội bộ với scope `payments:read`. Bọc `paymentAttemptSchema` và `paymentEventHistorySchema` trong envelope phân trang.
+- [Booking emails](src/booking-emails.ts) xuất `bookingTicketEmailSchema` và `bookingLookupOtpEmailSchema` cho trường data. Mỗi ghế xuất hiện một lần trên email, tối đa 8 vé và không trùng mã. Chỉ đăng ký vào `sendEmailBodySchema` cùng lúc Notification hỗ trợ renderer tương ứng.

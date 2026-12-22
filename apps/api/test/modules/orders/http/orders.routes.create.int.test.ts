@@ -1,3 +1,6 @@
+import { OrderClaimsReader } from '@/modules/orders/model/order-claims.reader';
+import { OrderSelectionService } from '@/modules/orders/services/order-selection.service';
+import type { Knex } from 'knex';
 import { AccessTokenService } from '@/common/auth';
 import * as identity from '@/modules/orders/services/order-identity';
 import { newGuestSession } from '@/modules/orders/services/order-identity';
@@ -156,6 +159,25 @@ it('serializes duplicate submits and distinguishes a changed payload and a new k
   expect(await db('orders')).toHaveLength(1);
 });
 
+it('serializes cancellation and booking on the same screening', async () => {
+  const admin = makeUserRow();
+  await db('users').insert({ ...admin, role: 'admin' });
+  const auth = await adminBearer(db, admin.id);
+  const cancel = request(app)
+    .post('/api/v1/admin/showtimes/' + fixture.order.showtimeId + '/cancel')
+    .set('authorization', auth)
+    .send({ reason: 'Projector failure' });
+  const [booking, cancellation] = await Promise.all([create(), cancel]);
+  if (booking.status === 201) {
+    expect(cancellation.body.code).toBe('SHOWTIME.HAS_BOOKINGS');
+    expect(await db('showtimes').pluck('status')).toEqual(['published']);
+  } else {
+    expect(booking.body.code).toBe('SHOWTIME.NOT_FOUND');
+    expect(cancellation.status).toBe(200);
+    expect(await db('orders')).toHaveLength(0);
+  }
+});
+
 it('admits only one guest for the same seat, without leaking the winning order', async () => {
   const responses = await Promise.all([create(), create(randomUUID(), newGuestSession())]);
   expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
@@ -168,7 +190,8 @@ it('admits only one guest for the same seat, without leaking the winning order',
 });
 
 it('reclaims expired seats without waiting for cleanup and snapshots a zero override', async () => {
-  await create().expect(201);
+  const key = randomUUID();
+  const old = await create(key).expect(201);
   await db('orders').update({
     created_at: db.raw("now()-interval '10 minutes'"),
     expires_at: db.raw("now()-interval '1 minute'"),
@@ -176,6 +199,14 @@ it('reclaims expired seats without waiting for cleanup and snapshots a zero over
   await db('cinema_concessions').update({ price_override: 0 });
   const res = await create().expect(201);
   expect(res.body.data.totalAmount).toBe(150000);
+  const retry = await create(key).expect(201);
+  expect(retry.body.data).toMatchObject({
+    orderId: orderReceiptSchema.parse(old.body.data).orderId,
+    status: 'expired',
+  });
+  expect(await db('order_seats').whereNull('released_at').pluck('order_id')).toEqual([
+    res.body.data.orderId,
+  ]);
   expect(await db('order_seats').whereNotNull('released_at')).toHaveLength(1);
   expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
 });
@@ -193,22 +224,24 @@ it('rejects the whole selection for wrong seats, disabled products or an unsuppo
   expect((await create().expect(422)).body.code).toBe('ORDER.INVALID_SEAT');
 });
 
+async function waitForScreeningWaiter(trx: Knex.Transaction) {
+  await vi.waitFor(
+    async () => {
+      const waiting = await trx('pg_catalog.pg_locks')
+        .whereRaw("relation='showtimes'::regclass AND pg_backend_pid()=ANY(pg_blocking_pids(pid))")
+        .first<{ pid: number }>('pid');
+      expect(waiting).toBeDefined();
+    },
+    { timeout: 3000, interval: 20 },
+  );
+}
+
 it('rechecks sales after waiting for the screening lock', async () => {
   const trx = await db.transaction();
   await trx('showtimes').forUpdate().first();
   const response = Promise.resolve(create());
   try {
-    await vi.waitFor(
-      async () => {
-        const waiting = await trx('pg_catalog.pg_locks')
-          .whereRaw(
-            "relation='showtimes'::regclass AND pg_backend_pid()=ANY(pg_blocking_pids(pid))",
-          )
-          .first<{ pid: number }>('pid');
-        expect(waiting).toBeDefined();
-      },
-      { timeout: 3000, interval: 20 },
-    );
+    await waitForScreeningWaiter(trx);
     await trx('showtimes').update({ sales_close_at: trx.fn.now() });
     await trx.commit();
   } finally {
@@ -332,4 +365,135 @@ it('matches the initial request on retry after an edit and stores the new line t
     .send({ ...fixture.input, ...edited })
     .expect(409);
   expect(conflict.body.code).toBe('ORDER.IDEMPOTENCY_CONFLICT');
+});
+
+async function bulkCancellation() {
+  const admin = makeUserRow();
+  await db('users').insert({ ...admin, role: 'admin' });
+  const auth = await adminBearer(db, admin.id);
+  const other = randomUUID();
+  const source = await db('showtimes').where({ id: fixture.order.showtimeId }).first();
+  delete source.show_date;
+  await db('showtimes').insert({
+    ...source,
+    id: other,
+    start_at: '2099-01-02T12:00:00Z',
+    end_at: '2099-01-02T13:30:00Z',
+    blocked_until: '2099-01-02T13:45:00Z',
+    sales_close_at: '2099-01-02T12:00:00Z',
+  });
+  return () =>
+    request(app)
+      .post('/api/v1/admin/showtimes/bulk/cancel')
+      .set('authorization', auth)
+      .send({ ids: [other, fixture.order.showtimeId], reason: 'Maintenance' });
+}
+
+it.each(['booking', 'cancel'])(
+  'serializes bulk cancellation when %s locks the screening first',
+  async (first) => {
+    const cancel = await bulkCancellation();
+    const { lockScreening } = OrderSelectionService.prototype;
+    const { claimsMany } = OrderClaimsReader.prototype;
+    const bookingLock = vi.spyOn(OrderSelectionService.prototype, 'lockScreening');
+    const claims = vi.spyOn(OrderClaimsReader.prototype, 'claimsMany');
+    let competing: Promise<request.Response> | undefined;
+    try {
+      if (first === 'booking') {
+        bookingLock.mockImplementationOnce(async function (this: OrderSelectionService, trx, id) {
+          const screening = await lockScreening.call(this, trx, id);
+          competing = cancel().then((res) => res);
+          await waitForScreeningWaiter(trx);
+          return screening;
+        });
+        await create().expect(201);
+        expect(await competing).toMatchObject({
+          status: 409,
+          body: { errors: [{ field: 'ids.1', code: 'SHOWTIME.HAS_BOOKINGS' }] },
+        });
+        expect(await db('showtimes').pluck('status')).toEqual(['published', 'published']);
+        expect(await db('orders')).toHaveLength(1);
+        expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(0);
+      } else {
+        claims.mockImplementationOnce(async function (this: OrderClaimsReader, trx, ids) {
+          competing = create().then((res) => res);
+          await waitForScreeningWaiter(trx);
+          return claimsMany.call(this, trx, ids);
+        });
+        await cancel().expect(200);
+        expect(await competing).toMatchObject({
+          status: 404,
+          body: { code: 'SHOWTIME.NOT_FOUND' },
+        });
+        expect(await db('showtimes').pluck('status')).toEqual(['cancelled', 'cancelled']);
+        expect(await db('orders')).toHaveLength(0);
+        expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(2);
+      }
+    } finally {
+      bookingLock.mockRestore();
+      claims.mockRestore();
+      await Promise.allSettled([competing]);
+    }
+  },
+);
+
+it('honors the stored reconciliation deadline without waiting for cleanup and always blocks paid orders', async () => {
+  const cancel = await bulkCancellation();
+  await create().expect(201);
+  await cancel().expect(409);
+  await db('orders').update({
+    status: 'pending_payment',
+    created_at: db.raw("now()-interval '6 minutes'"),
+    confirmed_at: db.raw("now()-interval '5 minutes'"),
+    payment_expires_at: db.raw("now()-interval '10 seconds'"),
+    expires_at: db.raw("now()+interval '50 seconds'"),
+  });
+  const res = await cancel().expect(409);
+  expect(res.body.errors).toMatchObject([
+    { resourceId: fixture.order.showtimeId, code: 'SHOWTIME.HAS_BOOKINGS' },
+  ]);
+  expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(0);
+  await db('orders').update({
+    expires_at: db.raw("now()-interval '1 second'"),
+    status: 'paid',
+    paid_at: db.raw("now()-interval '30 seconds'"),
+  });
+  await cancel().expect(409);
+  await db('orders').update({ status: 'pending_payment', paid_at: null });
+  await cancel().expect(200);
+  expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(2);
+});
+
+it('keeps the booking conflict unindexed for single cancel and identifies the sole bulk row', async () => {
+  const admin = makeUserRow();
+  await db('users').insert({ ...admin, role: 'admin' });
+  const auth = await adminBearer(db, admin.id);
+  const id = fixture.order.showtimeId;
+  const reason = 'Maintenance';
+  await create().expect(201);
+  const cancel = (target: string) =>
+    request(app)
+      .post('/api/v1/admin/showtimes/' + target + '/cancel')
+      .set('authorization', auth);
+  const single = await cancel(id).send({ reason }).expect(409);
+  const code = 'SHOWTIME.HAS_BOOKINGS';
+  expect(single.body.code).toBe(code);
+  expect(single.body.errors).toBeUndefined();
+  const batch = await cancel('bulk')
+    .send({ ids: [id], reason })
+    .expect(409);
+  expect(batch.body).toMatchObject({
+    code,
+    errors: [{ field: 'ids.0', resourceId: id, code, message: single.body.message }],
+  });
+  expect(await db('showtimes').pluck('status')).toEqual(['published']);
+  expect(await db('audit_logs').where({ action: 'showtime.cancel' })).toHaveLength(0);
+});
+
+it('caps the combined seat and concession bill at exactly ten million VND', async () => {
+  await db('seat_prices').update({ amount: 9_940_001 });
+  expect((await create().expect(422)).body.code).toBe('ORDER.INVALID_TOTAL');
+  expect(await db('order_seats')).toHaveLength(0);
+  await db('seat_prices').update({ amount: 9_940_000 });
+  expect((await create().expect(201)).body.data.totalAmount).toBe(10_000_000);
 });
