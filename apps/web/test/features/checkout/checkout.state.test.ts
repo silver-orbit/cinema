@@ -227,6 +227,18 @@ it('keeps checkout closed during both grace and reconciliation until expiry', ()
 });
 
 describe('deriveTicketState', () => {
+  it.each(['', 'invalid-date'])(
+    'withholds the ticket link for an invalid issue time %j',
+    (ticketsIssuedAt) => {
+      const order = makeCheckout({
+        status: 'paid',
+        ticketsIssuedAt,
+        availableActions: ['view_tickets'],
+      });
+      expect(deriveTicketState(order)).toBe('unknown');
+    },
+  );
+
   it('requires server permission before showing issued tickets', () => {
     const paid = makeCheckout({ status: 'paid' });
     expect(deriveTicketState(paid)).toBe('preparing');
