@@ -162,12 +162,12 @@ export const routes: RouteObject[] = [
               },
               ...adminModules.map((m) => ({
                 path: m.path,
-                element: <RequireAuth permission={m.permission} />,
+                element: <RequireAuth permission={m.permission} roles={m.roles} />,
                 children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
               })),
               ...adminRoutes.map((r) => ({
                 path: r.path,
-                element: <RequireAuth permission={r.permission} />,
+                element: <RequireAuth permission={r.permission} roles={r.roles} />,
                 children: [{ index: true, lazy: r.lazy }],
               })),
             ],
