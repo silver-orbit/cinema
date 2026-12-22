@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { PaymentQr } from '@repo/contracts';
 import type { PaymentProvider } from '../model/payments.model';
 
 export type PrepareAttempt = {
@@ -25,6 +26,8 @@ export type GatewayLink = PreparedAttempt & {
   checkoutUrl: string;
   amountPaid?: number;
   amountRemaining?: number;
+  // Undefined means the provider returned no QR on this call.
+  qr?: PaymentQr;
 };
 
 export type NormalizedProviderEvent = {

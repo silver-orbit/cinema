@@ -1,4 +1,5 @@
 import { ServiceUnavailableException, type PaymentStatus } from '@repo/backend';
+import { paymentQrSchema } from '@repo/contracts';
 import type { Db } from '@repo/backend/database';
 
 import {
@@ -25,6 +26,7 @@ type PaymentRow = {
   provider_order_code: string | null;
   provider_ref: string | null;
   checkout_url: string | null;
+  qr: unknown;
   status: PaymentStatus;
   expires_at: Date;
   provider_expires_at: Date | null;
@@ -41,6 +43,7 @@ const PAYMENT_COLUMNS: (keyof PaymentRow)[] = [
   'provider_order_code',
   'provider_ref',
   'checkout_url',
+  'qr',
   'status',
   'expires_at',
   'provider_expires_at',
@@ -115,6 +118,7 @@ export class PaymentsRepository {
 
     const changes: Record<string, unknown> = {
       status: params.status,
+      qr: null,
       updated_at: params.updatedAt,
     };
     if (params.providerRef !== null) {
@@ -136,7 +140,7 @@ export class PaymentsRepository {
       const [row] = await trx('payments')
         .where(match)
         .whereRaw('coalesce(provider_expires_at, expires_at) > clock_timestamp()')
-        .update({ status, updated_at: trx.raw('clock_timestamp()') })
+        .update({ status, qr: null, updated_at: trx.raw('clock_timestamp()') })
         .returning<PaymentRow[]>(PAYMENT_COLUMNS);
       return row ? toPayment(row) : null;
     });
@@ -256,6 +260,12 @@ export class PaymentsRepository {
         checkout_url: params.checkoutUrl,
         status: params.status,
         updated_at: params.updatedAt,
+        // A cleared URL retires the QR; an absent qr on a live link keeps the stored one.
+        ...(params.checkoutUrl === null
+          ? { qr: null }
+          : params.qr === undefined
+            ? {}
+            : { qr: params.qr === null ? null : JSON.stringify(params.qr) }),
       })
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
@@ -272,6 +282,7 @@ export class PaymentsRepository {
       .whereRaw('xmin = ?::xid', [params.revision])
       .update({
         checkout_url: null,
+        qr: null,
         status: params.status,
         updated_at: params.updatedAt,
       })
@@ -291,12 +302,19 @@ function toPayment(row: PaymentRow): Payment {
     providerOrderCode: row.provider_order_code,
     providerRef: row.provider_ref,
     checkoutUrl: row.checkout_url,
+    qr: parseQr(row.qr),
     status: row.status,
     expiresAt: row.expires_at,
     providerExpiresAt: row.provider_expires_at ?? row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseQr(raw: unknown): Payment['qr'] {
+  const candidate: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  const parsed = paymentQrSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : null;
 }
 
 function isPgUniqueViolation(

@@ -140,7 +140,6 @@ export class ProviderEventsService {
           event,
           payment,
           priorEvents,
-          receivedAt,
         });
 
         if (decision.paymentTransition && payment) {
@@ -161,7 +160,6 @@ export class ProviderEventsService {
                 event,
                 payment: latest,
                 priorEvents,
-                receivedAt,
               });
             } else {
               decision = {

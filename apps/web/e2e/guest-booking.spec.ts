@@ -500,7 +500,7 @@ test.describe('guest booking smoke', () => {
         );
         await route.fulfill({ status: fixture.response.status, json: fixture.response.body });
       });
-      await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
+      await page.getByRole('button', { name: 'Confirm & pay' }).click();
       await expect(
         page.getByText(
           failure === 'lost response'

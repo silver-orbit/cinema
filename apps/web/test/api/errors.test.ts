@@ -106,7 +106,7 @@ describe('getErrorMessage', () => {
       'This order was updated elsewhere. Reloading your latest bill.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.PRICE_CHANGED', 'Price changed'))).toBe(
-      'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+      'Prices changed since this bill was created. We reloaded your updated bill. Please review the new total before paying.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.INVALID_STATUS', 'Invalid status'))).toBe(
       'This order can no longer be changed or paid in its current status. Reloading your bill.',

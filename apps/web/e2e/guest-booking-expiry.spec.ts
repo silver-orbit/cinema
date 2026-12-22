@@ -201,7 +201,7 @@ test.describe('guest booking expiry', () => {
       await enterReconciliationMinute(order.orderId);
       await route.fulfill({ response });
     });
-    await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
+    await page.getByRole('button', { name: 'Confirm & pay' }).click();
     await expect(page.getByRole('heading', { name: 'Verifying your payment' })).toBeVisible();
     expect(navigations).toHaveLength(0);
     await passExpiresAt(order.orderId);
@@ -252,7 +252,7 @@ test.describe('guest booking expiry', () => {
     await page.clock.setSystemTime(Date.parse(order.expiresAt) + 60_000);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Review your bill' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Confirm & pay with PayOS' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Confirm & pay' })).toBeEnabled();
     await confirmViaUi(page, order.orderId);
     await track(context, await checkoutApi(context, order.orderId));
   });

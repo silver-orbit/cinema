@@ -4669,12 +4669,65 @@
               "paymentExpiresAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "qr": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "vietqr",
+                      "url"
+                    ]
+                  },
+                  "data": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "bankBin": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "accountNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "accountName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "transferNote": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "format",
+                  "data",
+                  "bankBin",
+                  "accountNumber",
+                  "accountName",
+                  "transferNote"
+                ]
               }
             },
             "required": [
               "paymentId",
               "checkoutUrl",
-              "paymentExpiresAt"
+              "paymentExpiresAt",
+              "qr"
             ]
           },
           "message": {
@@ -14839,7 +14892,7 @@
       "post": {
         "operationId": "confirmOrderPayment",
         "summary": "Confirm a pending bill and open payment checkout (customer or guest)",
-        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, allows opening checkout for 5 minutes, accepts payment for one more minute and holds seats for a final reconciliation minute. Legacy orders retain their original deadlines. A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED after the checkout window and ORDER.EXPIRED after the seat hold ends.",
+        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, allows opening checkout for 5 minutes, accepts payment for one more minute and holds seats for a final reconciliation minute. Legacy orders retain their original deadlines. A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED after the checkout window and ORDER.EXPIRED after the seat hold ends. The response may include `qr` (a scannable payload for the payment page, or a VietQR bank-transfer payload with bank details); `qr` is null when the provider returned none or `PAYMENT_QR_ENABLED` is off.",
         "tags": [
           "Orders"
         ],

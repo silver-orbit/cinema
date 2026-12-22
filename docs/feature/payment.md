@@ -17,7 +17,7 @@ API chính gọi `POST /api/v1/internal/payments` sau khi xác nhận hóa đơn
 
 `payments.expires_at` lưu hạn cấp link. `payments.provider_expires_at` ghi hạn cổng sau khi chuẩn hóa. Dòng cũ để null và dùng hạn cũ theo độ chính xác của cổng. Từ lần thử thứ hai, Payment lấy cả hai hạn từ lịch sử, kể cả khi client cũ bỏ qua hạn cổng hoặc gửi mốc khác. Nếu lịch sử cũ có nhiều giá trị, ưu tiên mốc sớm nhất của từng loại. Mock GET trả `expiresAt` theo hạn cổng, POST kết quả dùng cùng hạn này dưới khóa. Cả hai mốc đều loại trừ thời điểm bằng hạn.
 
-Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status` và `checkoutUrl`. Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.
+Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status`, `checkoutUrl` và `qr` (`null` khi provider không trả QR; `format` `vietqr` = chuỗi EMV chuyển khoản kèm `bankBin`/`accountNumber`/`accountName`/`transferNote`, `url` = link mở trang thanh toán). QR chỉ trả khi tạo link; lookup GET không có nên bản ghi cũ giữ nguyên QR đã lưu, còn ghi `checkout_url` về null thì xóa luôn QR. Core chỉ trả qr ra web khi PAYMENT_QR_ENABLED=true (mặc định tắt cho tới khi kết quả thanh toán về Core). Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.
 
 | Lỗi | Kiểm tra |
 | --- | --- |
@@ -43,6 +43,7 @@ Khi `PAYMENT_PROVIDER=payos`, Payment mở route ngoài `POST /webhooks/payos` (
   - Cùng `(provider, provider_event_id)` và cùng `fingerprint`: trả `200` (`kind: "duplicate"`), không tạo hiệu ứng lặp.
   - Cùng `(provider, provider_event_id)` nhưng khác `fingerprint`: tăng `conflict_count`, lưu `last_conflict_fingerprint`/`last_conflict_payload` và trả `409`.
   - Đối chiếu `provider`, `provider_order_code`/`provider_ref`, `amount`, `currency=VND` để phân loại `reconciliation_status` (`verified`, `missing_data`, `partial_payment`, `needs_reconciliation`, `ignored_stale`) và mở hồ sơ `reconciliations` (`openReconciliation`) trong cùng transaction cho các ca cần xử lý. Không hạ `succeeded` bởi sự kiện cũ; tiền đến muộn sau `succeeded`/`expired` vẫn lưu dấu vết `needs_reconciliation`.
+  - Web ngừng mở link ở phút thứ 5. Khoản thu đủ tiền trong phút dung sai vẫn hợp lệ. Từ đúng hạn nhận tiền của provider, lưu hồ sơ `paid_after_expiry` và không xếp gửi sự kiện thành công cho Core.
   - Giao dịch hợp lệ chuyển `payments.status` sang `succeeded` và đặt `relay_status='pending'` cùng `next_payment_status` để bộ chuyển tiếp xử lý sau restart.
   - Chỉ trả `200` sau khi commit DB; lỗi ghi DB trả `500` và rollback toàn bộ để PayOS gửi lại an toàn.
 

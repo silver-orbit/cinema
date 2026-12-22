@@ -100,6 +100,7 @@ export class OrderPaymentService {
         ? { checkoutExpiresAt: payment.checkoutExpiresAt }
         : {}),
       paymentExpiresAt: target.paymentExpiresAt,
+      qr: payment.qr,
     };
   }
 

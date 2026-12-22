@@ -70,6 +70,7 @@ export class PaymentsService {
         const result = settled(payment);
         if (result) return result;
         const remote = await this.lookup(payment);
+        this.requireLive(expiresAt);
         if (
           remote?.checkoutUrl &&
           remote.reference === payment.providerOrderCode &&
@@ -79,6 +80,7 @@ export class PaymentsService {
             paymentId: payment.id,
             status: 'succeeded',
             checkoutUrl: remote.checkoutUrl,
+            qr: null,
           };
         }
         throw unavailable('Succeeded payment is missing checkout URL');
@@ -108,6 +110,7 @@ export class PaymentsService {
           ...(saved.status === 'pending' && expiresAt.getTime() < Date.parse(input.expiresAt)
             ? { checkoutExpiresAt: expiresAt.toISOString() }
             : {}),
+          qr: saved.status === 'pending' ? saved.qr : null,
         };
       }
       if (outcome.kind === 'error') {
@@ -254,6 +257,7 @@ export class PaymentsService {
       ...fields,
       providerRef: write.providerRef,
       checkoutUrl: write.checkoutUrl,
+      qr: write.qr,
     });
   }
 

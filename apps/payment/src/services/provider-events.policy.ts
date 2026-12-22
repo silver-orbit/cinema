@@ -25,7 +25,6 @@ export type ReconcileProviderEventInput = {
   event: NormalizedProviderEvent;
   payment: Payment | null;
   priorEvents: readonly ProviderEventRecord[];
-  receivedAt: Date;
   supportedCurrency?: string;
 };
 
@@ -40,7 +39,6 @@ export function reconcileProviderEvent({
   event,
   payment,
   priorEvents,
-  receivedAt,
   supportedCurrency = DEFAULT_SUPPORTED_CURRENCY,
 }: ReconcileProviderEventInput): EventReconciliationDecision {
   if (hasIncompleteEventData(event)) {
@@ -76,17 +74,19 @@ export function reconcileProviderEvent({
       return hold('needs_reconciliation', 'amount_mismatch');
     }
 
+    // An expired checkout can still receive a valid payment during provider grace.
+    if (event.occurredAt! >= payment.providerExpiresAt) {
+      return hold('needs_reconciliation', 'paid_after_expiry');
+    }
+
     if (payment.status === 'pending') {
-      const effectiveTime = event.occurredAt ?? receivedAt;
-      const reason: ReconciliationReason | null =
-        effectiveTime > payment.expiresAt ? 'paid_after_expiry' : null;
       return {
         paymentTransition: {
           status: 'succeeded',
           providerRef: event.providerRef,
         },
         reconciliationStatus: 'verified',
-        reconciliationReason: reason,
+        reconciliationReason: null,
         nextPaymentStatus: 'succeeded',
         relayStatus: 'pending',
       };

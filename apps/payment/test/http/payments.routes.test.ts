@@ -78,7 +78,7 @@ describe('POST /api/v1/internal/payments', () => {
     const parsed = successEnvelopeSchema.parse(res.body);
     expect(parsed.data.status).toBe('pending');
     expect(parsed.data.checkoutUrl).toMatch(/^https:\/\/example\.org\/fake_/);
-    expect(Object.keys(parsed.data).sort()).toEqual(['checkoutUrl', 'paymentId', 'status']);
+    expect(Object.keys(parsed.data).sort()).toEqual(['checkoutUrl', 'paymentId', 'qr', 'status']);
   });
 
   it('returns 400 VALIDATION for invalid orderId, non-integer VND amount, or bad expiresAt', async () => {
@@ -261,7 +261,9 @@ describe('POST /webhooks/payos', () => {
         providerRef: 'payos-link-sanitized-0001',
         checkoutUrl: 'https://pay.payos.vn/web/payos-link-sanitized-0001',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+        providerExpiresAt: new Date('2026-12-21T10:16:00.000Z'),
         createdAt: new Date('2026-12-21T10:00:00.000Z'),
         updatedAt: new Date('2026-12-21T10:00:00.000Z'),
       },
@@ -322,7 +324,9 @@ describe('POST /webhooks/payos', () => {
         providerRef: 'payos-link-sanitized-0001',
         checkoutUrl: 'https://pay.payos.vn/web/payos-link-sanitized-0001',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+        providerExpiresAt: new Date('2026-12-21T10:16:00.000Z'),
         createdAt: new Date('2026-12-21T10:00:00.000Z'),
         updatedAt: new Date('2026-12-21T10:00:00.000Z'),
       },
@@ -389,7 +393,9 @@ describe('POST /webhooks/payos', () => {
         providerRef: 'payos-link-sanitized-0001',
         checkoutUrl: 'https://pay.payos.vn/web/payos-link-sanitized-0001',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+        providerExpiresAt: new Date('2026-12-21T10:16:00.000Z'),
         createdAt: new Date('2026-12-21T10:00:00.000Z'),
         updatedAt: new Date('2026-12-21T10:00:00.000Z'),
       },

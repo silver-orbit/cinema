@@ -2,7 +2,7 @@ import { serverTime } from '@/lib/server-time';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, Film, MapPin, X } from 'lucide-react';
 import { z } from 'zod';
 import {
   createOrderSchema,
@@ -35,7 +35,7 @@ import { ErrorCode } from '@/api/generated/model';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import { wizardErrorMessage } from './order-wizard.errors';
 import { Container, headerOffset } from '@/components/layout/container';
-import { AgeBadge, isAgeRating } from '@/components/movie';
+import { AgeBadge, isAgeRating, MoviePoster } from '@/components/movie';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -680,21 +680,61 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   return (
     <main className={headerOffset}>
       <Container className="space-y-6 py-6 pb-24 md:pb-6">
-        <div>
+        <div className="space-y-3">
           <Link
             to={seatsPath(editMode)}
             className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" /> Change seats
           </Link>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl">{movie.title}</h1>
-            {isAgeRating(movie.ageRating) ? <AgeBadge rating={movie.ageRating} /> : null}
+          <div className="flex gap-4 rounded-xl border border-white/10 bg-surface p-4 sm:p-5">
+            <MoviePoster
+              src={movie.posterUrl}
+              alt={`${movie.title} poster`}
+              width={64}
+              height={96}
+              className="h-24 w-16 shrink-0 rounded-lg object-cover"
+            />
+            <div className="flex min-w-0 flex-col gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl">{movie.title}</h1>
+                {isAgeRating(movie.ageRating) ? <AgeBadge rating={movie.ageRating} /> : null}
+              </div>
+              <ul className="flex flex-col gap-1.5 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-5">
+                <li className="flex items-center gap-1.5">
+                  <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  {showtime!.cinema.name} · {showtime!.room.name}
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <Calendar className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  {formatDate(showtime!.startAt)}
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <Clock className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  {formatTime(showtime!.startAt)}
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <Film className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  {formatScreeningVersion(showtime!.version)}
+                </li>
+              </ul>
+              <div>
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+                  Seats ({effectiveCodes.length})
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {effectiveCodes.map((code) => (
+                    <span
+                      key={code}
+                      className="rounded-md border border-seat-selected bg-seat-selected px-2 py-0.5 text-xs font-medium text-seat-selected-foreground"
+                    >
+                      {code}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {showtime!.cinema.name} · {showtime!.room.name} · {formatDate(showtime!.startAt)}{' '}
-            {formatTime(showtime!.startAt)} · {formatScreeningVersion(showtime!.version)}
-          </p>
         </div>
 
         {newOrderClosed && !recovering && showtime!.isOnSale && (
@@ -850,23 +890,9 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-8">
             <section>
-              <h2 className="mb-2 font-medium">Seats</h2>
-              <div className="flex flex-wrap gap-1.5">
-                {effectiveCodes.map((code) => (
-                  <span
-                    key={code}
-                    className="rounded-md border border-seat-selected bg-seat-selected px-2 py-0.5 text-xs font-medium text-seat-selected-foreground"
-                  >
-                    {code}
-                  </span>
-                ))}
-              </div>
-            </section>
-
-            <section>
-              <h2 className="mb-1 font-medium">Concessions</h2>
+              <h2 className="mb-1 font-medium">Add concessions</h2>
               <p className="mb-3 text-xs text-subtle-foreground">
-                Optional — you can skip this step.
+                Optional. You can skip this step.
               </p>
               {portionsUsed >= MAX_ORDER_PORTIONS && (
                 <Alert className="mb-3">

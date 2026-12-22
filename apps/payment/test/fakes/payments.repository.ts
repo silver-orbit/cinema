@@ -79,6 +79,7 @@ export function createFakePaymentsRepository(
       }
       target.revision = String(Number(target.revision) + 1);
       target.status = params.status;
+      target.qr = null;
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);
     },
@@ -93,6 +94,7 @@ export function createFakePaymentsRepository(
       if (!row) return null;
       row.revision = String(Number(row.revision) + 1);
       row.status = status;
+      row.qr = null;
       return clonePayment(row);
     },
     async findById(id) {
@@ -156,6 +158,7 @@ export function createFakePaymentsRepository(
         providerOrderCode: input.providerOrderCode,
         providerRef: null,
         checkoutUrl: null,
+        qr: null,
         status: 'pending',
         expiresAt: new Date(input.expiresAt),
         providerExpiresAt: new Date(input.providerExpiresAt),
@@ -180,6 +183,8 @@ export function createFakePaymentsRepository(
 
       target.providerRef = params.providerRef;
       target.checkoutUrl = params.checkoutUrl;
+      if (params.checkoutUrl === null) target.qr = null;
+      else if (params.qr !== undefined) target.qr = params.qr;
       target.revision = String(Number(target.revision) + 1);
       target.status = params.status;
       target.updatedAt = new Date(params.updatedAt);
@@ -195,6 +200,8 @@ export function createFakePaymentsRepository(
         return null;
       }
 
+      target.checkoutUrl = null;
+      target.qr = null;
       target.revision = String(Number(target.revision) + 1);
       target.status = params.status;
       target.updatedAt = new Date(params.updatedAt);

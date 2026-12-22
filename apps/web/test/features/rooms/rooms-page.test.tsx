@@ -145,7 +145,7 @@ describe('RoomsPage', () => {
 
     renderPage();
 
-    expect(await screen.findByRole('heading', { name: 'Rooms — CTS Landmark 81' }));
+    expect(await screen.findByRole('heading', { name: 'Rooms · CTS Landmark 81' }));
     expect(screen.getByRole('link', { name: 'Back to cinema' })).toHaveAttribute(
       'href',
       `/admin/cinemas/${CINEMA_ID}`,

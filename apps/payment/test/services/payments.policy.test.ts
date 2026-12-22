@@ -18,6 +18,7 @@ const row: Payment = {
   providerRef: null,
   checkoutUrl: null,
   status: 'pending',
+  qr: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
   expiresAt: new Date(1000),
@@ -125,4 +126,37 @@ it('caps checkout at an earlier provider deadline and never rounds a deadline up
     expiresAt,
     providerExpiresAt: expiresAt,
   });
+});
+
+it('carries, keeps, and retires qr across writes', () => {
+  const qr = {
+    format: 'url' as const,
+    data: 'https://example.org/qr',
+    bankBin: null,
+    accountNumber: null,
+    accountName: null,
+    transferNote: null,
+  };
+  // A create-verified pending link carries the provider qr.
+  expect(reconcile(row, { ...link, qr }, 'create', false).write).toMatchObject({ qr });
+  // A lookup without qr keeps the stored payload (undefined).
+  expect(reconcile(row, link, 'lookup', false).write).toMatchObject({ qr: undefined });
+  // Nothing left to pay once paid.
+  expect(
+    reconcile(row, { ...link, state: 'paid', amountPaid: 120, amountRemaining: 0 }, 'lookup', false)
+      .write,
+  ).toMatchObject({ qr: null });
+  // Every branch that clears checkoutUrl retires the qr too.
+  expect(
+    reconcile(row, { ...link, state: 'expired', amountPaid: 0 }, 'lookup', false).write,
+  ).toMatchObject({ checkoutUrl: null, qr: null });
+  for (const state of ['in_progress', 'unknown', 'pending'] as const) {
+    const expired = state === 'pending';
+    const remote = { ...link, state, amountPaid: state === 'in_progress' ? 50 : 0 };
+    expect(reconcile(row, remote, 'lookup', expired).write).toMatchObject({
+      checkoutUrl: null,
+      qr: null,
+    });
+  }
+  expect(settled({ ...row, status: 'succeeded', checkoutUrl: link.checkoutUrl })?.qr).toBeNull();
 });

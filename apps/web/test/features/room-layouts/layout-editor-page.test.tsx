@@ -232,9 +232,7 @@ describe('LayoutEditorPage', () => {
     });
     renderPage();
 
-    expect(
-      await screen.findByText('Published v1 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v1. Save to create a new draft')).toBeInTheDocument();
     expect(cell('Row 1, column 1, STANDARD seat A1')).toBeInTheDocument();
     expect(cell('Row 1, column 2, STANDARD seat A2')).toBeInTheDocument();
   });
@@ -640,9 +638,7 @@ describe('LayoutEditorPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
 
     // The draft is gone and the room now points at the published v1.
-    expect(
-      await screen.findByText('Published v1 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v1. Save to create a new draft')).toBeInTheDocument();
     expect(cell('Row 1, column 2, STANDARD seat A2')).toBeInTheDocument();
   });
 
@@ -695,9 +691,7 @@ describe('LayoutEditorPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
 
     // v2, not the stale v1 the room pointed at before the reload.
-    expect(
-      await screen.findByText('Published v2 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v2. Save to create a new draft')).toBeInTheDocument();
   });
 
   it('keeps local edits and shows an alert when the reload fetch fails', async () => {
@@ -756,9 +750,7 @@ describe('LayoutEditorPage', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
 
-    expect(
-      await screen.findByText('Published v3 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v3. Save to create a new draft')).toBeInTheDocument();
   });
 
   it.each([roomPath, '/api/v1/admin/seat-types'])(

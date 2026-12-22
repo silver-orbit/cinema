@@ -1,9 +1,10 @@
 import { Clock, CreditCard, ExternalLink, Loader2, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { Link } from 'react-router';
-import type { CheckoutResponseData } from '@/api/generated/model';
+import type { CheckoutResponseData, OrderPaymentResponseDataQr } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { buildEditOrderPath, buildReselectSeatsPath } from './checkout.navigation';
+import { PaymentQrPanel } from './payment-qr-panel';
 import { formatRemainingDuration, type ActiveDeadline, type CheckoutPhase } from './checkout.state';
 
 type CheckoutActionsPanelProps = {
@@ -17,6 +18,14 @@ type CheckoutActionsPanelProps = {
   isMutating: boolean;
   isFetching: boolean;
   confirmLocked?: boolean;
+  /** Latest payment link from confirm/continue; shown as a QR panel when it carries one. */
+  paymentLink?: {
+    qr: NonNullable<OrderPaymentResponseDataQr>;
+    checkoutUrl: string;
+    expiresAt: string;
+  } | null;
+  /** Server-clock ms until the payment link's effective expiry, for the QR panel countdown. */
+  paymentLinkRemainingMs?: number;
   onConfirmOrContinue: () => void;
   onRequestCancel: () => void;
   onRefreshStatus: () => void;
@@ -32,6 +41,8 @@ export function CheckoutActionsPanel({
   isMutating,
   isFetching,
   confirmLocked = false,
+  paymentLink = null,
+  paymentLinkRemainingMs = 0,
   onConfirmOrContinue,
   onRequestCancel,
   onRefreshStatus,
@@ -68,7 +79,7 @@ export function CheckoutActionsPanel({
         <div className="rounded-xl border border-white/10 bg-panel/60 p-4 text-sm text-muted-foreground">
           {phase === 'paid' && (
             <p className="font-medium text-success">
-              Payment complete — seats and concessions are confirmed.
+              Payment complete. Seats and concessions are confirmed.
             </p>
           )}
           {phase === 'expired' && (
@@ -77,7 +88,7 @@ export function CheckoutActionsPanel({
               {formatTime(checkout.expiresAt)}.
             </p>
           )}
-          {phase === 'cancelled' && <p>Reservation cancelled — seats have been released.</p>}
+          {phase === 'cancelled' && <p>Reservation cancelled. Seats have been released.</p>}
         </div>
       )}
 
@@ -93,7 +104,7 @@ export function CheckoutActionsPanel({
           <Button
             type="button"
             size="lg"
-            className="w-full"
+            className="w-full normal-case tracking-normal"
             disabled={isMutating || zeroTotalBlocked || confirmLocked}
             aria-busy={isConfirming || undefined}
             onClick={onConfirmOrContinue}
@@ -104,12 +115,12 @@ export function CheckoutActionsPanel({
               <CreditCard className="size-4" aria-hidden="true" />
             )}
             {isConfirming
-              ? 'Opening PayOS…'
+              ? 'Opening payment…'
               : confirmLocked
                 ? isFetching
                   ? 'Reloading updated bill…'
                   : 'Reload bill to continue'
-                : 'Confirm & pay with PayOS'}
+                : 'Confirm & pay'}
           </Button>
 
           {zeroTotalBlocked && (
@@ -147,28 +158,38 @@ export function CheckoutActionsPanel({
           </Button>
 
           <p className="text-xs leading-5 text-muted-foreground">
-            Confirming locks your seats and concessions and lets you open PayOS for up to 5 minutes.
+            Confirming locks your seats and concessions and lets you open the payment page for up to
+            5 minutes.
           </p>
         </div>
       )}
 
       {phase === 'pending_payment_active' && (
         <div className="flex flex-col gap-3">
-          <Button
-            type="button"
-            size="lg"
-            className="w-full"
-            disabled={isMutating}
-            aria-busy={isConfirming || undefined}
-            onClick={onConfirmOrContinue}
-          >
-            {isConfirming ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <ExternalLink className="size-4" aria-hidden="true" />
-            )}
-            {isConfirming ? 'Opening PayOS…' : 'Continue to PayOS'}
-          </Button>
+          {paymentLink && (
+            <PaymentQrPanel
+              qr={paymentLink.qr}
+              checkoutUrl={paymentLink.checkoutUrl}
+              remainingMs={paymentLinkRemainingMs}
+            />
+          )}
+          {!paymentLink && (
+            <Button
+              type="button"
+              size="lg"
+              className="w-full normal-case tracking-normal"
+              disabled={isMutating}
+              aria-busy={isConfirming || undefined}
+              onClick={onConfirmOrContinue}
+            >
+              {isConfirming ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ExternalLink className="size-4" aria-hidden="true" />
+              )}
+              {isConfirming ? 'Opening payment…' : 'Continue to payment'}
+            </Button>
+          )}
 
           <Button
             type="button"
@@ -186,7 +207,7 @@ export function CheckoutActionsPanel({
 
           <p className="text-xs leading-5 text-muted-foreground">
             Seats and concessions are locked while payment is in progress. Continuing reuses your
-            existing PayOS link without extending the deadline.
+            existing payment link without extending the deadline.
           </p>
         </div>
       )}

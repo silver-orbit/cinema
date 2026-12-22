@@ -15,8 +15,10 @@ import {
 export class PaymentClient implements OrderPayments {
   private readonly signToken: ReturnType<typeof createServiceTokenSigner>;
   private readonly call: ServiceClient;
+  private readonly qrEnabled: boolean;
 
   constructor(config: PaymentConfig) {
+    this.qrEnabled = config.qrEnabled;
     this.signToken = createServiceTokenSigner(
       SERVICE_NAME,
       importServicePrivateKey(config.servicePrivateKey),
@@ -55,6 +57,7 @@ export class PaymentClient implements OrderPayments {
         ...(payment.checkoutExpiresAt
           ? { checkoutExpiresAt: new Date(payment.checkoutExpiresAt) }
           : {}),
+        qr: this.qrEnabled ? (payment.qr ?? null) : null,
       };
     } catch (error) {
       if (error instanceof ServiceCallException) {

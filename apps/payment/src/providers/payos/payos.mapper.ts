@@ -89,6 +89,12 @@ const createLinkDataSchema = z.object({
   paymentLinkId: z.string().min(1),
   ...linkFields,
   checkoutUrl: z.url({ protocol: /^https?$/ }),
+  // VietQR payload + bank fields; absent must not fail the link.
+  qrCode: z.string().nullish(),
+  bin: z.string().nullish(),
+  accountNumber: z.string().nullish(),
+  accountName: z.string().nullish(),
+  description: z.string().nullish(),
 });
 
 const getLinkDataSchema = z.object({
@@ -107,6 +113,17 @@ export function mapLink(
     throw new GatewayError('unavailable', 'Incomplete payment link data from PayOS');
   const data = parsed.data;
   const providerRef = 'id' in data ? data.id : data.paymentLinkId;
+  const qr =
+    method === 'POST' && 'qrCode' in data && data.qrCode
+      ? {
+          format: 'vietqr' as const,
+          data: data.qrCode,
+          bankBin: data.bin ?? null,
+          accountNumber: data.accountNumber ?? null,
+          accountName: data.accountName ?? null,
+          transferNote: data.description ?? null,
+        }
+      : undefined;
   return {
     providerRef,
     reference: String(data.orderCode),
@@ -115,6 +132,7 @@ export function mapLink(
     checkoutUrl: data.checkoutUrl ?? checkoutBaseUrl + '/' + encodeURIComponent(providerRef),
     amountPaid: data.amountPaid ?? undefined,
     amountRemaining: data.amountRemaining ?? undefined,
+    qr,
   };
 }
 

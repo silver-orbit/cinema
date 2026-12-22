@@ -56,6 +56,7 @@ export class MockAdapter implements PaymentGateway {
     amount: number,
     state: GatewayLink['state'],
   ): GatewayLink {
+    const checkoutUrl = new URL('/api/v1/mock/payments/' + id, this.baseUrl).href;
     return {
       reference,
       providerRef: id,
@@ -63,7 +64,7 @@ export class MockAdapter implements PaymentGateway {
       state,
       amountPaid: state === 'paid' ? amount : 0,
       amountRemaining: state === 'paid' ? 0 : amount,
-      checkoutUrl: new URL('/api/v1/mock/payments/' + id, this.baseUrl).href,
+      checkoutUrl,
     };
   }
 }

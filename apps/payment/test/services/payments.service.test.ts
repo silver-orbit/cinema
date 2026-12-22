@@ -73,7 +73,33 @@ describe('PaymentsService', () => {
       providerRef: `fake_${repository.payments[0]?.providerOrderCode}`,
       checkoutUrl: first.checkoutUrl,
       status: 'pending',
+      qr: null,
     });
+  });
+
+  it('returns the stored qr when reusing an active payment link', async () => {
+    const repository = createFakePaymentsRepository();
+    const gateway = new FakeGateway();
+    const qr = {
+      format: 'url' as const,
+      data: 'https://example.org/qr-page',
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    };
+    const originalCreate = gateway.createLink.bind(gateway);
+    gateway.createLink = async (input) => ({ ...(await originalCreate(input)), qr });
+    const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+    const orderId = randomUUID();
+    const expiresAt = '2026-12-17T03:15:00.000Z';
+
+    const first = await service.createCheckout({ orderId, amount: 150_000, expiresAt });
+    const second = await service.createCheckout({ orderId, amount: 150_000, expiresAt });
+
+    expect(first.qr).toEqual(qr);
+    // The reuse path serves the stored qr without another provider call.
+    expect(second.qr).toEqual(qr);
   });
 
   it('does not issue a link after waiting for a slow gateway', async () => {
@@ -280,6 +306,7 @@ describe('PaymentsService', () => {
       paymentId: repository.payments[0]?.id,
       status: 'pending',
       checkoutUrl: `https://example.org/remote_${stableCode}`,
+      qr: null,
     });
   });
 
@@ -296,6 +323,7 @@ describe('PaymentsService', () => {
         providerRef: null,
         checkoutUrl: null,
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T03:15:00.000Z'),
         providerExpiresAt: new Date('2026-12-17T03:15:00.000Z'),
         createdAt: new Date('2026-12-17T02:58:00.000Z'),
@@ -408,6 +436,7 @@ describe('PaymentsService', () => {
         providerRef: 'remote_saved_ref',
         checkoutUrl: 'https://example.org/remote_saved_ref',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
         providerExpiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -455,6 +484,7 @@ describe('PaymentsService', () => {
         providerRef: 'remote_old_1',
         checkoutUrl: 'https://example.org/remote_old_1',
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T03:05:00.000Z'),
         providerExpiresAt: new Date('2026-12-17T03:05:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -583,6 +613,7 @@ describe('PaymentsService', () => {
           providerRef: 'remote_paid_1',
           checkoutUrl: 'https://example.org/remote_paid_1',
           status: 'pending',
+          qr: null,
           expiresAt: new Date('2026-12-17T02:55:00.000Z'),
           providerExpiresAt: new Date('2026-12-17T02:55:00.000Z'),
           createdAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -664,6 +695,7 @@ describe('PaymentsService', () => {
         providerRef: null,
         checkoutUrl: null,
         status: 'pending',
+        qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
         providerExpiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
@@ -713,5 +745,43 @@ describe('PaymentsService', () => {
         expiresAt: '2026-12-17T03:15:00.000Z',
       }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('returns qr as null once the payment has settled', async () => {
+    const orderId = randomUUID();
+    const repository = createFakePaymentsRepository([
+      {
+        id: randomUUID(),
+        orderId,
+        amount: 150_000,
+        provider: 'mock',
+        providerOrderCode: referenceFor(orderId, 0),
+        providerRef: 'remote_settled',
+        checkoutUrl: 'https://example.org/settled',
+        status: 'succeeded',
+        qr: {
+          format: 'url' as const,
+          data: 'https://example.org/qr',
+          bankBin: null,
+          accountNumber: null,
+          accountName: null,
+          transferNote: null,
+        },
+        expiresAt: new Date('2026-12-17T03:20:00.000Z'),
+        providerExpiresAt: new Date('2026-12-17T03:20:00.000Z'),
+        createdAt: new Date('2026-12-17T03:00:00.000Z'),
+        updatedAt: new Date('2026-12-17T03:00:00.000Z'),
+      },
+    ]);
+    const service = new PaymentsService(repository, new FakeGateway(), TEST_LOGGER);
+
+    const result = await service.createCheckout({
+      orderId,
+      amount: 150_000,
+      expiresAt: '2026-12-17T03:15:00.000Z',
+    });
+
+    expect(result.status).toBe('succeeded');
+    expect(result.qr).toBeNull();
   });
 });

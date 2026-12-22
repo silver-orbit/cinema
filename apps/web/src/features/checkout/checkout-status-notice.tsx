@@ -47,7 +47,7 @@ export function CheckoutStatusNotice({
       return (
         <Alert variant="info">
           <RefreshCw aria-hidden="true" />
-          <AlertTitle>Payment confirmed — preparing your tickets</AlertTitle>
+          <AlertTitle>Payment confirmed. Preparing your tickets</AlertTitle>
           <AlertDescription className="text-soft-foreground">
             <p>
               Your payment was verified by our server. Tickets for booking code{' '}
@@ -124,7 +124,7 @@ export function CheckoutStatusNotice({
         <AlertTitle>Checking payment status</AlertTitle>
         <AlertDescription>
           {payosHint === 'return'
-            ? 'We received your return from PayOS and are still waiting for server verification. '
+            ? 'We received your return from the payment page and are still waiting for server verification. '
             : 'Checkout has closed. '}
           We are reconciling any payment already submitted until {formatTime(checkout.expiresAt)}.
           Do not start a new payment while verification is in progress.
@@ -137,10 +137,10 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="info">
         <Info aria-hidden="true" />
-        <AlertTitle>Returned from PayOS — awaiting server confirmation</AlertTitle>
+        <AlertTitle>Returned from the payment page</AlertTitle>
         <AlertDescription>
           Your payment has not been confirmed by our server yet. Wait a moment or click Refresh
-          status to check again, or continue to PayOS if you have not finished paying.
+          status to check again, or return to the payment page if you have not finished paying.
         </AlertDescription>
       </Alert>
     );
@@ -150,10 +150,10 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="warning">
         <AlertCircle aria-hidden="true" />
-        <AlertTitle>Payment was not completed on PayOS</AlertTitle>
+        <AlertTitle>Payment was not completed on the payment page</AlertTitle>
         <AlertDescription>
-          Your order is still locked while awaiting payment. You can continue to PayOS before
-          checkout closes, or refresh to check the latest server status.
+          Your order is still locked while awaiting payment. You can continue to the payment page
+          before checkout closes, or refresh to check the latest server status.
         </AlertDescription>
       </Alert>
     );
@@ -165,8 +165,7 @@ export function CheckoutStatusNotice({
         <Info aria-hidden="true" />
         <AlertTitle>Server status loaded</AlertTitle>
         <AlertDescription>
-          This order has not been paid yet. Review your bill and confirm when ready to continue to
-          PayOS.
+          This order has not been paid yet. Review your bill and confirm when ready to pay.
         </AlertDescription>
       </Alert>
     );

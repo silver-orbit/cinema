@@ -166,6 +166,115 @@ describe('payments PostgreSQL integration', () => {
     expect(persisted?.providerRef).toBe(`fake_${referenceFor(timeoutOrderId, 0)}`);
   });
 
+  it('keeps the stored qr when a later attachProviderLink provides none', async () => {
+    const repository = new PaymentsRepository(db);
+    const orderId = randomUUID();
+    const qr = {
+      format: 'vietqr' as const,
+      data: '0002010102123857EMV',
+      bankBin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      transferNote: 'DH7890123',
+    };
+
+    const { payment } = await repository.createOrFindActive({
+      expectedAttempts: 0,
+      orderId,
+      amount: 150_000,
+      provider: 'mock',
+      providerOrderCode: referenceFor(orderId, 0),
+      expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
+    });
+
+    const attached = await repository.attachProviderLink({
+      id: payment.id,
+      revision: payment.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/first_url',
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(attached?.qr).toEqual(qr);
+
+    // A lookup-path attach without qr must not wipe the stored payload.
+    const reattached = await repository.attachProviderLink({
+      id: payment.id,
+      revision: attached!.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/lookup_url',
+      status: 'pending',
+      updatedAt: new Date(),
+    });
+    expect(reattached?.checkoutUrl).toBe('https://example.org/lookup_url');
+    expect(reattached?.qr).toEqual(qr);
+  });
+
+  it('clears the stored qr when the link is cleared or the status changes', async () => {
+    const repository = new PaymentsRepository(db);
+    const orderId = randomUUID();
+    const qr = {
+      format: 'url' as const,
+      data: 'https://example.org/qr',
+      bankBin: null,
+      accountNumber: null,
+      accountName: null,
+      transferNote: null,
+    };
+
+    const { payment } = await repository.createOrFindActive({
+      expectedAttempts: 0,
+      orderId,
+      amount: 150_000,
+      provider: 'mock',
+      providerOrderCode: referenceFor(orderId, 0),
+      expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
+    });
+    const withQr = await repository.attachProviderLink({
+      id: payment.id,
+      revision: payment.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/first_url',
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(withQr?.qr).toEqual(qr);
+
+    const cleared = await repository.attachProviderLink({
+      id: payment.id,
+      revision: withQr!.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: null,
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(cleared?.qr).toBeNull();
+
+    const relinked = await repository.attachProviderLink({
+      id: payment.id,
+      revision: cleared!.revision,
+      providerRef: 'remote_ref_qr',
+      checkoutUrl: 'https://example.org/second_url',
+      status: 'pending',
+      updatedAt: new Date(),
+      qr,
+    });
+    expect(relinked?.qr).toEqual(qr);
+    const settled = await repository.updateStatus({
+      id: payment.id,
+      revision: relinked!.revision,
+      status: 'failed',
+      updatedAt: new Date(),
+    });
+    expect(settled?.qr).toBeNull();
+    expect(settled?.checkoutUrl).toBeNull();
+  });
+
   it('retains a verified late settlement when another lookup records an uncertain result first', async () => {
     const repository = new PaymentsRepository(db);
     const gateway = new FakeGateway();
@@ -297,6 +406,7 @@ describe('payments PostgreSQL integration', () => {
       paymentId: payment.id,
       status: 'succeeded',
       checkoutUrl: 'https://example.org/final_paid_url',
+      qr: null,
     });
 
     releaseLookupA.resolve();
@@ -306,6 +416,7 @@ describe('payments PostgreSQL integration', () => {
       paymentId: payment.id,
       status: 'succeeded',
       checkoutUrl: 'https://example.org/final_paid_url',
+      qr: null,
     });
 
     const persisted = await repository.findById(payment.id);
@@ -506,6 +617,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
         provider: 'payos',
         providerOrderCode: String(orderCode),
         expiresAt: new Date(futureIso(15)),
+        providerExpiresAt: new Date(futureIso(15)),
       });
       await repoA.attachProviderLink({
         id: payment.id,
@@ -587,6 +699,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
       provider: 'payos',
       providerOrderCode: String(orderCode),
       expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
     });
     await paymentsRepo.attachProviderLink({
       id: payment.id,
@@ -655,6 +768,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
       provider: 'payos',
       providerOrderCode: String(firstAttemptCode),
       expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
     });
     await paymentsRepo.updateStatus({
       id: firstAttempt.payment.id,
@@ -669,6 +783,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
       provider: 'payos',
       providerOrderCode: String(secondAttemptCode),
       expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
     });
 
     const lateOnExpired = await eventsService.handleVerifiedWebhook(
@@ -697,6 +812,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
       provider: 'payos',
       providerOrderCode: String(mismatchOrderCode),
       expiresAt: new Date(futureIso(15)),
+      providerExpiresAt: new Date(futureIso(15)),
     });
 
     const partial = await eventsService.handleVerifiedWebhook(
@@ -846,6 +962,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
       expiresAt,
     });
     expect(recoveredCheckout).toEqual({
+      qr: null,
       paymentId: pendingRow!.id,
       status: 'succeeded',
       checkoutUrl: 'https://pay.payos.vn/web/payos-link-timeout-pg',

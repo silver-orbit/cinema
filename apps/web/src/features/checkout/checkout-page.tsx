@@ -11,6 +11,7 @@ import {
   useGetOrderCheckout,
 } from '@/api/generated/endpoints/orders/orders';
 import { ErrorCode } from '@/api/generated/model';
+import type { OrderPaymentResponseDataQr } from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -114,6 +115,11 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
 
   const [localNow, setLocalNow] = useState(() => Date.now());
   const nowMs = serverTime(query, localNow);
+  const [paymentLink, setPaymentLink] = useState<{
+    qr: NonNullable<OrderPaymentResponseDataQr>;
+    checkoutUrl: string;
+    expiresAt: string;
+  } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -195,12 +201,13 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     };
   }, [checkoutStatus, refetchOrder]);
 
-  // Gently poll server status while reconciling or right after returning from PayOS.
+  // Gently poll server status while reconciling, after returning from the payment
+  // page, or while the QR panel waits for the payment to arrive.
   const isFetching = query.isFetching;
   useEffect(() => {
     const shouldPoll =
       phase === 'pending_payment_reconciling' ||
-      (phase === 'pending_payment_active' && payosHint === 'return');
+      (phase === 'pending_payment_active' && (payosHint === 'return' || paymentLink !== null));
     if (!shouldPoll) return;
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible' || isFetching) return;
@@ -208,7 +215,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       void refetchOrder();
     }, RECONCILE_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [phase, payosHint, isFetching, refetchOrder]);
+  }, [phase, payosHint, paymentLink, isFetching, refetchOrder]);
 
   // Drop the remembered order once the server reports a terminal state for it.
   useEffect(() => {
@@ -216,6 +223,9 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       forgetPaymentOrder(orderId);
     }
   }, [phase, orderId]);
+
+  // The QR panel belongs to the live payment link only.
+  const activePaymentLink = phase === 'pending_payment_active' ? paymentLink : null;
 
   // Poll for issued tickets after payment, capped so it cannot run forever.
   useEffect(() => {
@@ -295,6 +305,19 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       }
       // Remembered so the PayOS return/cancel landing can find this order again.
       rememberPaymentOrder(orderId);
+      if (response.data.qr) {
+        setPaymentLink({
+          qr: response.data.qr,
+          checkoutUrl: response.data.checkoutUrl,
+          expiresAt: new Date(
+            Math.min(
+              Date.parse(checkoutExpiresAt ?? paymentExpiresAt),
+              Date.parse(paymentExpiresAt),
+            ),
+          ).toISOString(),
+        });
+        return;
+      }
       const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
       if (!redirected) {
         setActionError('Received an invalid payment link from the server. Please try again.');
@@ -530,6 +553,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
           isMutating={isMutating}
           isFetching={query.isFetching}
           confirmLocked={isConfirmLocked}
+          paymentLink={activePaymentLink}
+          paymentLinkRemainingMs={
+            activePaymentLink ? Date.parse(activePaymentLink.expiresAt) - nowMs : 0
+          }
           onConfirmOrContinue={() => void handleConfirmOrContinuePayment()}
           onRequestCancel={() => setCancelOpen(true)}
           onRefreshStatus={() => {

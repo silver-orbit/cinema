@@ -531,8 +531,8 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                       className={seatTypeClasses(code)}
                       label={
                         prices.has(code)
-                          ? `${code} — ${formatCurrency(prices.get(code)!)}`
-                          : `${code} — not for sale`
+                          ? `${code} · ${formatCurrency(prices.get(code)!)}`
+                          : `${code} · not for sale`
                       }
                     />
                   ))}

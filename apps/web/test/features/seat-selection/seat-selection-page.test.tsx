@@ -162,7 +162,7 @@ const seatButton = (code: string) =>
 async function renderLoaded(url?: string, extra?: React.ReactElement | null) {
   const utils = renderPage(url, extra);
   await screen.findByRole('grid', { name: 'Seat map' });
-  await screen.findByText(/STANDARD — 90.000 ₫/);
+  await screen.findByText(/STANDARD · 90.000 ₫/);
   return utils;
 }
 
@@ -185,7 +185,7 @@ describe('SeatSelectionPage', () => {
       screen.getByText(/2D · IMAX · English audio · Vietnamese subtitles/),
     ).toBeInTheDocument();
     expect(screen.getByText('Screen')).toBeInTheDocument();
-    expect(screen.getByText(/COUPLE — 200.000 ₫/)).toBeInTheDocument();
+    expect(screen.getByText(/COUPLE · 200.000 ₫/)).toBeInTheDocument();
     expect(screen.getByText(/Available 11 \/ 14/)).toBeInTheDocument();
   });
 
@@ -398,7 +398,7 @@ describe('SeatSelectionPage', () => {
     );
     const { router } = renderPage();
     await screen.findByRole('grid', { name: 'Seat map' });
-    await screen.findByText(/STANDARD — 90.000 ₫/);
+    await screen.findByText(/STANDARD · 90.000 ₫/);
     fireEvent.click(seatButton('A1'));
     await screen.findByText('STANDARD × 1');
     await act(async () => {
