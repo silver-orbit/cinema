@@ -256,6 +256,101 @@
                       "template",
                       "data"
                     ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "booking-ticket"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "bookingCode": {
+                            "type": "string",
+                            "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
+                          },
+                          "screening": {
+                            "type": "object",
+                            "properties": {
+                              "movieTitle": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "cinemaName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "roomName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "movieTitle",
+                              "cinemaName",
+                              "roomName",
+                              "startsAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "tickets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "seatLabel": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ticketCode": {
+                                  "type": "string",
+                                  "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                                },
+                                "qrPayload": {
+                                  "type": "string",
+                                  "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                                }
+                              },
+                              "required": [
+                                "seatLabel",
+                                "ticketCode"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "minItems": 1,
+                            "maxItems": 8
+                          }
+                        },
+                        "required": [
+                          "bookingCode",
+                          "screening",
+                          "tickets"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ]
                   }
                 ]
               }

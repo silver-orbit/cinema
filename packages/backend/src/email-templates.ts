@@ -1,6 +1,14 @@
 import { z } from 'zod';
+import { bookingTicketEmailSchema, type BookingTicketEmail } from './booking-emails';
 
-export const EMAIL_TEMPLATES = ['email-verification', 'password-reset', 'email-change'] as const;
+export const OTP_EMAIL_TEMPLATES = [
+  'email-verification',
+  'password-reset',
+  'email-change',
+] as const;
+export type OtpEmailTemplate = (typeof OTP_EMAIL_TEMPLATES)[number];
+
+export const EMAIL_TEMPLATES = [...OTP_EMAIL_TEMPLATES, 'booking-ticket'] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
 export const otpTemplateDataSchema = z.object({
@@ -18,6 +26,7 @@ export type EmailTemplateDataMap = {
   'email-verification': z.infer<typeof emailVerificationDataSchema>;
   'password-reset': z.infer<typeof passwordResetDataSchema>;
   'email-change': z.infer<typeof emailChangeDataSchema>;
+  'booking-ticket': BookingTicketEmail;
 };
 
 export type EmailTemplateData<T extends EmailTemplate = EmailTemplate> = EmailTemplateDataMap[T];
@@ -46,6 +55,11 @@ export const sendEmailBodySchema = z.discriminatedUnion('template', [
     ...baseEmailFields,
     template: z.literal('email-change'),
     data: emailChangeDataSchema,
+  }),
+  z.object({
+    ...baseEmailFields,
+    template: z.literal('booking-ticket'),
+    data: bookingTicketEmailSchema,
   }),
 ]);
 export type SendEmailBody = z.infer<typeof sendEmailBodySchema>;

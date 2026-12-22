@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { redactOutboxPayload } from '@/model/emails.model';
+import { redactOutboxPayload, type OutboxMessage } from '@/model/emails.model';
 import {
   isEmailExpired,
   MAX_SEND_ATTEMPTS,
   nextSendLease,
   planFailureOutcome,
+  prepareDelivery,
   RETRY_BACKOFF_MINUTES,
   SEND_LEASE_MS,
 } from '@/services/emails.policy';
@@ -73,5 +74,69 @@ describe('redactOutboxPayload', () => {
     });
     expect(redacted).not.toHaveProperty('code');
     expect(original.code).toBe('987654');
+  });
+
+  it('strips ticketCode and qrPayload from booking-ticket payloads without mutating the original', () => {
+    const original = {
+      bookingCode: 'BK-01',
+      tickets: [
+        { seatLabel: 'A1', ticketCode: 'TCK-1', qrPayload: 'SECRET-QR-1' },
+        { seatLabel: 'A2', ticketCode: 'TCK-2', qrPayload: 'SECRET-QR-2' },
+      ],
+    };
+
+    const redacted = redactOutboxPayload(original);
+
+    expect(redacted).toEqual({
+      bookingCode: 'BK-01',
+      tickets: [{ seatLabel: 'A1' }, { seatLabel: 'A2' }],
+    });
+    expect(original.tickets[0]!.ticketCode).toBe('TCK-1');
+    expect(original.tickets[0]!.qrPayload).toBe('SECRET-QR-1');
+  });
+});
+
+describe('prepareDelivery (booking-ticket)', () => {
+  const baseMessage: OutboxMessage = {
+    id: 'msg-1',
+    idempotencyKey: 'ticket-1',
+    type: 'booking-ticket',
+    recipient: 'user@cinema.local',
+    payload: {
+      bookingCode: 'BK-01',
+      screening: {
+        movieTitle: 'Interstellar',
+        cinemaName: 'Cinema Q1',
+        roomName: 'Room 1',
+        startsAt: '2026-12-25T12:00:00.000Z',
+      },
+      tickets: [{ seatLabel: 'C4', ticketCode: 'TCK-C4', qrPayload: 'QR-C4' }],
+    },
+    status: 'pending',
+    attempts: 0,
+    lastError: null,
+    availableAt: new Date('2026-12-08T12:00:00.000Z'),
+    sentAt: null,
+    createdAt: new Date('2026-12-08T12:00:00.000Z'),
+    updatedAt: new Date('2026-12-08T12:00:00.000Z'),
+  };
+
+  it('returns ready for valid booking-ticket payloads even hours after createdAt', () => {
+    const later = new Date('2026-12-09T12:00:00.000Z');
+    const result = prepareDelivery(baseMessage, later);
+
+    expect(result).toEqual({
+      kind: 'ready',
+      template: 'booking-ticket',
+      data: baseMessage.payload,
+    });
+  });
+
+  it('returns invalid when bookingCode or tickets are missing', () => {
+    const result = prepareDelivery(
+      { ...baseMessage, payload: { bookingCode: 'BK-01' } },
+      new Date(),
+    );
+    expect(result).toEqual({ kind: 'invalid' });
   });
 });
