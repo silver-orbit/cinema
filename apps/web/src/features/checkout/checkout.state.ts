@@ -181,7 +181,8 @@ export function getCheckoutHeading(phase: CheckoutPhase): { title: string; subti
     case 'pending_payment_active':
       return {
         title: 'Complete your payment',
-        subtitle: 'Your order is locked for payment. Continue to the payment page before checkout closes.',
+        subtitle:
+          'Your order is locked for payment. Continue to the payment page before checkout closes.',
       };
     case 'pending_payment_reconciling':
       return {

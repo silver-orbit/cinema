@@ -1308,5 +1308,7 @@ describe('CheckoutPage', () => {
       await vi.advanceTimersByTimeAsync(3_500);
     });
     expect(await screen.findByText('This QR has expired')).toBeInTheDocument();
+    expect(screen.queryByAltText('Payment QR code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open payment page' })).not.toBeInTheDocument();
   });
 });

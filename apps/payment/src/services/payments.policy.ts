@@ -13,9 +13,7 @@ type Write =
     }
   | { kind: 'status'; status: 'failed' | 'expired' };
 type Outcome =
-  | { kind: 'return'; url: string }
-  | { kind: 'next' }
-  | { kind: 'error'; reason: Failure };
+  { kind: 'return'; url: string } | { kind: 'next' } | { kind: 'error'; reason: Failure };
 export type Decision = { write?: Write; outcome: Outcome };
 export type Failure =
   | 'order_code_mismatch'
