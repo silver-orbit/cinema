@@ -153,7 +153,7 @@ function CinemaFormDialogContent({
                   </FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="CTS Landmark 81"
+                      placeholder="CVA Landmark 81"
                       disabled={pending}
                       aria-required="true"
                       {...field}

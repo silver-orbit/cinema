@@ -1,3 +1,4 @@
+import { serverTime } from '@/lib/server-time';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
@@ -8,7 +9,8 @@ import {
   useGetPublicShowtimePrices,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import { useGetOrderCheckout } from '@/api/generated/endpoints/orders/orders';
-import { checkoutTime, orderEditable } from '@/features/checkout/checkout.state';
+import { useOrderCreationClosed } from '@/features/showtimes/use-order-creation-closed';
+import { orderEditable } from '@/features/checkout/checkout.state';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
@@ -69,6 +71,8 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     query: { enabled: Boolean(id), retry: false },
   });
   const showtime = showtimeQuery.data?.data;
+  const creationClosed = useOrderCreationClosed(showtimeQuery);
+  const newOrderClosed = !editMode && creationClosed;
 
   const orderIdValid = orderId === null || z.uuid().safeParse(orderId).success;
   const orderQuery = useGetOrderCheckout(orderId ?? '', {
@@ -80,7 +84,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     },
   });
   const order = orderQuery.data?.data;
-  const editable = editMode && orderEditable(order, id, checkoutTime(orderQuery));
+  const editable = editMode && orderEditable(order, id, serverTime(orderQuery));
   const ownSeatIds = useMemo(() => {
     if (!editable || !order) return EMPTY_SET;
     return new Set(order.items.filter((i) => i.kind === 'seat').map((i) => i.seatId));
@@ -101,7 +105,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
       refetchOnWindowFocus: 'always',
       refetchInterval: (query) => {
         const data = query.state.data?.data;
-        if (!data || !showtime?.isOnSale || pricesFailed) return false;
+        if (!data || !showtime?.isOnSale || newOrderClosed || pricesFailed) return false;
         if (editMode && !editable) return false;
         return 15_000;
       },
@@ -110,7 +114,11 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   const seats = seatsQuery.data?.data;
 
   const readOnly =
-    !showtime?.isOnSale || pricesFailed || seatsQuery.isError || (editMode && !editable);
+    !showtime?.isOnSale ||
+    newOrderClosed ||
+    pricesFailed ||
+    seatsQuery.isError ||
+    (editMode && !editable);
 
   // selection === null until the initial source is known (own seats in edit
   // mode, restored draft otherwise). Set during render — one-time only.
@@ -131,7 +139,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
 
   const [maxHint, setMaxHint] = useState(false);
   const [lostNotice, setLostNotice] = useState<string[]>([]);
-  const [now] = useState(() => Date.now());
+  const now = serverTime(showtimeQuery);
 
   const effective = useMemo(
     () => effectiveSelection(selection ?? EMPTY_SET, seats?.seats ?? [], prices, ownSeatIds),
@@ -401,6 +409,11 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
           </Alert>
         )}
 
+        {newOrderClosed && showtime!.isOnSale && (
+          <Alert>
+            <AlertDescription>Online booking has closed for this showtime.</AlertDescription>
+          </Alert>
+        )}
         {!showtime!.isOnSale && (
           <Alert>
             <AlertDescription>
@@ -518,8 +531,8 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                       className={seatTypeClasses(code)}
                       label={
                         prices.has(code)
-                          ? `${code} — ${formatCurrency(prices.get(code)!)}`
-                          : `${code} — not for sale`
+                          ? `${code} · ${formatCurrency(prices.get(code)!)}`
+                          : `${code} · not for sale`
                       }
                     />
                   ))}

@@ -1,3 +1,4 @@
+import { verifyCallback } from '@/modules/orders';
 import type { createAppModule } from '@/app.module';
 import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
 import { mountRoutes } from '@/common/http';
@@ -39,6 +40,11 @@ export function createApp(
   // Counted before the body is decompressed and parsed, so rejected bodies use up the budget too.
   app.use(API_PREFIX, createRateLimit({ limit: config.app.rateLimitPerMinute }));
   app.use(compression());
+  app.post(
+    API_PREFIX + '/internal/payment-events',
+    express.raw({ type: 'application/json', limit: '8kb', inflate: false }),
+    verifyCallback(config.callback),
+  );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

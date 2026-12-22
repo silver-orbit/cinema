@@ -64,11 +64,11 @@ export interface SchedulePricing {
     screening: ScreeningPriceInput,
     seats: readonly ScheduleSeatType[],
   ): Promise<ScreeningPrice[]>;
-  covers(
+  coversMany(
     trx: Knex.Transaction,
-    screening: ScreeningPriceInput,
-    seats: readonly ScheduleSeatType[] | (() => Promise<readonly ScheduleSeatType[]>),
-  ): Promise<boolean>;
+    screenings: (ScreeningPriceInput & { id: string; layoutId: string })[],
+    readSeats: () => Promise<Map<string, ScheduleSeatType[]>>,
+  ): Promise<Set<string>>;
 }
 
 /**
@@ -87,5 +87,5 @@ export type ShowtimeBookingClaims = { activeHolds: number; activeOrders: number 
 
 /** Read live order claims after acquiring the screening lock. Pending bills count as holds. */
 export interface ShowtimeBookings {
-  claims(trx: Knex.Transaction, showtimeId: string): Promise<ShowtimeBookingClaims>;
+  claimsMany(trx: Knex.Transaction, ids: string[]): Promise<Map<string, ShowtimeBookingClaims>>;
 }

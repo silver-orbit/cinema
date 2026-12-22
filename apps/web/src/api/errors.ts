@@ -112,7 +112,7 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.SHOWTIMEINVALID_STATUS]:
     'That action is not allowed while the screening has this status.',
   [ErrorCode.SHOWTIMESALES_LOCKED]:
-    'Sales already opened — the opening time can no longer be changed.',
+    'Sales already opened. The opening time can no longer be changed.',
   [ErrorCode.SHOWTIMEALREADY_STARTED]:
     'The screening has already started and can no longer be cancelled.',
   [ErrorCode.SHOWTIMEHAS_BOOKINGS]:
@@ -147,15 +147,16 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERINVALID_STATUS]:
     'This order can no longer be changed or paid in its current status. Reloading your bill.',
   [ErrorCode.ORDERPRICE_CHANGED]:
-    'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+    'Prices changed since this bill was created. We reloaded your updated bill. Please review the new total before paying.',
   [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
-  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'This payment link has expired. Reloading your order status.',
+  [ErrorCode.ORDERPAYMENT_EXPIRED]: 'Checkout has closed. Reloading your order status.',
   [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
   [ErrorCode.ORDERINVALID_SEAT]:
     'One or more selected seats are no longer valid for this screening.',
   [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
     'One or more selected concessions are no longer available.',
-  [ErrorCode.ORDERINVALID_TOTAL]: 'Orders with a 0 ₫ total cannot proceed to online payment.',
+  [ErrorCode.ORDERINVALID_TOTAL]:
+    'Check your bill. Online payment requires a total between 1 and 10,000,000 VND.',
   'PAYMENT.AMOUNT_MISMATCH':
     'The order total changed before payment could start. Reloading your latest bill.',
   'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',

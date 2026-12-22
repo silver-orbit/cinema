@@ -27,7 +27,9 @@ describe('app', () => {
   });
 
   it('requires a service token to post to the email endpoint', async () => {
-    const res = await request(app).post('/api/v1/emails').set('x-request-id', 'email-request');
+    const res = await request(app)
+      .post('/api/v1/internal/emails')
+      .set('x-request-id', 'email-request');
 
     expect(res.status).toBe(401);
     expect(res.headers['www-authenticate']).toBe('Bearer');
@@ -38,10 +40,10 @@ describe('app', () => {
     });
   });
 
-  it('validates body on POST /api/v1/emails when given a valid service token', async () => {
+  it('validates body on POST /api/v1/internal/emails when given a valid service token', async () => {
     const token = await signAsApi('notification', 'emails:send');
     const res = await request(app)
-      .post('/api/v1/emails')
+      .post('/api/v1/internal/emails')
       .set('authorization', `Bearer ${token}`)
       .send({ template: 'unknown', to: 'bad' });
 
@@ -51,16 +53,22 @@ describe('app', () => {
 
   it('accepts a valid email request with 202 and returns the message id', async () => {
     const token = await signAsApi('notification', 'emails:send');
-    const res = await request(app)
+    const body = {
+      template: 'email-verification',
+      to: 'user@cinema.local',
+      idempotencyKey: 'http-test-1',
+      data: { fullName: 'Nguyen Van A', code: '123456', expiresInMinutes: 10 },
+    };
+    const old = await request(app)
       .post('/api/v1/emails')
       .set('authorization', `Bearer ${token}`)
-      .send({
-        template: 'email-verification',
-        to: 'user@cinema.local',
-        idempotencyKey: 'http-test-1',
-        data: { fullName: 'Nguyen Van A', code: '123456', expiresInMinutes: 10 },
-      });
-
+      .send(body)
+      .expect(404);
+    expect(old.body.code).toBe('NOT_FOUND');
+    const res = await request(app)
+      .post('/api/v1/internal/emails')
+      .set('authorization', `Bearer ${token}`)
+      .send(body);
     expect(res.status).toBe(202);
     const parsed = sendEmailResponseSchema.parse(res.body);
     expect(parsed.success).toBe(true);
@@ -68,7 +76,7 @@ describe('app', () => {
   });
 
   it('preserves the response for an unknown method on the email path', async () => {
-    const res = await request(app).get('/api/v1/emails');
+    const res = await request(app).get('/api/v1/internal/emails');
 
     expect(res.status).toBe(404);
   });
@@ -90,7 +98,7 @@ it.each([
 ] as const)('rejects mismatched aud=%s scope=%s before parsing', async (aud, scope) => {
   const jwt = await signAsApi(aud, scope);
   await request(app)
-    .post('/api/v1/emails')
+    .post('/api/v1/internal/emails')
     .set('authorization', 'Bearer ' + jwt)
     .send({})
     .expect('WWW-Authenticate', 'Bearer')

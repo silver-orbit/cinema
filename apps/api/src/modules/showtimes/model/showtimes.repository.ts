@@ -65,72 +65,109 @@ export class ShowtimesRepository<T extends Db = Db> {
     return databaseNow(this.db);
   }
 
+  async byIds(
+    this: ShowtimesRepository<Knex.Transaction>,
+    ids: string[],
+    scope?: string,
+    lock = false,
+  ) {
+    const query = this.db('showtimes').whereIn('id', ids).orderBy('id');
+    if (scope) query.where('cinema_id', scope);
+    if (lock) query.forUpdate();
+    const rows = await query.select<Showtime[]>(columns);
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
   async conflicts(
     this: ShowtimesRepository<Knex.Transaction>,
-    draft: ShowtimeDraft,
+    drafts: ShowtimeDraft[],
     exceptId?: string,
   ) {
-    // Serialize writes to this room so a double conflict consistently reports room overlap.
+    const rooms = [...new Set(drafts.map((d) => d.roomId))];
     await this.db.raw(
-      "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':schedule'),hashtext(?))",
-      [draft.roomId],
+      `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':schedule'), key)
+         FROM (
+           SELECT DISTINCT hashtext(room) AS key FROM unnest(?::text[]) room ORDER BY key
+         ) locks`,
+      [rooms],
     );
-    const query = this.db('showtimes')
-      .where({ cinema_id: draft.cinemaId })
-      .whereNot('status', 'cancelled');
-    if (exceptId) query.whereNot('id', exceptId);
-    return query
-      .where((q) =>
-        q
-          .where((room) =>
-            room
-              .where({ room_id: draft.roomId })
-              .where('start_at', '<', draft.blockedUntil)
-              .where('blocked_until', '>', draft.startAt),
-          )
-          .orWhere({ movie_version_id: draft.movieVersionId, start_at: draft.startAt }),
-      )
-      .pluck<string[]>('room_id');
+    const { rows } = await this.db.raw<{ rows: { idx: number; overlap: boolean }[] }>(
+      `SELECT d.idx, bool_or(s.room_id = d.room_id) AS overlap
+         FROM jsonb_to_recordset(?::jsonb) d(
+           idx int, cinema_id uuid, room_id uuid, movie_version_id uuid,
+           start_at timestamptz, blocked_until timestamptz
+         )
+         JOIN showtimes s ON s.cinema_id = d.cinema_id AND s.status <> 'cancelled'
+           AND ((s.room_id = d.room_id AND s.start_at < d.blocked_until AND s.blocked_until > d.start_at)
+             OR (s.movie_version_id = d.movie_version_id AND s.start_at = d.start_at))
+        WHERE s.id IS DISTINCT FROM ?::uuid
+        GROUP BY d.idx`,
+      [JSON.stringify(drafts.map((d, idx) => ({ idx, ...draftColumns(d) }))), exceptId ?? null],
+    );
+    return new Map(rows.map((row) => [row.idx, row.overlap]));
   }
 
-  async create(this: ShowtimesRepository<Knex.Transaction>, draft: ShowtimeDraft) {
-    const [row] = await this.db('showtimes')
-      .insert(draftColumns(draft))
-      .returning<Showtime[]>(columns);
-    return row!;
-  }
-
-  async publish(
+  async createMany(
     this: ShowtimesRepository<Knex.Transaction>,
-    id: string,
-    layoutId: string,
-    salesOpenAt: Date,
+    drafts: (ShowtimeDraft & { id: string })[],
+  ) {
+    const data = drafts.map((d) => ({ id: d.id, ...draftColumns(d) }));
+    const fields = Object.keys(data[0]!);
+    const result = await this.db('showtimes')
+      .insert(
+        this.db.raw(
+          `(??) SELECT ?? FROM jsonb_populate_recordset(NULL::showtimes,?::jsonb)
+            WHERE start_at > (SELECT clock_timestamp())
+            ORDER BY cinema_id, movie_version_id, start_at`,
+          [fields, fields, JSON.stringify(data)],
+        ),
+      )
+      .returning<Showtime[]>(columns);
+    return result;
+  }
+
+  async publishMany(
+    this: ShowtimesRepository<Knex.Transaction>,
+    rows: { id: string; layoutId: string; salesOpenAt: Date }[],
   ) {
     const { query, now } = timedWrite(this.db, 'showtimes');
-    const [row] = await query
+    return query
+      .with(
+        'input',
+        this.db.raw(
+          `SELECT * FROM jsonb_to_recordset(?::jsonb) AS i("showId" uuid,"layoutId" uuid,"salesOpenAt" timestamptz)`,
+          [
+            JSON.stringify(
+              rows.map(({ id, layoutId, salesOpenAt }) => ({ showId: id, layoutId, salesOpenAt })),
+            ),
+          ],
+        ),
+      )
+      .updateFrom('input')
+      .whereRaw('id = input."showId"')
       .where('start_at', '>', now)
-      .where({ id })
+      .where({ status: 'draft' })
       .update({
         status: 'published',
-        layout_id: layoutId,
-        sales_open_at: salesOpenAt,
+        layout_id: this.db.ref('input.layoutId'),
+        sales_open_at: this.db.ref('input.salesOpenAt'),
         published_at: now,
         updated_at: now,
       })
       .returning<Showtime[]>(columns);
-    return row;
   }
-  /** Only a published row; the caller has locked it and checked the time. */
-  async cancel(
+
+  async cancelMany(
     this: ShowtimesRepository<Knex.Transaction>,
-    id: string,
+    ids: string[],
     reason: string,
     note: string | null,
   ) {
     const { query, now } = timedWrite(this.db, 'showtimes');
-    const [row] = await query
+    return query
+      .whereIn('id', ids)
       .where('start_at', '>', now)
-      .where({ id, status: 'published' })
+      .where({ status: 'published' })
       .update({
         status: 'cancelled',
         cancel_reason: reason,
@@ -139,9 +176,7 @@ export class ShowtimesRepository<T extends Db = Db> {
         updated_at: now,
       })
       .returning<Showtime[]>(columns);
-    return row;
   }
-
   async changeSalesWindow(
     this: ShowtimesRepository<Knex.Transaction>,
     id: string,
@@ -196,8 +231,12 @@ export class ShowtimesRepository<T extends Db = Db> {
     return row!;
   }
 
-  async deleteDraft(this: ShowtimesRepository<Knex.Transaction>, id: string) {
-    await this.db('showtimes').where({ id, status: 'draft' }).delete();
+  async deleteDrafts(this: ShowtimesRepository<Knex.Transaction>, ids: string[]) {
+    return this.db('showtimes')
+      .whereIn('id', ids)
+      .where({ status: 'draft' })
+      .delete()
+      .returning<Showtime[]>(columns);
   }
 }
 

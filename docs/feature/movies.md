@@ -91,11 +91,11 @@ Staff, manager và admin đọc được danh sách phim ở mọi trạng thái
 
 | Method | Path | Ghi chú |
 | --- | --- | --- |
-| GET | `/movies` | Lọc `q` (tên, tên gốc, slug), `status`, một `genre`. Sắp theo `createdAt`, `title`, `releaseDate`; phim chưa có ngày nằm cuối. |
-| POST | `/movies` | Chỉ cần `title` và `slug`. Phim luôn tạo ở trạng thái draft. |
-| GET | `/movies/:id` | Đọc một phim, kể cả draft. |
-| PATCH | `/movies/:id` | Trường thiếu thì giữ nguyên, `null` để xóa trường nullable, `genres: []` để xóa hết thể loại. |
-| DELETE | `/movies/:id` | Chỉ xóa được draft chưa có suất nào tham chiếu. |
+| GET | `/admin/movies` | Lọc `q` (tên, tên gốc, slug), `status`, một `genre`. Sắp theo `createdAt`, `title`, `releaseDate`; phim chưa có ngày nằm cuối. |
+| POST | `/admin/movies` | Chỉ cần `title` và `slug`. Phim luôn tạo ở trạng thái draft. |
+| GET | `/admin/movies/:id` | Đọc một phim, kể cả draft. |
+| PATCH | `/admin/movies/:id` | Trường thiếu thì giữ nguyên, `null` để xóa trường nullable, `genres: []` để xóa hết thể loại. |
+| DELETE | `/admin/movies/:id` | Chỉ xóa được draft chưa có suất nào tham chiếu. |
 
 | Mã lỗi | HTTP | Khi nào |
 | --- | --- | --- |
@@ -115,10 +115,10 @@ Staff, manager và admin xem được phiên bản (`movie-versions:read`). Ch�
 
 | Method | Path | Ghi chú |
 | --- | --- | --- |
-| GET | `/movies/:id/versions` | Cũ trước mới sau. Lọc `status`, `dimension`, `experience`; form xếp suất dùng `status=active`. |
-| POST | `/movies/:id/versions` | `dimension`, `experience`, `audioLanguageCode` bắt buộc. `subtitleLanguageCode` mặc định `null`, `status` mặc định `active`. |
-| PATCH | `/movie-versions/:id` | Trường thiếu thì giữ nguyên, `subtitleLanguageCode: null` để gỡ phụ đề. Không đổi được phim của phiên bản. |
-| DELETE | `/movie-versions/:id` | Chỉ xóa được phiên bản chưa có suất nào tham chiếu. |
+| GET | `/admin/movies/:id/versions` | Cũ trước mới sau. Lọc `status`, `dimension`, `experience`; form xếp suất dùng `status=active`. |
+| POST | `/admin/movies/:id/versions` | `dimension`, `experience`, `audioLanguageCode` bắt buộc. `subtitleLanguageCode` mặc định `null`, `status` mặc định `active`. |
+| PATCH | `/admin/movie-versions/:id` | Trường thiếu thì giữ nguyên, `subtitleLanguageCode: null` để gỡ phụ đề. Không đổi được phim của phiên bản. |
+| DELETE | `/admin/movie-versions/:id` | Chỉ xóa được phiên bản chưa có suất nào tham chiếu. |
 
 Mã ngôn ngữ là ISO 639-1 hai chữ cái. API cắt khoảng trắng và đổi sang chữ thường, nên ` VI ` được lưu thành `vi`.
 
@@ -139,9 +139,9 @@ Chỉ admin (`movies:manage`). Hai endpoint không nhận body và trả `MovieA
 ```mermaid
 stateDiagram-v2
     [*] --> draft
-    draft --> published: POST /movies/:id/publish
-    published --> archived: POST /movies/:id/archive
-    archived --> published: POST /movies/:id/publish
+    draft --> published: POST /admin/movies/:id/publish
+    published --> archived: POST /admin/movies/:id/archive
+    archived --> published: POST /admin/movies/:id/publish
 ```
 
 - **Publish** cần `durationMinutes`, `releaseDate`, `ageRating`, `posterUrl` và ít nhất một phiên bản `active`. Nếu thiếu, API trả 422 `MOVIE.INCOMPLETE` và liệt kê **mọi** trường thiếu trong `errors`. Thiếu phiên bản active thì có field `versions`. FE đánh dấu cả form trong một lần.
@@ -244,9 +244,9 @@ Các đường dẫn dưới đây có tiền tố `/api/v1`. Quyền `showtimes
 
 | Endpoint | Dữ liệu gửi | Kết quả |
 | --- | --- | --- |
-| `POST /showtimes` | `roomId`, `movieVersionId`, `startAt`. Có thể nhập `prerollMinutes` và `salesOpenAt` | 201, draft giữ chỗ trong lịch phòng. API suy ra rạp, phim, layout và thời lượng. |
-| `POST /showtimes/:id/publish` | Không có body | 200, chốt layout mới nhất và điền giờ mở bán nếu còn trống. Chỉ áp dụng cho draft chưa bắt đầu. |
-| `PATCH /showtimes/:id/sales-window` | `salesOpenAt` là thời điểm trước giờ chiếu hoặc `null` | 200, `null` xóa giờ trên draft hoặc khôi phục mặc định trên suất đã publish. Mốc đã qua khiến suất published mở bán ngay. |
+| `POST /admin/showtimes` | `roomId`, `movieVersionId`, `startAt`. Có thể nhập `prerollMinutes` và `salesOpenAt` | 201, draft giữ chỗ trong lịch phòng. API suy ra rạp, phim, layout và thời lượng. |
+| `POST /admin/showtimes/:id/publish` | Không có body | 200, chốt layout mới nhất và điền giờ mở bán nếu còn trống. Chỉ áp dụng cho draft chưa bắt đầu. |
+| `PATCH /admin/showtimes/:id/sales-window` | `salesOpenAt` là thời điểm trước giờ chiếu hoặc `null` | 200, `null` xóa giờ trên draft hoặc khôi phục mặc định trên suất đã publish. Mốc đã qua khiến suất published mở bán ngay. |
 
 Gửi thời gian ISO 8601 có `Z` hoặc độ lệch múi giờ, ví dụ `2026-12-21T01:00:00+07:00`. Giờ bắt đầu phải ở tương lai, đúng lưới 5 phút. Quảng cáo từ 0 đến 30 phút nguyên, mặc định 10. Giữ nguyên số phút phim khi tính giờ kết thúc và cộng 15 phút dọn phòng.
 
@@ -263,10 +263,10 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 
 | Endpoint | Quyền | Kết quả |
 | --- | --- | --- |
-| `GET /showtimes` | `showtimes:read` | Trang `ShowtimeSchedule` gồm mọi trạng thái, xếp theo giờ bắt đầu. Bắt buộc `from` và `to` (ngày kinh doanh, tính cả hai đầu, cách nhau tối đa 31 ngày). Lọc thêm `cinemaId`, `roomId`, `movieId`, `status`. |
-| `GET /showtimes/:id` | `showtimes:read` | Một `ShowtimeSchedule`. |
-| `PATCH /showtimes/:id` | `showtimes:manage` | Sửa draft bằng `roomId`, `movieVersionId`, `startAt`, `prerollMinutes`, `salesOpenAt`. Trả `ShowtimeAdminDto`. |
-| `DELETE /showtimes/:id` | `showtimes:manage` | 204, chỉ xóa draft. |
+| `GET /admin/showtimes` | `showtimes:read` | Trang `ShowtimeSchedule` gồm mọi trạng thái, xếp theo giờ bắt đầu. Bắt buộc `from` và `to` (ngày kinh doanh, tính cả hai đầu, cách nhau tối đa 31 ngày). Lọc thêm `cinemaId`, `roomId`, `movieId`, `status`. |
+| `GET /admin/showtimes/:id` | `showtimes:read` | Một `ShowtimeSchedule`. |
+| `PATCH /admin/showtimes/:id` | `showtimes:manage` | Sửa draft bằng `roomId`, `movieVersionId`, `startAt`, `prerollMinutes`, `salesOpenAt`. Trả `ShowtimeAdminDto`. |
+| `DELETE /admin/showtimes/:id` | `showtimes:manage` | 204, chỉ xóa draft. |
 
 - `ShowtimeSchedule` là `ShowtimeAdminDto` kèm `cinema`, `room`, `movie`, `version` và `layoutVersion`. Service đọc các nhãn theo lô qua port `ShowtimeLabels` (app.module nối `CatalogVenuesReader.venues`, `CatalogFilmsReader.films` và `ScheduleRoomsReader.layoutVersions`). Số query của một trang không phụ thuộc số suất. Trang và nhãn đọc trong cùng snapshot.
 - Admin xem toàn chuỗi. Staff và manager chỉ thấy rạp của mình, kể cả khi gửi `cinemaId` khác. Suất của rạp khác trả `404 SHOWTIME.NOT_FOUND` ở cả xem, sửa và xóa.
@@ -276,12 +276,52 @@ Cả ba endpoint trả `data` theo [ShowtimeAdminDto](../../apps/api/src/modules
 
 #### Hủy suất đã công bố (#111)
 
-`POST /api/v1/showtimes/:id/cancel` với body `{ "reason": "Projector failure", "note": "..." }`. Quyền `showtimes:manage` (admin, manager đúng rạp). Trả 200 với `ShowtimeAdminDto` có `status: "cancelled"`, `cancelReason`, `cancelNote` và `cancelledAt` lấy theo giờ server.
+`POST /api/v1/admin/showtimes/:id/cancel` với body `{ "reason": "Projector failure", "note": "..." }`. Quyền `showtimes:manage` (admin, manager đúng rạp). Trả 200 với `ShowtimeAdminDto` có `status: "cancelled"`, `cancelReason`, `cancelNote` và `cancelledAt` lấy theo giờ server.
 
 - `reason` được trim, không được rỗng, tối đa 200 ký tự. `note` tối đa 2.000 ký tự, chuỗi trống lưu thành `null`. Trường ngoài whitelist trả 400.
 - Service khóa suất `FOR UPDATE` theo phạm vi rạp rồi mới kiểm tra. Suất rạp khác trả `404 SHOWTIME.NOT_FOUND`. Draft và suất đã hủy trả `409 SHOWTIME.INVALID_STATUS` (draft thì xóa bằng #116). Suất đã tới giờ bắt đầu trả `409 SHOWTIME.ALREADY_STARTED`. Hai request hủy cùng lúc chỉ một request thành công, và lý do cùng thời điểm của lần hủy đầu được giữ nguyên.
 - Trạng thái, lý do, ghi chú, thời điểm và audit `showtime.cancel` ghi trong cùng transaction. Layout và lịch sử của suất giữ nguyên. Exclusion chỉ áp dụng cho suất chưa hủy, nên khoảng lịch được giải phóng ngay. Lịch công khai (#117) không còn hiển thị suất này.
-- Sau khi khóa suất, service gọi `ShowtimeBookings.claims(trx, showtimeId)` do [Orders](orders.md) cung cấp. Đơn đang giữ ghế, đang thanh toán còn hạn hoặc đã trả tiền chặn hủy với `409 SHOWTIME.HAS_BOOKINGS`. Khi tạo và sửa đơn, khóa cùng suất trước khi kiểm tra lại cửa sổ bán. Hủy suất không xóa đơn hay tự hoàn tiền.
+- Sau khi khóa suất, service gọi `ShowtimeBookings.claimsMany(trx, ids)` do [Orders](orders.md) cung cấp. Đơn đang giữ ghế, đang thanh toán còn hạn hoặc đã trả tiền chặn hủy với `409 SHOWTIME.HAS_BOOKINGS`. Khi tạo và sửa đơn, khóa cùng suất trước khi kiểm tra lại cửa sổ bán. Hủy suất không xóa đơn hay tự hoàn tiền.
+
+#### Quản lý suất theo lô (#235)
+
+Admin hoặc manager có `showtimes:manage` gửi từ 1 đến 100 suất trong một request. Manager chỉ thao tác trong rạp mình. Chọn các ID cụ thể sau khi lọc lịch để tránh tác động đến các suất vừa được người khác thêm. Web tự sinh từng dòng khi lặp lịch theo ngày.
+
+| POST | Body mẫu (rút gọn UUID) | Kết quả |
+| --- | --- | --- |
+| `/admin/showtimes/bulk` | `{"items":[{"roomId":"R1","movieVersionId":"V1","startAt":"2027-01-10T19:00:00+07:00"},{"roomId":"R2","movieVersionId":"V1","startAt":"2027-01-10T19:05:00+07:00"}]}` | 201, hai draft |
+| `/admin/showtimes/bulk/publish` | `{"ids":["S1","S2"]}` | 200, công bố cả hai draft |
+| `/admin/showtimes/bulk/cancel` | `{"ids":["S1","S2"],"reason":"Maintenance","note":null}` | 200, hủy cả hai suất |
+| `/admin/showtimes/bulk/delete` | `{"ids":["S3","S4"]}` | 200, xóa cả hai draft |
+
+Cả bốn trả `data.ids` theo thứ tự gửi, ví dụ `{"success":true,"data":{"ids":["S1","S2"]},"message":"OK","timestamp":"2027-01-02T03:00:00.000Z"}`. Tải lại lịch để lấy tên phòng, phim và các mốc giờ server tính. Khi mất phản hồi, kiểm tra lại lịch trước khi gửi lại. Không tự chia một lô thành nhiều request vì mỗi request commit độc lập.
+
+Khi publish, API đọc draft rồi kiểm tra lại sau khi lấy khóa. Nếu phòng, phiên bản phim, giờ chiếu, thời lượng quảng cáo hoặc giờ mở bán thay đổi giữa hai lần đọc, API từ chối cả lô với `SHOWTIME.INVALID_STATUS` tại `ids.i`. Tải lại lịch để xác nhận trước khi gửi lại. Kiểm tra này cũng áp dụng cho publish đơn và chỉ phát hiện thay đổi trong lúc xử lý request. API vẫn chốt layout mới nhất.
+
+Mỗi dòng dùng nghiệp vụ của API đơn. Lý do và ghi chú hủy áp dụng cho cả lô. Nếu một suất còn đơn trong phút đối soát thì mọi suất giữ nguyên trạng thái. Mỗi suất có một audit trong cùng transaction. Lỗi ghi audit cũng rollback toàn bộ.
+
+Ví dụ khi dòng thứ hai còn khách giữ ghế, HTTP 409 trả về
+
+```json
+{
+  "success": false,
+  "code": "SHOWTIME.HAS_BOOKINGS",
+  "message": "No screenings were changed.",
+  "errors": [
+    {
+      "field": "ids.1",
+      "resourceId": "S2",
+      "code": "SHOWTIME.HAS_BOOKINGS",
+      "message": "Seats are held or sold for this screening"
+    }
+  ],
+  "timestamp": "2027-01-02T03:00:00.000Z"
+}
+```
+
+- Schema sai hoặc UUID lặp sau khi chuẩn hóa trả 400. Thiếu tài nguyên hoặc ngoài quyền trả 404, không kèm `resourceId` hay thông tin lịch khác.
+- Đọc từng `errors[].code` và đối chiếu `field` với mảng đã gửi, bắt đầu từ 0. Khi tạo, `items.2.startAt` chỉ giờ chiếu của dòng thứ ba. Hai dòng xung đột trong lô đều được đánh dấu.
+- Lô có cả lỗi 409 và 422 trả 422. Mã chung lấy từ lỗi đầu tiên của nhóm HTTP được chọn. Khi DB phát hiện xung đột lịch lúc ghi, API tạo lô trả `items.0.startAt` nếu chỉ có một dòng và `items` nếu có nhiều dòng. Với `items`, hiển thị lỗi chung cho cả lô. API tạo và sửa đơn lẻ vẫn trả `startAt`.
 
 #### Dùng lại trong các issue sau
 
@@ -398,11 +438,11 @@ Tất cả endpoint chỉ dành cho admin (`price-lists:manage`). Staff và mana
 
 | Method | Path | Dữ liệu |
 | --- | --- | --- |
-| GET | `/api/v1/price-lists` | Trang `PriceList` (không có bốn nhóm). Lọc `cinemaId`, `scope` (`chain` hoặc `cinema`), `active`, `date` (ngày kinh doanh nằm trong khoảng). Khoảng mới nhất xếp trước. |
-| GET | `/api/v1/price-lists/:id` | `PriceListDetail` gồm `seatPrices`, `dimensionSurcharges`, `experienceSurcharges`, `weekdaySurcharges`. |
-| POST | `/api/v1/price-lists` | Tạo bảng. `cinemaId: null` áp dụng toàn chuỗi, bỏ `validTo` hoặc gửi `null` là vô thời hạn, `active` mặc định `true`, nhóm bỏ qua là rỗng. |
-| PATCH | `/api/v1/price-lists/:id` | Bỏ qua trường hoặc nhóm để giữ nguyên, gửi cả mảng để thay thế, gửi `[]` để xóa nhóm. |
-| DELETE | `/api/v1/price-lists/:id` | 204. Muốn giữ lịch sử thì tắt `active` thay vì xóa. |
+| GET | `/api/v1/admin/price-lists` | Trang `PriceList` (không có bốn nhóm). Lọc `cinemaId`, `scope` (`chain` hoặc `cinema`), `active`, `date` (ngày kinh doanh nằm trong khoảng). Khoảng mới nhất xếp trước. |
+| GET | `/api/v1/admin/price-lists/:id` | `PriceListDetail` gồm `seatPrices`, `dimensionSurcharges`, `experienceSurcharges`, `weekdaySurcharges`. |
+| POST | `/api/v1/admin/price-lists` | Tạo bảng. `cinemaId: null` áp dụng toàn chuỗi, bỏ `validTo` hoặc gửi `null` là vô thời hạn, `active` mặc định `true`, nhóm bỏ qua là rỗng. |
+| PATCH | `/api/v1/admin/price-lists/:id` | Bỏ qua trường hoặc nhóm để giữ nguyên, gửi cả mảng để thay thế, gửi `[]` để xóa nhóm. |
+| DELETE | `/api/v1/admin/price-lists/:id` | 204. Muốn giữ lịch sử thì tắt `active` thay vì xóa. |
 
 - Dòng con không nhận ID bảng cha. Khóa lạ trong body bị bỏ qua. Trong mỗi nhóm, một mã loại ghế, định dạng, trải nghiệm hoặc thứ chỉ xuất hiện một lần, nếu lặp thì trả 400. Số tiền là VND nguyên từ 0 trở lên. Mã loại ghế được chuẩn hóa thành chữ hoa.
 - Service khóa rạp và loại ghế bằng `FOR SHARE` qua port `PriceListReferences`. Rạp không tồn tại hoặc đã đóng trả `404 PRICE_LIST.CINEMA_NOT_FOUND`. Loại ghế lạ trả `404 PRICE_LIST.SEAT_TYPE_NOT_FOUND`, `errors` liệt kê từng vị trí như `seatPrices.0`.
@@ -418,7 +458,7 @@ Hai API đọc cùng một snapshot gồm suất, phiên bản phim, loại gh�
 | GET | Phạm vi | Dữ liệu |
 | --- | --- | --- |
 | `/api/v1/catalog/showtimes/:id/prices` | Suất đã công bố, chưa đóng bán, kể cả trước giờ mở bán. Rạp, phòng và phiên bản phải hoạt động, phim đã công bố. | Giá trọn ghế, không trả chi tiết phụ thu |
-| `/api/v1/showtimes/:id/prices` | `prices:read` trong phạm vi rạp, bao gồm draft | Thêm `breakdown` trên mỗi dòng |
+| `/api/v1/admin/showtimes/:id/prices` | `prices:read` trong phạm vi rạp, bao gồm draft | Thêm `breakdown` trên mỗi dòng |
 
 Ví dụ trường `data` khi xem thử giá ghế đôi:
 
@@ -469,17 +509,17 @@ Về module, `showtimes` khai báo hai port trong [catalog.ports.ts](../../apps/
 
 ### API tra cứu TMDB (#114)
 
-Admin (`movies:manage`) tìm phim trên TMDB để điền sẵn form tạo phim. API chỉ đọc TMDB và trả dữ liệu cho form, không ghi DB. Admin kiểm tra, sửa rồi lưu bằng `POST /movies` (#112). Không có endpoint import thẳng.
+Admin (`movies:manage`) tìm phim trên TMDB để điền sẵn form tạo phim. API chỉ đọc TMDB và trả dữ liệu cho form, không ghi DB. Admin kiểm tra, sửa rồi lưu bằng `POST /admin/movies` (#112). Không có endpoint import thẳng.
 
 | GET | Dữ liệu |
 | --- | --- |
-| `/api/v1/movie-imports/tmdb` | Trang `TmdbMovieSummary` (`tmdbId`, `title`, `originalTitle`, `releaseDate`, `posterUrl`), 20 kết quả mỗi trang theo thứ tự liên quan của TMDB. Query `q` (1–100 ký tự), `page` (1–500), `language` (`vi-VN` mặc định hoặc `en-US`). Không trả phim người lớn. |
-| `/api/v1/movie-imports/tmdb/:tmdbId` | Một `TmdbMovieDraft`: các trường trên, thêm `synopsis`, `durationMinutes`, `backdropUrl`, `trailerUrl`, `genres`, `unmatchedGenres`, `directorNames`, `castNames`. Query `language` như trên. |
+| `/api/v1/admin/movie-imports/tmdb` | Trang `TmdbMovieSummary` (`tmdbId`, `title`, `originalTitle`, `releaseDate`, `posterUrl`), 20 kết quả mỗi trang theo thứ tự liên quan của TMDB. Query `q` (1–100 ký tự), `page` (1–500), `language` (`vi-VN` mặc định hoặc `en-US`). Không trả phim người lớn. |
+| `/api/v1/admin/movie-imports/tmdb/:tmdbId` | Một `TmdbMovieDraft`: các trường trên, thêm `synopsis`, `durationMinutes`, `backdropUrl`, `trailerUrl`, `genres`, `unmatchedGenres`, `directorNames`, `castNames`. Query `language` như trên. |
 
 Cách map dữ liệu:
 
 - Thể loại map theo id của TMDB nên đúng với mọi ngôn ngữ, ví dụ Science Fiction (878) thành `Sci-Fi`. Thể loại không có trong `MOVIE_GENRES` nằm ở `unmatchedGenres` để admin tự xem.
-- Thiếu poster, ngày, thời lượng, trailer hay credits thì trả `null` hoặc `[]`. Thời lượng ngoài 1–600 phút, ngày không hợp lệ và đường dẫn ảnh lạ cũng bị bỏ, nên dữ liệu luôn qua được validate của `POST /movies` (chỉ cần thêm `slug`).
+- Thiếu poster, ngày, thời lượng, trailer hay credits thì trả `null` hoặc `[]`. Thời lượng ngoài 1–600 phút, ngày không hợp lệ và đường dẫn ảnh lạ cũng bị bỏ, nên dữ liệu luôn qua được validate của `POST /admin/movies` (chỉ cần thêm `slug`).
 - `castNames` lấy tối đa 20 người theo thứ tự trên credits. `directorNames` lấy người có job `Director`. Tên trùng bị bỏ.
 - `trailerUrl` ưu tiên trailer YouTube chính thức, theo ngôn ngữ trang rồi tiếng Anh.
 - Không điền `ageRating`, vì phân loại của TMDB không tương đương phân loại ở Việt Nam.

@@ -38,7 +38,7 @@ const service = (
   new ShowtimeCancellationService(
     db,
     new ShowtimesRepository(db),
-    { record: options.record ?? audit.record },
+    { recordMany: options.record ?? audit.record },
     options.bookings ?? new OrderClaimsReader(),
     () => options.now ?? new Date('2099-01-10T11:59:59Z'),
   );
@@ -57,14 +57,15 @@ it('refuses once the screening has started, to the second', async () => {
 it('refuses while the booking port reports holds or orders, under the row lock', async () => {
   const seen: string[] = [];
   const bookings = (activeHolds: number, activeOrders: number): ShowtimeBookings => ({
-    claims: async (trx, showtimeId) => {
+    claimsMany: async (trx, ids) => {
+      const showtimeId = ids[0]!;
       // The screening is already locked when booking is asked.
       const locked = await trx.raw<{ rows: unknown[] }>(
         'SELECT 1 FROM showtimes WHERE id = ? FOR UPDATE NOWAIT',
         [showtimeId],
       );
       seen.push(`${locked.rows.length}`);
-      return { activeHolds, activeOrders };
+      return new Map([[showtimeId, { activeHolds, activeOrders }]]);
     },
   });
   for (const [holds, orders] of [
@@ -103,7 +104,7 @@ it('reads the clock again after recording the audit for presentation without cha
     db,
     new ShowtimesRepository(db),
     {
-      record: async () => {
+      recordMany: async () => {
         now = afterCommit;
       },
     },

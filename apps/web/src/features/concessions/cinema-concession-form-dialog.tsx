@@ -78,7 +78,7 @@ type CinemaConcessionFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   cinemaId: string;
   cinemaName: string;
-  /** Set to load an existing offering via `GET /cinemas/:id/concessions/:concessionId`; omit to add. */
+  /** Set to load an existing offering via `GET /admin/cinemas/:id/concessions/:concessionId`; omit to add. */
   concessionId?: string;
   configuredIds?: ReadonlySet<string>;
   readOnly?: boolean;

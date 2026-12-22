@@ -49,7 +49,7 @@ type StoredPaymentOrder = { orderId: string; savedAt: number };
  */
 export function rememberPaymentOrder(orderId: string): void {
   try {
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       PAYMENT_ORDER_KEY,
       JSON.stringify({ orderId, savedAt: Date.now() } satisfies StoredPaymentOrder),
     );
@@ -60,7 +60,7 @@ export function rememberPaymentOrder(orderId: string): void {
 
 export function readPaymentOrder(now = Date.now()): string | null {
   try {
-    const raw = window.localStorage.getItem(PAYMENT_ORDER_KEY);
+    const raw = window.sessionStorage.getItem(PAYMENT_ORDER_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredPaymentOrder> | null;
     if (
@@ -81,19 +81,15 @@ export function readPaymentOrder(now = Date.now()): string | null {
 export function forgetPaymentOrder(orderId: string): void {
   try {
     if (readPaymentOrder() === orderId) {
-      window.localStorage.removeItem(PAYMENT_ORDER_KEY);
+      window.sessionStorage.removeItem(PAYMENT_ORDER_KEY);
     }
   } catch {
     // Best-effort cleanup only.
   }
 }
 
-/**
- * Tickets destination once #234 ships the order-detail page: customers get a
- * link, guests have no lookup route yet.
- */
-export function buildTicketsPath(orderId: string, isCustomer: boolean): string | null {
-  return isCustomer ? `/account/orders/${encodeURIComponent(orderId)}` : null;
+export function buildTicketsPath(orderId: string) {
+  return buildCheckoutPath(orderId) + '#tickets';
 }
 
 /**

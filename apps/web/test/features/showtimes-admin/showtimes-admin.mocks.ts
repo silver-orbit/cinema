@@ -112,9 +112,9 @@ export function stubFetch(map: FetchMap) {
     const method = (init?.method ?? 'GET').toUpperCase();
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, url, body });
-    for (const [key, handler] of Object.entries(map).sort((a, b) => b[0].length - a[0].length)) {
+    for (const [key, handler] of Object.entries(map)) {
       const [keyMethod, keyPath] = key.includes(' ') ? key.split(' ') : ['GET', key];
-      if (method === keyMethod && (pathname === keyPath || pathname.startsWith(`${keyPath}/`))) {
+      if (method === keyMethod && pathname === keyPath) {
         return handler(init);
       }
     }

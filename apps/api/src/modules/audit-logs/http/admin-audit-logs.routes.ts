@@ -3,7 +3,7 @@ import type { AdminAuditLogsController } from './admin-audit-logs.controller';
 import { auditLogPageResponseSchema, listAuditLogsQuerySchema } from './audit-logs.dto';
 
 export function adminAuditLogsRoutes(auditLogs: AdminAuditLogsController) {
-  return defineRoutes('/audit-logs', 'Audit logs', [
+  return defineRoutes('/admin/audit-logs', 'Audit logs', [
     route({
       method: 'get',
       path: '/',

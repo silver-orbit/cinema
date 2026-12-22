@@ -47,7 +47,7 @@ export function ConcessionThumbnail({
         )}
         {size === 'preview' ? (
           <span className="text-xs">
-            {hasBrokenImage ? 'Image failed to load — fallback shown' : 'No image URL'}
+            {hasBrokenImage ? 'Image failed to load. Fallback shown' : 'No image URL'}
           </span>
         ) : null}
       </div>

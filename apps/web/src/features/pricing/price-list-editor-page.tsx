@@ -478,9 +478,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                   <FormControl>
                     <Input type="date" disabled={pending} {...field} />
                   </FormControl>
-                  <p className="text-xs text-muted-foreground">
-                    Leave empty — the list never ends.
-                  </p>
+                  <p className="text-xs text-muted-foreground">Leave empty. The list never ends.</p>
                   <FormMessage />
                 </FormItem>
               )}
@@ -499,7 +497,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                       disabled={pending}
                       className="accent-primary"
                     />
-                    Active — takes part in price resolution
+                    Active · takes part in price resolution
                   </label>
                   <FormMessage />
                 </FormItem>

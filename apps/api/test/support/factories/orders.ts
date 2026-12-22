@@ -101,6 +101,7 @@ export async function seedCheckout(db: Db, order: NewOrder, status: 'pending' | 
     const existing = await orders.findRetry(order, order.idempotencyKey);
     if (existing) return existing.id;
     const created = await orders.create(order);
+    if (!created) throw new Error('Fixture is past the online booking cutoff');
     if (status === 'expired') {
       await trx('orders')
         .where({ id: created.id })

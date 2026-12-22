@@ -1,3 +1,4 @@
+import { localDeadline, serverTime } from '@/lib/server-time';
 import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { CalendarDays, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -177,22 +178,26 @@ export function ScreeningSelector({
     () => showtimes.data?.pages.flatMap((page) => page.data) ?? [],
     [showtimes.data],
   );
-  const [now, setNow] = useState(() => Date.now());
-  const fetchedAt = showtimes.dataUpdatedAt;
+  const [localNow, setNow] = useState(() => Date.now());
+  const dataUpdatedAt = showtimes.dataUpdatedAt;
+  const sample = { data: showtimes.data?.pages.at(-1), dataUpdatedAt };
+  const fetchedAt = serverTime(sample, dataUpdatedAt);
+  const now = serverTime(sample, localNow);
   const boundary = nextSaleBoundary(items, now);
+  const refreshAt = boundary === undefined ? undefined : localDeadline(sample, boundary);
 
   // Refetch (and re-render) just after the nearest sale window boundary.
   useEffect(() => {
-    if (boundary === undefined) return;
+    if (refreshAt === undefined) return;
     const timer = setTimeout(
       () => {
         setNow(Date.now());
         void showtimes.refetch();
       },
-      Math.min(Math.max(0, boundary - Date.now()) + 1000, 86_400_000),
+      Math.min(Math.max(0, refreshAt - Date.now()), 86_400_000),
     );
     return () => clearTimeout(timer);
-  }, [boundary, now, showtimes]);
+  }, [refreshAt, localNow, showtimes]);
 
   // Revalidate when the tab becomes visible again (focus refetch is off globally).
   useEffect(() => {
@@ -200,13 +205,14 @@ export function ScreeningSelector({
       if (document.visibilityState !== 'visible') return;
       setNow(Date.now());
       const missed = nextSaleBoundary(items, fetchedAt);
-      if (Date.now() - fetchedAt > 30_000 || (missed !== undefined && missed <= Date.now())) {
+      const elapsed = Math.max(0, Date.now() - dataUpdatedAt);
+      if (elapsed > 30_000 || (missed !== undefined && missed <= fetchedAt + elapsed)) {
         void showtimes.refetch();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [items, fetchedAt, showtimes]);
+  }, [items, fetchedAt, showtimes, dataUpdatedAt]);
 
   const chainMode = !movieId && !cinemaId;
   const cinemaInLabel = !filters.cinema;
