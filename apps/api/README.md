@@ -18,7 +18,7 @@ npm run dev
 
 ### Tra cứu TMDB trên máy
 
-`GET /movie-imports/tmdb` và `GET /movie-imports/tmdb/:tmdbId` cần `TMDB_ACCESS_TOKEN`. Thiếu biến này thì hai route trả `503 MOVIE_IMPORT.NOT_CONFIGURED`, các route khác vẫn chạy. Tạo tài khoản ở themoviedb.org, vào **Settings > API**, chép **API Read Access Token** vào `apps/api/.env`. Token chỉ nằm ở API, không đặt trong web. Token cho staging do lead đặt trên Render. Xem [API tra cứu TMDB](../../docs/feature/movies.md#api-tra-cứu-tmdb-114).
+`GET /admin/movie-imports/tmdb` và `GET /admin/movie-imports/tmdb/:tmdbId` cần `TMDB_ACCESS_TOKEN`. Thiếu biến này thì hai route trả `503 MOVIE_IMPORT.NOT_CONFIGURED`, các route khác vẫn chạy. Tạo tài khoản ở themoviedb.org, vào **Settings > API**, chép **API Read Access Token** vào `apps/api/.env`. Token chỉ nằm ở API, không đặt trong web. Token cho staging do lead đặt trên Render. Xem [API tra cứu TMDB](../../docs/feature/movies.md#api-tra-cứu-tmdb-114).
 
 **Phiên guest khi chạy local.** Cookie `guest_session` có cờ `Secure`. Hãy mở web qua `http://localhost:5173` với proxy Vite hoặc dùng HTTPS. Khi thử từ điện thoại qua IP LAN bằng HTTP, trình duyệt có thể bỏ cookie dù bước khởi tạo trả 204, khiến `POST /orders` trả `401 ORDER.GUEST_SESSION_REQUIRED`. Giữ nguyên cờ `Secure`.
 

@@ -17,11 +17,12 @@ import type {
   ShowtimeSchedule,
 } from '@/api/generated/model';
 
-/** Every screening price preview query key has the shape `/showtimes/<id>/prices`. */
+/** Every screening price preview query key has the shape `/admin/showtimes/<id>/prices`. */
 export function invalidatePreviews(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     predicate: (q) =>
-      typeof q.queryKey[0] === 'string' && /^\/showtimes\/[^/]+\/prices$/.test(q.queryKey[0]),
+      typeof q.queryKey[0] === 'string' &&
+      /^\/admin\/showtimes\/[^/]+\/prices$/.test(q.queryKey[0]),
   });
 }
 

@@ -9,7 +9,7 @@ import {
   notFoundHandler,
 } from '@repo/backend';
 import { SERVICE_NAME, type Env } from './config';
-import { mountEndpoints, INTERNAL_PREFIX, type Endpoint } from '@repo/backend/internal-http';
+import { mountEndpoints, API_PREFIX, type Endpoint } from '@repo/backend/internal-http';
 
 export type AppDeps = { env: Env; logger: Logger; endpoints: Endpoint[] };
 export function createApp({ env, logger, endpoints }: AppDeps) {
@@ -24,7 +24,7 @@ export function createApp({ env, logger, endpoints }: AppDeps) {
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
-  app.use(INTERNAL_PREFIX, createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
+  app.use(API_PREFIX, createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
 
   mountEndpoints(app, endpoints, {
     audience: SERVICE_NAME,

@@ -13,7 +13,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
-const path = '/api/v1/showtimes';
+const path = '/api/v1/admin/showtimes';
 const startAt = '2099-01-02T04:55:00+07:00';
 let token: string;
 let catalog: Awaited<ReturnType<typeof createCatalogFixture>>;
@@ -254,7 +254,7 @@ const manager = async (cinemaId: string) => {
   const email = randomUUID() + '@example.com',
     password = 'first-password';
   await request(app)
-    .post('/api/v1/users')
+    .post('/api/v1/admin/users')
     .set('authorization', token)
     .send({ email, fullName: 'Manager', role: 'manager', cinemaId, password })
     .expect(201);

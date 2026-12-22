@@ -15,7 +15,7 @@ import { roomResponseSchema, updateRoomBodySchema } from './rooms.dto';
 
 export function adminRoomsRoutes(controller: AdminRoomsController) {
   return [
-    defineRoutes('/rooms', 'Rooms', [
+    defineRoutes('/admin/rooms', 'Rooms', [
       route({
         method: 'get',
         path: '/:id',
@@ -61,7 +61,7 @@ export function adminRoomsRoutes(controller: AdminRoomsController) {
         handler: ({ params, auth, req }) => controller.delete(params.id, auth, req),
       }),
     ]),
-    defineRoutes('/rooms', 'Room layouts', [
+    defineRoutes('/admin/rooms', 'Room layouts', [
       route({
         method: 'get',
         path: '/:id/layouts',

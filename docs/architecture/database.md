@@ -193,7 +193,7 @@ Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(s
 
 ### Gửi mail (đề xuất)
 
-`api` không có outbox riêng. `api` gọi `POST /emails` của `notification` (token dịch vụ Ed25519, có timeout), `notification` lưu vào bảng `outbox_messages` có sẵn từ #8 rồi gửi ngay.
+`api` không có outbox riêng. `api` gọi `POST /internal/emails` của `notification` (token dịch vụ Ed25519, có timeout), `notification` lưu vào bảng `outbox_messages` có sẵn từ #8 rồi gửi ngay.
 - `notification` nhận được request là coi như đã nhận việc; gửi lỗi thì job của `notification` gửi lại.
 - `notification` đang ngủ hoặc timeout: `api` vẫn trả thành công cho đăng ký, ghi log lỗi; người dùng bấm "gửi lại mã".
 - Request có `idempotencyKey` để gọi lại không gửi trùng.

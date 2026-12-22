@@ -4,7 +4,7 @@
 
 ## API nội bộ
 
-API chính gọi `POST /api/v1/emails` bằng Bearer token Ed25519 có `aud=notification` và `scope=emails:send`. Notification xác minh bằng `API_SERVICE_PUBLIC_KEY`. Thiếu hoặc sai token trả 401 kèm `WWW-Authenticate: Bearer`.
+API chính gọi `POST /api/v1/internal/emails` bằng Bearer token Ed25519 có `aud=notification` và `scope=emails:send`. Notification xác minh bằng `API_SERVICE_PUBLIC_KEY`. Thiếu hoặc sai token trả 401 kèm `WWW-Authenticate: Bearer`.
 
 Body gồm `template`, `to`, `data` và `idempotencyKey`. Ba mẫu `email-verification`, `password-reset` và `email-change` nhận `data` gồm `fullName`, `code` và `expiresInMinutes`. Mẫu lạ hoặc dữ liệu sai trả 400 VALIDATION. Mỗi email có bản HTML đã escape dữ liệu người dùng và bản văn bản thuần.
 

@@ -228,7 +228,7 @@ const headers = { Authorization: `Bearer ${token}` };
 import { importServicePublicKey, requireServiceToken } from '@repo/backend';
 
 app.post(
-  '/api/v1/emails',
+  '/api/v1/internal/emails',
   requireServiceToken({
     audience: 'notification',
     scope: 'emails:send',
@@ -254,7 +254,7 @@ const payment = createServiceClient({
 try {
   const result = await payment(paymentSchema, {
     method: 'POST',
-    url: '/payments',
+    url: '/internal/payments',
     data: body,
     requestId: String(req.id), // để log hai dịch vụ cùng id
   });
@@ -280,7 +280,7 @@ Chỉ bắt những mã cần xử lý riêng, còn lại để error handler tr
 
 `createPaymentDtoSchema` hỗ trợ `checkoutExpiresAt` tùy chọn theo ISO UTC. Khi có trường này, Core kiểm tra thêm hạn hiệu lực của link trước khi trả URL cho Web.
 
-Hợp đồng dữ liệu giữa hai backend (ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/emails` của `notification`; và `createPaymentBodySchema`, `createPaymentDtoSchema`, `PAYMENT_ERROR_CODE` cho `POST /api/v1/payments` của `payment` với scope `payments:create`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
+Hợp đồng dữ liệu giữa hai backend (ví dụ `EMAIL_TEMPLATES`, `sendEmailBodySchema`, `sendEmailDtoSchema` cho `POST /api/v1/internal/emails` của `notification`; và `createPaymentBodySchema`, `createPaymentDtoSchema`, `PAYMENT_ERROR_CODE` cho `POST /api/v1/internal/payments` của `payment` với scope `payments:create`) đặt trong package này để cả bên gọi lẫn bên nhận cùng import, không khai báo lặp ở từng app.
 
 ## Database
 
@@ -330,6 +330,6 @@ Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vites
 ## Entry cho dịch vụ nội bộ
 
 - `@repo/backend/env` cung cấp schema DB, public key của API và hàm parse env. CLI migrate chỉ cần phần DB.
-- `@repo/backend/internal-http` mount endpoint theo khai báo method, path và scope. `@repo/backend/openapi` dùng cùng khai báo để sinh spec trong môi trường development và CI.
+- `@repo/backend/internal-http` mount endpoint theo khai báo method, path và scope. `API_PREFIX` là `/api/v1`. Đặt `/internal` hoặc `/mock` trong `route.path`, ví dụ `/internal/payments`. `@repo/backend/openapi` dùng cùng khai báo để sinh spec trong môi trường development và CI.
 - `@repo/backend/test-database` chỉ dành cho Vitest. `databaseTests(service, root)` nhận tên app và đường dẫn tuyệt đối tới thư mục app, cung cấp `testDatabase()` và `useTestDb()`. Mỗi file dùng schema ngẫu nhiên và dọn schema khi kết thúc.
 - Contract thanh toán giữ status và DTO liên dịch vụ. Danh sách provider do Payment quản lý.

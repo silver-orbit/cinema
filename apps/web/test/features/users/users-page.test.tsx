@@ -71,12 +71,12 @@ function mockApi(
   handler?: (url: string, init?: RequestInit) => Response | Promise<Response> | undefined,
 ) {
   const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
-    const custom = handler?.(input, init);
-    if (custom) return Promise.resolve(custom);
-    if (input.includes(`/users/${USER_STAFF_ID}`)) {
+    const { pathname } = new URL(input, 'http://localhost');
+    if ((init?.method ?? 'GET') !== 'GET') throw new Error(`Unexpected method: ${init?.method}`);
+    if (pathname === `/api/v1/admin/users/${USER_STAFF_ID}`) {
       return Promise.resolve(jsonResponse({ success: true, data: sampleUsers[0] }));
     }
-    if (input.includes(`/cinemas/${CINEMA_ID}`)) {
+    if (pathname === `/api/v1/admin/cinemas/${CINEMA_ID}`) {
       return Promise.resolve(
         jsonResponse({
           success: true,
@@ -95,7 +95,8 @@ function mockApi(
         }),
       );
     }
-    return Promise.resolve(pageResponse());
+    if (pathname !== '/api/v1/admin/users') throw new Error(`Unexpected URL: ${input}`);
+    return Promise.resolve(handler?.(input, init) ?? pageResponse());
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -198,8 +199,6 @@ describe('UsersPage', () => {
 
   it('navigates to user detail and returns to the exact filtered page via Back and Back link', async () => {
     mockApi((url) => {
-      if (url.includes(`/users/${USER_STAFF_ID}`)) return undefined;
-      if (url.includes(`/cinemas/${CINEMA_ID}`)) return undefined;
       const parsed = new URL(url, 'http://localhost');
       const page = Number(parsed.searchParams.get('page') ?? '1');
       return pageResponse(sampleUsers, page, 45);

@@ -25,7 +25,7 @@ it('records one creation when two identical PUTs race on a new offering', async 
   const put = () =>
     Promise.resolve(
       request(app)
-        .put(`/api/v1/cinemas/${cinema.id}/concessions/${concessionId}`)
+        .put(`/api/v1/admin/cinemas/${cinema.id}/concessions/${concessionId}`)
         .set('authorization', adminToken)
         .send({ active: true, priceOverride: 0 }),
     );

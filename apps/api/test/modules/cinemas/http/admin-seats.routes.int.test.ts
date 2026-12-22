@@ -45,7 +45,7 @@ describe('Admin seat status (integration)', () => {
     adminToken = await adminBearer(db, admin.id);
   });
 
-  it('PATCH /seats/:id/status enforces auth, 404, strict body, 409 on active claims, and audits inside transaction', async () => {
+  it('PATCH /admin/seats/:id/status enforces auth, 404, strict body, 409 on active claims, and audits inside transaction', async () => {
     const fixture = await createScreeningSeatGridFixture(db);
     const staff = makeUserRow();
     await db('users').insert({ ...staff, role: 'staff', cinema_id: fixture.cinemaId });
@@ -53,20 +53,20 @@ describe('Admin seat status (integration)', () => {
 
     // 401 unauthenticated
     await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.singleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.singleSeatId}/status`)
       .send({ status: 'inactive' })
       .expect(401);
 
     // 403 insufficient role
     await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.singleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.singleSeatId}/status`)
       .set('authorization', staffToken)
       .send({ status: 'inactive' })
       .expect(403);
 
     // 404 unknown seat
     const missing = await request(app)
-      .patch(`/api/v1/seats/${randomUUID()}/status`)
+      .patch(`/api/v1/admin/seats/${randomUUID()}/status`)
       .set('authorization', adminToken)
       .send({ status: 'inactive' })
       .expect(404);
@@ -74,7 +74,7 @@ describe('Admin seat status (integration)', () => {
 
     // 400 rejects structural edits via strict body schema
     await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.singleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.singleSeatId}/status`)
       .set('authorization', adminToken)
       .send({ status: 'inactive', x: 5 })
       .expect(400);
@@ -91,7 +91,7 @@ describe('Admin seat status (integration)', () => {
       },
     );
     const conflict = await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.coupleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.coupleSeatId}/status`)
       .set('authorization', adminToken)
       .send({ status: 'inactive' })
       .expect(409);
@@ -99,7 +99,7 @@ describe('Admin seat status (integration)', () => {
 
     // Unclaimed seat succeeds and writes audit_logs
     const ok = await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.singleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.singleSeatId}/status`)
       .set('authorization', adminToken)
       .send({ status: 'inactive' })
       .expect(200);
@@ -116,7 +116,7 @@ describe('Admin seat status (integration)', () => {
     expect(audit?.changes).toEqual({ status: ['active', 'inactive'] });
   });
 
-  it('PATCH /seats/:id/status rejects activation when an on-sale screening lacks a base price and allows chain fallback or 0 price', async () => {
+  it('PATCH /admin/seats/:id/status rejects activation when an on-sale screening lacks a base price and allows chain fallback or 0 price', async () => {
     const fixture = await createScreeningSeatGridFixture(db);
     await db('seats').where({ id: fixture.seats.tripleSeatId }).update({ status: 'inactive' });
 
@@ -133,7 +133,7 @@ describe('Admin seat status (integration)', () => {
     ]);
 
     const rejected = await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.tripleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.tripleSeatId}/status`)
       .set('authorization', adminToken)
       .send({ status: 'active' })
       .expect(409);
@@ -164,7 +164,7 @@ describe('Admin seat status (integration)', () => {
     });
 
     const ok = await request(app)
-      .patch(`/api/v1/seats/${fixture.seats.tripleSeatId}/status`)
+      .patch(`/api/v1/admin/seats/${fixture.seats.tripleSeatId}/status`)
       .set('authorization', adminToken)
       .send({ status: 'active' })
       .expect(200);
