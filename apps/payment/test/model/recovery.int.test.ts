@@ -123,3 +123,17 @@ it('serializes simultaneous completion of the same missing receipt', async () =>
   expect(results.map((r) => r.kind).sort()).toEqual(['duplicate', 'processed']);
   expect(await db('provider_events').pluck('relay_status')).toEqual(['pending']);
 });
+
+it('holds split transfers for review even when their sum matches the order', async () => {
+  const { worker, data, payment, repo } = await setup();
+  data.transactions = ['FT1', 'FT2'].map((reference) => ({
+    amount: 140000,
+    reference,
+    transactionDateTime: new Date().toISOString(),
+  }));
+  await worker.runBatch();
+  expect(await db('payments').pluck('status')).toEqual(['pending']);
+  expect(await db('provider_events').pluck('relay_status')).toEqual(['not_required']);
+  expect(await db('reconciliations')).toHaveLength(1);
+  expect(await repo.hasUnresolvedReceipt(payment.orderId)).toBe(true);
+});
