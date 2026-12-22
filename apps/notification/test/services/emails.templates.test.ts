@@ -303,3 +303,27 @@ it('renders guest verification separately from account verification', () => {
   expect(rendered.html).toContain('012345');
   expect(rendered.text).not.toContain('undefined');
 });
+
+it('keeps each seat paired with its own QR for a full eight-seat booking', () => {
+  const tickets = Array.from({ length: 8 }, (_, index) => {
+    const ticketCode = 'TCKFULLBOOKING0' + (index + 1);
+    return { seatLabel: 'A0' + (index + 1), ticketCode, qrPayload: ticketCode };
+  });
+  const email = renderEmailTemplate('booking-ticket', {
+    bookingCode: 'BKFULL0001',
+    screening: {
+      movieTitle: 'Inside Out 2',
+      cinemaName: 'Cinema Go Vap',
+      roomName: 'Room 02',
+      startsAt: '2026-12-26T02:00:00.000Z',
+    },
+    tickets,
+  });
+  expect(email.attachments).toHaveLength(tickets.length);
+  tickets.forEach(({ seatLabel, ticketCode }, index) => {
+    const image = email.attachments![index]!;
+    expect(email.text).toContain(`Seat ${seatLabel} | Ticket code: ${ticketCode}`);
+    expect(email.html).toContain(`src="cid:${image.cid}"`);
+    expect(decodeQrPng(image.content as Buffer)).toBe(ticketCode);
+  });
+});
