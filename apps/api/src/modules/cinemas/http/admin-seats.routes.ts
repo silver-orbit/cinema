@@ -4,7 +4,7 @@ import type { AdminSeatsController } from './admin-seats.controller';
 import { seatResponseSchema, updateSeatStatusBodySchema } from './seats.dto';
 
 export function adminSeatsRoutes(controller: AdminSeatsController) {
-  return defineRoutes('/seats', 'Seats', [
+  return defineRoutes('/admin/seats', 'Seats', [
     route({
       method: 'patch',
       path: '/:id/status',

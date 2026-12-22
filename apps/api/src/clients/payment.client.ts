@@ -30,14 +30,20 @@ export class PaymentClient implements OrderPayments {
     orderId,
     amount,
     expiresAt,
+    providerExpiresAt,
     requestId,
   }: OrderPaymentRequest): Promise<OrderPaymentLink> {
     const token = await this.signToken('payment', 'payments:create');
-    const data: CreatePaymentBody = { orderId, amount, expiresAt: expiresAt.toISOString() };
+    const data: CreatePaymentBody = {
+      orderId,
+      amount,
+      expiresAt: expiresAt.toISOString(),
+      providerExpiresAt: providerExpiresAt?.toISOString(),
+    };
     try {
       const payment = await this.call(createPaymentDtoSchema, {
         method: 'POST',
-        url: '/payments',
+        url: '/internal/payments',
         headers: { Authorization: `Bearer ${token}` },
         data,
         requestId,

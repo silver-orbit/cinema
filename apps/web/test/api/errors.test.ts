@@ -115,13 +115,13 @@ describe('getErrorMessage', () => {
       'This reservation has expired. Reloading your order status.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.PAYMENT_EXPIRED', 'Payment expired'))).toBe(
-      'This payment link has expired. Reloading your order status.',
+      'Checkout has closed. Reloading your order status.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.SALES_CLOSED', 'Closed'))).toBe(
       'Ticket sales for this screening have closed.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.INVALID_TOTAL', 'Zero total'))).toBe(
-      'Orders with a 0 ₫ total cannot proceed to online payment.',
+      'Check your bill. Online payment requires a total between 1 and 10,000,000 VND.',
     );
     expect(getErrorMessage(new ApiError(503, 'PAYMENT.PROVIDER_UNAVAILABLE', 'Down'))).toBe(
       'The service is temporarily unavailable. Please try again later.',

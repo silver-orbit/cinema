@@ -158,7 +158,8 @@ export function CheckoutActionsPanel({
           </Button>
 
           <p className="text-xs leading-5 text-muted-foreground">
-            Confirming locks your seats and concessions while you pay, for up to 5 minutes.
+            Confirming locks your seats and concessions and lets you open the payment page for up to
+            5 minutes.
           </p>
         </div>
       )}
@@ -228,8 +229,8 @@ export function CheckoutActionsPanel({
           </Button>
 
           <p className="text-xs leading-5 text-muted-foreground">
-            The payment link has closed. We are checking for a completed payment until{' '}
-            {formatTime(checkout.expiresAt)} and will not create a new payment link.
+            Checkout has closed. We are checking your payment until {formatTime(checkout.expiresAt)}{' '}
+            and will not create a new payment link.
           </p>
         </div>
       )}

@@ -34,6 +34,8 @@ const customerUser: SessionUser = {
 function makeCheckout(overrides: Partial<CheckoutResponseData> = {}): CheckoutResponseData {
   const now = Date.now();
   const data: CheckoutResponseData = {
+    ticketsIssuedAt: null,
+    availableActions: [],
     orderId: ORDER_ID,
     bookingCode: 'C8A3B4J5X2',
     status: 'pending',
@@ -166,7 +168,7 @@ describe('CheckoutPage', () => {
       );
       renderCheckout();
       const button = await screen.findByRole('button', { name: /Continue to payment/ });
-      expect(screen.getByRole('timer')).toHaveAccessibleName('Payment link expires in 00:30');
+      expect(screen.getByRole('timer')).toHaveAccessibleName('Checkout closes in 00:30');
       fireEvent.click(button);
       await waitFor(() => expect(assign).toHaveBeenCalledOnce());
       expired = true;
@@ -410,7 +412,7 @@ describe('CheckoutPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Payment link expires in')).toBeInTheDocument();
+    expect(screen.getByText('Checkout closes in')).toBeInTheDocument();
 
     // Before paymentExpiresAt: Continue to payment reuses the active link.
     fireEvent.click(screen.getByRole('button', { name: /Continue to payment/ }));
@@ -483,7 +485,7 @@ describe('CheckoutPage', () => {
     renderCheckout();
     expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
     expect(screen.getByText('Paid')).toBeInTheDocument();
-    expect(screen.getByText('Booking confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Payment confirmed. Preparing your tickets')).toBeInTheDocument();
     expect(screen.queryByRole('timer')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Confirm & pay/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
@@ -633,13 +635,13 @@ describe('CheckoutPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Returned from the payment page')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Payment confirmed' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Booking confirmed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Payment confirmed. Preparing your tickets')).not.toBeInTheDocument();
 
     // Server later confirms paid -> clicking Refresh status transitions to Payment confirmed.
     serverBill = paidBill;
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/ }));
     expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
-    expect(screen.getByText('Booking confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Payment confirmed. Preparing your tickets')).toBeInTheDocument();
     ret.unmount();
 
     // 2. PayOS cancel URL while server still returns pending_payment -> shows cancel notice and allows continuing.
@@ -844,14 +846,14 @@ describe('CheckoutPage', () => {
     await waitFor(() => {
       expect(assignSpy).toHaveBeenCalledWith('https://pay.payos.vn/web/fake_1');
     });
-    expect(window.localStorage.getItem('cts.checkout.paymentOrder')).toContain(ORDER_ID);
+    expect(window.sessionStorage.getItem('cts.checkout.paymentOrder')).toContain(ORDER_ID);
   });
 
   it.each(['paid', 'expired', 'cancelled'] as const)(
     'forgets the remembered order once the server reports %s',
     async (status) => {
       const terminal = makeCheckout({ status, version: 2, paymentExpiresAt: null });
-      window.localStorage.setItem(
+      window.sessionStorage.setItem(
         'cts.checkout.paymentOrder',
         JSON.stringify({ orderId: ORDER_ID, savedAt: Date.now() }),
       );
@@ -862,7 +864,7 @@ describe('CheckoutPage', () => {
 
       renderCheckout();
       await waitFor(() => {
-        expect(window.localStorage.getItem('cts.checkout.paymentOrder')).toBeNull();
+        expect(window.sessionStorage.getItem('cts.checkout.paymentOrder')).toBeNull();
       });
     },
   );
@@ -932,7 +934,6 @@ describe('CheckoutPage', () => {
   it('shows preparing state, polls at most 12 times, then offers a single manual Check again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const preparing = makeCheckout({ status: 'paid', version: 2 });
-    (preparing as { ticketsIssuedAt?: string | null }).ticketsIssuedAt = null;
 
     let readCount = 0;
     vi.stubGlobal(
@@ -962,28 +963,29 @@ describe('CheckoutPage', () => {
     expect(readCount).toBe(readsBeforeClick + 1);
   });
 
-  it('shows ready tickets with a customer link, and guest code lookup without a link', async () => {
+  it('opens ready tickets directly on checkout for both owners', async () => {
     const ready = makeCheckout({ status: 'paid', version: 2 });
-    (ready as { ticketsIssuedAt?: string | null }).ticketsIssuedAt = new Date().toISOString();
+    ready.ticketsIssuedAt = new Date().toISOString();
+    ready.availableActions = ['view_tickets'];
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(() => Promise.resolve(checkoutSuccess(ready))),
     );
 
-    // Guest: no tickets link, booking code shown.
     useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
     const guest = renderCheckout();
     expect(await screen.findByText('Your tickets are ready')).toBeInTheDocument();
-    expect(screen.getByText(/Use your booking code to look up your tickets/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'View tickets' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View tickets' })).toHaveAttribute(
+      'href',
+      `/checkout/${ORDER_ID}#tickets`,
+    );
     guest.unmount();
 
-    // Customer: View tickets links to the order detail route (#234).
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
     renderCheckout();
     expect(await screen.findByRole('link', { name: 'View tickets' })).toHaveAttribute(
       'href',
-      `/account/orders/${ORDER_ID}`,
+      `/checkout/${ORDER_ID}#tickets`,
     );
   });
   it('does not link a paid customer order to tickets before they are issued', async () => {
@@ -994,7 +996,9 @@ describe('CheckoutPage', () => {
     );
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
     renderCheckout();
-    expect(await screen.findByText('Booking confirmed')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Payment confirmed. Preparing your tickets'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'View tickets' })).not.toBeInTheDocument();
   });
 
@@ -1103,6 +1107,38 @@ describe('CheckoutPage', () => {
     expect(screen.getByText('Scan with your phone to open the payment page')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
     expect(assignSpy).not.toHaveBeenCalled();
+  });
+
+  it('polls an active checkout after reload without a QR or return hint', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const pending = makeCheckout({
+      status: 'pending_payment',
+      paymentExpiresAt: new Date(Date.now() + 300000).toISOString(),
+      expiresAt: new Date(Date.now() + 420000).toISOString(),
+    });
+    let paid = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        checkoutSuccess(
+          paid
+            ? {
+                ...pending,
+                status: 'paid',
+                ticketsIssuedAt: new Date().toISOString(),
+                availableActions: ['view_tickets'],
+              }
+            : pending,
+        ),
+      ),
+    );
+    renderCheckout();
+    await screen.findByRole('button', { name: 'Continue to payment' });
+    paid = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    expect(await screen.findByRole('link', { name: 'View tickets' })).toBeInTheDocument();
   });
 
   it('keeps polling while the QR panel is shown and lands on paid without user action', async () => {
@@ -1308,5 +1344,7 @@ describe('CheckoutPage', () => {
       await vi.advanceTimersByTimeAsync(3_500);
     });
     expect(await screen.findByText('This QR has expired')).toBeInTheDocument();
+    expect(screen.queryByAltText('Payment QR code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open payment page' })).not.toBeInTheDocument();
   });
 });

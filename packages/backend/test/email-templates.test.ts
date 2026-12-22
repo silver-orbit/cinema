@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { EMAIL_TEMPLATES, sendEmailBodySchema, sendEmailDtoSchema } from '../src';
+import {
+  EMAIL_TEMPLATES,
+  OTP_EMAIL_TEMPLATES,
+  sendEmailBodySchema,
+  sendEmailDtoSchema,
+} from '../src';
 
 describe('sendEmailBodySchema', () => {
-  it.each(EMAIL_TEMPLATES)('parses a valid %s payload and normalizes email', (template) => {
+  it.each(OTP_EMAIL_TEMPLATES)('parses a valid %s payload and normalizes email', (template) => {
     const parsed = sendEmailBodySchema.parse({
       template,
       to: '  User@Cinema.Local  ',
@@ -77,6 +82,72 @@ describe('sendEmailBodySchema', () => {
         to: 'user@cinema.local',
         idempotencyKey: '   ',
         data: { fullName: 'An', code: '123456', expiresInMinutes: 10 },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('parses a valid booking-ticket payload and rejects empty tickets or invalid startsAt', () => {
+    expect(EMAIL_TEMPLATES).toContain('booking-ticket');
+
+    const parsed = sendEmailBodySchema.parse({
+      template: 'booking-ticket',
+      to: '  Guest@Cinema.Local  ',
+      idempotencyKey: '  booking-123  ',
+      data: {
+        bookingCode: '  bk26dec25a  ',
+        screening: {
+          movieTitle: 'Dune: Part Two',
+          cinemaName: 'Cinema Q1',
+          roomName: 'Room 1',
+          startsAt: '2026-12-25T12:30:00+07:00',
+        },
+        tickets: [
+          {
+            seatLabel: 'E08',
+            ticketCode: 'TCK26DEC25SEATE8',
+            qrPayload: 'TCK26DEC25SEATE8',
+          },
+        ],
+      },
+    });
+
+    expect(parsed).toEqual({
+      template: 'booking-ticket',
+      to: 'guest@cinema.local',
+      idempotencyKey: 'booking-123',
+      data: {
+        bookingCode: 'BK26DEC25A',
+        screening: {
+          movieTitle: 'Dune: Part Two',
+          cinemaName: 'Cinema Q1',
+          roomName: 'Room 1',
+          startsAt: '2026-12-25T12:30:00+07:00',
+        },
+        tickets: [
+          {
+            seatLabel: 'E08',
+            ticketCode: 'TCK26DEC25SEATE8',
+            qrPayload: 'TCK26DEC25SEATE8',
+          },
+        ],
+      },
+    });
+
+    expect(
+      sendEmailBodySchema.safeParse({
+        template: 'booking-ticket',
+        to: 'guest@cinema.local',
+        idempotencyKey: 'booking-123',
+        data: {
+          bookingCode: 'BK26DEC25A',
+          screening: {
+            movieTitle: 'Dune: Part Two',
+            cinemaName: 'Cinema Q1',
+            roomName: 'Room 1',
+            startsAt: 'not-a-date',
+          },
+          tickets: [],
+        },
       }).success,
     ).toBe(false);
   });

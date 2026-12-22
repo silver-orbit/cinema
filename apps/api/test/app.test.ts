@@ -32,7 +32,7 @@ describe('app', () => {
 
   it('rejects bodies over the limit with 413', async () => {
     const res = await request(app)
-      .post('/api/v1/users')
+      .post('/api/v1/admin/users')
       .set('content-type', 'application/json')
       .send(JSON.stringify({ name: 'x'.repeat(200_000) }));
 
@@ -42,7 +42,7 @@ describe('app', () => {
 
   it('rejects malformed JSON with 400', async () => {
     const res = await request(app)
-      .post('/api/v1/users')
+      .post('/api/v1/admin/users')
       .set('content-type', 'application/json')
       .send('{');
 
@@ -64,7 +64,10 @@ describe('app', () => {
   it('counts rejected bodies against the API-wide limit', async () => {
     const limited = createTestApp({ env: { RATE_LIMIT_PER_MINUTE: '1' } });
     const malformed = () =>
-      request(limited).post('/api/v1/users').set('content-type', 'application/json').send('{');
+      request(limited)
+        .post('/api/v1/admin/users')
+        .set('content-type', 'application/json')
+        .send('{');
 
     expect((await malformed()).status).toBe(400);
     expect((await malformed()).status).toBe(429);
@@ -92,7 +95,50 @@ describe('app', () => {
       refreshCookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
     });
     expect(Object.keys(res.body.paths).sort()).toEqual([
-      '/audit-logs',
+      '/admin/audit-logs',
+      '/admin/cinemas',
+      '/admin/cinemas/{id}',
+      '/admin/cinemas/{id}/concessions',
+      '/admin/cinemas/{id}/concessions/{concessionId}',
+      '/admin/cinemas/{id}/rooms',
+      '/admin/concessions',
+      '/admin/concessions/{id}',
+      '/admin/movie-imports/tmdb',
+      '/admin/movie-imports/tmdb/{tmdbId}',
+      '/admin/movie-versions/{id}',
+      '/admin/movies',
+      '/admin/movies/{id}',
+      '/admin/movies/{id}/archive',
+      '/admin/movies/{id}/publish',
+      '/admin/movies/{id}/versions',
+      '/admin/price-lists',
+      '/admin/price-lists/{id}',
+      '/admin/room-layouts/{id}',
+      '/admin/rooms/{id}',
+      '/admin/rooms/{id}/layout-draft',
+      '/admin/rooms/{id}/layout-draft/copy',
+      '/admin/rooms/{id}/layout-draft/publish',
+      '/admin/rooms/{id}/layouts',
+      '/admin/seat-types',
+      '/admin/seat-types/{code}',
+      '/admin/seats/{id}/status',
+      '/admin/showtimes',
+      '/admin/showtimes/bulk',
+      '/admin/showtimes/bulk/cancel',
+      '/admin/showtimes/bulk/delete',
+      '/admin/showtimes/bulk/publish',
+      '/admin/showtimes/{id}',
+      '/admin/showtimes/{id}/cancel',
+      '/admin/showtimes/{id}/prices',
+      '/admin/showtimes/{id}/publish',
+      '/admin/showtimes/{id}/sales-window',
+      '/admin/users',
+      '/admin/users/{id}',
+      '/admin/users/{id}/ban',
+      '/admin/users/{id}/cinema',
+      '/admin/users/{id}/password',
+      '/admin/users/{id}/role',
+      '/admin/users/{id}/unban',
       '/auth/google',
       '/auth/login',
       '/auth/logout',
@@ -115,54 +161,17 @@ describe('app', () => {
       '/catalog/showtimes/{id}',
       '/catalog/showtimes/{id}/prices',
       '/catalog/showtimes/{id}/seats',
-      '/cinemas',
-      '/cinemas/{id}',
-      '/cinemas/{id}/concessions',
-      '/cinemas/{id}/concessions/{concessionId}',
-      '/cinemas/{id}/rooms',
-      '/concessions',
-      '/concessions/{id}',
+      '/internal/payment-events',
       '/me',
       '/me/email',
       '/me/email/confirm',
       '/me/sessions',
       '/me/sessions/{id}',
-      '/movie-imports/tmdb',
-      '/movie-imports/tmdb/{tmdbId}',
-      '/movie-versions/{id}',
-      '/movies',
-      '/movies/{id}',
-      '/movies/{id}/archive',
-      '/movies/{id}/publish',
-      '/movies/{id}/versions',
       '/orders',
       '/orders/guest-session',
       '/orders/{id}',
       '/orders/{id}/payment',
-      '/price-lists',
-      '/price-lists/{id}',
-      '/room-layouts/{id}',
-      '/rooms/{id}',
-      '/rooms/{id}/layout-draft',
-      '/rooms/{id}/layout-draft/copy',
-      '/rooms/{id}/layout-draft/publish',
-      '/rooms/{id}/layouts',
-      '/seat-types',
-      '/seat-types/{code}',
-      '/seats/{id}/status',
-      '/showtimes',
-      '/showtimes/{id}',
-      '/showtimes/{id}/cancel',
-      '/showtimes/{id}/prices',
-      '/showtimes/{id}/publish',
-      '/showtimes/{id}/sales-window',
-      '/users',
-      '/users/{id}',
-      '/users/{id}/ban',
-      '/users/{id}/cinema',
-      '/users/{id}/password',
-      '/users/{id}/role',
-      '/users/{id}/unban',
+      '/orders/{id}/tickets',
     ]);
     expect(res.body.paths['/auth/login'].post).toMatchObject({
       operationId: 'login',
@@ -201,15 +210,15 @@ describe('app', () => {
     expect(res.body.paths['/auth/logout-all'].post.responses['204'].headers).toHaveProperty(
       'Set-Cookie',
     );
-    expect(res.body.paths['/users'].get).toMatchObject({
+    expect(res.body.paths['/admin/users'].get).toMatchObject({
       operationId: 'listUsers',
       security: [{ bearerAuth: [] }],
     });
-    expect(res.body.paths['/users/{id}'].get).toMatchObject({
+    expect(res.body.paths['/admin/users/{id}'].get).toMatchObject({
       operationId: 'getUser',
       security: [{ bearerAuth: [] }],
     });
-    expect(res.body.paths['/users'].get.responses).toHaveProperty('403');
+    expect(res.body.paths['/admin/users'].get.responses).toHaveProperty('403');
   });
 });
 

@@ -1,14 +1,5 @@
 import type { CheckoutResponseData, CheckoutResponseDataItemsItem } from '@/api/generated/model';
 
-type CheckoutSample = { data?: { timestamp: string }; dataUpdatedAt: number };
-
-// dataUpdatedAt is local. Only elapsed time since receipt belongs on the server timeline.
-export function checkoutTime(sample: CheckoutSample, localNow = Date.now()) {
-  const serverTime = Date.parse(sample.data?.timestamp ?? '');
-  if (!Number.isFinite(serverTime) || !sample.dataUpdatedAt) return localNow;
-  return serverTime + Math.max(0, localNow - sample.dataUpdatedAt);
-}
-
 export function orderEditable(
   order: CheckoutResponseData | undefined,
   showtimeId: string,
@@ -31,16 +22,13 @@ export type CheckoutPhase =
 
 export type TicketState = 'unknown' | 'preparing' | 'ready';
 
-/**
- * Provisional until #214: reads an optional `ticketsIssuedAt` the API may add
- * later — absent means the server does not report ticket state, null means
- * tickets are being issued, an ISO timestamp means ready.
- */
-export function deriveTicketState(checkout: object): TicketState {
-  const issued = (checkout as { ticketsIssuedAt?: unknown }).ticketsIssuedAt;
-  if (issued === undefined) return 'unknown';
-  if (issued === null) return 'preparing';
-  return typeof issued === 'string' && !Number.isNaN(Date.parse(issued)) ? 'ready' : 'unknown';
+export function deriveTicketState(
+  checkout: Pick<CheckoutResponseData, 'ticketsIssuedAt' | 'availableActions'>,
+): TicketState {
+  if (checkout.ticketsIssuedAt === null) return 'preparing';
+  if (!checkout.ticketsIssuedAt || !Number.isFinite(Date.parse(checkout.ticketsIssuedAt)))
+    return 'unknown';
+  return checkout.availableActions?.includes('view_tickets') ? 'ready' : 'unknown';
 }
 
 export type SeatLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'seat' }>;
@@ -58,7 +46,7 @@ export type ActiveDeadline = {
  * - `pending` expires immediately once `nowMs >= expiresAt`.
  * - `pending_payment` splits cleanly at `paymentExpiresAt`:
  *   - before `paymentExpiresAt`: user can continue the existing PayOS link.
- *   - from `paymentExpiresAt` until `expiresAt`: reconciliation window (no new payment link).
+ *   - from `paymentExpiresAt` until `expiresAt`: wait for settlement and reconciliation (no new link).
  *   - from `expiresAt` onward: expired (all actions locked).
  */
 export function deriveCheckoutPhase(
@@ -100,7 +88,7 @@ export function getActiveDeadline(
   if (phase === 'pending_payment_active' && checkout.paymentExpiresAt) {
     const targetMs = Date.parse(checkout.paymentExpiresAt);
     return Number.isFinite(targetMs)
-      ? { targetIso: checkout.paymentExpiresAt, targetMs, label: 'Payment link expires in' }
+      ? { targetIso: checkout.paymentExpiresAt, targetMs, label: 'Checkout closes in' }
       : null;
   }
   if (phase === 'pending_payment_reconciling') {
@@ -190,12 +178,13 @@ export function getCheckoutHeading(phase: CheckoutPhase): { title: string; subti
     case 'pending_payment_active':
       return {
         title: 'Complete your payment',
-        subtitle: 'Your order is locked for payment. Complete the payment before the link expires.',
+        subtitle:
+          'Your order is locked for payment. Continue to the payment page before checkout closes.',
       };
     case 'pending_payment_reconciling':
       return {
         title: 'Verifying your payment',
-        subtitle: 'The payment link has expired while we check for a completed transaction.',
+        subtitle: 'Checkout has closed. We are checking whether your payment was completed.',
       };
     case 'paid':
       return {

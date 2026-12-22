@@ -98,7 +98,7 @@ export function CheckoutStatusNotice({
         <AlertDescription>
           The reservation window ended on {formatDate(checkout.expiresAt)} at{' '}
           {formatTime(checkout.expiresAt)}. Actions are locked and no replacement order was created
-          automatically. Select seats again to start a new booking.
+          automatically. If you already transferred money, contact the cinema before paying again.
         </AlertDescription>
       </Alert>
     );
@@ -121,11 +121,11 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="warning">
         <RefreshCw className="animate-spin" aria-hidden="true" />
-        <AlertTitle>Payment link expired. Verifying status</AlertTitle>
+        <AlertTitle>Checking payment status</AlertTitle>
         <AlertDescription>
           {payosHint === 'return'
             ? 'We received your return from the payment page and are still waiting for server verification. '
-            : 'The payment link has expired. '}
+            : 'Checkout has closed. '}
           We are reconciling any payment already submitted until {formatTime(checkout.expiresAt)}.
           Do not start a new payment while verification is in progress.
         </AlertDescription>
@@ -153,7 +153,7 @@ export function CheckoutStatusNotice({
         <AlertTitle>Payment was not completed on the payment page</AlertTitle>
         <AlertDescription>
           Your order is still locked while awaiting payment. You can continue to the payment page
-          before the link expires, or refresh to check the latest server status.
+          before checkout closes, or refresh to check the latest server status.
         </AlertDescription>
       </Alert>
     );

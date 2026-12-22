@@ -62,6 +62,7 @@ export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelP
   const dataUrl = generated?.for === qr.data ? generated.url : null;
 
   useEffect(() => {
+    if (expired) return;
     let active = true;
     const payload = qr.data;
     void QRCode.toDataURL(payload, { margin: 1, width: 240 })
@@ -74,7 +75,15 @@ export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelP
     return () => {
       active = false;
     };
-  }, [qr.data]);
+  }, [qr.data, expired]);
+
+  if (expired) {
+    return (
+      <p role="status" className="text-center text-sm font-semibold text-warning">
+        This QR has expired
+      </p>
+    );
+  }
 
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-white/10 bg-panel/60 p-4">
@@ -90,24 +99,18 @@ export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelP
           alt="Payment QR code"
           width={240}
           height={240}
-          className={`rounded-xl bg-white p-2 ${expired ? 'opacity-30 grayscale' : ''}`}
+          className="rounded-xl bg-white p-2"
         />
       )}
 
-      <div aria-live="polite" className="w-full">
-        {expired && (
-          <p className="text-center text-sm font-semibold text-warning">This QR has expired</p>
-        )}
-      </div>
-
-      {qr.format === 'vietqr' && !expired && (
+      {qr.format === 'vietqr' && (
         <div className="flex w-full flex-col gap-1.5">
           {qr.accountName && <CopyField label="Account" value={qr.accountName} />}
           {qr.accountNumber && <CopyField label="Account number" value={qr.accountNumber} />}
           {qr.transferNote && <CopyField label="Note" value={qr.transferNote} />}
         </div>
       )}
-      {qr.format === 'url' && !expired && (
+      {qr.format === 'url' && (
         <p className="text-center text-xs text-muted-foreground">
           Scan with your phone to open the payment page
         </p>

@@ -44,7 +44,7 @@ describe('PaymentClient', () => {
       const app = express();
       app.use(express.json());
       app.post(
-        '/api/v1/payments',
+        '/api/v1/internal/payments',
         requireServiceToken({
           audience: 'payment',
           scope: 'payments:create',
@@ -126,7 +126,7 @@ describe('PaymentClient', () => {
     const keys = createKeys();
     const app = express();
     app.use(express.json());
-    app.post('/api/v1/payments', (_req, res) => {
+    app.post('/api/v1/internal/payments', (_req, res) => {
       res.json({
         success: true,
         data: {
@@ -182,7 +182,7 @@ describe('PaymentClient', () => {
     const app = express();
     app.use(express.json());
     app.post(
-      '/api/v1/payments',
+      '/api/v1/internal/payments',
       requireServiceToken({
         audience: 'payment',
         scope: 'payments:create',
@@ -222,7 +222,7 @@ describe('PaymentClient', () => {
   it('throws GatewayTimeoutException when the payment service times out', async () => {
     const keys = createKeys();
     const app = express();
-    app.post('/api/v1/payments', (_req, _res) => {
+    app.post('/api/v1/internal/payments', (_req, _res) => {
       // Intentionally leave response open to trigger timeout.
     });
     const server = createServer(app);

@@ -1,4 +1,4 @@
-import { ConflictException, ResourceNotFoundException } from '@repo/backend';
+import { ResourceNotFoundException } from '@repo/backend';
 import type { PaymentsRepository } from '@/model/payments.repository';
 import {
   GatewayError,
@@ -30,18 +30,10 @@ export class MockAdapter implements PaymentGateway {
     const state =
       row.status === 'succeeded'
         ? 'paid'
-        : row.status === 'pending' && row.expiresAt <= new Date()
+        : row.status === 'pending' && row.providerExpiresAt <= new Date()
           ? 'expired'
           : row.status;
     return this.link(row.id, reference, row.amount, state);
-  }
-
-  async settle(id: string, status: 'succeeded' | 'failed') {
-    const updated = await this.repository.settlePending(id, this.provider, status);
-    const row = updated ?? (await this.find(id));
-    if (row.status !== status)
-      throw new ConflictException({ message: 'Mock payment has expired or already settled' });
-    return row;
   }
 
   async find(id: string) {

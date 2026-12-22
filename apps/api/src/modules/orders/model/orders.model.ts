@@ -1,3 +1,4 @@
+import type { TimingPolicy } from './order-deadlines';
 import type { OrderStatus } from '@repo/contracts';
 
 /** Resolved by the server. Never accept these fields from the checkout body. */
@@ -44,6 +45,7 @@ export type Order = Omit<
   OrderOwner & {
     id: string;
     status: OrderStatus;
+    timingPolicy: TimingPolicy;
     version: number;
     createdAt: Date;
     updatedAt: Date;

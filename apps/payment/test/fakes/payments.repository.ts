@@ -6,6 +6,7 @@ import { ProviderOrderCodeCollisionException } from '@/payments.errors';
 
 export type FakePaymentsRepository = PaymentsRepository & {
   readonly payments: Payment[];
+  restorePayments(snapshot: readonly Payment[]): void;
 };
 
 export function createFakePaymentsRepository(
@@ -16,23 +17,97 @@ export function createFakePaymentsRepository(
   const fake = {
     payments,
 
-    async findByReference(provider, reference) {
-      return (
-        payments.find((row) => row.provider === provider && row.providerOrderCode === reference) ??
-        null
-      );
+    restorePayments(snapshot: readonly Payment[]) {
+      payments.splice(0, payments.length, ...snapshot.map(clonePayment));
     },
+
+    with(): PaymentsRepository {
+      return fake as unknown as PaymentsRepository;
+    },
+
+    async findByReference(provider, reference) {
+      const row = payments.find(
+        (item) => item.provider === provider && item.providerOrderCode === reference,
+      );
+      return row ? clonePayment(row) : null;
+    },
+
+    async findForUpdateByEventRef(params) {
+      if (params.reference !== null) {
+        const byReference = payments.find(
+          (item) =>
+            item.provider === params.provider && item.providerOrderCode === params.reference,
+        );
+        if (byReference) return clonePayment(byReference);
+      }
+
+      if (params.providerRef !== null) {
+        const byProviderRef = payments.find(
+          (item) => item.provider === params.provider && item.providerRef === params.providerRef,
+        );
+        if (byProviderRef) return clonePayment(byProviderRef);
+      }
+
+      return null;
+    },
+
+    async applyEventTransition(params) {
+      if (
+        params.providerRef !== null &&
+        payments.some((item) => item.id !== params.id && item.providerRef === params.providerRef)
+      ) {
+        return null;
+      }
+
+      const target = payments.find(
+        (item) =>
+          item.id === params.id &&
+          item.status === 'pending' &&
+          (params.providerRef === null ||
+            item.providerRef === null ||
+            item.providerRef === params.providerRef),
+      );
+      if (!target) {
+        return null;
+      }
+
+      if (params.providerRef !== null) {
+        target.providerRef = params.providerRef;
+      }
+      if (params.status === 'failed' || params.status === 'expired') {
+        target.checkoutUrl = null;
+      }
+      target.revision = String(Number(target.revision) + 1);
+      target.status = params.status;
+      target.qr = null;
+      target.updatedAt = new Date(params.updatedAt);
+      return clonePayment(target);
+    },
+    async now() {
+      return new Date();
+    },
+    async hasUnresolvedReceipt() {
+      return false;
+    },
+    async mockForUpdate(id) {
+      return payments.find((row) => row.id === id && row.provider === 'mock') ?? null;
+    },
+    async claimLookup() {
+      return undefined;
+    },
+    async scheduleLookup() {},
     async settlePending(id, provider, status) {
       const row = payments.find(
         (row) =>
           row.id === id &&
           row.provider === provider &&
           row.status === 'pending' &&
-          row.expiresAt > new Date(),
+          row.providerExpiresAt > new Date(),
       );
       if (!row) return null;
       row.revision = String(Number(row.revision) + 1);
       row.status = status;
+      row.qr = null;
       return clonePayment(row);
     },
     async findById(id) {
@@ -99,6 +174,7 @@ export function createFakePaymentsRepository(
         qr: null,
         status: 'pending',
         expiresAt: new Date(input.expiresAt),
+        providerExpiresAt: new Date(input.providerExpiresAt),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -145,7 +221,7 @@ export function createFakePaymentsRepository(
       return clonePayment(target);
     },
   } satisfies Pick<FakePaymentsRepository, keyof FakePaymentsRepository>;
-  return fake as FakePaymentsRepository;
+  return fake as unknown as FakePaymentsRepository;
 }
 
 function clonePayment(payment: Payment): Payment {

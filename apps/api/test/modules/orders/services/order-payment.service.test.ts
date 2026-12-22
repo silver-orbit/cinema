@@ -12,7 +12,8 @@ import { OrderPaymentService } from '@/modules/orders/services/order-payment.ser
 import type { OrderSelectionService } from '@/modules/orders/services/order-selection.service';
 import type { OrderPaymentRequest, OrderPayments } from '@/modules/orders/services/orders.ports';
 import { ShowtimeException, type Showtime } from '@/modules/showtimes';
-import { GatewayTimeoutException, MAX_PAYMENT_AMOUNT_VND } from '@repo/backend';
+import { GatewayTimeoutException } from '@repo/backend';
+import { MAX_ORDER_TOTAL_VND } from '@repo/contracts';
 import type { Db } from '@repo/backend/database';
 import { transactionRepo } from '@test/support/fakes/transaction';
 import type { Knex } from 'knex';
@@ -76,6 +77,7 @@ function makeOrderDetail(
     idempotencyKey: randomUUID(),
     requestHash: 'hash-1',
     expiresAt: minutesFromNow(4),
+    timingPolicy: 'legacy',
     confirmedAt: null,
     paymentExpiresAt: null,
     paidAt: null,
@@ -154,12 +156,7 @@ function createHarness(options?: {
       return stored;
     }),
     confirmPending: vi.fn(
-      async (
-        id: string,
-        _caller: OrderOwner,
-        version: number,
-        salesCloseAt: Date,
-      ): Promise<Order | undefined> => {
+      async ({ id, version }: Order, salesCloseAt: Date): Promise<Order | undefined> => {
         if (stored.id !== id || stored.status !== 'pending' || stored.version !== version) {
           return undefined;
         }
@@ -438,7 +435,7 @@ describe('OrderPaymentService', () => {
     expect(harness.paymentCalls).toHaveLength(0);
   });
 
-  it('rejects 0 VND orders and orders exceeding 2,000,000,000 VND before changing status', async () => {
+  it('rejects 0 VND orders and orders exceeding 10,000,000 VND before changing status', async () => {
     const zeroOrder = makeOrderDetail({
       totalAmount: 0,
       seats: [
@@ -460,7 +457,7 @@ describe('OrderPaymentService', () => {
     expect(zeroHarness.getStored().status).toBe('pending');
 
     const hugeOrder = makeOrderDetail({
-      totalAmount: MAX_PAYMENT_AMOUNT_VND + 1,
+      totalAmount: MAX_ORDER_TOTAL_VND + 1,
       seats: [
         {
           seatId: '0195f1b2-0000-7000-8000-000000000030',
@@ -468,7 +465,7 @@ describe('OrderPaymentService', () => {
           seatLabel: 'A1',
           seatTypeCode: 'COUPLE',
           maxOccupancy: 2,
-          unitAmount: MAX_PAYMENT_AMOUNT_VND + 1,
+          unitAmount: MAX_ORDER_TOTAL_VND + 1,
         },
       ],
       concessions: [],

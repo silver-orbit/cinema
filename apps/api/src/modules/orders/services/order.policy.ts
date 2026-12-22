@@ -1,8 +1,9 @@
 import {
   BILL_HOLD_MINUTES,
+  orderCreationDeadline,
   PAYMENT_WINDOW_MINUTES,
-  RECONCILIATION_MINUTES,
-} from '../model/order-deadlines';
+} from '@/common/booking-time';
+import { holdAfterCheckoutMinutes } from '../model/order-deadlines';
 import type { OrderStatus } from '@repo/contracts';
 import type { ConfirmOrderPaymentWindow, Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
@@ -10,13 +11,13 @@ import { OrderException } from '../orders.errors';
 const MINUTE = 60_000;
 
 export function billDeadline(now: Date, salesCloseAt: Date) {
-  if (now >= salesCloseAt) return null;
-  return new Date(Math.min(now.getTime() + BILL_HOLD_MINUTES * MINUTE, salesCloseAt.getTime()));
+  if (now >= orderCreationDeadline(salesCloseAt)) return null;
+  return new Date(now.getTime() + BILL_HOLD_MINUTES * MINUTE);
 }
 
 /** Reserve the last minute for reconciliation, never extend a retry. */
 export function paymentWindow(
-  order: Pick<Order, 'status' | 'expiresAt' | 'totalAmount'>,
+  order: Pick<Order, 'status' | 'expiresAt' | 'totalAmount' | 'timingPolicy'>,
   now: Date,
   salesCloseAt: Date,
 ): ConfirmOrderPaymentWindow | null {
@@ -33,7 +34,9 @@ export function paymentWindow(
   return {
     confirmedAt: now,
     paymentExpiresAt,
-    expiresAt: new Date(paymentExpiresAt.getTime() + RECONCILIATION_MINUTES * MINUTE),
+    expiresAt: new Date(
+      paymentExpiresAt.getTime() + holdAfterCheckoutMinutes(order.timingPolicy) * MINUTE,
+    ),
   };
 }
 

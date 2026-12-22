@@ -46,9 +46,12 @@ describe('PaymentQrPanel', () => {
     );
   });
 
-  it('marks the QR as expired once the payment window closes', async () => {
-    render(<PaymentQrPanel qr={vietqr} {...base} remainingMs={0} />);
+  it('hides the QR and checkout link at the effective deadline', async () => {
+    const { rerender } = render(<PaymentQrPanel qr={vietqr} {...base} remainingMs={1000} />);
     expect(await screen.findByAltText('Payment QR code')).toBeInTheDocument();
+    rerender(<PaymentQrPanel qr={vietqr} {...base} remainingMs={0} />);
+    expect(screen.queryByAltText('Payment QR code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByText('This QR has expired')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument();
   });

@@ -8,6 +8,7 @@ export const ORDER_STATUSES = [
   'cancelled',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const MAX_ORDER_TOTAL_VND = 10_000_000;
 export const MAX_ORDER_SEATS = 8;
 export const MAX_ORDER_PORTIONS = 20;
 

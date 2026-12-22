@@ -7,8 +7,10 @@ import {
   ProviderOrderCodeCollisionException,
 } from '../payments.errors';
 import type {
+  ApplyEventTransitionParams,
   AttachProviderLinkParams,
   CreateOrFindPaymentResult,
+  FindPaymentForEventParams,
   PaymentProvider,
   NewPayment,
   Payment,
@@ -27,6 +29,8 @@ type PaymentRow = {
   qr: unknown;
   status: PaymentStatus;
   expires_at: Date;
+  provider_expires_at: Date | null;
+  next_lookup_at: Date | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -43,6 +47,7 @@ const PAYMENT_COLUMNS: (keyof PaymentRow)[] = [
   'qr',
   'status',
   'expires_at',
+  'provider_expires_at',
   'created_at',
   'updated_at',
 ];
@@ -55,6 +60,10 @@ const PROVIDER_ORDER_CODE_CONSTRAINT = 'payments_provider_order_code_unique';
 export class PaymentsRepository {
   constructor(private readonly db: Db) {}
 
+  with(db: Db): PaymentsRepository {
+    return new PaymentsRepository(db);
+  }
+
   private paymentRows() {
     return this.db<PaymentRow>('payments');
   }
@@ -66,6 +75,128 @@ export class PaymentsRepository {
     return row ? toPayment(row) : null;
   }
 
+  async findForUpdateByEventRef(params: FindPaymentForEventParams): Promise<Payment | null> {
+    if (params.reference !== null) {
+      const byReference = await this.paymentRows()
+        .where({ provider: params.provider, provider_order_code: params.reference })
+        .forUpdate()
+        .first<PaymentRow>(PAYMENT_COLUMNS);
+      if (byReference) {
+        return toPayment(byReference);
+      }
+    }
+
+    if (params.providerRef !== null) {
+      const byProviderRef = await this.paymentRows()
+        .where({ provider: params.provider, provider_ref: params.providerRef })
+        .forUpdate()
+        .first<PaymentRow>(PAYMENT_COLUMNS);
+      if (byProviderRef) {
+        return toPayment(byProviderRef);
+      }
+    }
+
+    return null;
+  }
+
+  async applyEventTransition(params: ApplyEventTransitionParams): Promise<Payment | null> {
+    if (params.providerRef !== null) {
+      const conflicting = await this.paymentRows()
+        .where({ provider_ref: params.providerRef })
+        .whereNot({ id: params.id })
+        .first<{ id: string }>('id');
+      if (conflicting) {
+        return null;
+      }
+    }
+
+    const query = this.paymentRows().where({ id: params.id, status: 'pending' });
+    if (params.providerRef !== null) {
+      query.andWhere((qb) => {
+        qb.whereNull('provider_ref').orWhere('provider_ref', params.providerRef);
+      });
+    }
+
+    const changes: Record<string, unknown> = {
+      status: params.status,
+      qr: null,
+      updated_at: params.updatedAt,
+    };
+    if (params.providerRef !== null) {
+      changes.provider_ref = params.providerRef;
+    }
+    if (params.status === 'failed' || params.status === 'expired') {
+      changes.checkout_url = null;
+    }
+
+    const [updated] = await query.update(changes).returning<PaymentRow[]>(PAYMENT_COLUMNS);
+    return updated ? toPayment(updated) : null;
+  }
+
+  async hasUnresolvedReceipt(orderId: string) {
+    return Boolean(
+      await this.db('provider_events')
+        .where({ order_id: orderId })
+        .whereIn('reconciliation_status', [
+          'partial_payment',
+          'missing_data',
+          'needs_reconciliation',
+        ])
+        .where((q) =>
+          q
+            .where('amount', '>', 0)
+            .orWhere('event_state', 'paid')
+            .orWhere('event_state', 'in_progress'),
+        )
+        .first('id'),
+    );
+  }
+
+  async mockForUpdate(id: string) {
+    const row = await this.paymentRows()
+      .where({ id, provider: 'mock' })
+      .forUpdate()
+      .first<PaymentRow>(PAYMENT_COLUMNS);
+    return row ? toPayment(row) : null;
+  }
+
+  async now() {
+    const { rows } = await this.db.raw<{ rows: { now: Date }[] }>(
+      'SELECT clock_timestamp() AS now',
+    );
+    return rows[0]!.now;
+  }
+
+  async claimLookup() {
+    return this.db.transaction(async (trx) => {
+      const row = await trx('payments')
+        .where({ provider: 'payos' })
+        .whereRaw('next_lookup_at <= now()')
+        .orderBy('next_lookup_at')
+        .forUpdate()
+        .skipLocked()
+        .first<PaymentRow & { lookup_attempts: number }>([...PAYMENT_COLUMNS, 'lookup_attempts']);
+      if (!row) return;
+      const attempt = row.lookup_attempts + 1;
+      await trx('payments')
+        .where({ id: row.id })
+        .update({
+          lookup_attempts: attempt,
+          next_lookup_at: trx.raw("now()+interval '45 seconds'"),
+        });
+      return { payment: toPayment(row), attempt };
+    });
+  }
+
+  async scheduleLookup(id: string, attempt: number, delay: number | null) {
+    await this.db('payments')
+      .where({ id, lookup_attempts: attempt })
+      .update({
+        next_lookup_at:
+          delay === null ? null : this.db.raw('now()+make_interval(secs => ?)', [delay]),
+      });
+  }
+
   async settlePending(id: string, provider: PaymentProvider, status: 'failed' | 'succeeded') {
     return this.db.transaction(async (trx) => {
       const match = { id, provider, status: 'pending' };
@@ -73,8 +204,8 @@ export class PaymentsRepository {
       if (!locked) return null;
       const [row] = await trx('payments')
         .where(match)
-        .where('expires_at', '>', trx.raw('clock_timestamp()'))
-        .update({ status, updated_at: trx.raw('clock_timestamp()') })
+        .whereRaw('coalesce(provider_expires_at, expires_at) > clock_timestamp()')
+        .update({ status, qr: null, updated_at: trx.raw('clock_timestamp()') })
         .returning<PaymentRow[]>(PAYMENT_COLUMNS);
       return row ? toPayment(row) : null;
     });
@@ -127,6 +258,8 @@ export class PaymentsRepository {
           [input.orderId.toLowerCase()],
         );
         const repo = new PaymentsRepository(trx);
+        if (await repo.hasUnresolvedReceipt(input.orderId))
+          throw new ServiceUnavailableException({ message: 'Payment requires review' });
         const active = await repo.findActiveByOrderId(input.orderId);
         if (active) return { payment: active, created: false };
         if ((await repo.countByOrderId(input.orderId)) !== input.expectedAttempts)
@@ -149,6 +282,9 @@ export class PaymentsRepository {
             checkout_url: null,
             status: 'pending',
             expires_at: input.expiresAt,
+            provider_expires_at: input.providerExpiresAt,
+            next_lookup_at:
+              input.provider === 'payos' ? trx.raw("now()+interval '15 seconds'") : null,
             created_at: now,
             updated_at: now,
           })
@@ -238,6 +374,11 @@ function toPayment(row: PaymentRow): Payment {
     qr: parseQr(row.qr),
     status: row.status,
     expiresAt: row.expires_at,
+    providerExpiresAt:
+      row.provider_expires_at ??
+      (row.provider === 'payos'
+        ? new Date(Math.floor(row.expires_at.getTime() / 1000) * 1000)
+        : row.expires_at),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

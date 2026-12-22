@@ -14,7 +14,7 @@ const TWO_HOURS = 2 * 60 * 60 * 1000;
 
 afterEach(() => {
   vi.restoreAllMocks();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 describe('payment order store', () => {
@@ -25,20 +25,20 @@ describe('payment order store', () => {
 
   it('stores only the order id — no tokens, amounts or contact details', () => {
     rememberPaymentOrder(ORDER_ID);
-    const raw = window.localStorage.getItem(STORE_KEY);
+    const raw = window.sessionStorage.getItem(STORE_KEY);
     expect(raw).not.toBeNull();
     expect(Object.keys(JSON.parse(raw!)).sort()).toEqual(['orderId', 'savedAt']);
   });
 
   it('keeps entries valid just under 2 hours and expires them at exactly 2 hours', () => {
     const now = Date.now();
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       STORE_KEY,
       JSON.stringify({ orderId: ORDER_ID, savedAt: now - TWO_HOURS + 1 }),
     );
     expect(readPaymentOrder(now)).toBe(ORDER_ID);
 
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       STORE_KEY,
       JSON.stringify({ orderId: ORDER_ID, savedAt: now - TWO_HOURS }),
     );
@@ -46,13 +46,13 @@ describe('payment order store', () => {
   });
 
   it('rejects corrupted entries', () => {
-    window.localStorage.setItem(STORE_KEY, 'not-json{');
+    window.sessionStorage.setItem(STORE_KEY, 'not-json{');
     expect(readPaymentOrder()).toBeNull();
 
-    window.localStorage.setItem(STORE_KEY, JSON.stringify({ orderId: 'not-a-uuid', savedAt: 1 }));
+    window.sessionStorage.setItem(STORE_KEY, JSON.stringify({ orderId: 'not-a-uuid', savedAt: 1 }));
     expect(readPaymentOrder()).toBeNull();
 
-    window.localStorage.setItem(STORE_KEY, JSON.stringify({ orderId: ORDER_ID }));
+    window.sessionStorage.setItem(STORE_KEY, JSON.stringify({ orderId: ORDER_ID }));
     expect(readPaymentOrder()).toBeNull();
   });
 
@@ -79,9 +79,14 @@ describe('payment order store', () => {
   });
 });
 
-describe('buildTicketsPath', () => {
-  it('points customers at the order detail page and gives guests no link', () => {
-    expect(buildTicketsPath(ORDER_ID, true)).toBe(`/account/orders/${ORDER_ID}`);
-    expect(buildTicketsPath(ORDER_ID, false)).toBeNull();
-  });
+it('opens the same checkout for guests and customers', () => {
+  expect(buildTicketsPath(ORDER_ID)).toBe(`/checkout/${ORDER_ID}#tickets`);
+});
+it('ignores another tab’s legacy local storage entry', () => {
+  window.localStorage.setItem(
+    STORE_KEY,
+    JSON.stringify({ orderId: OTHER_ID, savedAt: Date.now() }),
+  );
+  expect(readPaymentOrder()).toBeNull();
+  window.localStorage.removeItem(STORE_KEY);
 });

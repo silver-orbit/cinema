@@ -38,7 +38,8 @@ const showtime: ShowtimePublic = {
   startAt: '2026-06-15T12:00:00Z',
   endAt: '2026-06-15T14:00:00Z',
   salesOpenAt: '2026-06-01T00:00:00Z',
-  salesCloseAt: '2026-06-15T11:00:00Z',
+  salesCloseAt: new Date(Date.now() + 3_600_000).toISOString(),
+  orderCreationDeadline: new Date(Date.now() + 3_000_000).toISOString(),
   isOnSale: true,
   phase: 'on_sale' as ShowtimePublic['phase'],
   cinema: { id: CINEMA_ID, name: 'Rap Demo', slug: 'rap-demo', province: 'HCMC' },
@@ -208,6 +209,8 @@ const defaultMap = (seats = buildSeats()): FetchMap => ({
 });
 
 const orderCheckout = (overrides: Partial<CheckoutResponseData> = {}): CheckoutResponseData => ({
+  ticketsIssuedAt: null,
+  availableActions: [],
   orderId: ORDER_ID,
   bookingCode: 'ABC123',
   status: 'pending',
@@ -321,6 +324,20 @@ afterEach(() => {
 });
 
 describe('OrderWizardPage', () => {
+  it('blocks a new booking during the final ten minutes even if the screening is on sale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SHOWTIME_URL]: () => ok({ ...showtime, orderCreationDeadline: new Date(0).toISOString() }),
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    expect(screen.getByText('Online booking has closed for this showtime.')).toBeInTheDocument();
+    for (const button of screen.getAllByRole('button', { name: 'Create order' }))
+      expect(button).toBeDisabled();
+  });
   it('asks to select seats when there is no draft or router state', async () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
     renderPage();
@@ -613,6 +630,8 @@ describe('OrderWizardPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
+        [SHOWTIME_URL]: () =>
+          ok(sent ? { ...showtime, orderCreationDeadline: new Date(0).toISOString() } : showtime),
         [SEATS_URL]: () => ok(inventory(seats)),
         [`POST ${ORDERS_URL}`]: () => {
           if (sent) return jsonResponse({ success: true, data: receipt(), message: 'OK' }, 201);
@@ -1146,3 +1165,80 @@ describe('OrderWizardPage edit mode review fixes', () => {
     expect(screen.getByRole('button', { name: 'Add one Cola' })).toBeEnabled();
   });
 });
+
+it('allows exactly ten million VND and blocks a higher estimated bill', async () => {
+  vi.stubGlobal(
+    'fetch',
+    stubFetch({
+      ...defaultMap(),
+      [PRICES_URL]: () =>
+        ok({ ...pricesBody, prices: [{ ...pricesBody.prices[0], amount: 9_950_000 }] }),
+    }),
+  );
+  await renderLoaded();
+  fillContact();
+  const add = screen.getByRole('button', { name: 'Add one Popcorn Large' });
+  fireEvent.click(add);
+  const buttons = screen.getAllByRole('button', { name: 'Create order' });
+  for (const button of buttons) expect(button).toBeEnabled();
+  fireEvent.click(add);
+  expect(screen.getByText(/The order limit is/)).toBeInTheDocument();
+  for (const button of buttons) expect(button).toBeDisabled();
+});
+
+it.each(['ORDER.SALES_CLOSED', 'ORDER.INVALID_TOTAL'])(
+  'drops rejected POST keys after %s',
+  async (code) => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({ ...defaultMap(), [`POST ${ORDERS_URL}`]: () => err(422, code, 'Rejected') }),
+    );
+    await renderLoaded();
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(
+      code === 'ORDER.SALES_CLOSED'
+        ? 'Online booking has closed for this showtime.'
+        : /Check the current prices/,
+    );
+    expect(JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!)).not.toHaveProperty(
+      'idempotency',
+    );
+    expect(screen.queryByRole('button', { name: 'Recover order' })).not.toBeInTheDocument();
+    if (code === 'ORDER.SALES_CLOSED')
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+  },
+);
+
+it.each([-10, 10])(
+  'uses server time as the wizard crosses the cutoff with %i minutes of clock skew',
+  async (skew) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = Date.parse('2026-12-22T13:04:30Z');
+      vi.setSystemTime(server + skew * 60_000);
+      vi.stubGlobal(
+        'fetch',
+        stubFetch({
+          ...defaultMap(),
+          [SHOWTIME_URL]: () =>
+            jsonResponse({
+              success: true,
+              message: 'OK',
+              timestamp: new Date(server).toISOString(),
+              data: { ...showtime, orderCreationDeadline: new Date(server + 30_000).toISOString() },
+            }),
+        }),
+      );
+      await renderLoaded();
+      fillContact();
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeEnabled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

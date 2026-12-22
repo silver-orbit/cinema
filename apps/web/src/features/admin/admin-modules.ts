@@ -10,11 +10,13 @@ import {
   moviesModule,
   movieVersionsRoute,
 } from '@/features/movies/movies.module';
+import { orderDetailRoute, ordersModule } from '@/features/orders-admin/orders.module';
 import {
   priceListDetailRoute,
   priceListNewRoute,
   pricingModule,
 } from '@/features/pricing/pricing.module';
+import { reportsModule } from '@/features/reports/reports.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { cinemaRoomsRoute } from '@/features/rooms/rooms.route';
 import {
@@ -34,6 +36,8 @@ export const adminModules: AdminModule[] = [
   concessionsModule,
   showtimesAdminModule,
   pricingModule,
+  ordersModule,
+  reportsModule,
 ];
 
 /** Hidden admin pages (no sidebar/overview entry); their permission guards the URL only. */
@@ -49,11 +53,14 @@ export const adminRoutes: AdminRoute[] = [
   showtimeDetailRoute,
   priceListNewRoute,
   priceListDetailRoute,
+  orderDetailRoute,
 ];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */
 export function visibleAdminModules(role: Role): AdminModule[] {
-  return adminModules.filter((m) => can(role, m.permission));
+  return adminModules.filter(
+    (m) => can(role, m.permission) && (!m.roles || m.roles.includes(role)),
+  );
 }
 
 /** Whether the role may enter /admin at all. */

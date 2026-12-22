@@ -16,6 +16,7 @@ export type Payment = {
   qr: PaymentQr | null;
   status: PaymentStatus;
   expiresAt: Date;
+  providerExpiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -27,6 +28,7 @@ export type NewPayment = {
   provider: PaymentProvider;
   providerOrderCode: string;
   expiresAt: Date;
+  providerExpiresAt: Date;
 };
 
 export type CreateOrFindPaymentResult = {
@@ -49,5 +51,18 @@ export type UpdatePaymentStatusParams = {
   revision: string;
   id: string;
   status: PaymentStatus;
+  updatedAt: Date;
+};
+
+export type FindPaymentForEventParams = {
+  provider: PaymentProvider;
+  reference: string | null;
+  providerRef: string | null;
+};
+
+export type ApplyEventTransitionParams = {
+  id: string;
+  providerRef: string | null;
+  status: 'succeeded' | 'failed' | 'expired';
   updatedAt: Date;
 };

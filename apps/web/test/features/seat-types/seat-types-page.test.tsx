@@ -73,6 +73,9 @@ function pageResponse(data = sampleTypes, total = data.length) {
   });
 }
 
+const isSeatTypesUrl = (url: string) =>
+  new URL(url, 'http://localhost').pathname === '/api/v1/admin/seat-types';
+
 function mockApi(
   overrides: {
     onRequest?: (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
@@ -83,13 +86,13 @@ function mockApi(
     if (custom) return Promise.resolve(custom);
 
     const method = (init?.method ?? 'GET').toUpperCase();
-    if (input.includes('/seat-types') && method === 'GET') {
+    if (isSeatTypesUrl(input) && method === 'GET') {
       return Promise.resolve(pageResponse());
     }
-    if (input.includes('/seat-types') && method === 'POST') {
+    if (isSeatTypesUrl(input) && method === 'POST') {
       return Promise.resolve(jsonResponse({ success: true, data: sampleTypes[1] }, 201));
     }
-    return Promise.resolve(jsonResponse({ success: true }));
+    throw new Error(`Unexpected request: ${method} ${input}`);
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -206,7 +209,7 @@ describe('SeatTypesPage', () => {
 
     await waitFor(() => {
       const posts = fetchMock.mock.calls.filter(
-        ([url, init]) => url.includes('/seat-types') && init?.method === 'POST',
+        ([url, init]) => isSeatTypesUrl(url) && init?.method === 'POST',
       );
       expect(posts).toHaveLength(1);
       expect(JSON.parse(posts[0][1]?.body as string)).toMatchObject({
@@ -214,10 +217,10 @@ describe('SeatTypesPage', () => {
         name: 'VIP seat',
       });
     });
-    // The list is invalidated → a second GET /seat-types call happens.
+    // The list is invalidated → a second GET /admin/seat-types call happens.
     await waitFor(() => {
       const gets = fetchMock.mock.calls.filter(
-        ([url, init]) => url.includes('/seat-types') && (init?.method ?? 'GET') === 'GET',
+        ([url, init]) => isSeatTypesUrl(url) && (init?.method ?? 'GET') === 'GET',
       );
       expect(gets.length).toBeGreaterThanOrEqual(2);
     });
@@ -227,7 +230,7 @@ describe('SeatTypesPage', () => {
   it('shows CODE_TAKEN under the code field', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/seat-types') && init?.method === 'POST'
+        isSeatTypesUrl(url) && init?.method === 'POST'
           ? jsonResponse({ success: false, code: 'SEAT_TYPE.CODE_TAKEN', message: 'taken' }, 409)
           : undefined,
     });
@@ -248,7 +251,7 @@ describe('SeatTypesPage', () => {
   it('keeps the submit button disabled while the create request is pending', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/seat-types') && init?.method === 'POST'
+        isSeatTypesUrl(url) && init?.method === 'POST'
           ? new Promise<Response>(() => {})
           : undefined,
     });
@@ -267,7 +270,7 @@ describe('SeatTypesPage', () => {
   it('shows the IN_USE alert when editing a used seat type', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/seat-types/VIP') && init?.method === 'PATCH'
+        url === '/api/v1/admin/seat-types/VIP' && init?.method === 'PATCH'
           ? jsonResponse({ success: false, code: 'SEAT_TYPE.IN_USE', message: 'in use' }, 409)
           : undefined,
     });
@@ -289,7 +292,7 @@ describe('SeatTypesPage', () => {
   it('toasts the IN_USE message and closes on a failed delete', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/seat-types/VIP') && init?.method === 'DELETE'
+        url === '/api/v1/admin/seat-types/VIP' && init?.method === 'DELETE'
           ? jsonResponse({ success: false, code: 'SEAT_TYPE.IN_USE', message: 'in use' }, 409)
           : undefined,
     });
@@ -311,7 +314,7 @@ describe('SeatTypesPage', () => {
   it('stays open on Escape while a save is pending', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/seat-types') && init?.method === 'POST'
+        isSeatTypesUrl(url) && init?.method === 'POST'
           ? new Promise<Response>(() => {})
           : undefined,
     });
@@ -334,7 +337,7 @@ describe('SeatTypesPage', () => {
     let resolvePost: (r: Response) => void = () => {};
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/seat-types') && init?.method === 'POST'
+        isSeatTypesUrl(url) && init?.method === 'POST'
           ? new Promise<Response>((resolve) => {
               resolvePost = resolve;
             })
@@ -354,7 +357,9 @@ describe('SeatTypesPage', () => {
     unmount();
     resolvePost(jsonResponse({ success: true, data: sampleTypes[1] }, 201));
 
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/seat-types'] }));
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/admin/seat-types'] }),
+    );
     expect(toastMock.success).toHaveBeenCalledWith('Seat type created');
   });
 
@@ -373,7 +378,7 @@ describe('SeatTypesPage', () => {
       expect(search).toContain('q=VIP');
       expect(search).toContain('width=2');
       const gets = fetchMock.mock.calls.filter(
-        ([url, init]) => url.includes('/seat-types') && (init?.method ?? 'GET') === 'GET',
+        ([url, init]) => isSeatTypesUrl(url) && (init?.method ?? 'GET') === 'GET',
       );
       expect(gets.at(-1)?.[0]).toContain('q=VIP');
       expect(gets.at(-1)?.[0]).toContain('width=2');

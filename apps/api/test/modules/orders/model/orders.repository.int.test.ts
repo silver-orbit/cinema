@@ -1,3 +1,4 @@
+import * as timingMigration from '@/db/migrations/20261222000300_add_order_timing_policy';
 import * as migration from '@/db/migrations/20261218000100_create_orders';
 import { toCheckout } from '@/modules/orders/http/checkout.dto';
 import { OrderClaimsReader } from '@/modules/orders/model/order-claims.reader';
@@ -22,7 +23,11 @@ let data: NewOrder;
 beforeEach(async () => {
   data = (await createOrderFixture(db)).order;
 });
-const create = (order = data) => db.transaction((trx) => repo.with(trx).create(order));
+const create = async (order = data) => {
+  const created = await db.transaction((trx) => repo.with(trx).create(order));
+  if (!created) throw new Error('Expected a new order');
+  return created;
+};
 const readOwned = (id: string, owner: NewOrder) =>
   db.transaction((trx) => repo.with(trx).findOwned(id, owner));
 const another = () => ({
@@ -42,14 +47,12 @@ const past = async (id: string) =>
 
 it('uses one database instant at insert and rejects a stale confirmation at the write', async () => {
   const created = await create();
-  expect(created.expiresAt.getTime() - created.createdAt.getTime()).toBe(240000);
+  expect(created.expiresAt.getTime() - created.createdAt.getTime()).toBe(180000);
   await past(created.id);
   await db.transaction(async (trx) => {
     const orders = repo.with(trx);
     await orders.lockOwnedDetail(created.id, data);
-    expect(
-      await orders.confirmPending(created.id, data, created.version, data.salesCloseAt),
-    ).toBeUndefined();
+    expect(await orders.confirmPending(created, data.salesCloseAt)).toBeUndefined();
   });
   expect(await readOwned(created.id, data)).toMatchObject({
     version: 1,
@@ -191,4 +194,27 @@ it.each(['pending', 'expired'] as const)('reuses the same %s checkout fixture', 
   expect(await seedCheckout(db, data, status)).toBe(id);
   expect(await readOwned(id, data)).toMatchObject({ status });
   expect(await db('orders')).toHaveLength(1);
+});
+
+it('preserves the original bill on upgrade and prevents downgrading open standard orders', async () => {
+  const order = await create();
+  expect(order.timingPolicy).toBe('standard');
+  await expect(db.transaction(timingMigration.down)).rejects.toThrow('Cannot downgrade');
+  await db.transaction(async (trx) => {
+    await trx('orders').update({ timing_policy: 'legacy' });
+    await timingMigration.down(trx);
+    await timingMigration.up(trx);
+    const old = await repo.with(trx).findOwnedState(order.id, data);
+    expect(old).toMatchObject({ timingPolicy: 'legacy', expiresAt: order.expiresAt });
+  });
+});
+
+it('guards the exclusive online cutoff in the insert itself', async () => {
+  await expect(
+    db.transaction((trx) =>
+      repo.with(trx).create({ ...data, salesCloseAt: new Date(Date.now() + 9 * 60_000) }),
+    ),
+  ).resolves.toBeUndefined();
+  expect(await db('orders')).toHaveLength(0);
+  expect(await db('order_seats')).toHaveLength(0);
 });

@@ -16,6 +16,32 @@ import { createFakePaymentsRepository } from '../fakes/payments.repository';
 const TEST_LOGGER = createLogger({ NODE_ENV: 'test', LOG_LEVEL: 'silent' }, 'payment');
 
 describe('PaymentsService', () => {
+  it('sends the rounded provider deadline and never extends it on retry', async () => {
+    const repo = createFakePaymentsRepository();
+    const gateway = Object.assign(new FakeGateway(), {
+      checkoutDeadline: (value: Date) => new Date(Math.floor(value.getTime() / 1000) * 1000),
+    });
+    const issue = vi.spyOn(gateway, 'createLink');
+    const service = new PaymentsService(repo, gateway, TEST_LOGGER);
+    const input = {
+      orderId: randomUUID(),
+      amount: 280000,
+      expiresAt: '2026-12-17T03:05:00.800Z',
+      providerExpiresAt: '2026-12-17T03:06:00.800Z',
+    };
+    const first = await service.createCheckout(input);
+    expect(first.checkoutExpiresAt).toBeUndefined();
+    expect(issue.mock.calls[0]![0].expiresAt).toEqual(new Date('2026-12-17T03:06:00Z'));
+    vi.setSystemTime(new Date(input.expiresAt));
+    await expect(
+      service.createCheckout({
+        ...input,
+        expiresAt: '2026-12-17T03:06:00Z',
+        providerExpiresAt: '2026-12-17T03:07:00Z',
+      }),
+    ).rejects.toBeInstanceOf(PaymentOrderExpiredException);
+    expect(issue).toHaveBeenCalledTimes(1);
+  });
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-17T03:00:00.000Z'));
@@ -299,6 +325,7 @@ describe('PaymentsService', () => {
         status: 'pending',
         qr: null,
         expiresAt: new Date('2026-12-17T03:15:00.000Z'),
+        providerExpiresAt: new Date('2026-12-17T03:15:00.000Z'),
         createdAt: new Date('2026-12-17T02:58:00.000Z'),
         updatedAt: new Date('2026-12-17T02:58:00.000Z'),
       },
@@ -411,6 +438,7 @@ describe('PaymentsService', () => {
         status: 'pending',
         qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+        providerExpiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),
       },
@@ -458,6 +486,7 @@ describe('PaymentsService', () => {
         status: 'pending',
         qr: null,
         expiresAt: new Date('2026-12-17T03:05:00.000Z'),
+        providerExpiresAt: new Date('2026-12-17T03:05:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),
       },
@@ -586,6 +615,7 @@ describe('PaymentsService', () => {
           status: 'pending',
           qr: null,
           expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+          providerExpiresAt: new Date('2026-12-17T02:55:00.000Z'),
           createdAt: new Date('2026-12-17T02:40:00.000Z'),
           updatedAt: new Date('2026-12-17T02:40:00.000Z'),
         },
@@ -667,6 +697,7 @@ describe('PaymentsService', () => {
         status: 'pending',
         qr: null,
         expiresAt: new Date('2026-12-17T02:55:00.000Z'),
+        providerExpiresAt: new Date('2026-12-17T02:55:00.000Z'),
         createdAt: new Date('2026-12-17T02:40:00.000Z'),
         updatedAt: new Date('2026-12-17T02:40:00.000Z'),
       },
@@ -737,6 +768,7 @@ describe('PaymentsService', () => {
           transferNote: null,
         },
         expiresAt: new Date('2026-12-17T03:20:00.000Z'),
+        providerExpiresAt: new Date('2026-12-17T03:20:00.000Z'),
         createdAt: new Date('2026-12-17T03:00:00.000Z'),
         updatedAt: new Date('2026-12-17T03:00:00.000Z'),
       },

@@ -6,7 +6,7 @@ import {
   type ServiceTokenOptions,
 } from './http/service-token';
 
-export const INTERNAL_PREFIX = '/api/v1';
+export const API_PREFIX = '/api/v1';
 
 export type InternalRoute = {
   method: 'get' | 'post';
@@ -15,6 +15,7 @@ export type InternalRoute = {
   summary: string;
   scope: ServiceScope | null;
   params?: z.ZodObject;
+  query?: z.ZodObject;
   body?: z.ZodType;
   response: z.ZodType;
   status: 200 | 202;
@@ -31,6 +32,6 @@ export function mountEndpoints(
 ) {
   for (const { route, handler } of endpoints) {
     const guards = route.scope ? [requireServiceToken({ ...auth, scope: route.scope })] : [];
-    app[route.method](INTERNAL_PREFIX + route.path, ...guards, handler);
+    app[route.method](API_PREFIX + route.path, ...guards, handler);
   }
 }
