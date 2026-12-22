@@ -244,7 +244,7 @@ Nếu tổng mới vượt 10.000.000đ, API trả 422 ORDER.INVALID_TOTAL và g
 
 ## Tích hợp Payment và nhận tại quầy
 
-[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, gửi `paymentExpiresAt` làm hạn mở link và `expiresAt − 1 phút` làm hạn thu của đơn standard. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Thao tác mock local chỉ cập nhật giao dịch Payment. Phần nhận kết quả ở Core thuộc đợt 2 của #253. Webhook đã xác minh mới được xác nhận tiền. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
+[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, gửi `paymentExpiresAt` làm hạn mở link và `expiresAt − 1 phút` làm hạn thu của đơn standard. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Mock local và PayOS đều chuyển [sự kiện đã xác minh](ticket-delivery.md) tới Core. Sau khi commit, khách có thể mở vé ngay trong checkout. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
 
 Sprint 3 dùng mã hóa đơn để tra cứu tại quầy. Hai thao tác giao toàn bộ vé và giao toàn bộ bắp nước độc lập. Mỗi thao tác chỉ cho phép một lần trên đơn paid, đúng nhân viên thuộc rạp, ghi cùng lúc thời điểm và người giao. Check-in tại cửa phòng thuộc từng vé. Cách mã hóa QR hay barcode có thể chọn sau.
 

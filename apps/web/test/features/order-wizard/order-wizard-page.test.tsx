@@ -209,6 +209,8 @@ const defaultMap = (seats = buildSeats()): FetchMap => ({
 });
 
 const orderCheckout = (overrides: Partial<CheckoutResponseData> = {}): CheckoutResponseData => ({
+  ticketsIssuedAt: null,
+  availableActions: [],
   orderId: ORDER_ID,
   bookingCode: 'ABC123',
   status: 'pending',

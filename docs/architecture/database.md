@@ -275,3 +275,7 @@ Core gọi `POST /api/v1/internal/emails` của Notification bằng token Ed2551
 | `created_at` | |
 
 Không lưu nội dung email.
+
+### Khôi phục giao dịch và giao vé
+
+Payment dùng `payments.next_lookup_at` và `lookup_attempts` để nhận lại việc tra cứu sau restart. Worker callback khóa ngắn các dòng `provider_events` đến hạn bằng `FOR UPDATE SKIP LOCKED`, rồi gửi HTTP ngoài transaction. Mỗi lần nhận việc tăng `relay_attempts`. Kết quả trả muộn chỉ được ghi khi số lần nhận vẫn khớp. Worker gửi thư đầu ở Core dùng cùng nguyên tắc với `ticket_email_requests.attempts`. Rollback migration tra cứu sẽ bỏ lịch tra cứu hiện có, không xóa giao dịch hay lịch sử callback.

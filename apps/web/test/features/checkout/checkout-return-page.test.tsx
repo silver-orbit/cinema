@@ -54,7 +54,7 @@ function renderReturnPage(initialUrl: string) {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 describe('CheckoutReturnPage', () => {

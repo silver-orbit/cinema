@@ -151,7 +151,7 @@ Với đơn online mới, `paymentExpiresAt` là hạn mở checkout. Trong hai 
 
 ### Vé và tra cứu đơn
 
-[Schema vé](src/tickets.ts) dùng cho [contract nhận vé](../../docs/feature/ticket-delivery.md). Các schema mới chưa thay đổi response checkout đang chạy.
+[Schema vé](src/tickets.ts) dùng cho [contract nhận vé](../../docs/feature/ticket-delivery.md). GET checkout trả thêm `ticketAccessSchema`. Chỉ hiển thị vé tại `#tickets` khi có `view_tickets`.
 
 - `ticketSchema` kiểm tra sức chứa, mã 16 ký tự và QR cùng vé. Mỗi ghế có một vé, kể cả ghế đôi hoặc ba. `orderTicketsSchema` là bộ vé ở kết quả checkout. `ticketAccessSchema` cho biết thời điểm phát và các thao tác được phép.
 - `bookingLookupSchema` chuẩn hóa email và mã đặt chỗ tùy chọn. `verifyBookingLookupSchema` nhận email và OTP sáu chữ số.

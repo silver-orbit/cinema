@@ -1,6 +1,6 @@
 # Từ thanh toán đến nhận vé
 
-**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Các route mới bên dưới là hợp đồng để tích hợp. Spec chạy thật chỉ công bố route đã có handler.
+**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Đã nối callback, lịch sử nội bộ, hai GET checkout, phát vé và gửi email đầu tiên. Tra cứu OTP, lịch sử tài khoản và gửi lại thuộc các issue riêng.
 
 [Trần đơn hàng](orders.md#giới-hạn-10000000đ-mỗi-đơn) là 10 triệu VND. Receipt của provider vẫn phải ghi nhận được số tiền bất thường hoặc giao dịch cũ. [Hồ sơ đối soát](payment.md#hồ-sơ-đối-soát) lưu kết quả xử lý riêng cho từng sự kiện.
 
@@ -33,7 +33,7 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 | Payment `GET /internal/payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema |
 | Payment `GET /internal/payment-events` (#220) | Token payments:read | eventId?, paymentId?, reconciliationStatus?, relayStatus? → 200 danh sách paymentEventHistorySchema |
 
-**Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Cả hai đang chờ handler.
+**Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Dùng `eventId` để tra lại quyết định sau khi mất ACK.
 
 **Định danh.** Một orderId có nhiều paymentId. Mỗi sự kiện có khóa ngoài theo provider và providerEventId, cùng một eventId nội bộ ổn định. Webhook và tra cứu cùng khoản thu phải quy về cùng giao dịch. Không lấy mã link làm mã cho mọi khoản thu. Nếu thiếu bằng chứng, lưu lý do đối soát. Không lấy giờ nhận webhook thay giờ giao dịch.
 
@@ -51,7 +51,7 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 }
 ```
 
-**Chữ ký nội bộ.** Dùng x-api-key và secret HMAC riêng cho Payment → Core. x-event-id trùng ID trong body, x-timestamp là Unix giây của lần gửi. x-signature là hex thường của HMAC-SHA256 trên tiền tố UTF-8 `timestamp.eventId.` nối đúng bytes body. So sánh khóa và chữ ký an toàn thời gian. Lệch quá 300 giây trả 401. Chuyển tiếp x-request-id, che chữ ký, không log body. [Vector kiểm thử](../../packages/backend/test/booking.test.ts) dùng JSON.stringify(event) không xuống dòng. Xác thực PayOS chỉ diễn ra ở adapter.
+**Chữ ký nội bộ.** Dùng x-api-key và secret HMAC riêng cho Payment → Core. x-event-id trùng ID trong body, x-timestamp là Unix giây của lần gửi. x-signature là hex thường của HMAC-SHA256 trên tiền tố UTF-8 `timestamp.eventId.` nối đúng bytes body. So sánh khóa và chữ ký an toàn thời gian. Lệch quá 300 giây trả 401. Dùng eventId làm x-request-id khi worker gửi, che chữ ký, không log body. [Vector kiểm thử](../../packages/backend/test/booking.test.ts) dùng JSON.stringify(event) không xuống dòng. Xác thực PayOS chỉ diễn ra ở adapter.
 
 | Kết quả | Xử lý |
 |---|---|
@@ -77,7 +77,7 @@ Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callba
 
 - **Checkout.** QR thanh toán có format vietqr/url, data và thông tin chuyển khoản tùy cổng. Chỉ dùng đến hạn sớm nhất của link. Không suy trạng thái tiền từ URL quay về. Chưa có bộ vé thì ticketsIssuedAt null, tickets rỗng. Dùng availableActions để hiển thị view_tickets và resend_tickets khi được phép.
 - **Vé.** Mã gồm 16 ký tự ngẫu nhiên từ `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. QR mang đúng mã. Khi nhập tay bỏ khoảng trắng và gạch nối, đổi sang chữ hoa. Mã và QR cùng null khi vé vô hiệu hoặc thiếu quyền. Danh sách không trả QR. Không log OTP, mã vé, email hoặc thông tin xác thực.
-- **Guest.** guest_session chỉ phục vụ đặt vé, thanh toán và kết quả ngay sau đó. Tìm lại đơn luôn xác minh email. OTP 6 số, hạn 10 phút, gửi lại sau 60 giây, tối đa 5 lần sai. Lưu mục đích, email chuẩn hóa và bộ lọc bookingCode tùy chọn trong phiên xác minh. Sau xác minh cấp cookie riêng HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders trong 10 phút. Chỉ đọc dòng guest đúng email. Nếu nhập mã thì lọc thêm theo mã. Không cấp quyền sửa đơn. Che liên hệ và kiểm quyền từng lần đọc hoặc gửi lại.
+- **Guest.** Cookie `guest_session` chỉ phục vụ đặt vé, thanh toán và kết quả ngay sau đó. Tìm lại đơn luôn xác minh email. OTP 6 số, hạn 10 phút, gửi lại sau 60 giây, tối đa 5 lần sai. Lưu mục đích, email chuẩn hóa và bộ lọc bookingCode tùy chọn trong phiên xác minh. Sau xác minh cấp cookie riêng HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders trong 10 phút. Chỉ đọc dòng guest đúng email. Nếu nhập mã thì lọc thêm theo mã. Không cấp quyền sửa đơn. Che liên hệ và kiểm quyền từng lần đọc hoặc gửi lại.
 - **Lỗi.** Dùng no-store, kiểm Origin khi ghi bằng cookie. 400 VALIDATION, 401 thiếu phiên bắt buộc, 403 sai quyền, 404 ORDER.NOT_FOUND sai chủ, 409 ORDER.PAYMENT_EXPIRED hết hạn link, 409 ORDER.EXPIRED hết quyền giữ. Giới hạn theo IP và email đã băm, quá lượt trả 429.
 
 Ví dụ lỗi khi đọc đơn người khác

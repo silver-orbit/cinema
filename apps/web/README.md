@@ -49,3 +49,7 @@ Phạm vi rạp: tài khoản `staff` và `manager` bị khóa theo rạp đư�
 ## Kiểm tra
 
 Chạy `npm test` cho Vitest và React Testing Library, `npm run lint` và `npm run typecheck` để kiểm tra mã. `npm run build` ghi kết quả vào `dist/`.
+
+## Kết quả thanh toán
+
+Checkout dùng giờ API và đọc lại đơn khi quay về hoặc chờ thanh toán. Mỗi tab nhớ mã đơn riêng trong sessionStorage. Khi không xác định được đơn, trang quay về không suy kết quả từ query string. Guest còn phiên gốc và customer đúng chủ có thể mở `/checkout/:orderId#tickets` để xem mã và QR từng ghế. Dữ liệu vé được lấy mới theo người xem.

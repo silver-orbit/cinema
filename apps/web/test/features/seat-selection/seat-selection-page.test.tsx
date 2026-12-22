@@ -412,6 +412,8 @@ describe('SeatSelectionPage', () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
     const order: CheckoutResponseData = {
+      ticketsIssuedAt: null,
+      availableActions: [],
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',
@@ -729,6 +731,8 @@ describe('SeatSelectionPage', () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
     const order: CheckoutResponseData = {
+      ticketsIssuedAt: null,
+      availableActions: [],
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',

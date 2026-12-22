@@ -28,6 +28,14 @@ const envSchema = databaseEnvSchema.extend({
   SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
   NOTIFICATION_URL: z.url().default('http://localhost:3002/api/v1'),
   NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  PAYMENT_CALLBACK_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(24).optional(),
+  ),
+  PAYMENT_CALLBACK_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
   PAYMENT_URL: z.url().default('http://localhost:3001/api/v1'),
   PAYMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   /** Expose provider QR on checkout only once payment results reach Core. */

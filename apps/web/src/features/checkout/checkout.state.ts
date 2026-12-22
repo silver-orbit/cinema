@@ -22,16 +22,13 @@ export type CheckoutPhase =
 
 export type TicketState = 'unknown' | 'preparing' | 'ready';
 
-/**
- * Provisional until #214: reads an optional `ticketsIssuedAt` the API may add
- * later — absent means the server does not report ticket state, null means
- * tickets are being issued, an ISO timestamp means ready.
- */
-export function deriveTicketState(checkout: object): TicketState {
-  const issued = (checkout as { ticketsIssuedAt?: unknown }).ticketsIssuedAt;
-  if (issued === undefined) return 'unknown';
-  if (issued === null) return 'preparing';
-  return typeof issued === 'string' && !Number.isNaN(Date.parse(issued)) ? 'ready' : 'unknown';
+export function deriveTicketState(
+  checkout: Pick<CheckoutResponseData, 'ticketsIssuedAt' | 'availableActions'>,
+): TicketState {
+  if (checkout.ticketsIssuedAt === null) return 'preparing';
+  if (!checkout.ticketsIssuedAt || !Number.isFinite(Date.parse(checkout.ticketsIssuedAt)))
+    return 'unknown';
+  return checkout.availableActions?.includes('view_tickets') ? 'ready' : 'unknown';
 }
 
 export type SeatLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'seat' }>;

@@ -4,6 +4,7 @@ import {
   orderCreationDeadline,
   PAYMENT_WINDOW_MINUTES,
 } from '@/common/booking-time';
+import { RECONCILIATION_MINUTES } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
@@ -93,6 +94,60 @@ export class OrdersRepository<T extends Db = Db> {
 
   with(trx: Knex.Transaction) {
     return new OrdersRepository(trx);
+  }
+
+  screeningOf(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return this.db('orders').where({ id }).first<{ id: string }>('showtime_id as id');
+  }
+
+  lockForPayment(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return this.db('orders').where({ id }).forUpdate().first<Order>(columns);
+  }
+
+  lockSeatClaims(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return this.db('order_seats')
+      .where({ order_id: id })
+      .orderBy('seat_id')
+      .forUpdate()
+      .select<{ seatId: string; releasedAt: Date | null }[]>(
+        'seat_id as seatId',
+        'released_at as releasedAt',
+      );
+  }
+
+  async markPaid(this: OrdersRepository<Knex.Transaction>, id: string, occurredAt: string) {
+    const { query, now } = timedWrite(this.db, 'orders');
+    // Compare at PostgreSQL precision after all locks have been acquired.
+    return query
+      .where({ id, status: 'pending_payment' })
+      .where('expires_at', '>', now)
+      .where('confirmed_at', '<=', occurredAt)
+      .whereRaw('?::timestamptz <= ?', [occurredAt, now])
+      .whereRaw(
+        `?::timestamptz < CASE WHEN timing_policy = ? THEN expires_at - make_interval(mins => ?) ELSE payment_expires_at END`,
+        [occurredAt, TIMING_POLICY.STANDARD, RECONCILIATION_MINUTES],
+      )
+      .update({
+        status: 'paid',
+        paid_at: occurredAt,
+        version: this.db.raw('version+1'),
+        updated_at: now,
+      });
+  }
+
+  async hasReleasedSeats(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return Boolean(
+      await this.db('order_seats')
+        .where({ order_id: id })
+        .whereNotNull('released_at')
+        .first('seat_id'),
+    );
+  }
+
+  async paidSnapshot(trx: Knex.Transaction, id: string) {
+    const order = await trx('orders').where({ id, status: 'paid' }).first<Order>(columns);
+    if (!order) return undefined;
+    return { ...order, ...(await readLines(trx, id)) };
   }
 
   // Serialize retries even when two requests with the same key target different screenings.

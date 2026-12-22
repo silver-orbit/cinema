@@ -83,3 +83,16 @@ export type OrderCatalog = {
   products: OrderProducts;
   pricing: OrderPricing;
 };
+
+export type IssuedSeat = { seatId: string; ticketId: string; ticketCode: string; issuedAt: Date };
+export interface OrderTickets {
+  issueForOrder(
+    trx: Knex.Transaction,
+    orderId: string,
+    seatIds: readonly string[],
+  ): Promise<IssuedSeat[]>;
+  forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]>;
+}
+export interface OrderTicketDelivery {
+  enqueueInitial(trx: Knex.Transaction, orderId: string): Promise<void>;
+}

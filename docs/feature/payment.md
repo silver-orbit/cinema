@@ -66,7 +66,7 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 
 - Khi đối chiếu thấy tiền thiếu, thừa, muộn hoặc không khớp giao dịch, #218 gọi [openReconciliation](../../apps/payment/src/model/reconciliations.repository.ts) sau khi ghi sự kiện trong cùng transaction. #220 dùng cùng hàm khi Core trả ACK review hoặc callback hết lượt retry cần can thiệp.
 - Ví dụ đơn 230.000đ chỉ nhận 200.000đ. Hồ sơ pending có expected_amount 230000 và received_amount 200000. Nếu chưa tìm được payment thì giữ expected_amount null. Gọi lại cùng event_id trả ID hồ sơ cũ, kể cả sau khi đóng.
-- #214 cung cấp bảng, hàm mở hồ sơ và schema nội bộ. Luồng webhook và callback sẽ nối hàm này khi triển khai. Quyền admin, thao tác đóng hồ sơ và hoàn tiền thuộc Sprint 4. Đóng hồ sơ không tự chuyển paid hay tạo giao dịch hoàn.
+- #214 cung cấp bảng, hàm mở hồ sơ và schema nội bộ. Webhook và worker callback dùng chung hàm này. Nếu bổ sung được bằng chứng từ tra cứu, hồ sơ cũ vẫn giữ nguyên cho người phụ trách đối chiếu với kết quả callback trước khi kết luận. Quyền admin, thao tác đóng hồ sơ và hoàn tiền thuộc Sprint 4. Đóng hồ sơ không tự chuyển paid hay tạo giao dịch hoàn.
 
 ## Thử tích hợp
 
@@ -95,7 +95,7 @@ curl -sS "$url/result" -H "Authorization: Bearer $SERVICE_JWT" \
 curl -sS "$url"
 ```
 
-Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Thao tác này chỉ cập nhật Payment. Đơn ở Core chưa được đồng bộ và chưa phát vé.
+Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Mock lưu kết quả và sự kiện cùng transaction. Khi có cấu hình callback, worker gửi sang Core. Dùng đơn đã xác nhận qua Core để kiểm tra vé. Giao dịch thử với UUID đơn tự tạo sẽ nhận ACK review nếu báo thành công.
 
 Với PayOS, cấu hình `PAYMENT_PROVIDER=payos`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem [fixture PayOS](../../apps/payment/test/fixtures). Luôn đối soát đúng provider đã lưu. Nếu provider chưa được cấu hình, giữ nguyên giao dịch và trả 503. Không ghi credential, chữ ký hoặc payload thanh toán vào log.
 

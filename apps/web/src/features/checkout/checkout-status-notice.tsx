@@ -98,7 +98,7 @@ export function CheckoutStatusNotice({
         <AlertDescription>
           The reservation window ended on {formatDate(checkout.expiresAt)} at{' '}
           {formatTime(checkout.expiresAt)}. Actions are locked and no replacement order was created
-          automatically. Select seats again to start a new booking.
+          automatically. If you already transferred money, contact the cinema before paying again.
         </AlertDescription>
       </Alert>
     );

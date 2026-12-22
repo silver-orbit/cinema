@@ -5,6 +5,7 @@ import { createOrderSchema, editOrderSchema } from '@repo/contracts';
 import type { Request } from 'express';
 import {
   checkoutResponseSchema,
+  orderTicketsResponseSchema,
   createOrderHeadersSchema,
   orderParamsSchema,
   orderReceiptResponseSchema,
@@ -67,6 +68,7 @@ export function ordersRoutes(
         'The response timestamp is the database time used to evaluate status: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. ' +
         'Always sent with Cache-Control: no-store. Reads only.',
       access: 'optional',
+      checkSessionIfPresent: true,
       before: [noStore],
       rateLimit: [
         createRateLimit({
@@ -79,8 +81,30 @@ export function ordersRoutes(
       ],
       request: orderRequest,
       response: checkoutResponseSchema,
-      errors: [404],
+      errors: [403, 404],
       handler: ({ params, auth, cookies }) => controller.get(params.id, auth, cookies),
+    }),
+    route({
+      method: 'get',
+      path: '/:id/tickets',
+      operationId: 'getOrderTickets',
+      summary: 'Read issued tickets for the checkout owner',
+      access: 'optional',
+      checkSessionIfPresent: true,
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: 'order-tickets',
+          limit: 60,
+          windowMs: 60000,
+          key: ownerRateLimitKey,
+          store,
+        }),
+      ],
+      request: orderRequest,
+      response: orderTicketsResponseSchema,
+      errors: [403, 404],
+      handler: ({ params, auth, cookies }) => controller.tickets(params.id, auth, cookies),
     }),
     route({
       method: 'post',
