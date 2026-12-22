@@ -5,7 +5,7 @@ import { sendEmailResponseSchema } from './emails.dto';
 
 export const emailsRoute = {
   method: 'post',
-  path: '/emails',
+  path: '/internal/emails',
   scope: 'emails:send',
   operationId: 'sendEmail',
   summary: 'Accept a templated email for delivery',

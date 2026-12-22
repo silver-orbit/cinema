@@ -4,12 +4,31 @@ Quy ước chung cho mọi endpoint của `api`, `payment` và `notification`. S
 
 ## Đường dẫn và đặt tên
 
-- Endpoint nghiệp vụ nằm dưới `/api/v1`. `/health` và `/docs` nằm ngoài prefix. Trong OpenAPI, `servers` là `/api/v1` và các path không lặp lại prefix (`/users`).
-- Tên tài nguyên là danh từ số nhiều, viết thường, nối bằng dấu gạch ngang: `/api/v1/movies`, `/api/v1/showtimes/{id}/seats`.
+- Endpoint nghiệp vụ nằm dưới `/api/v1`. `/health` và `/docs` nằm ngoài prefix. Trong OpenAPI, `servers` là `/api/v1` và các path không lặp lại prefix (`/admin/users`).
+- Tên tài nguyên là danh từ số nhiều, viết thường, nối bằng dấu gạch ngang: `/api/v1/admin/movies`, `/api/v1/catalog/showtimes/{id}/seats`.
 - Trường JSON dùng `camelCase`. Bảng và cột trong Postgres dùng `snake_case`.
 - ID là UUID dạng chuỗi.
 - Thời gian là chuỗi ISO 8601 có múi giờ, ví dụ `2026-12-20T12:30:00.000Z`. Web tự đổi sang giờ Asia/Ho_Chi_Minh khi hiển thị.
 - Tiền là số nguyên, đơn vị đồng (VND).
+
+### Chọn prefix theo bên gọi
+
+Các path trong bảng tính từ `/api/v1`. Ví dụ, Web gọi `GET /api/v1/admin/showtimes` để quản lý lịch và `GET /api/v1/catalog/showtimes` để khách tìm suất.
+
+| Prefix | Mục đích | Ví dụ |
+| --- | --- | --- |
+| `/auth` | Xác thực và quản lý đăng nhập | `POST /auth/login` |
+| `/catalog` | Tra cứu công khai | `GET /catalog/movies` |
+| `/me` | Dữ liệu của tài khoản đang đăng nhập | `GET /me/sessions` |
+| `/orders` | Đặt vé cho guest và customer | `POST /orders/:id/payment` |
+| `/staff` | Dành cho nghiệp vụ tại rạp khi có API soát vé và giao đơn | Chưa có endpoint |
+| `/admin` | Quản trị và đọc dữ liệu vận hành theo quyền | `GET /admin/showtimes/:id/prices` |
+| `/internal` | Giao tiếp giữa các dịch vụ | Core gọi Payment qua `POST /internal/payments` và Notification qua `POST /internal/emails` |
+| `/mock` | Giả lập thanh toán ở development và test | `GET /mock/payments/:id` |
+
+Mỗi endpoint vẫn kiểm tra quyền và phạm vi dữ liệu riêng. Staff và manager đọc lịch của rạp được gán qua `/admin/showtimes`. Manager còn có quyền quản lý suất. Các dịch vụ xác thực bên gọi ngay cả khi URL có `/internal`. Web chỉ gọi Core cho nghiệp vụ và mở link thanh toán do Core trả về.
+
+Webhook của nhà cung cấp dùng `/webhooks` tại root của dịch vụ nhận. Ví dụ, URL dự kiến của PayOS là `POST /webhooks/payos` trên Payment, ngoài `/api/v1`. Payment sẽ gửi callback tới `POST /api/v1/internal/payment-events` của Core. Theo chiều ngược lại, Core sẽ đọc lịch sử qua `GET /api/v1/internal/payments` và `GET /api/v1/internal/payment-events` của Payment. Chỉ công bố trong OpenAPI khi đã có handler.
 
 ## Response thành công
 

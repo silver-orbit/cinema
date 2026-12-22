@@ -6,7 +6,7 @@
 
 ## API nội bộ
 
-API chính gọi `POST /api/v1/payments` sau khi xác nhận hóa đơn. Payment kiểm tra chữ ký Ed25519 bằng `API_SERVICE_PUBLIC_KEY`, với `aud=payment` và `scope=payments:create`. Web gọi qua API chính.
+API chính gọi `POST /api/v1/internal/payments` sau khi xác nhận hóa đơn. Payment kiểm tra chữ ký Ed25519 bằng `API_SERVICE_PUBLIC_KEY`, với `aud=payment` và `scope=payments:create`. Web gọi qua API chính.
 
 | Trường | Giá trị |
 | --- | --- |
@@ -63,7 +63,7 @@ SERVICE_JWT=$(cd apps/api && node_modules/.bin/tsx --env-file=.env --eval '
 ')
 order_id=$(node -p 'crypto.randomUUID()')
 expires_at=$(node -p 'new Date(Date.now()+300000).toISOString()')
-curl -sS http://localhost:3001/api/v1/payments \
+curl -sS http://localhost:3001/api/v1/internal/payments \
   -H "Authorization: Bearer $SERVICE_JWT" -H 'Content-Type: application/json' \
   -d "{\"orderId\":\"$order_id\",\"amount\":2000,\"expiresAt\":\"$expires_at\"}"
 ```

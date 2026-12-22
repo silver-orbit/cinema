@@ -35,7 +35,7 @@ export class PaymentClient implements OrderPayments {
     try {
       const payment = await this.call(createPaymentDtoSchema, {
         method: 'POST',
-        url: '/payments',
+        url: '/internal/payments',
         headers: { Authorization: `Bearer ${token}` },
         data,
         requestId,

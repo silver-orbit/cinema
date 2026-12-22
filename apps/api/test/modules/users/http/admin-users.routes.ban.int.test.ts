@@ -43,7 +43,7 @@ describe('ban and unban', () => {
 
   const post = async (path: string, body?: object, actorId = admin.id) =>
     request(app)
-      .post(`/api/v1/users/${path}`)
+      .post(`/api/v1/admin/users/${path}`)
       .set('authorization', await adminBearer(db, actorId))
       .send(body);
   const login = (email: string) =>
@@ -210,7 +210,7 @@ describe('ban and unban', () => {
       ) {
         const rows = await lockForAdminWrite.call(this, ...args);
         competing = request(app)
-          .post('/api/v1/users/' + admin.id + '/ban')
+          .post('/api/v1/admin/users/' + admin.id + '/ban')
           .set('authorization', second)
           .send({})
           .then((res) => res);
@@ -220,7 +220,7 @@ describe('ban and unban', () => {
         return rows;
       });
       await request(app)
-        .post('/api/v1/users/' + other.id + '/ban')
+        .post('/api/v1/admin/users/' + other.id + '/ban')
         .set('authorization', first)
         .send({})
         .expect(200);
@@ -242,7 +242,7 @@ describe('ban and unban', () => {
     const token = await adminBearer(db, other.id);
     expect((await post(other.id + '/ban')).status).toBe(200);
     const denied = await request(app)
-      .post('/api/v1/users/' + admin.id + '/ban')
+      .post('/api/v1/admin/users/' + admin.id + '/ban')
       .set('authorization', token)
       .send({})
       .expect(401);
@@ -258,7 +258,7 @@ describe('ban and unban', () => {
   it('is for admins only', async () => {
     for (const action of ['ban', 'unban']) {
       const res = await request(app)
-        .post(`/api/v1/users/${admin.id}/${action}`)
+        .post(`/api/v1/admin/users/${admin.id}/${action}`)
         .set('authorization', await bearer('manager'));
       expect(res.status).toBe(403);
     }

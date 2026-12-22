@@ -22,16 +22,18 @@ Link hết hạn 19:07, ghế giữ đến trước 19:08. Tiền về 19:06:59 
 
 ## 2. Payment → Core
 
-Mọi path trong tài liệu bỏ prefix `/api/v1`. Dùng [envelope chung](../architecture/api-contract.md), UUID, tiền nguyên VND và giờ ISO có múi giờ. Danh sách dùng page từ 1, limit mặc định 20 và tối đa 100, mới nhất trước với ID làm khóa phụ. Dấu `?` là trường có thể bỏ, nullable là trường có mặt nhưng có thể null.
+Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payos` ở root của Payment. Web chỉ gọi Core cho nghiệp vụ. Dùng [envelope chung](../architecture/api-contract.md), UUID, tiền nguyên VND và giờ ISO có múi giờ. Danh sách dùng page từ 1, limit mặc định 20 và tối đa 100, mới nhất trước với ID làm khóa phụ. Dấu `?` là trường có thể bỏ, nullable là trường có mặt nhưng có thể null.
 
 | Service và route | Xác thực | Input → kết quả |
 |---|---|---|
-| Payment `POST /payments` đã có | Token payments:create | orderId, amount, expiresAt → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
+| Payment `POST /internal/payments` đã có | Token payments:create | orderId, amount, expiresAt → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
 | Payment `POST /webhooks/payos` (#218) | Chữ ký provider | Tách probe, xác minh trước khi ghi. Giao dịch thật chỉ trả 200 sau commit |
 | Payment `POST /mock/payments/:id/result` đã có, local/test | Token payments:create | succeeded hoặc failed → 200. #220 đưa mock vào cùng luồng sự kiện |
 | Core `POST /internal/payment-events` (#253) | API key và HMAC | paymentEventSchema → 200 paymentEventAckSchema sau commit |
-| Payment `GET /payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema |
-| Payment `GET /payment-events` (#220) | Token payments:read | eventId?, paymentId?, reconciliationStatus?, relayStatus? → 200 danh sách paymentEventHistorySchema |
+| Payment `GET /internal/payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema |
+| Payment `GET /internal/payment-events` (#220) | Token payments:read | eventId?, paymentId?, reconciliationStatus?, relayStatus? → 200 danh sách paymentEventHistorySchema |
+
+**Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Cả hai đang chờ handler.
 
 **Định danh.** Một orderId có nhiều paymentId. Mỗi sự kiện có khóa ngoài theo provider và providerEventId, cùng một eventId nội bộ ổn định. Webhook và tra cứu cùng khoản thu phải quy về cùng giao dịch. Không lấy mã link làm mã cho mọi khoản thu. Nếu thiếu bằng chứng, lưu lý do đối soát. Không lấy giờ nhận webhook thay giờ giao dịch.
 
@@ -86,7 +88,7 @@ Ví dụ lỗi khi đọc đơn người khác
 
 ## 4. Core → Notification
 
-#254 lưu yêu cầu gửi đầu trong transaction của #253 cùng bộ vé #222. Gửi sau commit tới `POST /emails` bằng token emails:send, gồm to, idempotencyKey, template và data. #221 đăng ký hai [schema dữ liệu](../../packages/backend/src/booking-emails.ts) khi có renderer.
+#254 lưu yêu cầu gửi đầu trong transaction của #253 cùng bộ vé #222. Gửi sau commit tới `POST /internal/emails` bằng token emails:send, gồm to, idempotencyKey, template và data. #221 đăng ký hai [schema dữ liệu](../../packages/backend/src/booking-emails.ts) khi có renderer.
 
 | Template | data |
 |---|---|

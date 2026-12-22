@@ -226,13 +226,12 @@ Bảng đã có từ #8. Worker lấy các bản ghi đến hạn theo index `(s
 | `sent_at` | timestamptz null | Thời điểm gửi thành công |
 | `created_at`, `updated_at` | timestamptz | |
 
-### Gửi mail (đề xuất)
+### Gửi email
 
-Với OTP tài khoản, `api` gọi `POST /emails` của `notification` (token dịch vụ Ed25519, có timeout), `notification` lưu vào bảng `outbox_messages` có sẵn từ #8 rồi gửi ngay.
-- `notification` nhận được request là coi như đã nhận việc; gửi lỗi thì job của `notification` gửi lại.
-- `notification` đang ngủ hoặc timeout: `api` vẫn trả thành công cho đăng ký, ghi log lỗi; người dùng bấm "gửi lại mã".
-- Request có `idempotencyKey` để gọi lại không gửi trùng.
-- `payload` chứa mã OTP; gửi xong thì xóa mã khỏi `payload`.
+Core gọi `POST /api/v1/internal/emails` của Notification bằng token Ed25519. Notification lưu yêu cầu vào `outbox_messages` và trả 202 kèm ID. Nếu gọi lại cùng `idempotencyKey`, Notification trả ID cũ. Khi SMTP lỗi, Notification [thử lại theo lịch](../feature/notification.md).
+
+- Với OTP tài khoản, Core gọi trực tiếp. Notification ngừng thử khi OTP hết hạn và xóa mã khỏi payload khi kết thúc.
+- Với vé, [contract gửi vé](../feature/ticket-delivery.md) yêu cầu Core lưu `ticket_email_requests` cùng transaction phát vé. Sau commit, Core chuyển yêu cầu sang Notification và dùng lại khóa cũ nếu mất phản hồi.
 
 ### Job nền (đề xuất)
 

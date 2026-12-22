@@ -32,7 +32,7 @@ export class AdminUsersController {
 
 // http/admin-users.routes.ts
 export function adminUsersRoutes(users: AdminUsersController) {
-  return defineRoutes('/users', 'Users', [
+  return defineRoutes('/admin/users', 'Users', [
     route({
       method: 'get',
       path: '/:id',

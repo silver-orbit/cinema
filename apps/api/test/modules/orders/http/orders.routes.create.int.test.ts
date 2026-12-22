@@ -164,7 +164,7 @@ it('serializes cancellation and booking on the same screening', async () => {
   await db('users').insert({ ...admin, role: 'admin' });
   const auth = await adminBearer(db, admin.id);
   const cancel = request(app)
-    .post('/api/v1/showtimes/' + fixture.order.showtimeId + '/cancel')
+    .post('/api/v1/admin/showtimes/' + fixture.order.showtimeId + '/cancel')
     .set('authorization', auth)
     .send({ reason: 'Projector failure' });
   const [booking, cancellation] = await Promise.all([create(), cancel]);
@@ -384,7 +384,7 @@ async function bulkCancellation() {
   });
   return () =>
     request(app)
-      .post('/api/v1/showtimes/bulk/cancel')
+      .post('/api/v1/admin/showtimes/bulk/cancel')
       .set('authorization', auth)
       .send({ ids: [other, fixture.order.showtimeId], reason: 'Maintenance' });
 }
@@ -473,7 +473,7 @@ it('keeps the booking conflict unindexed for single cancel and identifies the so
   await create().expect(201);
   const cancel = (target: string) =>
     request(app)
-      .post('/api/v1/showtimes/' + target + '/cancel')
+      .post('/api/v1/admin/showtimes/' + target + '/cancel')
       .set('authorization', auth);
   const single = await cancel(id).send({ reason }).expect(409);
   const code = 'SHOWTIME.HAS_BOOKINGS';

@@ -22,7 +22,7 @@ import { lowercaseIdParamsSchema as params } from '@/common/requests';
 const batchDescription = `Atomic batch of up to ${MAX_BULK_SHOWTIMES} screenings. IDs follow input order. Error fields use zero-based indices. Missing or inaccessible resources return 404 without resourceId. `;
 
 export function adminShowtimesRoutes(controller: AdminShowtimesController) {
-  return defineRoutes('/showtimes', 'Showtimes', [
+  return defineRoutes('/admin/showtimes', 'Showtimes', [
     route({
       method: 'post',
       path: '/bulk',

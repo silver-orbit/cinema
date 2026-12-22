@@ -42,7 +42,7 @@ describe('audit logs with a database', () => {
     });
 
     const res = await request(createTestApp({ db }))
-      .get('/api/v1/audit-logs')
+      .get('/api/v1/admin/audit-logs')
       .query({ action: 'user.ban', targetType: 'user', targetId, actorId: admin.id })
       .set('authorization', await adminBearer(db, admin.id));
 
@@ -109,7 +109,7 @@ describe('audit logs with a database', () => {
     const app = createTestApp({ db });
     const authorization = await adminBearer(db, admin.id);
     const initial = await request(app)
-      .get('/api/v1/audit-logs')
+      .get('/api/v1/admin/audit-logs')
       .set('authorization', authorization)
       .query({ targetId })
       .expect(200);
@@ -118,7 +118,7 @@ describe('audit logs with a database', () => {
     expect(boundary).toMatchObject({ id: boundaryId, createdAt: '2026-12-02T00:00:00.123Z' });
 
     const filtered = await request(app)
-      .get('/api/v1/audit-logs')
+      .get('/api/v1/admin/audit-logs')
       .set('authorization', authorization)
       .query({ targetId, to: boundary.createdAt })
       .expect(200);

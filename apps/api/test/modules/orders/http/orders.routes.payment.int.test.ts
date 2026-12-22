@@ -36,7 +36,7 @@ const issuedLinks = new Map<string, { paymentId: string; checkoutUrl: string }>(
 beforeAll(async () => {
   const mockPayment = express();
   mockPayment.use(express.json());
-  mockPayment.post('/api/v1/payments', async (req, res) => {
+  mockPayment.post('/api/v1/internal/payments', async (req, res) => {
     const body = req.body as RecordedPaymentCall;
     recordedCalls.push(body);
 

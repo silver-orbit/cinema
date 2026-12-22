@@ -194,7 +194,7 @@ function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, idx) => item === b[idx]);
 }
 
-/** Builds the POST /movies payload, omitting blank optional fields for drafts. */
+/** Builds the POST /admin/movies payload, omitting blank optional fields for drafts. */
 export function toCreateMovieRequest(values: MovieFormValues): CreateMovieRequest {
   const payload: CreateMovieRequest = {
     title: values.title.trim(),
