@@ -198,7 +198,7 @@ export function CinemasPage() {
             Cinemas
           </h1>
           <p className="text-sm text-muted-foreground">
-            Find CTS Cinema locations, addresses, and contact information across Vietnam.
+            Find CVA locations, addresses, and contact information across Vietnam.
           </p>
         </div>
 

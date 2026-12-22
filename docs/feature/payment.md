@@ -2,7 +2,7 @@
 
 [Chạy Payment](../../apps/payment/README.md) · [Luồng xác nhận đơn](orders.md) · [Khóa dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ)
 
-> Core dành tối đa 4 phút cho khách xem hóa đơn. Payment vẫn nhận hạn link tối đa 5 phút từ khi xác nhận. Phút đối soát thuộc thời gian giữ ghế ở Core. Khi cổng báo đang xử lý, nhận một phần tiền hoặc chưa rõ kết quả, Payment phải tra cứu lại trước khi cấp link. Chỉ được tạo giao dịch mới nếu lần trước đã thất bại hoặc hết hạn, chưa nhận tiền và vẫn còn trong hạn gốc. Kiểm lại hạn sau khi chờ DB và cổng thanh toán.
+> Theo [3–5–1–1](orders.md), sau khi khách xác nhận, Payment cho mở link trong 5 phút và cổng nhận tiền tối đa 6 phút. Core giữ ghế thêm một phút để chờ kết quả. Khi cổng báo đang xử lý, nhận một phần tiền hoặc chưa rõ kết quả, Payment phải tra cứu lại trước khi cấp link. Chỉ được tạo giao dịch mới nếu lần trước đã thất bại hoặc hết hạn, chưa nhận tiền và vẫn còn trong hạn gốc. Kiểm lại hạn sau khi chờ DB và cổng thanh toán.
 
 ## API nội bộ
 
@@ -12,9 +12,12 @@ API chính gọi `POST /api/v1/internal/payments` sau khi xác nhận hóa đơn
 | --- | --- |
 | `orderId` | UUID đơn hàng |
 | `amount` | Trần kỹ thuật của Payment là 2.000.000.000 VND để xử lý cả dữ liệu cũ. Core chỉ xác nhận hóa đơn mới từ 1 đến 10.000.000 VND |
-| `expiresAt` | Hạn link theo ISO 8601 có múi giờ. Không cộng phút đối soát |
+| `expiresAt` | Hạn cấp và mở lại link, ISO 8601 có múi giờ |
+| `providerExpiresAt` | Hạn nhận tiền có thể trùng `expiresAt` hoặc muộn hơn tối đa 60 giây. Bỏ qua trường này thì hai hạn bằng nhau |
 
-Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status` và `checkoutUrl`. Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.
+`payments.expires_at` lưu hạn cấp link. `payments.provider_expires_at` ghi hạn cổng sau khi chuẩn hóa. Dòng cũ để null và dùng hạn cũ theo độ chính xác của cổng. Từ lần thử thứ hai, Payment lấy cả hai hạn từ lịch sử, kể cả khi client cũ bỏ qua hạn cổng hoặc gửi mốc khác. Nếu lịch sử cũ có nhiều giá trị, ưu tiên mốc sớm nhất của từng loại. Mock GET trả `expiresAt` theo hạn cổng, POST kết quả dùng cùng hạn này dưới khóa. Cả hai mốc đều loại trừ thời điểm bằng hạn.
+
+Adapter PayOS lấy URL quay về từ `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem `createPaymentBodySchema` và `createPaymentDtoSchema` trong `@repo/backend`. Thành công trả HTTP 200 với `data` gồm `paymentId`, `status`, `checkoutUrl` và `qr` (`null` khi provider không trả QR; `format` `vietqr` = chuỗi EMV chuyển khoản kèm `bankBin`/`accountNumber`/`accountName`/`transferNote`, `url` = link mở trang thanh toán). QR chỉ trả khi tạo link; lookup GET không có nên bản ghi cũ giữ nguyên QR đã lưu, còn ghi `checkout_url` về null thì xóa luôn QR. Core chỉ trả qr ra web khi PAYMENT_QR_ENABLED=true (mặc định tắt cho tới khi kết quả thanh toán về Core). Nếu hạn thực tế sớm hơn hạn yêu cầu, response pending có thêm `checkoutExpiresAt`. PayOS làm tròn xuống giây, mock giữ độ chính xác millisecond. Core giữ nguyên hạn hóa đơn và hạn đối soát.
 
 | Lỗi | Kiểm tra |
 | --- | --- |
@@ -40,6 +43,7 @@ Khi `PAYMENT_PROVIDER=payos`, Payment mở route ngoài `POST /webhooks/payos` (
   - Cùng `(provider, provider_event_id)` và cùng `fingerprint`: trả `200` (`kind: "duplicate"`), không tạo hiệu ứng lặp.
   - Cùng `(provider, provider_event_id)` nhưng khác `fingerprint`: tăng `conflict_count`, lưu `last_conflict_fingerprint`/`last_conflict_payload` và trả `409`.
   - Đối chiếu `provider`, `provider_order_code`/`provider_ref`, `amount`, `currency=VND` để phân loại `reconciliation_status` (`verified`, `missing_data`, `partial_payment`, `needs_reconciliation`, `ignored_stale`) và mở hồ sơ `reconciliations` (`openReconciliation`) trong cùng transaction cho các ca cần xử lý. Không hạ `succeeded` bởi sự kiện cũ; tiền đến muộn sau `succeeded`/`expired` vẫn lưu dấu vết `needs_reconciliation`.
+  - Web ngừng mở link ở phút thứ 5. Khoản thu đủ tiền trong phút dung sai vẫn hợp lệ. Từ đúng hạn nhận tiền của provider, lưu hồ sơ `paid_after_expiry` và không xếp gửi sự kiện thành công cho Core.
   - Giao dịch hợp lệ chuyển `payments.status` sang `succeeded` và đặt `relay_status='pending'` cùng `next_payment_status` để bộ chuyển tiếp xử lý sau restart.
   - Chỉ trả `200` sau khi commit DB; lỗi ghi DB trả `500` và rollback toàn bộ để PayOS gửi lại an toàn.
 
@@ -62,7 +66,7 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 
 - Khi đối chiếu thấy tiền thiếu, thừa, muộn hoặc không khớp giao dịch, #218 gọi [openReconciliation](../../apps/payment/src/model/reconciliations.repository.ts) sau khi ghi sự kiện trong cùng transaction. #220 dùng cùng hàm khi Core trả ACK review hoặc callback hết lượt retry cần can thiệp.
 - Ví dụ đơn 230.000đ chỉ nhận 200.000đ. Hồ sơ pending có expected_amount 230000 và received_amount 200000. Nếu chưa tìm được payment thì giữ expected_amount null. Gọi lại cùng event_id trả ID hồ sơ cũ, kể cả sau khi đóng.
-- #214 cung cấp bảng, hàm mở hồ sơ và schema nội bộ. Luồng webhook và callback sẽ nối hàm này khi triển khai. Quyền admin, thao tác đóng hồ sơ và hoàn tiền thuộc Sprint 4. Đóng hồ sơ không tự chuyển paid hay tạo giao dịch hoàn.
+- #214 cung cấp bảng, hàm mở hồ sơ và schema nội bộ. Webhook và worker callback dùng chung hàm này. Nếu bổ sung được bằng chứng từ tra cứu, hồ sơ cũ vẫn giữ nguyên cho người phụ trách đối chiếu với kết quả callback trước khi kết luận. Quyền admin, thao tác đóng hồ sơ và hoàn tiền thuộc Sprint 4. Đóng hồ sơ không tự chuyển paid hay tạo giao dịch hoàn.
 
 ## Thử tích hợp
 
@@ -91,7 +95,7 @@ curl -sS "$url/result" -H "Authorization: Bearer $SERVICE_JWT" \
 curl -sS "$url"
 ```
 
-Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Thao tác này chỉ cập nhật Payment. Đơn ở Core chưa được đồng bộ và chưa phát vé.
+Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Mock lưu kết quả và sự kiện cùng transaction. Khi có cấu hình callback, worker gửi sang Core. Dùng đơn đã xác nhận qua Core để kiểm tra vé. Giao dịch thử với UUID đơn tự tạo sẽ nhận ACK review nếu báo thành công.
 
 Với PayOS, cấu hình `PAYMENT_PROVIDER=payos`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem [fixture PayOS](../../apps/payment/test/fixtures). Luôn đối soát đúng provider đã lưu. Nếu provider chưa được cấu hình, giữ nguyên giao dịch và trả 503. Không ghi credential, chữ ký hoặc payload thanh toán vào log.
 

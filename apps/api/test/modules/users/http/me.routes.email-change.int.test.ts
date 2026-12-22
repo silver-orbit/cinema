@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger, type SendEmailBody } from '@repo/backend';
+import { createLogger, type OtpEmailTemplate, type SendEmailBody } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
 import { COMMON_ERROR_CODE, SuccessResponse } from '@repo/contracts';
 import express from 'express';
@@ -14,7 +14,7 @@ import { bearer, createTestApp, serve, TEST_REDIS_URL, testEnv } from '@test/sup
 const UNAVAILABLE_EMAIL = 'notification-unavailable@example.com';
 
 type CapturedEmail = {
-  body: SendEmailBody;
+  body: Extract<SendEmailBody, { template: OtpEmailTemplate }>;
   requestId: string | undefined;
 };
 
@@ -37,7 +37,7 @@ describe('/me/email with Postgres and Redis', () => {
     const notifyApp = express();
     notifyApp.use(express.json());
     notifyApp.post('/api/v1/internal/emails', (req, res) => {
-      const body = req.body as SendEmailBody;
+      const body = req.body as CapturedEmail['body'];
       if (body.to === UNAVAILABLE_EMAIL) {
         res.status(503).end();
         return;

@@ -32,7 +32,8 @@ const showtime: ShowtimePublic = {
   startAt: '2026-06-15T12:00:00Z', // 19:00 VN
   endAt: '2026-06-15T14:00:00Z',
   salesOpenAt: '2026-06-01T00:00:00Z',
-  salesCloseAt: '2026-06-15T11:00:00Z',
+  salesCloseAt: new Date(Date.now() + 3_600_000).toISOString(),
+  orderCreationDeadline: new Date(Date.now() + 3_000_000).toISOString(),
   isOnSale: true,
   phase: 'on_sale' as ShowtimePublic['phase'],
   cinema: { id: 'c1', name: 'Rap Demo', slug: 'rap-demo', province: 'Ho Chi Minh City' },
@@ -161,7 +162,7 @@ const seatButton = (code: string) =>
 async function renderLoaded(url?: string, extra?: React.ReactElement | null) {
   const utils = renderPage(url, extra);
   await screen.findByRole('grid', { name: 'Seat map' });
-  await screen.findByText(/STANDARD — 90.000 ₫/);
+  await screen.findByText(/STANDARD · 90.000 ₫/);
   return utils;
 }
 
@@ -184,7 +185,7 @@ describe('SeatSelectionPage', () => {
       screen.getByText(/2D · IMAX · English audio · Vietnamese subtitles/),
     ).toBeInTheDocument();
     expect(screen.getByText('Screen')).toBeInTheDocument();
-    expect(screen.getByText(/COUPLE — 200.000 ₫/)).toBeInTheDocument();
+    expect(screen.getByText(/COUPLE · 200.000 ₫/)).toBeInTheDocument();
     expect(screen.getByText(/Available 11 \/ 14/)).toBeInTheDocument();
   });
 
@@ -397,7 +398,7 @@ describe('SeatSelectionPage', () => {
     );
     const { router } = renderPage();
     await screen.findByRole('grid', { name: 'Seat map' });
-    await screen.findByText(/STANDARD — 90.000 ₫/);
+    await screen.findByText(/STANDARD · 90.000 ₫/);
     fireEvent.click(seatButton('A1'));
     await screen.findByText('STANDARD × 1');
     await act(async () => {
@@ -411,6 +412,8 @@ describe('SeatSelectionPage', () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
     const order: CheckoutResponseData = {
+      ticketsIssuedAt: null,
+      availableActions: [],
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',
@@ -728,6 +731,8 @@ describe('SeatSelectionPage', () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
     const order: CheckoutResponseData = {
+      ticketsIssuedAt: null,
+      availableActions: [],
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',
@@ -778,3 +783,28 @@ describe('SeatSelectionPage', () => {
     await waitFor(() => expect(c5).toHaveAttribute('aria-pressed', 'false'));
   });
 });
+
+it.each([-10, 10])(
+  'uses the server deadline on the seat map with %i minutes of clock skew',
+  async (skew) => {
+    const server = Date.now() - skew * 60_000;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SHOWTIME_URL]: async () =>
+          jsonResponse({
+            success: true,
+            message: 'OK',
+            timestamp: new Date(server).toISOString(),
+            data: {
+              ...showtime,
+              orderCreationDeadline: new Date(server + Math.sign(skew) * 60_000).toISOString(),
+            },
+          }),
+      }),
+    );
+    await renderLoaded();
+    expect(seatButton('A1')).toHaveAttribute('aria-disabled', String(skew < 0));
+  },
+);

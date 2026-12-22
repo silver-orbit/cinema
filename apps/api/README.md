@@ -42,3 +42,7 @@ npm run dev
 ## Dọn đơn hết hạn
 
 Scheduler chạy trong API, mặc định mỗi 15 giây xử lý tối đa 50 suất. Xem [cấu hình và cách kiểm tra](../../docs/feature/orders.md#dọn-đơn-hết-hạn). Khi chạy test, scheduler tự tắt.
+
+## Xác nhận thanh toán và phát vé
+
+Cấu hình cặp khóa theo [Payment](../payment/README.md#tự-khôi-phục-và-gửi-kết-quả). Bật `PAYMENT_QR_ENABLED=true` để hiện QR nếu provider có trả. Mock vẫn dùng link. Core lưu paid, từng vé và yêu cầu email cùng transaction trước khi ACK. Worker gửi tới `NOTIFICATION_URL` sau commit, dùng lại khóa đã lưu nếu mất phản hồi. Kiểm tra thư ở Mailpit và đối chiếu với `GET /api/v1/orders/:id/tickets` bằng đúng phiên checkout.

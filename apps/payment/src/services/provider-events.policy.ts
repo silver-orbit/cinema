@@ -25,7 +25,6 @@ export type ReconcileProviderEventInput = {
   event: NormalizedProviderEvent;
   payment: Payment | null;
   priorEvents: readonly ProviderEventRecord[];
-  receivedAt: Date;
   supportedCurrency?: string;
 };
 
@@ -40,7 +39,6 @@ export function reconcileProviderEvent({
   event,
   payment,
   priorEvents,
-  receivedAt,
   supportedCurrency = DEFAULT_SUPPORTED_CURRENCY,
 }: ReconcileProviderEventInput): EventReconciliationDecision {
   if (hasIncompleteEventData(event)) {
@@ -76,17 +74,32 @@ export function reconcileProviderEvent({
       return hold('needs_reconciliation', 'amount_mismatch');
     }
 
+    // An expired checkout can still receive a valid payment during provider grace.
+    if (event.occurredAt! >= payment.providerExpiresAt) {
+      return hold('needs_reconciliation', 'paid_after_expiry');
+    }
+
+    if (
+      payment.status === 'pending' &&
+      priorEvents.some(
+        (previous) =>
+          previous.transactionRef &&
+          previous.transactionRef !== event.transactionRef &&
+          previous.amount !== null &&
+          previous.amount > 0 &&
+          (previous.eventState === 'paid' || previous.eventState === 'in_progress'),
+      )
+    ) {
+      return hold('needs_reconciliation', 'multiple_receipts');
+    }
     if (payment.status === 'pending') {
-      const effectiveTime = event.occurredAt ?? receivedAt;
-      const reason: ReconciliationReason | null =
-        effectiveTime > payment.expiresAt ? 'paid_after_expiry' : null;
       return {
         paymentTransition: {
           status: 'succeeded',
           providerRef: event.providerRef,
         },
         reconciliationStatus: 'verified',
-        reconciliationReason: reason,
+        reconciliationReason: null,
         nextPaymentStatus: 'succeeded',
         relayStatus: 'pending',
       };
@@ -172,6 +185,7 @@ function hasIncompleteEventData(event: NormalizedProviderEvent): boolean {
   if (event.reference === null && event.providerRef === null) return true;
   if (event.amount === null || !Number.isInteger(event.amount) || event.amount < 0) return true;
 
+  if (event.state === 'unknown' && event.payload.code === '00' && !event.currency) return true;
   if (event.state === 'paid') {
     if (event.amount <= 0 || event.amount > MAX_VERIFIED_AMOUNT) return true;
     if (event.currency === null || event.occurredAt === null) return true;

@@ -2,6 +2,7 @@ import { AppException } from '@repo/backend';
 import type { ErrorDetail } from '@repo/contracts';
 
 export const ORDER_ERROR_HTTP_STATUS = {
+  'PAYMENT.EVENT_CONFLICT': 409,
   'ORDER.NOT_FOUND': 404,
   'ORDER.GUEST_SESSION_REQUIRED': 401,
   'ORDER.SEAT_UNAVAILABLE': 409,

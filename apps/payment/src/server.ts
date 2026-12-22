@@ -1,3 +1,4 @@
+import { startScheduler, type Scheduler } from '@repo/backend/jobs';
 import { createLogger, runServer } from '@repo/backend';
 import { checkDatabase, createDb } from '@repo/backend/database';
 import { createApp } from '@/app';
@@ -8,6 +9,7 @@ const env = loadEnv();
 const logger = createLogger(env, SERVICE_NAME);
 const db = createDb(DB_SCHEMA, env);
 const application = createAppModule({ db, env, logger });
+let scheduler: Scheduler | undefined;
 await runServer({
   service: SERVICE_NAME,
   port: env.PORT,
@@ -20,5 +22,9 @@ await runServer({
       endpoints: application.endpoints,
       webhooks: application.webhooks,
     }),
-  stop: () => db.destroy(),
+  stop: async () => {
+    await scheduler?.stop();
+    await db.destroy();
+  },
 });
+if (env.JOBS_ENABLED) scheduler = startScheduler(application.jobs, logger);

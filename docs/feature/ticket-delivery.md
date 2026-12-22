@@ -1,6 +1,6 @@
 # Từ thanh toán đến nhận vé
 
-**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Các route mới bên dưới là hợp đồng để tích hợp. Spec chạy thật chỉ công bố route đã có handler.
+**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Đã nối callback, lịch sử nội bộ, hai GET checkout, phát vé và gửi email đầu tiên. Tra cứu OTP, lịch sử tài khoản và gửi lại thuộc các issue riêng.
 
 [Trần đơn hàng](orders.md#giới-hạn-10000000đ-mỗi-đơn) là 10 triệu VND. Receipt của provider vẫn phải ghi nhận được số tiền bất thường hoặc giao dịch cũ. [Hồ sơ đối soát](payment.md#hồ-sơ-đối-soát) lưu kết quả xử lý riêng cho từng sự kiện.
 
@@ -13,12 +13,12 @@ Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổn
 | Trạng thái | Ai quyết định | Kết quả |
 |---|---|---|
 | Payment pending → succeeded, failed hoặc expired | Payment | Đối chiếu số tiền, mã lần thử, giao dịch và thời gian. Failed hoặc expired của một lần thử không làm hết hạn cả đơn |
-| Order pending → pending_payment | Core | Đóng băng hóa đơn và hai hạn theo [4–5–1](orders.md). Đơn mở có thể expired. Chỉ đơn pending cho phép khách hủy tại checkout |
+| Order pending → pending_payment | Core | Đóng băng hóa đơn và các hạn theo [3–5–1–1](orders.md). Đơn mở có thể expired. Chỉ đơn pending cho phép khách hủy tại checkout |
 | Order pending_payment → paid | Core | Khóa suất → đơn → dòng ghế. Kiểm đúng tiền và còn đủ ghế. Ghi sự kiện, tăng version, chuyển paid, phát đủ vé và lưu yêu cầu email trong cùng transaction |
 | Ticket issued | Tickets | Mỗi cặp (order_id, seat_id) có đúng một vé khi phát hành thành công. Thiếu vé thì rollback. Gửi lại không phát mã mới |
 | Email pending → accepted hoặc failed | Core | Chỉ gọi Notification sau commit. Khách xem được vé dù thư đến chậm |
 
-Link hết hạn 19:07, ghế giữ đến trước 19:08. Tiền về 19:06:59 và Core ghi lúc 19:07:30 vẫn hợp lệ. Tiền về đúng 19:07 hoặc Core ghi lần đầu từ 19:08 chuyển đối soát. Payment kiểm hạn thực tế của provider. Core kiểm `confirmedAt ≤ occurredAt < paymentExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Không xét lại giá hay lấy lại ghế đã nhả.
+Xác nhận lúc 19:02, Web ngừng mở link lúc 19:07. Tiền về 19:07:59 và Core ghi lúc 19:08:59 vẫn hợp lệ. Tiền về từ 19:08 hoặc Core ghi lần đầu từ 19:09 chuyển đối soát. Payment kiểm hạn thực tế của cổng. Core kiểm `confirmedAt ≤ occurredAt < providerExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Hạn thu danh nghĩa của đơn standard là `expiresAt − 1 phút`, đơn legacy dùng `paymentExpiresAt`. Không tính lại giá hoặc lấy lại ghế đã nhả.
 
 ## 2. Payment → Core
 
@@ -26,14 +26,14 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 
 | Service và route | Xác thực | Input → kết quả |
 |---|---|---|
-| Payment `POST /internal/payments` đã có | Token payments:create | orderId, amount, expiresAt → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
+| Payment `POST /internal/payments` đã có | Token payments:create | orderId, amount, expiresAt, providerExpiresAt? → 200 paymentId, status, checkoutUrl, checkoutExpiresAt? |
 | Payment `POST /webhooks/payos` (#218) | Chữ ký provider | Tách probe, xác minh trước khi ghi. Giao dịch thật chỉ trả 200 sau commit |
 | Payment `POST /mock/payments/:id/result` đã có, local/test | Token payments:create | succeeded hoặc failed → 200. #220 đưa mock vào cùng luồng sự kiện |
 | Core `POST /internal/payment-events` (#253) | API key và HMAC | paymentEventSchema → 200 paymentEventAckSchema sau commit |
 | Payment `GET /internal/payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema |
 | Payment `GET /internal/payment-events` (#220) | Token payments:read | eventId?, paymentId?, reconciliationStatus?, relayStatus? → 200 danh sách paymentEventHistorySchema |
 
-**Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Cả hai đang chờ handler.
+**Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Dùng `eventId` để tra lại quyết định sau khi mất ACK.
 
 **Định danh.** Một orderId có nhiều paymentId. Mỗi sự kiện có khóa ngoài theo provider và providerEventId, cùng một eventId nội bộ ổn định. Webhook và tra cứu cùng khoản thu phải quy về cùng giao dịch. Không lấy mã link làm mã cho mọi khoản thu. Nếu thiếu bằng chứng, lưu lý do đối soát. Không lấy giờ nhận webhook thay giờ giao dịch.
 
@@ -51,7 +51,7 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 }
 ```
 
-**Chữ ký nội bộ.** Dùng x-api-key và secret HMAC riêng cho Payment → Core. x-event-id trùng ID trong body, x-timestamp là Unix giây của lần gửi. x-signature là hex thường của HMAC-SHA256 trên tiền tố UTF-8 `timestamp.eventId.` nối đúng bytes body. So sánh khóa và chữ ký an toàn thời gian. Lệch quá 300 giây trả 401. Chuyển tiếp x-request-id, che chữ ký, không log body. [Vector kiểm thử](../../packages/backend/test/booking.test.ts) dùng JSON.stringify(event) không xuống dòng. Xác thực PayOS chỉ diễn ra ở adapter.
+**Chữ ký nội bộ.** Dùng x-api-key và secret HMAC riêng cho Payment → Core. x-event-id trùng ID trong body, x-timestamp là Unix giây của lần gửi. x-signature là hex thường của HMAC-SHA256 trên tiền tố UTF-8 `timestamp.eventId.` nối đúng bytes body. So sánh khóa và chữ ký an toàn thời gian. Lệch quá 300 giây trả 401. Dùng eventId làm x-request-id khi worker gửi, che chữ ký, không log body. [Vector kiểm thử](../../packages/backend/test/booking.test.ts) dùng JSON.stringify(event) không xuống dòng. Xác thực PayOS chỉ diễn ra ở adapter.
 
 | Kết quả | Xử lý |
 |---|---|
@@ -77,7 +77,7 @@ Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callba
 
 - **Checkout.** QR thanh toán có format vietqr/url, data và thông tin chuyển khoản tùy cổng. Chỉ dùng đến hạn sớm nhất của link. Không suy trạng thái tiền từ URL quay về. Chưa có bộ vé thì ticketsIssuedAt null, tickets rỗng. Dùng availableActions để hiển thị view_tickets và resend_tickets khi được phép.
 - **Vé.** Mã gồm 16 ký tự ngẫu nhiên từ `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. QR mang đúng mã. Khi nhập tay bỏ khoảng trắng và gạch nối, đổi sang chữ hoa. Mã và QR cùng null khi vé vô hiệu hoặc thiếu quyền. Danh sách không trả QR. Không log OTP, mã vé, email hoặc thông tin xác thực.
-- **Guest.** guest_session chỉ phục vụ đặt vé, thanh toán và kết quả ngay sau đó. Tìm lại đơn luôn xác minh email. OTP 6 số, hạn 10 phút, gửi lại sau 60 giây, tối đa 5 lần sai. Lưu mục đích, email chuẩn hóa và bộ lọc bookingCode tùy chọn trong phiên xác minh. Sau xác minh cấp cookie riêng HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders trong 10 phút. Chỉ đọc dòng guest đúng email. Nếu nhập mã thì lọc thêm theo mã. Không cấp quyền sửa đơn. Che liên hệ và kiểm quyền từng lần đọc hoặc gửi lại.
+- **Guest.** Cookie `guest_session` chỉ phục vụ đặt vé, thanh toán và kết quả ngay sau đó. Tìm lại đơn luôn xác minh email. OTP 6 số, hạn 10 phút, gửi lại sau 60 giây, tối đa 5 lần sai. Lưu mục đích, email chuẩn hóa và bộ lọc bookingCode tùy chọn trong phiên xác minh. Sau xác minh cấp cookie riêng HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders trong 10 phút. Chỉ đọc dòng guest đúng email. Nếu nhập mã thì lọc thêm theo mã. Không cấp quyền sửa đơn. Che liên hệ và kiểm quyền từng lần đọc hoặc gửi lại.
 - **Lỗi.** Dùng no-store, kiểm Origin khi ghi bằng cookie. 400 VALIDATION, 401 thiếu phiên bắt buộc, 403 sai quyền, 404 ORDER.NOT_FOUND sai chủ, 409 ORDER.PAYMENT_EXPIRED hết hạn link, 409 ORDER.EXPIRED hết quyền giữ. Giới hạn theo IP và email đã băm, quá lượt trả 429.
 
 Ví dụ lỗi khi đọc đơn người khác

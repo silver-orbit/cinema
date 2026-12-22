@@ -23,7 +23,9 @@ function buildPendingPayment(
     providerRef: 'payos-link-001',
     checkoutUrl: 'https://pay.payos.vn/web/payos-link-001',
     status: 'pending',
+    qr: null,
     expiresAt: new Date('2026-12-21T10:15:00.000Z'),
+    providerExpiresAt: new Date('2026-12-21T10:16:00.000Z'),
     createdAt: new Date('2026-12-21T10:00:00.000Z'),
     updatedAt: new Date('2026-12-21T10:00:00.000Z'),
     ...overrides,
@@ -357,3 +359,37 @@ describe('ProviderEventsService', () => {
     expect(eventsRepo.events).toHaveLength(1);
   });
 });
+
+it.each([
+  ['10:15:00.000', true],
+  ['10:15:59.999', true],
+  ['10:16:00.000', false],
+  ['10:16:00.001', false],
+] as const)(
+  'checks the provider deadline at %s even after checkout closes',
+  async (time, accepted) => {
+    const payment = buildPendingPayment();
+    const payments = createFakePaymentsRepository([payment]);
+    const events = createFakeProviderEventsRepository();
+    const service = new ProviderEventsService(
+      payments,
+      events,
+      TEST_LOGGER,
+      () => new Date('2026-12-21T10:16:30Z'),
+    );
+    const { event } = await service.ingest({
+      provider: 'payos',
+      providerEventId: '1234567890123:FT-GRACE',
+      reference: payment.providerOrderCode,
+      providerRef: payment.providerRef,
+      transactionRef: 'FT-GRACE',
+      amount: payment.amount,
+      currency: 'VND',
+      state: 'paid',
+      occurredAt: new Date(`2026-12-21T${time}Z`),
+    });
+    expect(event.relayStatus).toBe(accepted ? 'pending' : 'not_required');
+    expect(event.reconciliationReason).toBe(accepted ? null : 'paid_after_expiry');
+    expect(events.reconciliations).toHaveLength(accepted ? 0 : 1);
+  },
+);

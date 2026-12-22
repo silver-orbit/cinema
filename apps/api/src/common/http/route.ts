@@ -33,6 +33,7 @@ type RouteSpec = {
   operationId: string;
   summary: string;
   /** Refresh-cookie security in OpenAPI. Runtime cookie checks belong to the handler. */
+  paymentCallback?: boolean;
   cookieAuth?: 'required' | 'optional';
   description?: string;
   /** Runs before authentication. */

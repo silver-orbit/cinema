@@ -69,6 +69,7 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
 }
 
 function securityOf(route: Route): Security {
+  if (route.paymentCallback) return [{ [SECURITY_SCHEME.CALLBACK]: [] }];
   if (route.cookieAuth === 'required') return REFRESH_COOKIE_SECURITY;
   if (route.cookieAuth === 'optional') return [{}, ...REFRESH_COOKIE_SECURITY];
   return SECURITY[route.access.mode];

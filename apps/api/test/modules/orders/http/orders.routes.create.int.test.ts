@@ -236,20 +236,25 @@ async function waitForScreeningWaiter(trx: Knex.Transaction) {
   );
 }
 
-it('rechecks sales after waiting for the screening lock', async () => {
-  const trx = await db.transaction();
-  await trx('showtimes').forUpdate().first();
-  const response = Promise.resolve(create());
-  try {
-    await waitForScreeningWaiter(trx);
-    await trx('showtimes').update({ sales_close_at: trx.fn.now() });
-    await trx.commit();
-  } finally {
-    if (!trx.isCompleted()) await trx.rollback();
-  }
-  expect((await response).body.code).toBe('ORDER.SALES_CLOSED');
-  expect(await db('orders')).toHaveLength(0);
-});
+it.each([0, 10])(
+  'rechecks online booking with %i minutes left after waiting for the screening lock',
+  async (minutes) => {
+    const trx = await db.transaction();
+    await trx('showtimes').forUpdate().first();
+    const response = Promise.resolve(create());
+    try {
+      await waitForScreeningWaiter(trx);
+      await trx('showtimes').update({
+        sales_close_at: trx.raw('clock_timestamp() + make_interval(mins => ?)', [minutes]),
+      });
+      await trx.commit();
+    } finally {
+      if (!trx.isCompleted()) await trx.rollback();
+    }
+    expect((await response).body.code).toBe('ORDER.SALES_CLOSED');
+    expect(await db('orders')).toHaveLength(0);
+  },
+);
 
 it('uses the original layout after a replacement, and counts a group seat once', async () => {
   const { layoutId } = fixture.order.seats[0]!;
@@ -496,4 +501,17 @@ it('caps the combined seat and concession bill at exactly ten million VND', asyn
   expect(await db('order_seats')).toHaveLength(0);
   await db('seat_prices').update({ amount: 9_940_000 });
   expect((await create().expect(201)).body.data.totalAmount).toBe(10_000_000);
+});
+
+it('recovers a lost response after the cutoff but refuses another online order', async () => {
+  const key = randomUUID();
+  const original = await create(key).expect(201);
+  await db('showtimes').update({
+    sales_close_at: db.raw("clock_timestamp()+interval '9 minutes'"),
+  });
+  const retry = await create(key).expect(201);
+  expect(retry.body.data).toEqual(original.body.data);
+  const late = await create(randomUUID(), newGuestSession()).expect(422);
+  expect(late.body.code).toBe('ORDER.SALES_CLOSED');
+  expect(await db('orders')).toHaveLength(1);
 });
