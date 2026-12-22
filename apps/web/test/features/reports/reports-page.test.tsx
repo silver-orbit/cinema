@@ -75,8 +75,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     stubFetch({
-      'GET /api/v1/cinemas': () => cinemasPayload(),
-      'GET /api/v1/movies': () => moviesPayload(),
+      'GET /api/v1/admin/cinemas': () => cinemasPayload(),
+      'GET /api/v1/admin/movies': () => moviesPayload(),
     }),
   );
 });
@@ -181,8 +181,8 @@ describe('ReportsPage', () => {
     vi.stubGlobal(
       'fetch',
       stubFetch({
-        'GET /api/v1/cinemas': () => page([realCinema]),
-        'GET /api/v1/movies': () => moviesPayload(),
+        'GET /api/v1/admin/cinemas': () => page([realCinema]),
+        'GET /api/v1/admin/movies': () => moviesPayload(),
       }),
     );
     useSessionMock.mockReturnValue({

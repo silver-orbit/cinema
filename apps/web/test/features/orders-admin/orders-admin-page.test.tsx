@@ -65,7 +65,7 @@ function lastListQuery(): AdminOrdersQuery {
 
 beforeEach(() => {
   useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
-  vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/cinemas': () => cinemasPayload() }));
+  vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/admin/cinemas': () => cinemasPayload() }));
 });
 
 afterEach(() => {
@@ -181,7 +181,7 @@ describe('OrdersAdminPage', () => {
       slug: 'rap-demo-real',
       status: 'active',
     };
-    vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/cinemas': () => page([realCinema]) }));
+    vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/admin/cinemas': () => page([realCinema]) }));
     useSessionMock.mockReturnValue({
       user: { ...managerUser, cinemaId: realCinema.id },
       status: 'authenticated',
