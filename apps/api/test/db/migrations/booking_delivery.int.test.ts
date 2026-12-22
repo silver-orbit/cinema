@@ -23,6 +23,27 @@ function event(orderId: string) {
 
 async function fixture(status: 'paid' | 'pending_payment' = 'paid') {
   const { order } = await createOrderFixture(db);
+  const first = order.seats[0]!;
+  const seatId = randomUUID();
+  await db('seat_types').insert({ code: 'TRIPLE', name: 'Triple', width: 3, max_occupancy: 3 });
+  await db('seats').insert({
+    id: seatId,
+    layout_id: first.layoutId,
+    seat_type_code: 'TRIPLE',
+    row_label: 'B',
+    column_number: 1,
+    x: 0,
+    y: 1,
+  });
+  order.seats.push({
+    ...first,
+    seatId,
+    seatLabel: 'B1',
+    seatTypeCode: 'TRIPLE',
+    maxOccupancy: 3,
+    unitAmount: 200000,
+  });
+  order.totalAmount += 200000;
   const id = await seedCheckout(db, order, 'pending');
   await db('orders')
     .where({ id })
@@ -33,11 +54,10 @@ async function fixture(status: 'paid' | 'pending_payment' = 'paid') {
       payment_expires_at: db.raw('expires_at'),
     });
   return {
-    payment: event(id),
+    payment: { ...event(id), amount: order.totalAmount },
     tickets: ['ABCDEFGHJKLMNPQR', '23456789ABCDEFGH'].map((ticket_code, index) => ({
       order_id: id,
-      seat_id: order.seats[0]!.seatId,
-      ordinal: index + 1,
+      seat_id: order.seats[index]!.seatId,
       ticket_code,
     })),
     mail: { order_id: id, kind: 'initial', idempotency_key: randomUUID() },
@@ -70,24 +90,27 @@ it.each(['pending', 'pending_payment', 'paid', 'expired'])(
   },
 );
 
-it('ties ticket codes and ordinals to a real order seat', async () => {
+it('allows only one ticket per physical seat, including couple and triple seats', async () => {
   const { tickets } = await fixture();
   const first = tickets[0]!;
   await expect(db('tickets').insert({ ...first, seat_id: randomUUID() })).rejects.toMatchObject({
     code: '23503',
   });
-  for (const ordinal of [0, 5])
-    await expect(db('tickets').insert({ ...first, ordinal })).rejects.toMatchObject({
-      code: '23514',
-    });
   await expect(db('tickets').insert({ ...first, ticket_code: 'invalid' })).rejects.toMatchObject({
     code: '23514',
   });
   await db('tickets').insert(first);
-  for (const change of [{ ordinal: 2 }, { ticket_code: tickets[1]!.ticket_code }])
-    await expect(db('tickets').insert({ ...first, ...change })).rejects.toMatchObject({
-      code: '23505',
-    });
+  const second = tickets[1]!;
+  await expect(
+    db('tickets').insert({ ...second, ticket_code: first.ticket_code }),
+  ).rejects.toMatchObject({ code: '23505' });
+  await db('tickets').insert(second);
+  for (const seat of tickets) {
+    await expect(
+      db('tickets').insert({ ...seat, ticket_code: '7KDMP3RXN8TVW2HF' }),
+    ).rejects.toMatchObject({ code: '23505' });
+  }
+  expect(await db('tickets')).toHaveLength(2);
   await expect(db.transaction(migration.down)).rejects.toThrow('Cannot downgrade');
 });
 

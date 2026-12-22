@@ -1,6 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { bookingDetailSchema, bookingSummarySchema, successResponseSchema } from '@repo/contracts';
+import {
+  bookingDetailSchema,
+  bookingSummarySchema,
+  orderTicketsSchema,
+  successResponseSchema,
+} from '@repo/contracts';
 import {
   bookingLookupOtpEmailSchema,
   bookingTicketEmailSchema,
@@ -53,11 +58,12 @@ it.each([
 it.each(['expired', 'failed'])('accepts a verified zero receipt for %s', (status) => {
   expect(paymentEventSchema.safeParse({ ...event, status, amount: 0 }).success).toBe(true);
 });
-it('shares two seat prices and three independent codes across checkout and email', () => {
+it('issues two codes for two physical seats with three places across checkout and email', () => {
   const detail = bookingDetailSchema.parse(booking);
   const message = bookingTicketEmailSchema.parse(email);
   expect(detail.items.reduce((total, item) => total + item.lineAmount, 0)).toBe(event.amount);
-  expect(message.tickets.map((t) => t.seatLabel)).toEqual(['A1', 'D5 (1/2)', 'D5 (2/2)']);
+  expect(detail.tickets.map((t) => t.maxOccupancy)).toEqual([1, 2]);
+  expect(message.tickets.map((t) => t.seatLabel)).toEqual(['A1', 'D5']);
   expect(message.tickets.map((t) => t.qrPayload)).toEqual(detail.tickets.map((t) => t.ticketCode));
   expect(bookingSummarySchema.parse(detail)).not.toHaveProperty('tickets');
   expect(
@@ -146,4 +152,55 @@ it('requires issuance and confirmed payment before exposing tickets', () => {
   expect(
     bookingDetailSchema.safeParse({ ...booking, ticketsIssuedAt: null, tickets: [] }).success,
   ).toBe(false);
+});
+
+it('rejects two codes for the same seat and incomplete issued sets', () => {
+  const [single, couple] = booking.tickets;
+  expect(bookingDetailSchema.safeParse({ ...booking, tickets: [single] }).success).toBe(false);
+  expect(
+    bookingDetailSchema.safeParse({
+      ...booking,
+      tickets: [single, { ...couple, seatLabel: single.seatLabel }],
+    }).success,
+  ).toBe(false);
+  expect(
+    bookingTicketEmailSchema.safeParse({
+      ...email,
+      tickets: [email.tickets[0], { ...email.tickets[1], seatLabel: 'A1' }],
+    }).success,
+  ).toBe(false);
+  expect(bookingDetailSchema.safeParse({ ...booking, tickets: [couple, single] }).success).toBe(
+    true,
+  );
+});
+
+it('limits checkout and email to eight physical seats regardless of capacity', () => {
+  const rows = Array.from('ABCDEFGHJ', (letter, index) => {
+    const ticketCode = letter.repeat(16);
+    return {
+      ...booking.tickets[1],
+      seatLabel: `B${index + 1}`,
+      ticketId: `68d3804b-dbcc-4383-84b7-b383c2689e8${index}`,
+      ticketCode,
+      qrPayload: ticketCode,
+    };
+  });
+  for (const size of [8, 9]) {
+    const tickets = rows.slice(0, size);
+    const checkout = {
+      tickets,
+      screening: booking.screening,
+      ticketsIssuedAt: booking.ticketsIssuedAt,
+    };
+    const message = {
+      ...email,
+      tickets: tickets.map(({ seatLabel, ticketCode }) => ({
+        seatLabel,
+        ticketCode,
+        qrPayload: ticketCode,
+      })),
+    };
+    expect(orderTicketsSchema.safeParse(checkout).success).toBe(size === 8);
+    expect(bookingTicketEmailSchema.safeParse(message).success).toBe(size === 8);
+  }
 });

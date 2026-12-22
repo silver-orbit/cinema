@@ -9,11 +9,10 @@ export async function up(db: Knex) {
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       order_id uuid NOT NULL,
       seat_id uuid NOT NULL,
-      ordinal smallint NOT NULL CHECK (ordinal BETWEEN 1 AND 4),
       ticket_code text NOT NULL UNIQUE CHECK (ticket_code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$'),
       issued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
       FOREIGN KEY (order_id, seat_id) REFERENCES order_seats (order_id, seat_id) ON DELETE RESTRICT,
-      UNIQUE (order_id, seat_id, ordinal)
+      UNIQUE (order_id, seat_id)
     );
 
     -- Keep unmatched notifications for reconciliation, including unknown order IDs.

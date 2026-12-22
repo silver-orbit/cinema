@@ -30,6 +30,7 @@ export const bookingTicketEmailSchema = z.strictObject({
     )
     .min(1)
     .max(MAX_TICKETS_PER_ORDER)
+    .refine((items) => new Set(items.map((t) => t.seatLabel)).size === items.length)
     .refine((items) => new Set(items.map((t) => t.ticketCode)).size === items.length),
 });
 export const bookingLookupOtpEmailSchema = z.strictObject({

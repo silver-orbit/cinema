@@ -149,6 +149,6 @@ Danh mục bắp nước dùng chung `CONCESSION_TYPES` và `ConcessionType` cho
 
 [Schema vé](src/tickets.ts) dùng cho [contract nhận vé](../../docs/feature/ticket-delivery.md). Các schema mới chưa thay đổi response checkout đang chạy.
 
-- `ticketSchema` kiểm tra ordinal, mã 16 ký tự và QR cùng vé. `orderTicketsSchema` là bộ vé ở kết quả checkout. `ticketAccessSchema` cho biết thời điểm phát và các thao tác được phép.
+- `ticketSchema` kiểm tra sức chứa, mã 16 ký tự và QR cùng vé. Mỗi ghế có một vé, kể cả ghế đôi hoặc ba. `orderTicketsSchema` là bộ vé ở kết quả checkout. `ticketAccessSchema` cho biết thời điểm phát và các thao tác được phép.
 - `bookingLookupSchema` chuẩn hóa email và mã đặt chỗ tùy chọn. `verifyBookingLookupSchema` nhận email và OTP sáu chữ số.
 - `bookingSummarySchema` dùng cho danh sách không QR. `bookingDetailSchema` dùng sau khi kiểm quyền. `resendTicketsHeadersSchema` và `ticketEmailReceiptSchema` mô tả khóa retry và biên nhận gửi lại.

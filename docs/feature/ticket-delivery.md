@@ -2,7 +2,9 @@
 
 **Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Các route mới bên dưới là hợp đồng để tích hợp. Spec chạy thật chỉ công bố route đã có handler.
 
-**Ví dụ xuyên suốt.** Khách mua A1 giá 80.000đ và D5 ghế đôi giá 150.000đ. Hóa đơn có hai dòng ghế, tổng 230.000đ. Khách nhận ba vé A1, D5 (1/2), D5 (2/2). Phát theo `max_occupancy` lúc mua, mỗi ghế tính giá đúng một lần. Tối đa 8 dòng ghế, 32 vé.
+**Ví dụ xuyên suốt.** Khách mua A1 giá 80.000đ và D5 ghế đôi giá 150.000đ. Hóa đơn có hai dòng ghế, tổng 230.000đ. Khách nhận **2 vé, 2 QR cho 3 chỗ ngồi**. A1 có một mã, D5 có một mã dùng chung cho cả hai người. Ghế đôi, ghế ba hay ghế bốn đều chỉ quét một lần cho cả ghế. Tối đa 8 ghế và 8 vé mỗi đơn.
+
+Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổng `max_occupancy` của các ghế đó theo snapshot lúc mua. Dùng số chỗ đã bán để tính tỷ lệ lấp đầy. Một lần quét ghế đôi không cho biết thực tế có bao nhiêu người đến.
 
 ## 1. Điều kiện phát vé
 
@@ -11,7 +13,7 @@
 | Payment pending → succeeded, failed hoặc expired | Payment | Đối chiếu số tiền, mã lần thử, giao dịch và thời gian. Failed hoặc expired của một lần thử không làm hết hạn cả đơn |
 | Order pending → pending_payment | Core | Đóng băng hóa đơn và hai hạn theo [4–5–1](orders.md). Đơn mở có thể expired. Chỉ đơn pending cho phép khách hủy tại checkout |
 | Order pending_payment → paid | Core | Khóa suất → đơn → dòng ghế. Kiểm đúng tiền và còn đủ ghế. Ghi sự kiện, tăng version, chuyển paid, phát đủ vé và lưu yêu cầu email trong cùng transaction |
-| Ticket issued | Tickets | Khóa duy nhất theo đơn, ghế và số thứ tự. Ordinal không vượt sức chứa snapshot. Thiếu vé thì rollback. Gửi lại không phát mã mới |
+| Ticket issued | Tickets | Mỗi cặp (order_id, seat_id) có đúng một vé khi phát hành thành công. Thiếu vé thì rollback. Gửi lại không phát mã mới |
 | Email pending → accepted hoặc failed | Core | Chỉ gọi Notification sau commit. Khách xem được vé dù thư đến chậm |
 
 Link hết hạn 19:07, ghế giữ đến trước 19:08. Tiền về 19:06:59 và Core ghi lúc 19:07:30 vẫn hợp lệ. Tiền về đúng 19:07 hoặc Core ghi lần đầu từ 19:08 chuyển đối soát. Payment kiểm hạn thực tế của provider. Core kiểm `confirmedAt ≤ occurredAt < paymentExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Không xét lại giá hay lấy lại ghế đã nhả.
@@ -86,7 +88,7 @@ Ví dụ lỗi khi đọc đơn người khác
 
 | Template | data |
 |---|---|
-| booking-ticket | bookingCode, screening (movieTitle, cinemaName, roomName, startsAt), tickets[] (seatLabel, ticketCode, qrPayload?). Ghi rõ D5 (1/2), D5 (2/2). Thiếu ảnh vẫn có mã nhập tay |
+| booking-ticket | bookingCode, screening (movieTitle, cinemaName, roomName, startsAt), tickets[] (seatLabel, ticketCode, qrPayload?). Dùng nguyên nhãn ghế, ví dụ D5 chỉ xuất hiện một lần. Thiếu ảnh vẫn có mã nhập tay |
 | booking-lookup-otp | code, expiresInMinutes. Không cần tài khoản |
 
 Core chỉ gửi tới email snapshot. Cùng thao tác dùng lại khóa, khi trùng khóa phải đối chiếu đúng đơn và loại yêu cầu. Khách chủ động gửi lại dùng khóa mới, cùng mã vé hợp lệ. Mất phản hồi hoặc restart thì Core thử lại tới khi nhận 202 và data.id, hoặc lưu failed khi hết lượt. Từ lúc tiếp nhận, [Notification](notification.md) xử lý retry SMTP. 202 không bảo đảm thư đã đến hộp thư.

@@ -40,27 +40,18 @@ const tickets = [
   {
     ticketId: '68d3804b-dbcc-4383-84b7-b383c2689e85',
     seat: seats[0],
-    ordinal: 1,
     ticketCode: 'ABCDEFGHJKLMNPQR',
   },
   {
     ticketId: '68d3804b-dbcc-4383-84b7-b383c2689e86',
     seat: seats[1],
-    ordinal: 1,
     ticketCode: '7KDMP3RXN8TVW2HF',
   },
-  {
-    ticketId: '68d3804b-dbcc-4383-84b7-b383c2689e87',
-    seat: seats[1],
-    ordinal: 2,
-    ticketCode: '23456789ABCDEFGH',
-  },
-].map(({ ticketId, seat, ordinal, ticketCode }) => ({
+].map(({ ticketId, seat, ticketCode }) => ({
   ticketId,
   seatLabel: seat.label,
   seatTypeCode: seat.seatTypeCode,
   maxOccupancy: seat.maxOccupancy,
-  ordinal,
   ticketCode,
   qrPayload: ticketCode,
   issuedAt,
@@ -93,8 +84,8 @@ export const email: BookingTicketEmail = {
     movieTitle: screening.movieTitle,
     startsAt: screening.startAt,
   },
-  tickets: tickets.map(({ seatLabel, ordinal, maxOccupancy, ticketCode, qrPayload }) => ({
-    seatLabel: maxOccupancy === 1 ? seatLabel : `${seatLabel} (${ordinal}/${maxOccupancy})`,
+  tickets: tickets.map(({ seatLabel, ticketCode, qrPayload }) => ({
+    seatLabel,
     ticketCode,
     qrPayload,
   })),

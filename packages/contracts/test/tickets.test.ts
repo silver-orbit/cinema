@@ -29,7 +29,6 @@ const ticket = {
   ticketId: '68d3804b-dbcc-4383-84b7-b383c2689e86',
   seatLabel: 'D5',
   seatTypeCode: 'COUPLE',
-  ordinal: 2,
   maxOccupancy: 2,
   status: 'issued',
   ticketCode: code,
@@ -43,8 +42,8 @@ it.each(['checked_in', 'cancelled'])('requires redaction for %s', (status) => {
   ).toBeNull();
 });
 it.each([
-  { ordinal: 3 },
-  { ordinal: 0 },
+  { maxOccupancy: 5 },
+  { maxOccupancy: 0 },
   { qrPayload: null },
   { ticketCode: 'invalid' },
   { qrPayload: 'ABCDEFGHJKLMNPQR' },
@@ -80,4 +79,35 @@ it('returns either a waiting result or the issued tickets at checkout', () => {
     orderTicketsSchema.parse({ ...waiting, tickets: [ticket], ticketsIssuedAt: ticket.issuedAt })
       .tickets,
   ).toHaveLength(1);
+});
+
+it.each([2, 3, 4])('accepts a single QR for a seat with capacity %i', (maxOccupancy) => {
+  const result = {
+    screening: {
+      showtimeId: ticket.ticketId,
+      cinemaName: 'Cinema',
+      roomName: 'Room',
+      movieTitle: 'Movie',
+      startAt: ticket.issuedAt,
+    },
+    ticketsIssuedAt: ticket.issuedAt,
+    tickets: [{ ...ticket, maxOccupancy }],
+  };
+  expect(orderTicketsSchema.parse(result).tickets).toHaveLength(1);
+  const other = 'ABCDEFGHJKLMNPQR';
+  expect(
+    orderTicketsSchema.safeParse({
+      ...result,
+      tickets: [
+        ...result.tickets,
+        {
+          ...ticket,
+          maxOccupancy,
+          ticketId: '68d3804b-dbcc-4383-84b7-b383c2689e87',
+          ticketCode: other,
+          qrPayload: other,
+        },
+      ],
+    }).success,
+  ).toBe(false);
 });

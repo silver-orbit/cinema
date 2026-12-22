@@ -8,7 +8,7 @@ import {
 
 export const TICKET_STATUSES = ['issued', 'checked_in', 'cancelled'] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
-export const MAX_TICKETS_PER_ORDER = MAX_ORDER_SEATS * 4;
+export const MAX_TICKETS_PER_ORDER = MAX_ORDER_SEATS;
 export const ticketCodeSchema = z.string().regex(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/);
 
 export const ticketSchema = z
@@ -16,14 +16,12 @@ export const ticketSchema = z
     ticketId: z.uuid(),
     seatLabel: z.string().min(1),
     seatTypeCode: z.string().min(1),
-    ordinal: z.int().min(1).max(4),
     maxOccupancy: z.int().min(1).max(4),
     status: z.enum(TICKET_STATUSES),
     ticketCode: ticketCodeSchema.nullable(),
     qrPayload: ticketCodeSchema.nullable(),
     issuedAt: z.iso.datetime(),
   })
-  .refine((t) => t.ordinal <= t.maxOccupancy, { path: ['ordinal'] })
   .refine((t) => t.ticketCode === t.qrPayload && (t.status === 'issued' || t.ticketCode === null), {
     path: ['qrPayload'],
   });
@@ -56,7 +54,16 @@ export const bookingSummarySchema = orderReceiptSchema.extend({
   createdAt: z.iso.datetime(),
   currency: z.literal('VND'),
 });
-const tickets = z.array(ticketSchema).max(MAX_TICKETS_PER_ORDER);
+const tickets = z
+  .array(ticketSchema)
+  .max(MAX_TICKETS_PER_ORDER)
+  .refine((rows) => new Set(rows.map((t) => t.seatLabel)).size === rows.length)
+  .refine((rows) => new Set(rows.map((t) => t.ticketId)).size === rows.length)
+  .refine((rows) => {
+    const codes = rows.flatMap((t) => (t.ticketCode === null ? [] : [t.ticketCode]));
+    return new Set(codes).size === codes.length;
+  });
+
 function matchesIssuance(value: { ticketsIssuedAt: string | null; tickets: Ticket[] }) {
   return value.ticketsIssuedAt === null ? value.tickets.length === 0 : value.tickets.length > 0;
 }
@@ -77,6 +84,24 @@ export const bookingDetailSchema = bookingSummarySchema
     tickets,
   })
   .refine(matchesIssuance, { path: ['ticketsIssuedAt'] })
+  .refine(
+    (detail) => {
+      if (!detail.ticketsIssuedAt) return true;
+      const seats = detail.items.filter((item) => item.kind === 'seat');
+      return (
+        seats.length === detail.tickets.length &&
+        detail.tickets.every((ticket) =>
+          seats.some(
+            (seat) =>
+              seat.label === ticket.seatLabel &&
+              seat.seatTypeCode === ticket.seatTypeCode &&
+              seat.maxOccupancy === ticket.maxOccupancy,
+          ),
+        )
+      );
+    },
+    { path: ['tickets'] },
+  )
   .refine(
     (detail) => {
       if (detail.status === 'paid' && detail.paidAt && detail.ticketsIssuedAt) return true;

@@ -68,7 +68,7 @@ erDiagram
     showtimes ||--o{ order_seats : "showtime_id + layout_id"
     orders ||--o{ order_concessions : order_id
     concessions ||--o{ order_concessions : concession_id
-    order_seats ||--o{ tickets : "order_id + seat_id"
+    order_seats ||--o| tickets : "order_id + seat_id"
     orders ||--o{ ticket_email_requests : order_id
 ```
 
@@ -78,7 +78,7 @@ erDiagram
 
 | Bảng | Dữ liệu và ràng buộc |
 |---|---|
-| `tickets` | id, order_id, seat_id, ordinal 1–4, ticket_code unique, issued_at. FK ghép tới dòng ghế và unique trên (order_id, seat_id, ordinal). Service kiểm tra đủ số vé theo sức chứa snapshot |
+| `tickets` | id, order_id, seat_id, ticket_code unique, issued_at. FK và unique trên (order_id, seat_id). Mỗi dòng ghế có tối đa một vé. Service kiểm tra đủ một vé cho mỗi ghế khi phát hành |
 | `payment_events` | event_id PK, payment_id, order_id, fingerprint SHA-256, status, amount, currency, occurred_at, received_at, processed_at, outcome, reason?. Hai partial unique riêng theo đơn và payment khi applied. Không ép FK trên ID đầu vào để lưu được khoản chưa khớp. Index theo đơn, payment và các dòng review |
 | `ticket_email_requests` | id, order_id FK, kind initial/resend, idempotency_key unique, status, attempts, next_attempt_at, lease_until?, notification_message_id?, accepted_at?, last_error?, created_at. Unique một yêu cầu initial mỗi đơn. Index theo đơn và hạn gửi của dòng pending |
 
