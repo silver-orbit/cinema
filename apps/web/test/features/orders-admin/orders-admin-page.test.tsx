@@ -3,7 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
-import { FIXTURE_CINEMAS, type AdminOrdersQuery } from '@/features/orders-admin/orders.fixture';
+import {
+  FIXTURE_CINEMAS,
+  type AdminOrdersFixtureOptions,
+  type AdminOrdersQuery,
+} from '@/features/orders-admin/orders.fixture';
 import { OrdersAdminPage } from '@/features/orders-admin/orders-admin-page';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { createTestQueryClient } from '../../render';
@@ -14,13 +18,15 @@ vi.mock('@/features/auth/session', () => ({
   signOut: vi.fn(),
 }));
 
-const listSpy = vi.hoisted(() => vi.fn<(q: AdminOrdersQuery) => unknown>());
+const listSpy = vi.hoisted(() =>
+  vi.fn<(q: AdminOrdersQuery, opts?: AdminOrdersFixtureOptions) => unknown>(),
+);
 vi.mock('@/features/orders-admin/orders.fixture', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/orders-admin/orders.fixture')>();
   listSpy.mockImplementation(actual.listAdminOrders);
   return {
     ...actual,
-    listAdminOrders: (q: AdminOrdersQuery) => listSpy(q),
+    listAdminOrders: (q: AdminOrdersQuery, opts?: AdminOrdersFixtureOptions) => listSpy(q, opts),
   };
 });
 
@@ -166,5 +172,68 @@ describe('OrdersAdminPage', () => {
     const next = await screen.findByRole('button', { name: /next|go to next page/i });
     fireEvent.click(next);
     await waitFor(() => expect(lastListQuery().page).toBe(2));
+  });
+
+  it('shows the real cinema name and orders for a manager whose cinemaId is not in FIXTURE_CINEMAS', async () => {
+    const realCinema = {
+      id: 'f1111111-1111-4111-8111-111111111111',
+      name: 'Rap Demo Real',
+      slug: 'rap-demo-real',
+      status: 'active',
+    };
+    vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/cinemas': () => page([realCinema]) }));
+    useSessionMock.mockReturnValue({
+      user: { ...managerUser, cinemaId: realCinema.id },
+      status: 'authenticated',
+    });
+
+    renderPage('/admin/orders');
+
+    const cinemaSelect = await screen.findByRole('combobox', { name: 'Cinema' });
+    expect(cinemaSelect).toBeDisabled();
+    await waitFor(() => expect(cinemaSelect).toHaveTextContent(realCinema.name));
+    await waitFor(() => expect(lastListQuery().cinemaId).toBe(realCinema.id));
+    await waitFor(() => expect(screen.getAllByText(realCinema.name).length).toBeGreaterThan(1));
+  });
+
+  it('disables Refresh when a manager has no cinema assigned and never queries orders', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...manager, cinemaId: null },
+      status: 'authenticated',
+    });
+    renderPage();
+
+    expect(await screen.findByText('No cinema assigned')).toBeInTheDocument();
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(refresh).toBeDisabled();
+    fireEvent.click(refresh);
+    expect(listSpy).not.toHaveBeenCalled();
+  });
+
+  it('preserves status changes made within the booking code search debounce window', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Orders' });
+
+    fireEvent.change(screen.getByLabelText('Booking code'), { target: { value: 'BK1' } });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status' }), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Paid' }));
+
+    await waitFor(() => expect(lastListQuery().status).toBe('paid'));
+    await waitFor(
+      () => {
+        expect(lastListQuery().q).toBe('BK1');
+        expect(lastListQuery().status).toBe('paid');
+      },
+      { timeout: 1500 },
+    );
+  });
+
+  it('shows Clear filters when only the date range changed and resets the dates', async () => {
+    renderPage('/admin/orders?from=2026-01-01&to=2026-01-05');
+    const clear = await screen.findByRole('button', { name: 'Clear filters' });
+    fireEvent.click(clear);
+
+    const today = businessToday();
+    await waitFor(() => expect(lastListQuery().to).toBe(today));
   });
 });

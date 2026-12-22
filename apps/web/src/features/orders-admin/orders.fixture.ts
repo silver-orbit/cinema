@@ -51,11 +51,13 @@ export type AdminOrdersQuery = {
   pageSize?: number;
 };
 
-export const FIXTURE_CINEMAS = [
+export type FixtureCinema = { id: string; name: string };
+
+export const FIXTURE_CINEMAS: readonly FixtureCinema[] = [
   { id: 'c0000000-0000-4000-8000-000000000001', name: 'CTS Nguyen Hue' },
   { id: 'c0000000-0000-4000-8000-000000000002', name: 'CTS Landmark' },
   { id: 'c0000000-0000-4000-8000-000000000003', name: 'CTS Thu Duc' },
-] as const;
+];
 
 const MOVIES = ['Stellar Odyssey', 'Midnight Circuit', 'Paper Lanterns', 'The Last Reel'];
 const CUSTOMERS = ['An Nguyen', 'Binh Tran', 'Chi Le', 'Dung Pham', 'Hao Vo', 'Linh Do'];
@@ -87,9 +89,9 @@ function businessDateOf(iso: string): string {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function makeDetail(index: number): AdminOrderDetail {
+function makeDetail(index: number, cinemas: readonly FixtureCinema[]): AdminOrderDetail {
   const rng = mulberry32(202612 + index * 97);
-  const cinema = FIXTURE_CINEMAS[index % FIXTURE_CINEMAS.length];
+  const cinema = cinemas[index % cinemas.length];
   const createdMs = Date.now() - (index * 26 + rng() * 8) * 60 * 60 * 1000;
   const createdAt = new Date(createdMs).toISOString();
   const status = STATUSES[index % STATUSES.length];
@@ -170,10 +172,21 @@ function makeDetail(index: number): AdminOrderDetail {
 }
 
 // 60 orders: every status, guests + customers, some without concessions, ~6 pages.
-const DETAILS: AdminOrderDetail[] = Array.from({ length: 60 }, (_, i) => makeDetail(i));
+const DEFAULT_DETAILS: AdminOrderDetail[] = Array.from({ length: 60 }, (_, i) =>
+  makeDetail(i, FIXTURE_CINEMAS),
+);
+
+function resolveDetails(cinemas?: readonly FixtureCinema[]): AdminOrderDetail[] {
+  if (!cinemas || cinemas.length === 0) return DEFAULT_DETAILS;
+  return Array.from({ length: 60 }, (_, i) => makeDetail(i, cinemas));
+}
 
 /** First fixture order — stable id for detail-page tests. */
-export const KNOWN_ORDER_ID = DETAILS[0].orderId;
+export const KNOWN_ORDER_ID = DEFAULT_DETAILS[0].orderId;
+
+export type AdminOrdersFixtureOptions = {
+  cinemas?: readonly FixtureCinema[];
+};
 
 const delay = () => new Promise((resolve) => setTimeout(resolve, 120));
 
@@ -182,18 +195,24 @@ function notFound(): never {
 }
 
 /** Server-style list: filter, sort newest first, paginate — with simulated latency. */
-export async function listAdminOrders(query: AdminOrdersQuery): Promise<AdminOrderList> {
+export async function listAdminOrders(
+  query: AdminOrdersQuery,
+  options?: AdminOrdersFixtureOptions,
+): Promise<AdminOrderList> {
   await delay();
+  const details = resolveDetails(options?.cinemas);
   const pageSize = query.pageSize ?? 10;
   const needle = query.q?.trim().toUpperCase();
-  const filtered = DETAILS.filter((o) => {
-    if (query.cinemaId && o.cinemaId !== query.cinemaId) return false;
-    if (query.status && o.status !== query.status) return false;
-    const day = businessDateOf(o.createdAt);
-    if (day < query.from || day > query.to) return false;
-    if (needle && !o.bookingCode.toUpperCase().includes(needle)) return false;
-    return true;
-  }).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  const filtered = details
+    .filter((o) => {
+      if (query.cinemaId && o.cinemaId !== query.cinemaId) return false;
+      if (query.status && o.status !== query.status) return false;
+      const day = businessDateOf(o.createdAt);
+      if (day < query.from || day > query.to) return false;
+      if (needle && !o.bookingCode.toUpperCase().includes(needle)) return false;
+      return true;
+    })
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
   const total = filtered.length;
   const page = Math.min(query.page, Math.max(1, Math.ceil(total / pageSize) || 1));
@@ -244,9 +263,10 @@ export async function listAdminOrders(query: AdminOrdersQuery): Promise<AdminOrd
 export async function getAdminOrderDetail(
   orderId: string,
   scopeCinemaId?: string,
+  options?: AdminOrdersFixtureOptions,
 ): Promise<AdminOrderDetail> {
   await delay();
-  const found = DETAILS.find((o) => o.orderId === orderId);
+  const found = resolveDetails(options?.cinemas).find((o) => o.orderId === orderId);
   if (!found || (scopeCinemaId && found.cinemaId !== scopeCinemaId)) notFound();
   return found;
 }

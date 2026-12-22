@@ -115,18 +115,53 @@ export function fixtureNoDataRange(today = businessToday()): { from: string; to:
   return { from: before, to: addDays(before, 3) };
 }
 
+export type ReportCinemaRef = { id: string; name: string };
+export type ReportMovieRef = { id: string; title: string };
+export type ReportFixtureOptions = {
+  cinemas?: readonly ReportCinemaRef[];
+  movies?: readonly ReportMovieRef[];
+};
+
+const EMPTY_REPORT: ReportResponse = { summary: null, byDay: [], byMovie: [] };
+
 const delay = () => new Promise((resolve) => setTimeout(resolve, 120));
 
-export async function getReport(query: ReportQuery): Promise<ReportResponse> {
+function cinemaWeights(count: number): number[] {
+  const raw = Array.from({ length: count }, (_, i) => 1 + (i % 3) * 0.4);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((w) => w / sum);
+}
+
+function movieWeights(count: number): number[] {
+  const raw = Array.from({ length: count }, (_, i) => MOVIE_WEIGHTS[i % MOVIE_WEIGHTS.length]);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((w) => w / sum);
+}
+
+export async function getReport(
+  query: ReportQuery,
+  options?: ReportFixtureOptions,
+): Promise<ReportResponse> {
   await delay();
   const today = businessToday();
-  const cinemaShare = query.cinemaId
-    ? FIXTURE_CINEMAS.findIndex((c) => c.id === query.cinemaId) >= 0
-      ? 0.25 + FIXTURE_CINEMAS.findIndex((c) => c.id === query.cinemaId) * 0.1
-      : 0
-    : 1;
-  const movieIndex = query.movieId ? REPORT_MOVIES.findIndex((m) => m.id === query.movieId) : -1;
-  const movieShare = movieIndex >= 0 ? MOVIE_WEIGHTS[movieIndex] : 1;
+  const cinemas = options?.cinemas?.length ? options.cinemas : FIXTURE_CINEMAS;
+  const movies = options?.movies?.length ? options.movies : REPORT_MOVIES;
+
+  let cinemaShare = 1;
+  if (query.cinemaId) {
+    const idx = cinemas.findIndex((c) => c.id === query.cinemaId);
+    if (idx < 0) return EMPTY_REPORT;
+    cinemaShare = cinemaWeights(cinemas.length)[idx];
+  }
+
+  let movieIndex = -1;
+  const weights = movieWeights(movies.length);
+  let movieShare = 1;
+  if (query.movieId) {
+    movieIndex = movies.findIndex((m) => m.id === query.movieId);
+    if (movieIndex < 0) return EMPTY_REPORT;
+    movieShare = weights[movieIndex];
+  }
 
   const byDay: ReportDay[] = [];
   const totals = {
@@ -151,16 +186,16 @@ export async function getReport(query: ReportQuery): Promise<ReportResponse> {
       ticketsSold: dayTickets,
       occupancyRate: raw.occupancyRate,
     });
-    totals.revenue += Math.round(raw.revenue * scale);
-    totals.ticketsSold += Math.round(raw.ticketsSold * scale);
+    totals.revenue += dayRevenue;
+    totals.ticketsSold += dayTickets;
     totals.ordersPaid += Math.round(raw.ordersPaid * scale);
-    totals.ordersCancelled += raw.ordersCancelled;
-    totals.ordersRefunded += raw.ordersRefunded;
+    totals.ordersCancelled += Math.round(raw.ordersCancelled * scale);
+    totals.ordersRefunded += Math.round(raw.ordersRefunded * scale);
     if (raw.occupancyRate !== null) occupancySamples.push(raw.occupancyRate);
 
-    REPORT_MOVIES.forEach((movie, i) => {
+    movies.forEach((movie, i) => {
       if (movieIndex >= 0 && i !== movieIndex) return;
-      const share = cinemaShare * MOVIE_WEIGHTS[i];
+      const share = cinemaShare * weights[i];
       const entry = movieTotals.get(movie.id) ?? { revenue: 0, ticketsSold: 0 };
       entry.revenue += Math.round(raw.revenue * share);
       entry.ticketsSold += Math.round(raw.ticketsSold * share);
@@ -168,11 +203,13 @@ export async function getReport(query: ReportQuery): Promise<ReportResponse> {
     });
   }
 
-  const byMovie = REPORT_MOVIES.filter((m) => movieTotals.has(m.id)).map((m) => ({
-    movieId: m.id,
-    movieTitle: m.title,
-    ...movieTotals.get(m.id)!,
-  }));
+  const byMovie = movies
+    .filter((m) => movieTotals.has(m.id))
+    .map((m) => ({
+      movieId: m.id,
+      movieTitle: m.title,
+      ...movieTotals.get(m.id)!,
+    }));
 
   return {
     summary:
