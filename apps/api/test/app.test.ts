@@ -161,6 +161,7 @@ describe('app', () => {
       '/catalog/showtimes/{id}',
       '/catalog/showtimes/{id}/prices',
       '/catalog/showtimes/{id}/seats',
+      '/internal/payment-events',
       '/me',
       '/me/email',
       '/me/email/confirm',
@@ -170,6 +171,7 @@ describe('app', () => {
       '/orders/guest-session',
       '/orders/{id}',
       '/orders/{id}/payment',
+      '/orders/{id}/tickets',
     ]);
     expect(res.body.paths['/auth/login'].post).toMatchObject({
       operationId: 'login',

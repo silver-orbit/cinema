@@ -25,6 +25,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "refresh_token"
+      },
+      "paymentCallback": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key"
       }
     },
     "schemas": {
@@ -167,6 +172,7 @@
           "SHOWTIME.INVALID_VERSION",
           "SHOWTIME.FORMAT_MISMATCH",
           "SHOWTIME.MISSING_PRICE",
+          "PAYMENT.EVENT_CONFLICT",
           "ORDER.NOT_FOUND",
           "ORDER.GUEST_SESSION_REQUIRED",
           "ORDER.SEAT_UNAVAILABLE",
@@ -4177,6 +4183,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "orderCreationDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exclusive cutoff for new online orders. Existing orders keep their deadlines."
+          },
           "isOnSale": {
             "type": "boolean",
             "description": "salesOpenAt <= now < salesCloseAt. Holding seats rechecks it."
@@ -4322,6 +4333,7 @@
           "endAt",
           "salesOpenAt",
           "salesCloseAt",
+          "orderCreationDeadline",
           "isOnSale",
           "phase",
           "cinema",
@@ -4539,6 +4551,23 @@
                     }
                   ]
                 }
+              },
+              "ticketsIssuedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "availableActions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "view_tickets",
+                    "resend_tickets"
+                  ]
+                }
               }
             },
             "required": [
@@ -4551,8 +4580,144 @@
               "currency",
               "totalAmount",
               "screening",
-              "items"
+              "items",
+              "ticketsIssuedAt",
+              "availableActions"
             ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "OrderTicketsResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "screening": {
+                "type": "object",
+                "properties": {
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "cinemaName": {
+                    "type": "string"
+                  },
+                  "roomName": {
+                    "type": "string"
+                  },
+                  "movieTitle": {
+                    "type": "string"
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "showtimeId",
+                  "cinemaName",
+                  "roomName",
+                  "movieTitle",
+                  "startAt"
+                ]
+              },
+              "ticketsIssuedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "tickets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ticketId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "seatLabel": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "seatTypeCode": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "maxOccupancy": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "issued",
+                        "checked_in",
+                        "cancelled"
+                      ]
+                    },
+                    "ticketCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                    },
+                    "qrPayload": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                    },
+                    "issuedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "ticketId",
+                    "seatLabel",
+                    "seatTypeCode",
+                    "maxOccupancy",
+                    "status",
+                    "ticketCode",
+                    "qrPayload",
+                    "issuedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 8
+              }
+            },
+            "required": [
+              "screening",
+              "ticketsIssuedAt",
+              "tickets"
+            ],
+            "additionalProperties": false
           },
           "message": {
             "type": "string"
@@ -4663,13 +4828,116 @@
               "paymentExpiresAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "qr": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "vietqr",
+                      "url"
+                    ]
+                  },
+                  "data": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "bankBin": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "accountNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "accountName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "transferNote": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "format",
+                  "data",
+                  "bankBin",
+                  "accountNumber",
+                  "accountName",
+                  "transferNote"
+                ]
               }
             },
             "required": [
               "paymentId",
               "checkoutUrl",
-              "paymentExpiresAt"
+              "paymentExpiresAt",
+              "qr"
             ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "PaymentEventAckResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "applied",
+                  "ignored",
+                  "review"
+                ]
+              },
+              "duplicate": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "eventId",
+              "outcome",
+              "duplicate"
+            ],
+            "additionalProperties": false
           },
           "message": {
             "type": "string"
@@ -14179,6 +14447,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not found",
             "content": {
@@ -14539,6 +14817,114 @@
         }
       }
     },
+    "/orders/{id}/tickets": {
+      "get": {
+        "operationId": "getOrderTickets",
+        "summary": "Read issued tickets for the checkout owner",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Guest checkout session set by POST /orders/guest-session"
+            },
+            "required": false,
+            "description": "Guest checkout session set by POST /orders/guest-session",
+            "name": "guest_session",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderTicketsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/orders/guest-session": {
       "post": {
         "operationId": "startGuestSession",
@@ -14621,7 +15007,7 @@
       "post": {
         "operationId": "createOrder",
         "summary": "Create a pending bill and reserve its seats",
-        "description": "Requires an allowed Origin and a customer Bearer token or guest_session cookie. The bill is held for up to 4 minutes, capped at salesCloseAt. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.",
+        "description": "Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.",
         "tags": [
           "Orders"
         ],
@@ -14833,7 +15219,7 @@
       "post": {
         "operationId": "confirmOrderPayment",
         "summary": "Confirm a pending bill and open payment checkout (customer or guest)",
-        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED during reconciliation and ORDER.EXPIRED after the seat hold ends.",
+        "description": "Requires an allowed Origin and either a customer Bearer token or the `guest_session` cookie. Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. Confirms the pending order at most once into pending_payment, allows opening checkout for 5 minutes, accepts payment for one more minute and holds seats for a final reconciliation minute. Legacy orders retain their original deadlines. A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED after the checkout window and ORDER.EXPIRED after the seat hold ends. The response may include `qr` (a scannable payload for the payment page, or a VietQR bank-transfer payload with bank details); `qr` is null when the provider returned none or `PAYMENT_QR_ENABLED` is off.",
         "tags": [
           "Orders"
         ],
@@ -14997,6 +15383,231 @@
           },
           "504": {
             "description": "Gateway timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/payment-events": {
+      "post": {
+        "operationId": "receivePaymentEvent",
+        "summary": "Apply a verified payment event once",
+        "description": "Requires an API key and HMAC-SHA256 over timestamp.eventId. followed by the raw JSON bytes. Acknowledge only after commit.",
+        "tags": [
+          "Payment events"
+        ],
+        "security": [
+          {
+            "paymentCallback": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "x-event-id",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{9}$"
+            },
+            "required": true,
+            "name": "x-timestamp",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "required": true,
+            "name": "x-signature",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "paymentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "VND"
+                        ]
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "succeeded"
+                        ]
+                      },
+                      "amount": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 2000000000
+                      }
+                    },
+                    "required": [
+                      "eventId",
+                      "paymentId",
+                      "orderId",
+                      "currency",
+                      "occurredAt",
+                      "status",
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "paymentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "VND"
+                        ]
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "failed",
+                          "expired"
+                        ]
+                      },
+                      "amount": {
+                        "type": "number",
+                        "enum": [
+                          0
+                        ]
+                      }
+                    },
+                    "required": [
+                      "eventId",
+                      "paymentId",
+                      "orderId",
+                      "currency",
+                      "occurredAt",
+                      "status",
+                      "amount"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentEventAckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
             "content": {
               "application/json": {
                 "schema": {

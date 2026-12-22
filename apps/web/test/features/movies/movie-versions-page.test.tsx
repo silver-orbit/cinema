@@ -171,7 +171,7 @@ describe('MovieVersionsPage', () => {
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
 
     expect(
-      await screen.findByRole('heading', { name: 'Versions — Dune: Part Two' }),
+      await screen.findByRole('heading', { name: 'Versions · Dune: Part Two' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Published')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to movie' })).toHaveAttribute(

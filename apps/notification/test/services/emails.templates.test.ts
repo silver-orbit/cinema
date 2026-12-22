@@ -293,3 +293,13 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     expect(formatVietnamDateTime('2026-12-25T17:15:00.000Z')).toBe('00:15, 26/12/2026 (GMT+7)');
   });
 });
+
+it('renders guest verification separately from account verification', () => {
+  const rendered = renderEmailTemplate('booking-lookup-otp', {
+    code: '012345',
+    expiresInMinutes: 10,
+  });
+  expect(rendered.text).toContain('012345');
+  expect(rendered.html).toContain('012345');
+  expect(rendered.text).not.toContain('undefined');
+});

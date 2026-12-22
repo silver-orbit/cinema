@@ -10,7 +10,7 @@ Body gồm `template`, `to`, `data` và `idempotencyKey`. Ba mẫu OTP (`email-v
 
 HTTP 202 kèm `data.id` xác nhận đã tiếp nhận yêu cầu. Khi gửi lại cùng `idempotencyKey`, kể cả đồng thời, dịch vụ trả cùng ID và không tạo thêm lần gửi mới.
 
-Xem [contract vé và OTP tra cứu](ticket-delivery.md). Mẫu `booking-ticket` đã được tích hợp renderer và nhận qua API; mẫu `booking-lookup-otp` đã có schema dữ liệu dùng chung, chờ tích hợp renderer trước khi nhận qua API.
+Xem [contract vé và OTP tra cứu](ticket-delivery.md). API nhận thêm `booking-lookup-otp` cho guest với `code` 6 số và `expiresInMinutes` từ 1 đến 10. Không cần họ tên. Worker bỏ qua OTP hết hạn và xóa mã khi kết thúc.
 
 ## Outbox và retry
 

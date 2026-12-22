@@ -1,9 +1,11 @@
 import { databaseNow, timedWrite } from '@/db/clock';
 import {
   BILL_HOLD_MINUTES,
+  orderCreationDeadline,
   PAYMENT_WINDOW_MINUTES,
-  RECONCILIATION_MINUTES,
-} from './order-deadlines';
+} from '@/common/booking-time';
+import { RECONCILIATION_MINUTES } from '@/common/booking-time';
+import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
@@ -30,6 +32,7 @@ const columns = [
   'movie_title as movieTitle',
   'start_at as startAt',
   'status',
+  'timing_policy as timingPolicy',
   'version',
   'total_amount as totalAmount',
   'idempotency_key as idempotencyKey',
@@ -91,6 +94,60 @@ export class OrdersRepository<T extends Db = Db> {
 
   with(trx: Knex.Transaction) {
     return new OrdersRepository(trx);
+  }
+
+  screeningOf(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return this.db('orders').where({ id }).first<{ id: string }>('showtime_id as id');
+  }
+
+  lockForPayment(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return this.db('orders').where({ id }).forUpdate().first<Order>(columns);
+  }
+
+  lockSeatClaims(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return this.db('order_seats')
+      .where({ order_id: id })
+      .orderBy('seat_id')
+      .forUpdate()
+      .select<{ seatId: string; releasedAt: Date | null }[]>(
+        'seat_id as seatId',
+        'released_at as releasedAt',
+      );
+  }
+
+  async markPaid(this: OrdersRepository<Knex.Transaction>, id: string, occurredAt: string) {
+    const { query, now } = timedWrite(this.db, 'orders');
+    // Compare at PostgreSQL precision after all locks have been acquired.
+    return query
+      .where({ id, status: 'pending_payment' })
+      .where('expires_at', '>', now)
+      .where('confirmed_at', '<=', occurredAt)
+      .whereRaw('?::timestamptz <= ?', [occurredAt, now])
+      .whereRaw(
+        `?::timestamptz < CASE WHEN timing_policy = ? THEN expires_at - make_interval(mins => ?) ELSE payment_expires_at END`,
+        [occurredAt, TIMING_POLICY.STANDARD, RECONCILIATION_MINUTES],
+      )
+      .update({
+        status: 'paid',
+        paid_at: occurredAt,
+        version: this.db.raw('version+1'),
+        updated_at: now,
+      });
+  }
+
+  async hasReleasedSeats(this: OrdersRepository<Knex.Transaction>, id: string) {
+    return Boolean(
+      await this.db('order_seats')
+        .where({ order_id: id })
+        .whereNotNull('released_at')
+        .first('seat_id'),
+    );
+  }
+
+  async paidSnapshot(trx: Knex.Transaction, id: string) {
+    const order = await trx('orders').where({ id, status: 'paid' }).first<Order>(columns);
+    if (!order) return undefined;
+    return { ...order, ...(await readLines(trx, id)) };
   }
 
   // Serialize retries even when two requests with the same key target different screenings.
@@ -159,25 +216,28 @@ export class OrdersRepository<T extends Db = Db> {
   /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
   async confirmPending(
     this: OrdersRepository<Knex.Transaction>,
-    id: string,
-    owner: OrderOwner,
-    version: number,
+    current: Order,
     salesCloseAt: Date,
   ): Promise<Order | undefined> {
-    const { query, now } = this.pendingWrite({ id, version, ...owner });
+    const { query, now } = this.pendingWrite(current);
+    // Legacy bills can still be confirmed with less than five minutes of sales left.
     const deadline = this.db.raw('least(? + make_interval(mins => ?), ?::timestamptz)', [
       now,
       PAYMENT_WINDOW_MINUTES,
       salesCloseAt,
     ]);
     const [order] = await query
+      .where({ timing_policy: current.timingPolicy })
       .whereRaw('? < ?::timestamptz', [now, salesCloseAt])
       .update({
         status: 'pending_payment',
         version: this.db.raw('version + 1'),
         confirmed_at: now,
         payment_expires_at: deadline,
-        expires_at: this.db.raw('? + make_interval(mins => ?)', [deadline, RECONCILIATION_MINUTES]),
+        expires_at: this.db.raw('? + make_interval(mins => ?)', [
+          deadline,
+          holdAfterCheckoutMinutes(current.timingPolicy),
+        ]),
         updated_at: now,
       })
       .returning<Order[]>(columns);
@@ -187,32 +247,27 @@ export class OrdersRepository<T extends Db = Db> {
   /** Caller locks the screening and resolves prices and snapshot fields inside this transaction. */
   async create(this: OrdersRepository<Knex.Transaction>, input: NewOrder) {
     const { query, now } = timedWrite(this.db, 'orders');
-    // orders_window_check rejects a close at or before this same instant.
-    const [order] = await query
-      .insert({
-        booking_code: input.bookingCode,
-        showtime_id: input.showtimeId,
-        user_id: input.userId,
-        guest_session_hash: input.guestSessionHash,
-        contact_name: input.contactName,
-        contact_email: input.contactEmail,
-        cinema_name: input.cinemaName,
-        room_name: input.roomName,
-        movie_title: input.movieTitle,
-        start_at: input.startAt,
-        total_amount: input.totalAmount,
-        idempotency_key: input.idempotencyKey,
-        request_hash: input.requestHash,
-        expires_at: this.db.raw('least(? + make_interval(mins => ?), ?::timestamptz)', [
-          now,
-          BILL_HOLD_MINUTES,
-          input.salesCloseAt,
-        ]),
-        created_at: now,
-        updated_at: now,
-      })
-      .returning<Order[]>(columns);
-    if (!order) throw new Error('Order insert did not return a row');
+    const selection = this.db.raw(
+      `
+        (timing_policy, booking_code, showtime_id, user_id, guest_session_hash,
+         contact_name, contact_email, cinema_name, room_name, movie_title, start_at,
+         total_amount, idempotency_key, request_hash, expires_at, created_at, updated_at)
+        SELECT :policy, :bookingCode, :showtimeId, :userId, :guestSessionHash,
+               :contactName, :contactEmail, :cinemaName, :roomName, :movieTitle, :startAt,
+               :totalAmount, :idempotencyKey, :requestHash,
+               :now + make_interval(mins => :billMinutes), :now, :now
+        WHERE :now < :cutoff
+      `,
+      {
+        ...input,
+        policy: TIMING_POLICY.STANDARD,
+        now,
+        billMinutes: BILL_HOLD_MINUTES,
+        cutoff: orderCreationDeadline(input.salesCloseAt),
+      },
+    );
+    const [order] = await query.insert(selection).returning<Order[]>(columns);
+    if (!order) return undefined;
     await this.db('order_seats').insert(seatRows(order, input.seats));
     if (input.concessions.length)
       await this.db('order_concessions').insert(concessionRows(order, input.concessions));

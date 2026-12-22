@@ -1,15 +1,20 @@
 import { FakeGateway } from './fakes/gateway';
 import { paymentsEndpoint } from '@/http/payments.routes';
 import { PaymentsController } from '@/http/payments.controller';
+import { WebhooksController } from '@/http/webhooks.controller';
+import { payosWebhookRoute } from '@/http/webhooks.routes';
 import { PaymentsRepository } from '@/model/payments.repository';
-import { type PaymentGateway } from '@/services/payments.ports';
+import { ProviderEventsRepository } from '@/model/provider-events.repository';
+import { type PaymentGateway, type PaymentWebhookVerifier } from '@/services/payments.ports';
 import { PaymentsService } from '@/services/payments.service';
+import { ProviderEventsService } from '@/services/provider-events.service';
 import { generateKeyPairSync } from 'node:crypto';
 import { createApp } from '@/app';
 import { createLogger, createServiceTokenSigner } from '@repo/backend';
 import { loadEnv, SERVICE_NAME } from '@/config';
 
 import { createFakePaymentsRepository } from './fakes/payments.repository';
+import { createFakeProviderEventsRepository } from './fakes/provider-events.repository';
 
 const apiKeys = generateKeyPairSync('ed25519');
 export const TEST_API_SERVICE_PUBLIC_KEY = apiKeys.publicKey
@@ -19,7 +24,10 @@ export const signAsApi = createServiceTokenSigner('api', apiKeys.privateKey);
 
 export type TestAppDeps = {
   repository?: PaymentsRepository;
+  eventsRepository?: ProviderEventsRepository;
   gateway?: PaymentGateway;
+  webhookVerifier?: PaymentWebhookVerifier;
+  eventsService?: ProviderEventsService;
 };
 
 export function createTestApp(overrides: Record<string, string> = {}, deps: TestAppDeps = {}) {
@@ -32,9 +40,15 @@ export function createTestApp(overrides: Record<string, string> = {}, deps: Test
   });
   const logger = createLogger(env, SERVICE_NAME);
   const repository = deps.repository ?? createFakePaymentsRepository();
+  const eventsRepository = deps.eventsRepository ?? createFakeProviderEventsRepository();
   const gateway = deps.gateway ?? new FakeGateway();
   const service = new PaymentsService(repository, gateway, logger);
   const payments = new PaymentsController(service);
+  const eventsService =
+    deps.eventsService ?? new ProviderEventsService(repository, eventsRepository, logger);
+  const webhooks = deps.webhookVerifier
+    ? [payosWebhookRoute(new WebhooksController(deps.webhookVerifier, eventsService, logger))]
+    : [];
 
-  return createApp({ env, logger, endpoints: [paymentsEndpoint(payments)] });
+  return createApp({ env, logger, endpoints: [paymentsEndpoint(payments)], webhooks });
 }

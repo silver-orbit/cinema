@@ -23,6 +23,7 @@ export function createLogger(env: LoggerEnv, service: string): Logger {
       'req.headers.authorization',
       'req.headers.cookie',
       'req.headers["x-api-key"]',
+      'req.headers["x-signature"]',
       'res.headers["set-cookie"]',
     ],
     transport:

@@ -13,6 +13,16 @@ const base = databaseEnvSchema.extend({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   API_SERVICE_PUBLIC_KEY: apiPublicKeySchema,
+  PAYMENT_CALLBACK_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(24).optional(),
+  ),
+  PAYMENT_CALLBACK_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
+  CORE_URL: httpUrlSchema.default('http://localhost:3000/api/v1'),
+  JOBS_ENABLED: z.stringbool().default(true),
 });
 
 const providers = z.discriminatedUnion('PAYMENT_PROVIDER', [

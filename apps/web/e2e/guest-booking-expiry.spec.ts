@@ -106,26 +106,15 @@ test.describe('guest booking expiry', () => {
     await resetOrderRateLimits();
   });
 
-  test('[db fixture] sales close caps the bill and payment deadlines', async ({
+  test('[db fixture] online booking closes while the screening is still on sale', async ({
     page,
-    context,
   }, testInfo) => {
     requireDb(testInfo);
     if (!state.capShowtimeId) throw new Error('Seed did not create the cap showtime');
-    const salesCloseAt = await closeSalesSoon(state.capShowtimeId);
-
-    const { order } = await createOrder(page, context, state.capShowtimeId);
-    await track(context, order);
-    const salesCloseMs = Date.parse(salesCloseAt);
-    expect(Date.parse(order.expiresAt)).toBe(salesCloseMs);
-    expect(salesCloseMs).toBeLessThan(Date.now() + 4 * 60_000);
-
-    const payment = await confirmViaUi(page, order.orderId);
-    expect(Date.parse(payment.paymentExpiresAt)).toBe(salesCloseMs);
-    const confirmed = await checkoutApi(context, order.orderId);
-    expect(confirmed.status).toBe('pending_payment');
-    expect(Date.parse(confirmed.expiresAt)).toBe(salesCloseMs + 60_000);
-    await track(context, confirmed);
+    await closeSalesSoon(state.capShowtimeId);
+    await page.goto(`/showtimes/${state.capShowtimeId}/seats`);
+    await expect(page.getByText('Online booking has closed for this showtime.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
   });
 
   test('[db fixture] reconciliation minute holds seats until the hold expires', async ({
@@ -139,7 +128,7 @@ test.describe('guest booking expiry', () => {
     await track(context, order);
     await confirmViaUi(page, order.orderId);
 
-    // Move the server-side clock so paymentExpiresAt just passed.
+    // Move the server-side clock so the provider deadline just passed.
     await enterReconciliationMinute(order.orderId);
     const during = await checkoutApi(context, order.orderId);
     expect(during.status).toBe('pending_payment');
@@ -212,7 +201,7 @@ test.describe('guest booking expiry', () => {
       await enterReconciliationMinute(order.orderId);
       await route.fulfill({ response });
     });
-    await page.getByRole('button', { name: 'Confirm & pay with PayOS' }).click();
+    await page.getByRole('button', { name: 'Confirm & pay' }).click();
     await expect(page.getByRole('heading', { name: 'Verifying your payment' })).toBeVisible();
     expect(navigations).toHaveLength(0);
     await passExpiresAt(order.orderId);
@@ -231,10 +220,9 @@ test.describe('guest booking expiry', () => {
     const { seat, order } = await createOrder(page, context, state.showtimeId);
     await track(context, order);
 
-    // Use a screening whose sales window does not shorten the four-minute hold.
     const waitMs = Date.parse(order.expiresAt) - Date.now() + 5_000;
-    expect(waitMs).toBeGreaterThan(3.5 * 60_000);
-    expect(waitMs).toBeLessThanOrEqual(4 * 60_000 + 5_000);
+    expect(waitMs).toBeGreaterThan(2.5 * 60_000);
+    expect(waitMs).toBeLessThanOrEqual(3 * 60_000 + 5_000);
     // Browser timers and the database clock may advance at slightly different rates.
     await expect
       .poll(async () => (await checkoutApi(context, order.orderId)).status, {
@@ -264,7 +252,7 @@ test.describe('guest booking expiry', () => {
     await page.clock.setSystemTime(Date.parse(order.expiresAt) + 60_000);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Review your bill' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Confirm & pay with PayOS' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Confirm & pay' })).toBeEnabled();
     await confirmViaUi(page, order.orderId);
     await track(context, await checkoutApi(context, order.orderId));
   });

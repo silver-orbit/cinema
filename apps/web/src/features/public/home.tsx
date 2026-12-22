@@ -29,7 +29,7 @@ function HeroSkeleton() {
           HERO_MIN_HEIGHT_CLASS,
         )}
       >
-        <h1 className="sr-only">CTS Cinema</h1>
+        <h1 className="sr-only">CVA</h1>
         <div className="flex max-w-[672px] flex-col gap-4">
           <Skeleton className="h-6 w-24 rounded-full" />
           <Skeleton className="h-10 w-80 max-w-full sm:h-12" />
@@ -64,7 +64,7 @@ function HeroError({ error, isRetrying, onRetry }: HeroErrorProps) {
           HERO_MIN_HEIGHT_CLASS,
         )}
       >
-        <h1 className="text-3xl font-extrabold text-foreground">CTS Cinema</h1>
+        <h1 className="text-3xl font-extrabold text-foreground">CVA</h1>
         <div className="mt-4 w-full max-w-xl space-y-3">
           <Alert variant="error">
             <OctagonXIcon aria-hidden="true" />
@@ -254,7 +254,7 @@ export function Home() {
         <MovieShelf
           id="coming-soon-heading"
           title="Coming Soon"
-          subtitle="Arriving soon at CTS Cinema"
+          subtitle="Arriving soon at CVA"
           viewAllTo={`/movies?status=${ListCatalogMoviesStatus.coming_soon}`}
           movies={comingSoonQuery.data?.data ?? []}
           isLoading={comingSoonQuery.isPending}

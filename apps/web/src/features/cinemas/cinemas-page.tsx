@@ -385,7 +385,7 @@ export function CinemasPage() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Cinemas</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage cinema locations, operational status and access each cinema’s rooms.
+            Manage cinema locations, operational status and access each cinema's rooms.
           </p>
         </div>
         {canManage ? (

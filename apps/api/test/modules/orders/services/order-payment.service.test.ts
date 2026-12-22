@@ -77,6 +77,7 @@ function makeOrderDetail(
     idempotencyKey: randomUUID(),
     requestHash: 'hash-1',
     expiresAt: minutesFromNow(4),
+    timingPolicy: 'legacy',
     confirmedAt: null,
     paymentExpiresAt: null,
     paidAt: null,
@@ -155,12 +156,7 @@ function createHarness(options?: {
       return stored;
     }),
     confirmPending: vi.fn(
-      async (
-        id: string,
-        _caller: OrderOwner,
-        version: number,
-        salesCloseAt: Date,
-      ): Promise<Order | undefined> => {
+      async ({ id, version }: Order, salesCloseAt: Date): Promise<Order | undefined> => {
         if (stored.id !== id || stored.status !== 'pending' || stored.version !== version) {
           return undefined;
         }
@@ -202,6 +198,14 @@ function createHarness(options?: {
       paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
       status: 'pending' as const,
       checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+      qr: {
+        format: 'url' as const,
+        data: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+        bankBin: null,
+        accountNumber: null,
+        accountName: null,
+        transferNote: null,
+      },
     };
   });
   const payments: OrderPayments = { createLink };
@@ -239,6 +243,7 @@ describe('OrderPaymentService', () => {
         status: 'pending',
         paymentId: randomUUID(),
         checkoutUrl: 'https://example.org/link',
+        qr: null,
       };
     });
     await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({ code });
@@ -253,6 +258,7 @@ describe('OrderPaymentService', () => {
       paymentId: randomUUID(),
       checkoutUrl: 'https://example.org/link',
       checkoutExpiresAt: baseNow,
+      qr: null,
     });
     await expect(h.service.confirm(owner, h.getStored().id, 1)).rejects.toMatchObject({
       code: 'ORDER.PAYMENT_EXPIRED',
@@ -307,7 +313,39 @@ describe('OrderPaymentService', () => {
       paymentId: '0195f1b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
       checkoutUrl: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
       paymentExpiresAt: minutesFromNow(3),
+      qr: {
+        format: 'url',
+        data: 'https://pay.payos.vn/web/0195f1b23c4d7e8f9a0b1c2d3e4f5a6b',
+        bankBin: null,
+        accountNumber: null,
+        accountName: null,
+        transferNote: null,
+      },
     });
+  });
+
+  it('passes checkoutExpiresAt through with qr when the provider deadline is shorter', async () => {
+    const harness = createHarness();
+    const sooner = minutesFromNow(2);
+    harness.createLink.mockResolvedValueOnce({
+      status: 'pending',
+      paymentId: randomUUID(),
+      checkoutUrl: 'https://example.org/link',
+      checkoutExpiresAt: sooner,
+      qr: {
+        format: 'url' as const,
+        data: 'https://example.org/link',
+        bankBin: null,
+        accountNumber: null,
+        accountName: null,
+        transferNote: null,
+      },
+    });
+
+    const result = await harness.service.confirm(owner, harness.getStored().id, 1);
+
+    expect(result.checkoutExpiresAt).toEqual(sooner);
+    expect(result.qr?.format).toBe('url');
   });
 
   it('reuses the existing window on concurrent double-confirm without re-updating or extending deadline', async () => {

@@ -2,6 +2,8 @@ import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
 import {
   checkoutSchema,
+  ticketAccessSchema,
+  orderTicketsSchema,
   orderReceiptSchema,
   SuccessResponse,
   type Checkout,
@@ -31,7 +33,12 @@ export const orderVersionQuerySchema = z.object({
 
 export { lowercaseIdParamsSchema as orderParamsSchema } from '@/common/requests';
 
-export const checkoutResponseSchema = successResponseSchema(checkoutSchema, 'CheckoutResponse');
+const checkoutAccess = checkoutSchema.extend(ticketAccessSchema.shape);
+export const checkoutResponseSchema = successResponseSchema(checkoutAccess, 'CheckoutResponse');
+export const orderTicketsResponseSchema = successResponseSchema(
+  orderTicketsSchema,
+  'OrderTicketsResponse',
+);
 export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
 
 /** Expose only checkout data, never owner credentials, contact details or retry hashes. */
@@ -85,11 +92,16 @@ export type OrderReceiptResponse = z.infer<typeof orderReceiptResponseSchema>;
 
 export function checkoutResponse(
   bill: CheckoutBill,
-  options: { validate: boolean },
+  options: { validate: boolean; ticketsIssuedAt?: string | null },
 ): CheckoutResponse {
-  const dto = toCheckout(bill);
+  const ticketsIssuedAt = options.ticketsIssuedAt ?? null;
+  const dto = {
+    ...toCheckout(bill),
+    ticketsIssuedAt,
+    availableActions: ticketsIssuedAt ? ['view_tickets' as const] : [],
+  };
   return {
-    ...SuccessResponse.of(options.validate ? checkoutSchema.parse(dto) : dto),
+    ...SuccessResponse.of(options.validate ? checkoutAccess.parse(dto) : dto),
     timestamp: bill.evaluatedAt.toISOString(),
   };
 }
