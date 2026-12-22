@@ -541,6 +541,93 @@ describe('routes', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['/admin/orders', 'Orders'],
+    ['/admin/reports', 'Reports'],
+  ])('lazy loads %s for an admin', async (path, heading) => {
+    useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            meta: { page: 1, limit: 100, total: 0, totalPages: 1 },
+            message: 'OK',
+            timestamp: '2026-12-19T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    renderAt(path);
+
+    expect(
+      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('lazy loads the order detail page for a manager', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'manager', cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+      status: 'authenticated',
+    });
+    renderAt('/admin/orders/0d000000-0000-4000-8000-000000000001');
+
+    expect(
+      await screen.findByRole('heading', { name: /Order BK/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'customer'] as const)(
+    'redirects %s opening /admin/orders, /admin/orders/:id or /admin/reports to /403',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role, cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+        status: 'authenticated',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      for (const path of [
+        '/admin/orders',
+        '/admin/orders/0d000000-0000-4000-8000-000000000001',
+        '/admin/reports',
+      ]) {
+        const view = renderAt(path);
+        expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+        view.unmount();
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows Orders and Reports in the admin overview for manager/admin but not staff', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    const staff = renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href') === '/admin/orders'),
+    ).toBe(false);
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href') === '/admin/reports'),
+    ).toBe(false);
+    staff.unmount();
+
+    useSessionMock.mockReturnValue({
+      user: { ...adminUser, role: 'manager', cinemaId: 'c0000000-0000-4000-8000-000000000001' },
+      status: 'authenticated',
+    });
+    renderAt('/admin');
+    await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 });
+    for (const href of ['/admin/orders', '/admin/reports']) {
+      expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === href)).toBe(true);
+    }
+  });
+
   it.each(['staff', 'manager', 'customer'] as const)(
     'redirects %s opening /admin/pricing directly to /403',
     async (role) => {
@@ -564,7 +651,7 @@ describe('routes', () => {
 
   it.each([
     ['/admin', 'Administration'],
-    ['/staff', 'Ticket Check-In'],
+    ['/staff', 'Staff workspace'],
   ])('renders the layout at %s for an admin', async (path, heading) => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt(path);
@@ -605,11 +692,58 @@ describe('routes', () => {
     '/admin/pricing/new',
     '/admin/pricing/11111111-1111-4111-8111-111111111111',
     '/admin/rooms/r1/layout',
+    '/staff',
+    '/staff/counter',
+    '/staff/check-in',
+    '/staff/showtimes',
+    '/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance',
   ])('redirects a customer at %s to /403', async (path) => {
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
     renderAt(path);
 
     expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'lets %s open the staff workspace pages',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role, cinemaId: '11111111-1111-4111-8111-111111111111' },
+        status: 'authenticated',
+      });
+      renderAt('/staff');
+      expect(
+        await screen.findByRole('heading', { name: 'Staff workspace' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
+      for (const link of screen.getAllByRole('link', { name: 'Counter' })) {
+        expect(link).toHaveAttribute('href', '/staff/counter');
+      }
+      expect(screen.getAllByRole('link', { name: 'Check-in' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('link', { name: 'Attendance' }).length).toBeGreaterThan(0);
+    },
+  );
+
+  it('renders the attendance page, not the showtime picker, at /staff/showtimes/:id/attendance', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => new Promise(() => {})),
+    );
+    useSessionMock.mockReturnValue({
+      user: { ...staffUser, cinemaId: '11111111-1111-4111-8111-111111111111' },
+      status: 'authenticated',
+    });
+    renderAt('/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance');
+    expect(
+      await screen.findByRole('heading', { name: 'Screening attendance' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('lets staff open the placeholder pages directly', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    renderAt('/staff/counter');
+    expect(
+      await screen.findByRole('heading', { name: 'Counter' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it.each(['staff', 'manager'] as const)(
@@ -981,6 +1115,10 @@ describe('routes', () => {
     '/admin/users',
     '/admin/users/11111111-1111-4111-8111-111111111111',
     '/staff',
+    '/staff/counter',
+    '/staff/check-in',
+    '/staff/showtimes',
+    '/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance',
     '/account',
     '/account/security',
   ])('redirects %s to login when unauthenticated', async (path) => {
