@@ -7,9 +7,12 @@ import { useMovieVersionFixture, type Version } from './movie-version.fixture';
 const fixture = useMovieVersionFixture();
 const { db, app, base, createVersion, code, auditActions } = fixture;
 const patch = (id: string, body: object) =>
-  request(app).patch(`/api/v1/movie-versions/${id}`).set('authorization', fixture.token).send(body);
+  request(app)
+    .patch(`/api/v1/admin/movie-versions/${id}`)
+    .set('authorization', fixture.token)
+    .send(body);
 const remove = (id: string) =>
-  request(app).delete(`/api/v1/movie-versions/${id}`).set('authorization', fixture.token);
+  request(app).delete(`/api/v1/admin/movie-versions/${id}`).set('authorization', fixture.token);
 /** A version referenced by one screening that starts `hours` from now. */
 async function scheduledVersion(hours: number, status = 'draft') {
   const fixture = await createCatalogFixture(db);
@@ -111,7 +114,9 @@ describe('delete', () => {
   it('lets the movie be deleted once its last version is gone', async () => {
     const version = await createVersion();
     const deleteMovie = () =>
-      request(app).delete(`/api/v1/movies/${fixture.movieId}`).set('authorization', fixture.token);
+      request(app)
+        .delete(`/api/v1/admin/movies/${fixture.movieId}`)
+        .set('authorization', fixture.token);
     expect(code(await deleteMovie().expect(409))).toBe('MOVIE.IN_USE');
     await remove(version.id).expect(204);
     await deleteMovie().expect(204);

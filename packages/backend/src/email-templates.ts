@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bookingTicketEmailSchema, type BookingTicketEmail } from './booking-emails';
 
 export const OTP_EMAIL_TEMPLATES = [
   'email-verification',
@@ -21,34 +22,11 @@ export const emailVerificationDataSchema = otpTemplateDataSchema;
 export const passwordResetDataSchema = otpTemplateDataSchema;
 export const emailChangeDataSchema = otpTemplateDataSchema;
 
-export const ticketScreeningSchema = z.object({
-  movieTitle: z.string().trim().min(1).max(200),
-  cinemaName: z.string().trim().min(1).max(150),
-  roomName: z.string().trim().min(1).max(100),
-  startsAt: z.iso.datetime({ offset: true }),
-});
-export type TicketScreening = z.infer<typeof ticketScreeningSchema>;
-
-export const ticketItemSchema = z.object({
-  seatLabel: z.string().trim().min(1).max(32),
-  ticketCode: z.string().trim().min(1).max(64),
-  qrPayload: z.string().trim().min(1).max(1024).optional(),
-});
-export type TicketItem = z.infer<typeof ticketItemSchema>;
-
-export const bookingTicketDataSchema = z.object({
-  fullName: z.string().trim().min(1).max(100).optional(),
-  bookingCode: z.string().trim().min(1).max(64),
-  screening: ticketScreeningSchema,
-  tickets: z.array(ticketItemSchema).min(1).max(50),
-});
-export type BookingTicketEmailData = z.infer<typeof bookingTicketDataSchema>;
-
 export type EmailTemplateDataMap = {
   'email-verification': z.infer<typeof emailVerificationDataSchema>;
   'password-reset': z.infer<typeof passwordResetDataSchema>;
   'email-change': z.infer<typeof emailChangeDataSchema>;
-  'booking-ticket': BookingTicketEmailData;
+  'booking-ticket': BookingTicketEmail;
 };
 
 export type EmailTemplateData<T extends EmailTemplate = EmailTemplate> = EmailTemplateDataMap[T];
@@ -61,7 +39,7 @@ const baseEmailFields = {
   idempotencyKey: idempotencyKeySchema,
 };
 
-/** Request body contract of `POST /api/v1/emails` between `api` and `notification`. */
+/** Request body contract of `POST /api/v1/internal/emails` between `api` and `notification`. */
 export const sendEmailBodySchema = z.discriminatedUnion('template', [
   z.object({
     ...baseEmailFields,
@@ -81,12 +59,12 @@ export const sendEmailBodySchema = z.discriminatedUnion('template', [
   z.object({
     ...baseEmailFields,
     template: z.literal('booking-ticket'),
-    data: bookingTicketDataSchema,
+    data: bookingTicketEmailSchema,
   }),
 ]);
 export type SendEmailBody = z.infer<typeof sendEmailBodySchema>;
 
-/** Response `data` contract of `POST /api/v1/emails` (`202 Accepted`). */
+/** Response `data` contract of `POST /api/v1/internal/emails` (`202 Accepted`). */
 export const sendEmailDtoSchema = z.object({
   id: z.uuid(),
 });

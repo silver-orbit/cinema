@@ -3,3 +3,4 @@ export * from './catalog';
 export * from './http';
 export * from './responses';
 export * from './orders';
+export * from './tickets';

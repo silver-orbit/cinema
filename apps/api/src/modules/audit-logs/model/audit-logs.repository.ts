@@ -32,18 +32,23 @@ export class AuditLogsRepository<T extends Db = Db> {
   }
 
   async create(this: AuditLogsRepository<Knex.Transaction>, log: NewAuditLog): Promise<void> {
-    await this.logs().insert({
-      actor_id: log.actorId,
-      action: log.action,
-      target_type: log.targetType,
-      target_id: log.targetId ?? null,
-      target_key: log.targetKey ?? null,
-      cinema_id: log.cinemaId ?? null,
-      changes: log.changes ?? null,
-      reason: log.reason ?? null,
-      ip_address: log.ipAddress ?? null,
-      request_id: log.requestId ?? null,
-    });
+    return this.createMany([log]);
+  }
+  async createMany(this: AuditLogsRepository<Knex.Transaction>, logs: NewAuditLog[]) {
+    await this.logs().insert(
+      logs.map((log) => ({
+        actor_id: log.actorId,
+        action: log.action,
+        target_type: log.targetType,
+        target_id: log.targetId ?? null,
+        target_key: log.targetKey ?? null,
+        cinema_id: log.cinemaId ?? null,
+        changes: log.changes ?? null,
+        reason: log.reason ?? null,
+        ip_address: log.ipAddress ?? null,
+        request_id: log.requestId ?? null,
+      })),
+    );
   }
 
   /** Newest first. */

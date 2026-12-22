@@ -1,7 +1,7 @@
 import type { Route } from './route';
 
 export type RouteGroup = {
-  /** e.g. `/users`. */
+  /** e.g. `/admin/users`. */
   prefix: string;
   tag: string;
   routes: Route[];
@@ -34,7 +34,7 @@ export function defineRoutes(prefix: string, tag: string, routes: Route[]): Rout
   return { prefix, tag, routes };
 }
 
-/** `GET /users/:id` and `GET /users/:userId` are the same route to Express. */
+/** `GET /admin/users/:id` and `GET /admin/users/:userId` are the same route to Express. */
 const routeKey = (method: string, prefix: string, path: string) =>
   `${method} ${prefix}${path}`.replace(/\/$/, '').replace(PATH_PARAM, ':');
 

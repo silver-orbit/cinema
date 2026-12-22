@@ -8,6 +8,7 @@ import {
   countPortions,
   editOrderSchema,
   MAX_ORDER_PORTIONS,
+  MAX_ORDER_TOTAL_VND,
 } from '@repo/contracts';
 import {
   createOrder,
@@ -263,7 +264,9 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       : null;
   const recovering =
     retryPayload?.success && previousRequest?.payloadHash === payloadHash(retryPayload.data);
+  const overLimit = !recovering && total > MAX_ORDER_TOTAL_VND;
   const canSubmit =
+    !overLimit &&
     !readOnly &&
     !submitting &&
     sessionStatus !== 'loading' &&
@@ -766,6 +769,14 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
           </Alert>
         )}
 
+        {overLimit && (
+          <Alert variant="error">
+            <AlertDescription>
+              The order limit is {formatCurrency(MAX_ORDER_TOTAL_VND)}. Remove seats or concessions
+              to continue.
+            </AlertDescription>
+          </Alert>
+        )}
         {recovering && (
           <Alert>
             <AlertDescription>

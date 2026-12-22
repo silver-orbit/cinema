@@ -36,7 +36,7 @@ describe('/me/email with Postgres and Redis', () => {
     await redis.connect();
     const notifyApp = express();
     notifyApp.use(express.json());
-    notifyApp.post('/api/v1/emails', (req, res) => {
+    notifyApp.post('/api/v1/internal/emails', (req, res) => {
       const body = req.body as CapturedEmail['body'];
       if (body.to === UNAVAILABLE_EMAIL) {
         res.status(503).end();

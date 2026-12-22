@@ -21,8 +21,8 @@ const useSessionMock = vi.mocked(useSession);
 const toastMock = vi.mocked(toast);
 
 const CINEMA_ID = '11111111-1111-4111-8111-111111111111';
-const ROOM_URL = `/api/v1/cinemas/${CINEMA_ID}/rooms`;
-const CINEMA_URL = `/api/v1/cinemas/${CINEMA_ID}`;
+const ROOM_URL = `/api/v1/admin/cinemas/${CINEMA_ID}/rooms`;
+const CINEMA_URL = `/api/v1/admin/cinemas/${CINEMA_ID}`;
 
 const adminUser: SessionUser = {
   id: 'u1',
@@ -455,7 +455,7 @@ describe('RoomsPage', () => {
       const deletes = fetchMock.mock.calls.filter(
         ([, init]) => (init?.method ?? 'GET').toUpperCase() === 'DELETE',
       );
-      expect(deletes[0]?.[0]).toBe('/api/v1/rooms/r1');
+      expect(deletes[0]?.[0]).toBe('/api/v1/admin/rooms/r1');
     });
   });
 });
