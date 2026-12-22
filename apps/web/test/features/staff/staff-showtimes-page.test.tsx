@@ -131,10 +131,7 @@ describe('StaffShowtimesPage', () => {
         },
       }),
     );
-    vi.stubGlobal(
-      'fetch',
-      stubFetch(showtimesMap({ '/api/v1/showtimes': () => page(many) })),
-    );
+    vi.stubGlobal('fetch', stubFetch(showtimesMap({ '/api/v1/showtimes': () => page(many) })));
 
     const router = renderPage('/staff/showtimes?date=2026-12-20&page=2');
     expect(await screen.findByText('Movie 11')).toBeInTheDocument();

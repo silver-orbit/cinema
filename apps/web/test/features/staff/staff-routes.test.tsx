@@ -4,12 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '@/features/auth/session';
 import { createTestQueryClient } from '../../render';
-import {
-  cinemaAdmin,
-  page,
-  staffUser,
-  stubFetch,
-} from '../showtimes-admin/showtimes-admin.mocks';
+import { cinemaAdmin, page, staffUser, stubFetch } from '../showtimes-admin/showtimes-admin.mocks';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
