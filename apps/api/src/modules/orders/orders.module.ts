@@ -1,3 +1,7 @@
+import { PaymentEventsService } from './services/payment-events.service';
+import { paymentEventsRoutes } from './http/payment-events.routes';
+import { OrderTicketsService } from './services/order-tickets.service';
+import type { OrderTickets, OrderTicketDelivery } from './services/orders.ports';
 import type { RouteGroup } from '@/common/http';
 import type { OrderSeatClaims } from '@/modules/cinemas';
 import type { ShowtimeBookings } from '@/modules/showtimes';
@@ -22,12 +26,18 @@ import type { OrderCatalog, OrderPayments } from './services/orders.ports';
 export type OrdersModuleDeps = {
   catalog: OrderCatalog;
   payments: OrderPayments;
+  tickets: OrderTickets;
+  delivery: OrderTicketDelivery;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
 };
 
-export type OrdersModule = { routes: RouteGroup[]; expiration: OrderExpirationService };
+export type OrdersModule = {
+  routes: RouteGroup[];
+  expiration: OrderExpirationService;
+  ticketReader: OrderTicketsService;
+};
 
 export type OrdersModuleFactory = {
   bookings: ShowtimeBookings;
@@ -43,6 +53,8 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
     wire({
       catalog,
       payments,
+      tickets,
+      delivery,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -50,15 +62,21 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       const selection = new OrderSelectionService(catalog, orders);
       const create = new CreateOrderService(db, orders, selection);
       const payment = new OrderPaymentService(db, orders, selection, payments);
+      const ticketReader = new OrderTicketsService(orders, tickets);
+      const events = new PaymentEventsService(db, orders, catalog.screenings, tickets, delivery);
       const controller = new OrdersController(
         create,
-        new CheckoutService(db, orders),
+        new CheckoutService(db, orders, ticketReader),
         new EditOrderService(db, orders, selection, catalog.screenings),
         payment,
       );
       return {
         expiration: new OrderExpirationService(db, orders, screenings),
-        routes: [ordersRoutes(controller, allowedOrigins, rateLimitStore)],
+        ticketReader,
+        routes: [
+          ordersRoutes(controller, allowedOrigins, rateLimitStore),
+          paymentEventsRoutes(events),
+        ],
       };
     },
   };

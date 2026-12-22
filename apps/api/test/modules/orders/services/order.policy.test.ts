@@ -16,7 +16,12 @@ import { expect, it } from 'vitest';
 
 const now = new Date('2026-12-20T03:00Z');
 const later = (minutes: number) => new Date(now.getTime() + minutes * 60000);
-const bill = { status: 'pending', expiresAt: later(4), totalAmount: 75000 } as const;
+const bill = {
+  timingPolicy: 'legacy',
+  status: 'pending',
+  expiresAt: later(4),
+  totalAmount: 75000,
+} as const;
 const input = {
   showtimeId: randomUUID(),
   seatIds: [randomUUID(), randomUUID()],
@@ -32,9 +37,9 @@ const seat = {
   unitAmount: 150000,
 };
 
-it('caps the bill and payment link at sales close', () => {
-  expect(billDeadline(now, later(60))).toEqual(later(4));
-  expect(billDeadline(now, later(2))).toEqual(later(2));
+it('limits new bookings and preserves legacy payment deadlines', () => {
+  expect(billDeadline(now, later(60))).toEqual(later(3));
+  expect(billDeadline(now, later(10))).toBeNull();
   expect(paymentWindow(bill, later(3), later(6))?.paymentExpiresAt).toEqual(later(6));
 });
 it('reserves only the final minute for reconciliation', () => {
@@ -74,7 +79,7 @@ it.each([-1, 0, 1])('checks the exact review boundary with offset %i ms', (offse
   const window = paymentWindow(bill, at, later(60));
   if (offset < 0) expect(window?.expiresAt.getTime()).toBe(later(10).getTime() - 1);
   else expect(window).toBeNull();
-  expect(billDeadline(at, bill.expiresAt)).toEqual(offset < 0 ? bill.expiresAt : null);
+  expect(billDeadline(at, later(14))).toEqual(offset < 0 ? new Date(at.getTime() + 180_000) : null);
 });
 
 it('charges once per seat and checks the order limit before persisting', () => {
@@ -189,3 +194,19 @@ it('prepares one priced bill from quoted lines without taking a supplied total',
     expect.objectContaining({ code: 'ORDER.INVALID_TOTAL' }),
   );
 });
+
+it.each([-1, 0, 1])(
+  'uses a three minute bill and a seven minute hold at offset %i ms',
+  (offset) => {
+    const expiresAt = billDeadline(now, later(60))!;
+    const at = new Date(expiresAt.getTime() + offset);
+    const result = paymentWindow({ ...bill, timingPolicy: 'standard', expiresAt }, at, later(60));
+    if (offset >= 0) expect(result).toBeNull();
+    else
+      expect(result).toEqual({
+        confirmedAt: at,
+        paymentExpiresAt: new Date(later(8).getTime() - 1),
+        expiresAt: new Date(later(10).getTime() - 1),
+      });
+  },
+);

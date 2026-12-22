@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
 import type { Payment } from '@/model/payments.model';
-import { reconcile, missingLink, settled } from '@/services/payments.policy';
+import {
+  reconcile,
+  missingLink,
+  resolvePaymentDeadlines,
+  settled,
+} from '@/services/payments.policy';
 import type { GatewayLink } from '@/services/payments.ports';
 
 const row: Payment = {
@@ -13,9 +18,11 @@ const row: Payment = {
   providerRef: null,
   checkoutUrl: null,
   status: 'pending',
+  qr: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
   expiresAt: new Date(1000),
+  providerExpiresAt: new Date(1000),
 };
 const link: GatewayLink = {
   reference: 'ref-1',
@@ -93,4 +100,63 @@ it('distinguishes local expiration and missing links at the exact boundary', () 
   expect(missingLink(attached, true)?.outcome.kind).toBe('error');
   expect(missingLink(row, true)?.outcome.kind).toBe('error');
   expect(missingLink(row, false)).toBeNull();
+});
+
+it('ignores retry deadlines and preserves the earliest window for each stored limit', () => {
+  const attempts = [
+    { expiresAt: new Date(300_000), providerExpiresAt: new Date(360_000) },
+    { expiresAt: new Date(310_000), providerExpiresAt: new Date(350_000) },
+  ];
+  const legacyRetry = { expiresAt: new Date(250_000).toISOString() };
+  expect(resolvePaymentDeadlines(legacyRetry, attempts)).toEqual({
+    expiresAt: new Date(300_000),
+    providerExpiresAt: new Date(350_000),
+  });
+});
+
+it('caps checkout at an earlier provider deadline and never rounds a deadline up', () => {
+  const expiresAt = new Date(1_500);
+  const input = { expiresAt: expiresAt.toISOString() };
+  const earlier = new Date(1_000);
+  expect(resolvePaymentDeadlines(input, [], () => earlier)).toEqual({
+    expiresAt: earlier,
+    providerExpiresAt: earlier,
+  });
+  expect(resolvePaymentDeadlines(input, [], () => new Date(2_000))).toEqual({
+    expiresAt,
+    providerExpiresAt: expiresAt,
+  });
+});
+
+it('carries, keeps, and retires qr across writes', () => {
+  const qr = {
+    format: 'url' as const,
+    data: 'https://example.org/qr',
+    bankBin: null,
+    accountNumber: null,
+    accountName: null,
+    transferNote: null,
+  };
+  // A create-verified pending link carries the provider qr.
+  expect(reconcile(row, { ...link, qr }, 'create', false).write).toMatchObject({ qr });
+  // A lookup without qr keeps the stored payload (undefined).
+  expect(reconcile(row, link, 'lookup', false).write).toMatchObject({ qr: undefined });
+  // Nothing left to pay once paid.
+  expect(
+    reconcile(row, { ...link, state: 'paid', amountPaid: 120, amountRemaining: 0 }, 'lookup', false)
+      .write,
+  ).toMatchObject({ qr: null });
+  // Every branch that clears checkoutUrl retires the qr too.
+  expect(
+    reconcile(row, { ...link, state: 'expired', amountPaid: 0 }, 'lookup', false).write,
+  ).toMatchObject({ checkoutUrl: null, qr: null });
+  for (const state of ['in_progress', 'unknown', 'pending'] as const) {
+    const expired = state === 'pending';
+    const remote = { ...link, state, amountPaid: state === 'in_progress' ? 50 : 0 };
+    expect(reconcile(row, remote, 'lookup', expired).write).toMatchObject({
+      checkoutUrl: null,
+      qr: null,
+    });
+  }
+  expect(settled({ ...row, status: 'succeeded', checkoutUrl: link.checkoutUrl })?.qr).toBeNull();
 });

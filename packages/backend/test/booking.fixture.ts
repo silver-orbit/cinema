@@ -90,3 +90,36 @@ export const email: BookingTicketEmail = {
     qrPayload,
   })),
 };
+
+// Separate from the signed legacy event above. Checkout closes at 19:07 local time.
+export const standardPayment = {
+  orderId: '0a0823ae-9c71-45bb-87b5-0118a313ca3c',
+  amount: 280000,
+  expiresAt: '2026-12-21T12:07:00.000Z',
+  providerExpiresAt: '2026-12-21T12:08:00.000Z',
+};
+export const standardBooking: BookingDetail = {
+  ...booking,
+  orderId: standardPayment.orderId,
+  bookingCode: '6KDM3RXN8T',
+  version: 2,
+  status: 'pending_payment',
+  totalAmount: standardPayment.amount,
+  paymentExpiresAt: standardPayment.expiresAt,
+  expiresAt: '2026-12-21T12:09:00.000Z',
+  paidAt: null,
+  ticketsIssuedAt: null,
+  availableActions: [],
+  tickets: [],
+  items: [
+    ...booking.items,
+    {
+      kind: 'concession',
+      concessionId: '8eb1ad28-3801-460e-ab11-b298f1232241',
+      label: 'Water',
+      quantity: 2,
+      unitAmount: 25000,
+      lineAmount: 50000,
+    },
+  ],
+};

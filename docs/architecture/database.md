@@ -26,6 +26,8 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `cinemas`, `users.cinema_id` | `api` | `20261215000000_create_cinemas.ts` (lead) |
 | `audit_logs` | `api` | `20261213000000_create_audit_logs.ts` (#53) |
 | `orders`, `order_seats`, `order_concessions` | `api` | `20261218000100_create_orders.ts` |
+| `orders.timing_policy` | `api` | `20261222000300_add_order_timing_policy.ts` |
+| `payments.provider_expires_at` | `payment` | `20261222000300_add_provider_deadline.ts` |
 | `tickets`, `payment_events`, `ticket_email_requests` | `api` | `20261222000100_booking_delivery.ts` |
 | `provider_events` (mở rộng) | `payment` | `20261221232000_expand_provider_events.ts` |
 | `reconciliations` | `payment` | `20261222000200_create_reconciliations.ts` |
@@ -75,6 +77,10 @@ erDiagram
     order_seats ||--o| tickets : "order_id + seat_id"
     orders ||--o{ ticket_email_requests : order_id
 ```
+
+### Thời hạn đặt vé online
+
+[Chính sách 3–5–1–1](../feature/orders.md) áp dụng cho đơn `standard`. Migration giữ nguyên deadline cũ và gán `legacy` cho các đơn đã tồn tại. Chặn rollback khi còn đơn standard đang mở. Payment lưu riêng hạn nhận tiền đã chuẩn hóa trong `provider_expires_at`. Khi cột này null, dùng hạn cũ của giao dịch theo độ chính xác của cổng. Chặn rollback nếu đã ghi hạn mới.
 
 ### Vé và kết quả thanh toán
 
@@ -269,3 +275,7 @@ Core gọi `POST /api/v1/internal/emails` của Notification bằng token Ed2551
 | `created_at` | |
 
 Không lưu nội dung email.
+
+### Khôi phục giao dịch và giao vé
+
+Payment dùng `payments.next_lookup_at` và `lookup_attempts` để nhận lại việc tra cứu sau restart. Worker callback khóa ngắn các dòng `provider_events` đến hạn bằng `FOR UPDATE SKIP LOCKED`, rồi gửi HTTP ngoài transaction. Mỗi lần nhận việc tăng `relay_attempts`. Kết quả trả muộn chỉ được ghi khi số lần nhận vẫn khớp. Worker gửi thư đầu ở Core dùng cùng nguyên tắc với `ticket_email_requests.attempts`. Rollback migration tra cứu sẽ bỏ lịch tra cứu hiện có, không xóa giao dịch hay lịch sử callback.

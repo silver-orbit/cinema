@@ -426,7 +426,7 @@ export function LayoutEditorPage() {
       ? `Draft v${baseline.version}`
       : baseline.kind === 'published'
         ? canManage
-          ? `Published v${baseline.version} — save to create a new draft`
+          ? `Published v${baseline.version}. Save to create a new draft`
           : `Published v${baseline.version}`
         : canManage
           ? 'New layout'
@@ -436,7 +436,7 @@ export function LayoutEditorPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Seat layout — {room.name}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Seat layout · {room.name}</h1>
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <span
               className={cn(

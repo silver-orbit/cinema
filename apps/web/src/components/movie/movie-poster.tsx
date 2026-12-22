@@ -13,6 +13,8 @@ type MoviePosterProps = {
   imgClassName?: string;
   /** Decorative images (for example hero backdrops) hide the fallback label. */
   decorative?: boolean;
+  /** Fires after the img element fails; the placeholder still renders. */
+  onError?: () => void;
 };
 
 function PosterImage({
@@ -25,6 +27,7 @@ function PosterImage({
   className,
   imgClassName,
   decorative = false,
+  onError,
 }: MoviePosterProps) {
   const normalizedSrc = src?.trim() ?? '';
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
@@ -67,7 +70,10 @@ function PosterImage({
         decoding="async"
         fetchPriority={fetchPriority}
         onLoad={() => setStatus('loaded')}
-        onError={() => setStatus('error')}
+        onError={() => {
+          setStatus('error');
+          onError?.();
+        }}
         className={cn(
           'size-full object-cover transition-opacity duration-300',
           status === 'loaded' ? 'opacity-100' : 'opacity-0',

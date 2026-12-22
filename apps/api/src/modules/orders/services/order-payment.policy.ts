@@ -1,3 +1,4 @@
+import { providerDeadline } from '../model/order-deadlines';
 import { MAX_ORDER_TOTAL_VND } from '@repo/contracts';
 import type { Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
@@ -11,6 +12,7 @@ export type ConfirmedPaymentTarget = {
   orderId: string;
   amount: number;
   paymentExpiresAt: Date;
+  providerExpiresAt?: Date;
 };
 
 export function resolveNonPending(
@@ -23,7 +25,7 @@ export function resolveNonPending(
   if (order.status === 'pending_payment') {
     // Never open or extend a link once the payment window has ended (including the reconciliation minute).
     if (!order.paymentExpiresAt || now >= order.paymentExpiresAt) {
-      throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Payment link has expired');
+      throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Checkout has closed');
     }
     // Allow retries with either the current confirmed version or the immediately preceding
     // pending version (e.g. lost response after commit or concurrent double-confirm).
@@ -38,6 +40,7 @@ export function resolveNonPending(
       orderId: order.id,
       amount: order.totalAmount,
       paymentExpiresAt: order.paymentExpiresAt,
+      providerExpiresAt: providerDeadline(order.timingPolicy, order.expiresAt),
     };
   }
 

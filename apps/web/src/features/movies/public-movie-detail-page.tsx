@@ -158,17 +158,17 @@ export function PublicMovieDetailPage() {
                 </MetaRow>
                 <MetaRow label="Genres">
                   {movie.genres.length > 0 ? (
-                    movie.genres.map((g, i) => (
-                      <span key={g}>
-                        {i > 0 && <span className="text-white/40">, </span>}
+                    <span className="flex flex-wrap gap-1.5">
+                      {movie.genres.map((g) => (
                         <Link
+                          key={g}
                           to={`/movies?genre=${encodeURIComponent(g)}`}
                           className="hover:underline"
                         >
                           <GenreTag>{g}</GenreTag>
                         </Link>
-                      </span>
-                    ))
+                      ))}
+                    </span>
                   ) : (
                     <span className="text-white/55">—</span>
                   )}
@@ -186,12 +186,13 @@ export function PublicMovieDetailPage() {
                 )}
                 {movie.formats.length > 0 && (
                   <MetaRow label="Formats">
-                    {movie.formats.map((f, i) => (
-                      <span key={f.id}>
-                        {i > 0 && <span className="text-white/40"> · </span>}
-                        {formatScreeningVersion(f)}
-                      </span>
-                    ))}
+                    <span className="flex flex-wrap gap-1.5">
+                      {movie.formats.map((f) => (
+                        <GenreTag key={f.id} className="max-w-full whitespace-normal">
+                          {formatScreeningVersion(f)}
+                        </GenreTag>
+                      ))}
+                    </span>
                   </MetaRow>
                 )}
               </dl>

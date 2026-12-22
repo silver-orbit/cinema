@@ -178,7 +178,7 @@ describe('ShowtimeDetailPage', () => {
     });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
     expect(
-      await screen.findByText('Sales already opened — the opening time can no longer be changed.'),
+      await screen.findByText('Sales already opened. The opening time can no longer be changed.'),
     ).toBeInTheDocument();
     const patches = calls.filter((c) => c.method === 'PATCH' && c.url === `${ST_URL}/sales-window`);
     expect(patches[0].body).toEqual({ salesOpenAt: '2026-12-18T09:00:00+07:00' });

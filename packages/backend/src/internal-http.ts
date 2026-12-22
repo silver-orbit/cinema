@@ -15,6 +15,7 @@ export type InternalRoute = {
   summary: string;
   scope: ServiceScope | null;
   params?: z.ZodObject;
+  query?: z.ZodObject;
   body?: z.ZodType;
   response: z.ZodType;
   status: 200 | 202;

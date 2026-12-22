@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 export type PayosSignableRequest = {
   amount: number;
@@ -9,6 +9,23 @@ export type PayosSignableRequest = {
 };
 
 const SHA256_HEX_REGEX = /^[a-f0-9]{64}$/i;
+
+/**
+ * Produces PayOS's canonical query-string representation of a `data` object
+ * (sorted keys, `null`/`undefined` -> `""`, nested objects/arrays serialized with sorted keys).
+ */
+export function canonicalizePayosData(data: Record<string, unknown>): string {
+  const sorted = sortObjectKeys(data);
+  return convertObjectToQueryString(sorted);
+}
+
+/**
+ * Computes a key-order-invariant SHA-256 fingerprint of a PayOS `data` payload
+ * for idempotency conflict detection without persisting raw secrets.
+ */
+export function hashPayosData(data: Record<string, unknown>): string {
+  return createHash('sha256').update(canonicalizePayosData(data)).digest('hex');
+}
 
 /**
  * Computes the HMAC-SHA256 signature required by PayOS `POST /v2/payment-requests`.
@@ -29,18 +46,17 @@ export function signPayosPaymentRequest(
 }
 
 /**
- * Computes the HMAC-SHA256 signature of a PayOS response `data` object using PayOS's
- * canonical query-string serialization (sorted keys, `null`/`undefined` -> `""`, arrays of
- * objects serialized with sorted keys).
+ * Computes the HMAC-SHA256 signature of a PayOS response or webhook `data` object using PayOS's
+ * official canonical query-string serialization.
  */
 export function signPayosResponseData(data: Record<string, unknown>, checksumKey: string): string {
-  const sorted = sortObjectKeys(data);
-  const canonical = convertObjectToQueryString(sorted);
-  return createHmac('sha256', checksumKey).update(canonical).digest('hex');
+  return createHmac('sha256', checksumKey).update(canonicalizePayosData(data)).digest('hex');
 }
 
+export const signPayosWebhookData = signPayosResponseData;
+
 /**
- * Verifies a PayOS response `signature` against raw `data` using constant-time comparison.
+ * Verifies a PayOS response or webhook `signature` against raw `data` using constant-time comparison.
  */
 export function verifyPayosResponseSignature(
   data: unknown,
@@ -61,6 +77,8 @@ export function verifyPayosResponseSignature(
 
   return timingSafeEqual(expectedBytes, actualBytes);
 }
+
+export const verifyPayosWebhookSignature = verifyPayosResponseSignature;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
