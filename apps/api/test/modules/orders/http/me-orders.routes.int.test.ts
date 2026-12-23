@@ -4,7 +4,7 @@ import { bookingDetailSchema, bookingSummarySchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
-import { createTestApp, testConfig } from '@test/support/helpers';
+import { adminBearer, createTestApp, testConfig } from '@test/support/helpers';
 import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -205,7 +205,9 @@ describe('GET /me/orders', () => {
   it('shows an unpaid order past its deadline as expired before cleanup, without changing it', async () => {
     const me = await customer();
     const { id } = await placeOrder(me, 'stale_payment');
-    const before = await db('orders').where({ id }).first('status', 'version', 'updated_at');
+    const before = await db('orders')
+      .where({ id })
+      .first<Record<string, unknown>>('status', 'version', 'updated_at');
 
     const res = await list(me.authorization).expect(200);
     expect(res.body.data[0]).toMatchObject({ orderId: id, status: 'expired' });
@@ -277,7 +279,9 @@ describe('GET /me/orders/:id', () => {
   it('shows a pending order with no tickets and does not extend it', async () => {
     const me = await customer();
     const { id } = await placeOrder(me, 'pending');
-    const before = await db('orders').where({ id }).first('expires_at', 'version');
+    const before = await db('orders')
+      .where({ id })
+      .first<Record<string, unknown>>('expires_at', 'version');
     const res = await detail(me.authorization, id).expect(200);
     expect(res.body.data).toMatchObject({
       status: 'pending',
@@ -319,6 +323,16 @@ describe('GET /me/orders/:id', () => {
 });
 
 describe('session', () => {
+  it('returns 403 to a staff or admin account, like the /orders routes', async () => {
+    const admin = makeUserRow();
+    await db('users').insert({ ...admin, role: 'admin' });
+    const authorization = await adminBearer(db, admin.id);
+    const { id } = await placeOrder({ userId: admin.id }, 'paid');
+
+    expect((await list(authorization).expect(403)).body.code).toBe('FORBIDDEN');
+    await detail(authorization, id).expect(403);
+  });
+
   it('requires a sign-in for both routes', async () => {
     await request(app).get(LIST).expect(401);
     await request(app).get(`${LIST}/${randomUUID()}`).expect(401);

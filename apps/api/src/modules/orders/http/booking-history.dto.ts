@@ -7,7 +7,10 @@ import {
   type BookingDetail,
   type BookingSummary,
 } from '@repo/contracts';
-import type { BookingDetailRow, BookingSummaryRow } from '../services/booking-history.service';
+import type {
+  BookingDetailResult,
+  BookingSummaryResult,
+} from '../services/booking-history.service';
 import { toCheckout } from './checkout.dto';
 
 export const bookingHistoryQuerySchema = pageQuerySchema;
@@ -22,7 +25,7 @@ export const bookingDetailResponseSchema = successResponseSchema(
 export type BookingPageResponse = z.infer<typeof bookingPageResponseSchema>;
 export type BookingDetailResponse = z.infer<typeof bookingDetailResponseSchema>;
 
-const screeningOf = (order: BookingSummaryRow) => ({
+const screeningOf = (order: BookingSummaryResult) => ({
   showtimeId: order.showtimeId,
   cinemaName: order.cinemaName,
   roomName: order.roomName,
@@ -31,7 +34,7 @@ const screeningOf = (order: BookingSummaryRow) => ({
 });
 
 /** Whitelist: no contact details, owner hashes, retry keys or QR codes in a list. */
-export function toBookingSummary(order: BookingSummaryRow): BookingSummary {
+export function toBookingSummary(order: BookingSummaryResult): BookingSummary {
   return {
     orderId: order.id,
     bookingCode: order.bookingCode,
@@ -45,20 +48,10 @@ export function toBookingSummary(order: BookingSummaryRow): BookingSummary {
   };
 }
 
-export function toBookingDetail(order: BookingDetailRow): BookingDetail {
-  const checkout = toCheckout(order);
+export function toBookingDetail(order: BookingDetailResult): BookingDetail {
   return {
-    orderId: checkout.orderId,
-    bookingCode: checkout.bookingCode,
-    version: checkout.version,
-    status: checkout.status,
-    totalAmount: checkout.totalAmount,
-    expiresAt: checkout.expiresAt,
-    screening: checkout.screening,
+    ...toCheckout(order),
     createdAt: order.createdAt.toISOString(),
-    currency: 'VND',
-    items: checkout.items,
-    paymentExpiresAt: checkout.paymentExpiresAt,
     paidAt: order.paidAt?.toISOString() ?? null,
     ticketsIssuedAt: order.tickets.ticketsIssuedAt,
     availableActions: order.availableActions,

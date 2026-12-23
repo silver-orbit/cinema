@@ -9,7 +9,7 @@ import type { OrderTicketsService } from './order-tickets.service';
 
 const READ_ONLY = { isolationLevel: 'repeatable read', readOnly: true } as const;
 
-export type BookingSummaryRow = Pick<
+export type BookingSummaryResult = Pick<
   Order,
   | 'id'
   | 'bookingCode'
@@ -24,7 +24,7 @@ export type BookingSummaryRow = Pick<
   | 'startAt'
 > & { status: ReturnType<typeof effectiveStatus> };
 
-export type BookingDetailRow = ReturnType<typeof checkoutBill> & {
+export type BookingDetailResult = ReturnType<typeof checkoutBill> & {
   createdAt: Date;
   paidAt: Date | null;
   tickets: IssuedTickets;
@@ -47,7 +47,10 @@ export class BookingHistoryService {
     private readonly tickets: OrderTicketsService,
   ) {}
 
-  list(userId: string, query: PageQuery): Promise<Page<BookingSummaryRow> & { evaluatedAt: Date }> {
+  list(
+    userId: string,
+    query: PageQuery,
+  ): Promise<Page<BookingSummaryResult> & { evaluatedAt: Date }> {
     return this.db.transaction(async (trx) => {
       const repo = this.orders.with(trx);
       const now = await repo.now();
@@ -62,7 +65,7 @@ export class BookingHistoryService {
     }, READ_ONLY);
   }
 
-  get(userId: string, id: string): Promise<BookingDetailRow> {
+  get(userId: string, id: string): Promise<BookingDetailResult> {
     return this.db.transaction(async (trx) => {
       const repo = this.orders.with(trx);
       const order = await repo.findOwned(id, { userId, guestSessionHash: null });
