@@ -4,7 +4,7 @@ import type { RelayCompletion } from '@/model/relay.repository';
 export const RELAY_BACKOFF_SECONDS = [2, 5, 10, 20, 60, 300, 900] as const;
 export const MAX_RELAY_ATTEMPTS = RELAY_BACKOFF_SECONDS.length + 1;
 
-const MAX_INTERVAL_SECONDS = 2_147_483_647;
+const MAX_INTERVAL_SECONDS = RELAY_BACKOFF_SECONDS[RELAY_BACKOFF_SECONDS.length - 1];
 
 export type RelaySendResult =
   | {

@@ -16,9 +16,6 @@ export function createProvider(
   webhookVerifier: PaymentWebhookVerifier | null;
 } {
   if (env.PAYMENT_PROVIDER === 'mock') {
-    if ((env.NODE_ENV as string) === 'production') {
-      throw new Error('Mock payment provider cannot be enabled in production');
-    }
     const gateway = new MockAdapter(
       repository,
       env.MOCK_CHECKOUT_BASE_URL ?? 'http://localhost:' + env.PORT,

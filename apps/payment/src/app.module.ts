@@ -24,7 +24,6 @@ export type AppModule = {
   endpoints: Endpoint[];
   webhooks: WebhookRoute[];
   eventsService: ProviderEventsService;
-  relay: RelayService | null;
   jobs: JobDefinition[];
 };
 export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
@@ -41,18 +40,12 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
     jobs.push({ name: 'recover-payments', intervalMs: 3000, run: () => recovery.runBatch() });
 
   const callbackConfig = resolveCallbackConfig(env);
-  const relay = callbackConfig
-    ? new RelayService(
-        new RelayRepository(db, callbackConfig.leaseSeconds),
-        new CoreCallbackSender(callbackConfig, logger),
-        logger,
-        {
-          concurrency: callbackConfig.workerConcurrency,
-          maxClaimsPerWorker: callbackConfig.maxClaimsPerWorker,
-        },
-      )
-    : null;
-  if (relay && callbackConfig) {
+  if (callbackConfig) {
+    const relay = new RelayService(
+      new RelayRepository(db, callbackConfig.leaseSeconds),
+      new CoreCallbackSender(callbackConfig, logger),
+      logger,
+    );
     jobs.push({
       name: 'relay-payments',
       intervalMs: callbackConfig.intervalMs,
@@ -66,7 +59,6 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
 
   return {
     jobs,
-    relay,
     endpoints: [
       paymentsEndpoint(new PaymentsController(service)),
       ...historyEndpoints(new HistoryRepository(db)),

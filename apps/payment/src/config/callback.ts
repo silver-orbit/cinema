@@ -9,8 +9,6 @@ export type CallbackConfig = {
   readonly timeoutMs: number;
   readonly intervalMs: number;
   readonly leaseSeconds: number;
-  readonly workerConcurrency: number;
-  readonly maxClaimsPerWorker: number;
 };
 
 export function buildCallbackUrl(coreBaseUrl: string): string {
@@ -38,7 +36,5 @@ export function resolveCallbackConfig(env: Env): CallbackConfig | null {
     timeoutMs: env.PAYMENT_CALLBACK_TIMEOUT_MS,
     intervalMs: env.PAYMENT_RELAY_INTERVAL_MS,
     leaseSeconds: env.PAYMENT_RELAY_LEASE_SECONDS,
-    workerConcurrency: 4,
-    maxClaimsPerWorker: 5,
   };
 }

@@ -4,7 +4,6 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '@/app';
 import { loadEnv, SERVICE_NAME } from '@/config';
-import { createProvider } from '@/providers';
 import { MockAdapter, MockController, mockEndpoints } from '@/providers/mock';
 import { ProviderEventsService } from '@/services/provider-events.service';
 import { CoreCallbackSender } from '@/services/callback.sender';
@@ -172,7 +171,7 @@ describe('Mock payment result routes', () => {
     expect(eventsRepository.events).toHaveLength(0);
   });
 
-  it('never mounts developmentOnly mock endpoints or initializes mock provider in production', async () => {
+  it('never mounts developmentOnly mock endpoints in production', async () => {
     const repository = createFakePaymentsRepository();
     const eventsRepository = createFakeProviderEventsRepository();
     const eventsService = new ProviderEventsService(repository, eventsRepository, silentLogger);
@@ -187,17 +186,6 @@ describe('Mock payment result routes', () => {
       PAYOS_RETURN_URL: 'https://example.org/ok',
       PAYOS_CANCEL_URL: 'https://example.org/cancel',
     });
-
-    expect(() =>
-      createProvider(
-        {
-          ...liveEnv,
-          PAYMENT_PROVIDER: 'mock',
-        } as unknown as Parameters<typeof createProvider>[0],
-        repository,
-        eventsService,
-      ),
-    ).toThrow(/cannot be enabled in production/i);
 
     const mockEndpointsList = mockEndpoints(
       new MockController(new MockAdapter(repository, 'http://localhost:3001'), eventsService),

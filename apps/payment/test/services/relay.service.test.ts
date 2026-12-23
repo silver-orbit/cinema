@@ -40,7 +40,7 @@ describe('Callback configuration & URL safety', () => {
     API_SERVICE_PUBLIC_KEY: TEST_API_SERVICE_PUBLIC_KEY,
   };
 
-  it('rejects credentials, query strings, or fragments in CORE_URL and callback sender URLs', () => {
+  it('rejects credentials, query strings, or fragments in CORE_URL and buildCallbackUrl', () => {
     for (const badUrl of [
       'http://user:secret@localhost:3000/api/v1',
       'http://localhost:3000/api/v1?apiKey=secret-in-url',
@@ -48,17 +48,6 @@ describe('Callback configuration & URL safety', () => {
     ]) {
       expect(envSchema.safeParse({ ...baseEnv, CORE_URL: badUrl }).success).toBe(false);
       expect(() => buildCallbackUrl(badUrl)).toThrow(/must not contain credentials/);
-      expect(
-        () =>
-          new CoreCallbackSender({
-            url: badUrl,
-            keys: {
-              apiKey: 'test-callback-key-000000001',
-              secret: 'test-callback-secret-0000000000001',
-            },
-            timeoutMs: 5000,
-          }),
-      ).toThrow(/must not contain credentials/);
     }
   });
 
@@ -337,19 +326,14 @@ describe('CoreCallbackSender & RelayService', () => {
       },
     } as unknown as RelayRepository;
 
-    const worker = new RelayService(
-      fakeRepo,
-      {
-        async send(event) {
-          return {
-            kind: 'ack',
-            ack: { eventId: event.eventId, outcome: 'review', duplicate: false },
-          };
-        },
+    const worker = new RelayService(fakeRepo, {
+      async send(event) {
+        return {
+          kind: 'ack',
+          ack: { eventId: event.eventId, outcome: 'review', duplicate: false },
+        };
       },
-      undefined,
-      { concurrency: 2, maxClaimsPerWorker: 2 },
-    );
+    });
 
     await worker.runBatch();
     expect(completions).toEqual([

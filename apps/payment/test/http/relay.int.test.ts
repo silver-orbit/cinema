@@ -269,13 +269,11 @@ it('distributes pending events safely across two concurrent workers without dupl
     new RelayRepository(db),
     new CoreCallbackSender({ url: fakeCore.url, keys: fakeCore.keys, timeoutMs: 2000 }),
     logger,
-    { concurrency: 2, maxClaimsPerWorker: 4 },
   );
   const workerB = new RelayService(
     new RelayRepository(db),
     new CoreCallbackSender({ url: fakeCore.url, keys: fakeCore.keys, timeoutMs: 2000 }),
     logger,
-    { concurrency: 2, maxClaimsPerWorker: 4 },
   );
 
   await Promise.all([workerA.runBatch(), workerB.runBatch()]);

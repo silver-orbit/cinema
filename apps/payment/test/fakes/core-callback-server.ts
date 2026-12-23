@@ -1,12 +1,74 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
-  verifyPaymentEventCallback,
+  PAYMENT_EVENT_SKEW_SECONDS,
+  paymentEventHeadersSchema,
+  paymentEventSchema,
+  signPaymentEvent,
   type CallbackKeys,
   type PaymentEvent,
   type PaymentEventAck,
 } from '@repo/backend';
+
+type VerificationResult =
+  { ok: true; event: PaymentEvent } | { ok: false; status: 400 | 401; reason: string };
+
+function verifyPaymentEventCallback(
+  headers: IncomingHttpHeaders,
+  rawBody: Buffer,
+  keys: CallbackKeys,
+  nowSeconds: number,
+): VerificationResult {
+  const normalized: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (typeof value === 'string') normalized[key.toLowerCase()] = value;
+    else if (Array.isArray(value) && value.length === 1) normalized[key.toLowerCase()] = value[0];
+  }
+
+  const parsedHeaders = paymentEventHeadersSchema.safeParse(normalized);
+  if (!parsedHeaders.success) return { ok: false, status: 401, reason: 'invalid_headers' };
+
+  const headerValues = parsedHeaders.data;
+  const keyMatch =
+    timingSafeEqual(
+      createHash('sha256').update(headerValues['x-api-key'], 'utf8').digest(),
+      createHash('sha256').update(keys.apiKey, 'utf8').digest(),
+    ) && headerValues['x-api-key'].length === keys.apiKey.length;
+  if (!keyMatch) return { ok: false, status: 401, reason: 'invalid_api_key' };
+
+  const timestamp = Number(headerValues['x-timestamp']);
+  if (
+    !Number.isSafeInteger(timestamp) ||
+    Math.abs(nowSeconds - timestamp) > PAYMENT_EVENT_SKEW_SECONDS
+  ) {
+    return { ok: false, status: 401, reason: 'timestamp_skew' };
+  }
+
+  const expected = Buffer.from(
+    signPaymentEvent(keys.secret, headerValues['x-timestamp'], headerValues['x-event-id'], rawBody),
+    'hex',
+  );
+  const actual = Buffer.from(headerValues['x-signature'], 'hex');
+  if (expected.length !== 32 || actual.length !== 32 || !timingSafeEqual(actual, expected)) {
+    return { ok: false, status: 401, reason: 'invalid_signature' };
+  }
+
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(rawBody.toString('utf8'));
+  } catch {
+    return { ok: false, status: 400, reason: 'invalid_payload' };
+  }
+
+  const parsedEvent = paymentEventSchema.safeParse(decoded);
+  if (!parsedEvent.success) return { ok: false, status: 400, reason: 'invalid_payload' };
+  if (parsedEvent.data.eventId !== headerValues['x-event-id']) {
+    return { ok: false, status: 400, reason: 'event_id_mismatch' };
+  }
+  return { ok: true, event: parsedEvent.data };
+}
 
 export type RecordedCoreRequest = {
   readonly headers: IncomingHttpHeaders;
@@ -70,12 +132,7 @@ export async function startFakeCoreServer(
         return;
       }
 
-      const verified = verifyPaymentEventCallback({
-        headers: req.headers,
-        rawBody,
-        keys,
-        nowSeconds: nowSeconds(),
-      });
+      const verified = verifyPaymentEventCallback(req.headers, rawBody, keys, nowSeconds());
 
       if (!verified.ok) {
         requests.push({ headers: req.headers, rawBody, event: null });

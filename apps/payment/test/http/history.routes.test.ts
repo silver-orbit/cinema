@@ -14,9 +14,10 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '@/app';
 import { loadEnv, SERVICE_NAME } from '@/config';
 import { historyEndpoints } from '@/http/history.routes';
-import type { PaymentHistoryReader } from '@/model/history.model';
 import type { HistoryRepository } from '@/model/history.repository';
 import { signAsApi, TEST_API_SERVICE_PUBLIC_KEY } from '../helpers';
+
+type PaymentHistoryReader = Pick<HistoryRepository, 'attempts' | 'events'>;
 
 const silentLogger = createLogger({ NODE_ENV: 'test', LOG_LEVEL: 'silent' }, SERVICE_NAME);
 const attemptsEnvelope = paginatedResponseSchema(paymentAttemptSchema);

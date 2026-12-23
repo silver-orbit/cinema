@@ -141,9 +141,17 @@ READ_JWT=$(cd apps/api && node_modules/.bin/tsx --env-file=.env --eval '
 curl -sS "http://localhost:3001/api/v1/internal/payments?orderId=$order_id&page=1&limit=20" \
   -H "Authorization: Bearer $READ_JWT"
 
-# Tra sự kiện cần đối soát (chưa khớp đơn, thiếu dữ liệu, sai tiền hoặc callback hết lượt retry)
+# Sự kiện chưa khớp đơn, sai tiền hoặc quá hạn (reconciliationStatus=needs_reconciliation)
 curl -sS "http://localhost:3001/api/v1/internal/payment-events?reconciliationStatus=needs_reconciliation&page=1&limit=20" \
   -H "Authorization: Bearer $READ_JWT"
+
+# Sự kiện thiếu dữ liệu hoặc nhận thiếu tiền (missing_data / partial_payment)
+curl -sS "http://localhost:3001/api/v1/internal/payment-events?reconciliationStatus=missing_data&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+curl -sS "http://localhost:3001/api/v1/internal/payment-events?reconciliationStatus=partial_payment&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+
+# Callback hỏng hoặc hết lượt retry (relayStatus=failed; reconciliationStatus vẫn là verified và reconciliationReason là null vì lý do lỗi nằm ở bảng reconciliations)
 curl -sS "http://localhost:3001/api/v1/internal/payment-events?relayStatus=failed&page=1&limit=20" \
   -H "Authorization: Bearer $READ_JWT"
 ```

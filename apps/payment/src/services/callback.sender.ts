@@ -30,14 +30,7 @@ export class CoreCallbackSender implements PaymentCallbackSender {
     private readonly config: CoreCallbackSenderConfig,
     private readonly logger?: Logger,
     private readonly clock: () => Date = () => new Date(),
-  ) {
-    const parsed = new URL(config.url);
-    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new Error(
-        'Callback URL must not contain credentials, query parameters, or URL fragments',
-      );
-    }
-  }
+  ) {}
 
   async send(event: PaymentEvent): Promise<RelaySendResult> {
     const { eventId, paymentId, orderId } = event;
