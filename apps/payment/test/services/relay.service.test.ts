@@ -228,7 +228,7 @@ describe('CoreCallbackSender & RelayService', () => {
       {
         url: fakeCore.url,
         keys: fakeCore.keys,
-        timeoutMs: 150,
+        timeoutMs: 800,
       },
       logger,
       () => new Date(currentSeconds * 1000),
@@ -237,7 +237,7 @@ describe('CoreCallbackSender & RelayService', () => {
     const sampleEvent = makePaymentEvent();
 
     fakeCore.enqueue(
-      { kind: 'timeout_after_accept', delayMs: 400 },
+      { kind: 'timeout_after_accept', delayMs: 5000 },
       { kind: 'ack', eventIdOverride: randomUUID() },
       { kind: 'ack' },
     );

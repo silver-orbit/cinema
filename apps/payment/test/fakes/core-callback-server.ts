@@ -95,14 +95,22 @@ export async function startFakeCoreServer(
       const directive = queue.shift();
 
       if (directive?.kind === 'timeout_before_accept') {
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           if (!res.destroyed) res.destroy();
-        }, directive.delayMs).unref?.();
+        }, directive.delayMs);
+        timer.unref?.();
+        res.on('close', () => {
+          clearTimeout(timer);
+          req.socket.destroy();
+        });
         return;
       }
 
       if (directive?.kind === 'http_error') {
-        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        const headers: Record<string, string> = {
+          'content-type': 'application/json',
+          connection: 'close',
+        };
         if (directive.retryAfter) headers['retry-after'] = directive.retryAfter;
         res.writeHead(directive.status, headers);
         res.end(
@@ -117,7 +125,7 @@ export async function startFakeCoreServer(
       }
 
       if (directive?.kind === 'malformed_200') {
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
         res.end(directive.rawText);
         return;
       }
@@ -125,7 +133,7 @@ export async function startFakeCoreServer(
       const existing = processedEvents.get(verified.event.eventId);
       const rawBodyHex = rawBody.toString('hex');
       if (existing && existing.rawBodyHex !== rawBodyHex) {
-        res.writeHead(409, { 'content-type': 'application/json' });
+        res.writeHead(409, { 'content-type': 'application/json', connection: 'close' });
         res.end(
           JSON.stringify({
             success: false,
@@ -153,9 +161,14 @@ export async function startFakeCoreServer(
       }
 
       if (directive?.kind === 'timeout_after_accept') {
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           if (!res.destroyed) res.destroy();
-        }, directive.delayMs).unref?.();
+        }, directive.delayMs);
+        timer.unref?.();
+        res.on('close', () => {
+          clearTimeout(timer);
+          req.socket.destroy();
+        });
         return;
       }
 
@@ -164,7 +177,7 @@ export async function startFakeCoreServer(
           ? directive.eventIdOverride
           : verified.event.eventId;
 
-      res.writeHead(200, { 'content-type': 'application/json' });
+      res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
       res.end(
         JSON.stringify({
           success: true,

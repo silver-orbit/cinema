@@ -111,7 +111,7 @@ it('fences stale workers and atomically records a review case', async () => {
 it('recovers from timeout after Core commit, bad ACK, and restart with identical signed bytes and no duplicate transaction', async () => {
   fakeCore = await startFakeCoreServer();
   fakeCore.enqueue(
-    { kind: 'timeout_after_accept', delayMs: 350 },
+    { kind: 'timeout_after_accept', delayMs: 5000 },
     { kind: 'ack', eventIdOverride: randomUUID() },
     { kind: 'ack' },
   );
@@ -122,7 +122,7 @@ it('recovers from timeout after Core commit, bad ACK, and restart with identical
       new CoreCallbackSender({
         url: fakeCore!.url,
         keys: fakeCore!.keys,
-        timeoutMs: 120,
+        timeoutMs: 800,
       }),
       logger,
     );

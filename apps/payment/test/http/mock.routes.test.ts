@@ -216,7 +216,7 @@ describe('Mock payment result routes', () => {
   it('delivers mock event to fake Core and avoids duplicate transactions when ACK is lost', async () => {
     vi.useRealTimers();
     fakeCore = await startFakeCoreServer();
-    fakeCore.enqueue({ kind: 'timeout_after_accept', delayMs: 250 }, { kind: 'ack' });
+    fakeCore.enqueue({ kind: 'timeout_after_accept', delayMs: 5000 }, { kind: 'ack' });
 
     const { app, repository, eventsRepository } = makeMockApp();
     const payment = makePendingPayment({ amount: 180_000 });
@@ -243,7 +243,7 @@ describe('Mock payment result routes', () => {
     const sender = new CoreCallbackSender({
       url: fakeCore.url,
       keys: fakeCore.keys,
-      timeoutMs: 100,
+      timeoutMs: 800,
     });
 
     const firstAttempt = await sender.send(event);
