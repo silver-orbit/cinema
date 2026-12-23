@@ -24,6 +24,8 @@ export type BookingSummaryResult = Pick<
   | 'startAt'
 > & { status: ReturnType<typeof effectiveStatus> };
 
+export type BookingPageResult = Page<BookingSummaryResult> & { evaluatedAt: Date };
+
 export type BookingDetailResult = ReturnType<typeof checkoutBill> & {
   createdAt: Date;
   paidAt: Date | null;
@@ -48,10 +50,7 @@ export class BookingHistoryService {
     private readonly tickets: OrderTicketsService,
   ) {}
 
-  list(
-    scope: HistoryScope,
-    query: PageQuery,
-  ): Promise<Page<BookingSummaryResult> & { evaluatedAt: Date }> {
+  list(scope: HistoryScope, query: PageQuery): Promise<BookingPageResult> {
     return this.db.transaction(async (trx) => {
       const repo = this.orders.with(trx);
       const now = await repo.now();

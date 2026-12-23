@@ -18,6 +18,13 @@ export type SaveOtpParams = {
   cooldownSeconds: number;
 };
 
+/** Starts the resend cooldown without touching a code that is still valid. */
+export type HoldCooldownParams = {
+  userId: string;
+  purpose: OtpPurpose;
+  cooldownSeconds: number;
+};
+
 export type SaveOtpResult = { status: 'saved' } | { status: 'cooldown'; retryAfterSeconds: number };
 
 export type VerifyOtpParams = {
@@ -33,5 +40,6 @@ export type VerifyOtpResult =
 
 export interface OtpStore {
   save(params: SaveOtpParams): Promise<SaveOtpResult>;
+  holdCooldown(params: HoldCooldownParams): Promise<SaveOtpResult>;
   verify(params: VerifyOtpParams): Promise<VerifyOtpResult>;
 }

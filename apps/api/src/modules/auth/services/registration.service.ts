@@ -27,7 +27,7 @@ export type AuthMailer = {
   send(input: AuthEmailInput): Promise<SendEmailDto | undefined>;
 };
 
-export type AuthOtp = Pick<OtpService, 'issueCode' | 'verifyCode' | 'ttlMinutes'>;
+export type AuthOtp = Pick<OtpService, 'issueCode' | 'verifyCode' | 'holdCooldown' | 'ttlMinutes'>;
 
 export type RegisterInput = {
   /** Lower case. */

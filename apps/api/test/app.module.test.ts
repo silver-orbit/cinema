@@ -19,7 +19,7 @@ it('composes HTTP and jobs without acquiring a connection or calling integration
     const { routeGroups } = composeApi({
       db,
       accessTokens: new AccessTokenService(config.auth.jwt),
-      otp: { issueCode: external, verifyCode: external, ttlMinutes: 10 },
+      otp: { issueCode: external, verifyCode: external, holdCooldown: external, ttlMinutes: 10 },
       mailer: { send: external },
       lookupSessions: { ttlSeconds: 600, create: external, find: external },
       payments: { createLink: external },

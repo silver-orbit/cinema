@@ -1,18 +1,12 @@
 import type { PageQuery } from '@/common/requests';
 import { UnauthorizedException } from '@repo/backend';
-import {
-  PaginatedResponse,
-  SuccessResponse,
-  type BookingLookup,
-  type VerifyBookingLookup,
-} from '@repo/contracts';
+import { SuccessResponse, type BookingLookup, type VerifyBookingLookup } from '@repo/contracts';
 import type { Response } from 'express';
 import type { BookingHistoryService } from '../services/booking-history.service';
 import { lookupScope, type BookingLookupService } from '../services/booking-lookup.service';
 import {
-  bookingDetailResponseSchema,
-  toBookingDetail,
-  toBookingSummary,
+  bookingDetailResponse,
+  bookingPageResponse,
   type BookingDetailResponse,
   type BookingPageResponse,
 } from './booking-history.dto';
@@ -41,20 +35,11 @@ export class BookingLookupController {
   }
 
   async list(cookies: BookingLookupCookies, query: PageQuery): Promise<BookingPageResponse> {
-    const scope = await this.scope(cookies);
-    const { evaluatedAt, ...page } = await this.history.list(scope, query);
-    return {
-      ...PaginatedResponse.of({ ...page, items: page.items.map(toBookingSummary) }),
-      timestamp: evaluatedAt.toISOString(),
-    };
+    return bookingPageResponse(await this.history.list(await this.scope(cookies), query));
   }
 
   async get(cookies: BookingLookupCookies, id: string): Promise<BookingDetailResponse> {
-    const order = await this.history.get(await this.scope(cookies), id);
-    return {
-      ...bookingDetailResponseSchema.parse(SuccessResponse.of(toBookingDetail(order))),
-      timestamp: order.evaluatedAt.toISOString(),
-    };
+    return bookingDetailResponse(await this.history.get(await this.scope(cookies), id));
   }
 
   /** Re-read on every request, so an expired grant stops working right away. */

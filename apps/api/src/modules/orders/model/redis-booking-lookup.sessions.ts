@@ -3,7 +3,7 @@ import { ServiceUnavailableException } from '@repo/backend';
 import type { RedisClient } from '@repo/backend/redis';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import type { BookingLookupGrant, BookingLookupSessions } from '../services/orders.ports';
+import type { BookingLookupGrant, BookingLookupSessions } from './booking-lookup.model';
 
 export const BOOKING_LOOKUP_TTL_SECONDS = 10 * 60;
 

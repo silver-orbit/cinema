@@ -136,6 +136,7 @@ export function composeApi({
         ttlMinutes: otp.ttlMinutes,
         issue: (subject, bookingCode) =>
           otp.issueCode({ userId: subject, purpose: 'booking_lookup', target: bookingCode }),
+        holdCooldown: (subject) => otp.holdCooldown({ userId: subject, purpose: 'booking_lookup' }),
         verify: (subject, code) =>
           otp.verifyCode({ userId: subject, purpose: 'booking_lookup', code }),
       },

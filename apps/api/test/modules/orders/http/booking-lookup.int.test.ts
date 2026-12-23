@@ -1,5 +1,6 @@
 import { BOOKING_LOOKUP_COOKIE } from '@/modules/orders/http/booking-lookup.dto';
 import { lookupSubject } from '@/modules/orders/services/booking-lookup.service';
+import { newBookingCode } from '@/modules/orders/services/order-identity';
 import { createLogger, type SendEmailBody } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
 import { bookingDetailSchema, bookingSummarySchema, SuccessResponse } from '@repo/contracts';
@@ -147,6 +148,21 @@ describe('POST /orders/lookup', () => {
       const again = await ask({ email }).expect(429);
       expect(again.body.code).toBe('AUTH.OTP_RESEND_TOO_SOON');
     }
+  });
+
+  it('keeps a code still in use when a later request matches nothing', async () => {
+    const email = newEmail();
+    await h.placeOrder(guestOwner(), 'paid', { email });
+    await ask({ email }).expect(202);
+    const code = await codeFor(email);
+    // As if the 60 seconds had passed; then a mistyped booking code finds nothing.
+    await redis.del(`api:otp:cooldown:booking_lookup:${lookupSubject(email)}`);
+
+    await ask({ email, bookingCode: newBookingCode() }).expect(202);
+    expect((await ask({ email }).expect(429)).body.code).toBe('AUTH.OTP_RESEND_TOO_SOON');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(sent).toHaveLength(1);
+    await confirm(email, code).expect(200);
   });
 
   it('still answers 202 when the email cannot be sent', async () => {

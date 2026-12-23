@@ -8,10 +8,10 @@ export {
   OrderExpirationService,
   type ExpirationScreenings,
 } from './services/order-expiration.service';
-export { RedisBookingLookupSessions } from './model/booking-lookup.sessions';
+export type { BookingLookupSessions } from './model/booking-lookup.model';
+export { RedisBookingLookupSessions } from './model/redis-booking-lookup.sessions';
 export type {
   BookingLookupMailer,
-  BookingLookupSessions,
   IssuedSeat,
   OrderTickets,
   OrderTicketDelivery,

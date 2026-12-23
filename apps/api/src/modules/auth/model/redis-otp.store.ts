@@ -2,6 +2,7 @@ import { ServiceUnavailableException } from '@repo/backend';
 import type { RedisClient } from '@repo/backend/redis';
 import { SERVICE_NAME } from '@/config';
 import type {
+  HoldCooldownParams,
   OtpPurpose,
   OtpStore,
   SaveOtpParams,
@@ -45,15 +46,11 @@ export class RedisOtpStore implements OtpStore {
     ttlSeconds,
     cooldownSeconds,
   }: SaveOtpParams): Promise<SaveOtpResult> {
-    const cdKey = cooldownKey(purpose, userId);
     const codeKey = otpKey(purpose, userId);
 
     try {
-      const acquired = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
-      if (!acquired) {
-        const ttl = await this.redis.ttl(cdKey);
-        return { status: 'cooldown', retryAfterSeconds: Math.max(1, ttl) };
-      }
+      const cooldown = await this.holdCooldown({ userId, purpose, cooldownSeconds });
+      if (cooldown.status === 'cooldown') return cooldown;
 
       const fields: Record<string, string> = {
         codeHash,
@@ -70,6 +67,22 @@ export class RedisOtpStore implements OtpStore {
       return { status: 'saved' };
     } catch (cause) {
       if (cause instanceof ServiceUnavailableException) throw cause;
+      throw new ServiceUnavailableException({ cause });
+    }
+  }
+
+  async holdCooldown({
+    userId,
+    purpose,
+    cooldownSeconds,
+  }: HoldCooldownParams): Promise<SaveOtpResult> {
+    const cdKey = cooldownKey(purpose, userId);
+    try {
+      const acquired = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
+      if (acquired) return { status: 'saved' };
+      const ttl = await this.redis.ttl(cdKey);
+      return { status: 'cooldown', retryAfterSeconds: Math.max(1, ttl) };
+    } catch (cause) {
       throw new ServiceUnavailableException({ cause });
     }
   }

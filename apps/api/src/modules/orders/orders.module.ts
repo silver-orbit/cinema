@@ -10,10 +10,10 @@ import { OrderTicketsService } from './services/order-tickets.service';
 import type {
   BookingLookupMailer,
   BookingLookupOtp,
-  BookingLookupSessions,
   OrderTickets,
   OrderTicketDelivery,
 } from './services/orders.ports';
+import type { BookingLookupSessions } from './model/booking-lookup.model';
 import type { RouteGroup } from '@/common/http';
 import type { OrderSeatClaims } from '@/modules/cinemas';
 import type { ShowtimeBookings } from '@/modules/showtimes';

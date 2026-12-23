@@ -40,20 +40,27 @@ export function createFakeOtpStore(): FakeOtpStore {
       return { ...entry };
     },
 
-    async save(params): Promise<SaveOtpResult> {
+    async holdCooldown({ userId, purpose, cooldownSeconds }): Promise<SaveOtpResult> {
       const now = Date.now();
-      const key = keyOf(params.purpose, params.userId);
+      const key = keyOf(purpose, userId);
       const cooldownUntil = cooldowns.get(key);
-
       if (cooldownUntil !== undefined && now < cooldownUntil) {
         return {
           status: 'cooldown',
           retryAfterSeconds: Math.max(1, Math.ceil((cooldownUntil - now) / 1000)),
         };
       }
+      cooldowns.set(key, now + cooldownSeconds * 1000);
+      return { status: 'saved' };
+    },
+
+    async save(params): Promise<SaveOtpResult> {
+      const now = Date.now();
+      const key = keyOf(params.purpose, params.userId);
+      const cooldown = await this.holdCooldown(params);
+      if (cooldown.status === 'cooldown') return cooldown;
 
       saved.push({ ...params });
-      cooldowns.set(key, now + params.cooldownSeconds * 1000);
       entries.set(key, {
         codeHash: params.codeHash,
         attempts: 0,

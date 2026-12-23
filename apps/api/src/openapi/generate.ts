@@ -27,6 +27,7 @@ const otp: AuthOtp = {
   ttlMinutes: OTP_TTL_MINUTES,
   issueCode: async () => '',
   verifyCode: async () => undefined,
+  holdCooldown: async () => undefined,
 };
 const mailer: AuthMailer & EmailChangeMailer & BookingLookupMailer = {
   send: async () => undefined,

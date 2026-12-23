@@ -127,6 +127,20 @@ describe('OTP store in Redis', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('holds the cooldown without replacing a code that is still valid', async () => {
+    const code = await service.issueCode({ userId, purpose: 'booking_lookup' });
+    await redis.del(`api:otp:cooldown:booking_lookup:${userId}`);
+
+    await service.holdCooldown({ userId, purpose: 'booking_lookup' });
+    await expect(service.holdCooldown({ userId, purpose: 'booking_lookup' })).rejects.toThrow(
+      OtpResendTooSoonException,
+    );
+    await expect(service.issueCode({ userId, purpose: 'booking_lookup' })).rejects.toThrow(
+      OtpResendTooSoonException,
+    );
+    expect(await service.verifyCode({ userId, purpose: 'booking_lookup', code })).toBeUndefined();
+  });
+
   it('increments attempts atomically and deletes the key on the 5th wrong attempt', async () => {
     const code = await service.issueCode({
       userId,

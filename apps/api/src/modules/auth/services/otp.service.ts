@@ -55,6 +55,21 @@ export class OtpService {
     return code;
   }
 
+  /**
+   * Starts the resend cooldown as if a code were issued, but keeps the current code valid.
+   * Lets a caller answer the same way without replacing a code the user may still type.
+   */
+  async holdCooldown({ userId, purpose }: Omit<IssueOtpInput, 'target'>): Promise<void> {
+    const result = await this.store.holdCooldown({
+      userId,
+      purpose,
+      cooldownSeconds: OTP_COOLDOWN_SECONDS,
+    });
+    if (result.status === 'cooldown') {
+      throw new OtpResendTooSoonException({ retryAfterSeconds: result.retryAfterSeconds });
+    }
+  }
+
   /** Consumes a valid code once and returns `target` (if stored, e.g. for `email_change`). */
   async verifyCode({ userId, purpose, code }: VerifyOtpInput): Promise<string | undefined> {
     const result = await this.store.verify({
