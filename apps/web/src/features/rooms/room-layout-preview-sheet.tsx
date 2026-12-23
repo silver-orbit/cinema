@@ -43,7 +43,7 @@ export function RoomLayoutPreviewSheet({
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>
-            Layout versions — {room.name} ({room.code})
+            Layout versions · {room.name} ({room.code})
           </SheetTitle>
           <SheetDescription>
             {room.publishedLayout

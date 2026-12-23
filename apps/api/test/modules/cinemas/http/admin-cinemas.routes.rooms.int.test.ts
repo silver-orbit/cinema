@@ -50,7 +50,7 @@ it('creates draft rooms, normalizes their codes and limits reads and writes by c
   await db('cinemas').insert([cinemaA, cinemaB]);
   // Create draft room with uppercased code
   const createRes = await request(app)
-    .post(`/api/v1/cinemas/${cinemaA.id}/rooms`)
+    .post(`/api/v1/admin/cinemas/${cinemaA.id}/rooms`)
     .set('authorization', adminToken)
     .send({
       code: '  hall-01 ',
@@ -73,14 +73,14 @@ it('creates draft rooms, normalizes their codes and limits reads and writes by c
 
   // Duplicate code in same cinema -> 409, different cinema -> 201
   const dupRes = await request(app)
-    .post(`/api/v1/cinemas/${cinemaA.id}/rooms`)
+    .post(`/api/v1/admin/cinemas/${cinemaA.id}/rooms`)
     .set('authorization', adminToken)
     .send({ code: 'hall-01', name: 'Dup' })
     .expect(409);
   expect((dupRes.body as { code: string }).code).toBe('ROOM.CODE_TAKEN');
 
   await request(app)
-    .post(`/api/v1/cinemas/${cinemaB.id}/rooms`)
+    .post(`/api/v1/admin/cinemas/${cinemaB.id}/rooms`)
     .set('authorization', adminToken)
     .send({ code: 'hall-01', name: 'Other Cinema Hall' })
     .expect(201);
@@ -88,15 +88,15 @@ it('creates draft rooms, normalizes their codes and limits reads and writes by c
   // Staff scope checks: 200 inside assigned cinema, 404 outside scope, 403 on write
   const staffA = await userBearer('staff', cinemaA.id);
   await request(app)
-    .get(`/api/v1/cinemas/${cinemaA.id}/rooms`)
+    .get(`/api/v1/admin/cinemas/${cinemaA.id}/rooms`)
     .set('authorization', staffA)
     .expect(200);
   await request(app)
-    .get(`/api/v1/cinemas/${cinemaB.id}/rooms`)
+    .get(`/api/v1/admin/cinemas/${cinemaB.id}/rooms`)
     .set('authorization', staffA)
     .expect(404);
   await request(app)
-    .post(`/api/v1/cinemas/${cinemaA.id}/rooms`)
+    .post(`/api/v1/admin/cinemas/${cinemaA.id}/rooms`)
     .set('authorization', staffA)
     .send({ code: 'P99', name: 'Denied' })
     .expect(403);

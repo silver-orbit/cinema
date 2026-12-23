@@ -28,6 +28,9 @@ export class AuditLogsService {
     await this.logs.with(trx).create(log);
   }
 
+  async recordMany(trx: Knex.Transaction, logs: NewAuditLog[]) {
+    await this.logs.with(trx).createMany(logs);
+  }
   async list(query: ListAuditLogsParams): Promise<Page<AuditLogWithActor>> {
     const page = await this.logs.list(query);
     // One call for the whole page.
@@ -44,4 +47,5 @@ export class AuditLogsService {
   }
 }
 
+export type BatchAuditWriter = Pick<AuditLogsService, 'recordMany'>;
 export type AuditWriter = Pick<AuditLogsService, 'record'>;

@@ -27,14 +27,14 @@ Module lớn có thể có nhiều cặp `<entity>.model.ts` và `<entity>.repos
 
 Một controller có thể gọi nhiều service. Ví dụ, `OrdersController` nhận service riêng cho tạo, đọc, sửa và xác nhận đơn. DTO chia theo nhóm dữ liệu.
 
-Mỗi controller có một file route cùng tên và một hàm đăng ký chính. Nhóm các endpoint cùng prefix và tag vào `defineRoutes()`. Ví dụ `adminRoomsRoutes()` trả hai nhóm cùng prefix `/rooms`, lần lượt có tag `Rooms` và `Room layouts`. Tag quyết định cách Orval nhóm client. Khi chuyển endpoint giữa controller, giữ tag, operationId, quyền, middleware và rate limit.
+Mỗi controller có một file route cùng tên và một hàm đăng ký chính. Nhóm các endpoint cùng prefix và tag vào `defineRoutes()`. Ví dụ `adminRoomsRoutes()` trả hai nhóm cùng prefix `/admin/rooms`, lần lượt có tag `Rooms` và `Room layouts`. Tag quyết định cách Orval nhóm client. Khi chuyển endpoint giữa controller, giữ tag, operationId, quyền, middleware và rate limit.
 
 Module sở hữu dữ liệu tiếp tục xử lý nghiệp vụ và truy vấn. Ví dụ, `GET /catalog/showtimes/:id/seats` thuộc HTTP của Showtimes. Showtimes khai báo port `CatalogSeatInventory`, Cinemas cung cấp `SeatsService` và app nối hai bên.
 
 | Controller | Dùng cho | Ví dụ |
 | --- | --- | --- |
 | `Me…Controller` | Dữ liệu của chính người gọi, chỉ cần đăng nhập | `MeController` → `/me` (`me.controller.ts`, `me.routes.ts`) |
-| `Admin…Controller` | Thao tác quản trị trên dữ liệu của người khác, cần quyền | `AdminUsersController` → `/users` (`admin-users.controller.ts`, `admin-users.routes.ts`) |
+| `Admin…Controller` | Thao tác quản trị trên dữ liệu của người khác, cần quyền | `AdminUsersController` → `/admin/users` (`admin-users.controller.ts`, `admin-users.routes.ts`) |
 | `Catalog…Controller` | Tra cứu công khai trong catalog | `CatalogShowtimesController` → `/catalog/showtimes` |
 | `<Module>Controller` | Phần công khai hoặc theo quyền thông thường | |
 

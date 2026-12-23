@@ -44,11 +44,11 @@ const chain = (fields: Record<string, unknown> = {}) => ({
 });
 
 const create = (body: object) =>
-  request(app).post('/api/v1/price-lists').set('authorization', token).send(body);
+  request(app).post('/api/v1/admin/price-lists').set('authorization', token).send(body);
 const patch = (id: string, body: object) =>
-  request(app).patch(`/api/v1/price-lists/${id}`).set('authorization', token).send(body);
+  request(app).patch(`/api/v1/admin/price-lists/${id}`).set('authorization', token).send(body);
 const remove = (id: string) =>
-  request(app).delete(`/api/v1/price-lists/${id}`).set('authorization', token);
+  request(app).delete(`/api/v1/admin/price-lists/${id}`).set('authorization', token);
 const created = async (body: object) =>
   ((await create(body).expect(201)).body as { data: Detail }).data;
 const code = (res: request.Response) => (res.body as ErrorBody).code;
@@ -62,10 +62,10 @@ async function auditActions(targetId: string) {
 
 describe('access', () => {
   it('needs a signed-in admin', async () => {
-    await request(app).get('/api/v1/price-lists').expect(401);
+    await request(app).get('/api/v1/admin/price-lists').expect(401);
     for (const role of ['staff', 'manager'] as const) {
       const res = await request(app)
-        .post('/api/v1/price-lists')
+        .post('/api/v1/admin/price-lists')
         .set('authorization', await bearer(role))
         .send(chain());
       expect(res.status).toBe(403);
@@ -73,7 +73,7 @@ describe('access', () => {
   });
 });
 
-describe('POST /price-lists', () => {
+describe('POST /admin/price-lists', () => {
   it('creates a cinema list with four groups, drops parent IDs from rows and audits it', async () => {
     const cinema = makeCinemaRow();
     await db('cinemas').insert(cinema);
@@ -103,7 +103,7 @@ describe('POST /price-lists', () => {
     expect(await auditActions(list.id)).toEqual(['price_list.create']);
 
     const read = await request(app)
-      .get(`/api/v1/price-lists/${list.id}`)
+      .get(`/api/v1/admin/price-lists/${list.id}`)
       .set('authorization', token)
       .expect(200);
     expect(read.body.data).toEqual(list);
@@ -211,7 +211,7 @@ describe('overlapping dates', () => {
   });
 });
 
-describe('PATCH /price-lists/:id', () => {
+describe('PATCH /admin/price-lists/:id', () => {
   it('keeps omitted groups, replaces sent ones and clears [] ones', async () => {
     const list = await created(
       chain({
@@ -315,7 +315,7 @@ describe('screenings on sale', () => {
     expect(code(await remove(list.id).expect(409))).toBe('PRICE_LIST.IN_USE');
 
     const kept = await request(app)
-      .get(`/api/v1/price-lists/${list.id}`)
+      .get(`/api/v1/admin/price-lists/${list.id}`)
       .set('authorization', token)
       .expect(200);
     expect(kept.body.data).toMatchObject({ ...couple, active: true, validFrom: '2099-01-01' });
@@ -357,7 +357,7 @@ describe('screenings on sale', () => {
   });
 });
 
-describe('GET /price-lists', () => {
+describe('GET /admin/price-lists', () => {
   it('filters by scope, cinema, active and a date inside the range', async () => {
     const cinema = makeCinemaRow();
     await db('cinemas').insert(cinema);
@@ -369,7 +369,7 @@ describe('GET /price-lists', () => {
       (
         (
           await request(app)
-            .get(`/api/v1/price-lists?${query}`)
+            .get(`/api/v1/admin/price-lists?${query}`)
             .set('authorization', token)
             .expect(200)
         ).body as { data: { id: string }[] }

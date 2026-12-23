@@ -1,7 +1,5 @@
 import { fromConstraint } from '@/common/errors';
-import { ShowtimeException } from '@/modules/showtimes';
 import type { Db } from '@repo/backend/database';
-import type { Knex } from 'knex';
 import type { OrderOwner } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException, OrderNotFoundException } from '../orders.errors';
@@ -14,7 +12,11 @@ import {
   type ConfirmedPaymentTarget,
   type PaymentPreparation,
 } from './order-payment.policy';
-import { requireSales, type OrderSelectionService } from './order-selection.service';
+import {
+  lockOrderScreening,
+  requireSales,
+  type OrderSelectionService,
+} from './order-selection.service';
 import type { OrderPayments } from './orders.ports';
 
 export class OrderPaymentService {
@@ -41,23 +43,50 @@ export class OrderPaymentService {
         'Prices have changed; review the updated bill before paying',
       );
     }
-    return this.requestLink(target, requestId);
+    return this.requestLink(owner, target, requestId);
   }
 
-  private async requestLink(target: ConfirmedPaymentTarget, requestId?: string) {
-    const payment = await this.payments.createLink({
-      orderId: target.orderId,
-      amount: target.amount,
-      expiresAt: target.paymentExpiresAt,
-      requestId,
+  private async requestLink(owner: OrderOwner, target: ConfirmedPaymentTarget, requestId?: string) {
+    const result = await this.payments
+      .createLink({
+        orderId: target.orderId,
+        amount: target.amount,
+        expiresAt: target.paymentExpiresAt,
+        providerExpiresAt: target.providerExpiresAt,
+        requestId,
+      })
+      .then(
+        (payment) => ({ payment }),
+        (error: unknown) => ({ error }),
+      );
+    const now = await this.db.transaction(async (trx) => {
+      const orders = this.orders.with(trx);
+      const order = await orders.findOwnedState(target.orderId, owner);
+      if (!order) throw new OrderNotFoundException();
+      const at = await orders.now();
+      const latest = resolveNonPending(order, order.version, at);
+      if (
+        latest.amount !== target.amount ||
+        latest.providerExpiresAt?.getTime() !== target.providerExpiresAt?.getTime() ||
+        latest.paymentExpiresAt.getTime() !== target.paymentExpiresAt.getTime()
+      )
+        throw new OrderException('ORDER.INVALID_STATUS', 'Payment details changed');
+      return at;
     });
+    if ('error' in result) throw result.error;
+    const { payment } = result;
     if (payment.status === 'amount_mismatch') {
       throw new OrderException(
         'ORDER.INVALID_STATUS',
         'Payment amount conflicts with existing transaction',
       );
     }
-    if (payment.status === 'expired') {
+    if (
+      payment.status === 'expired' ||
+      (payment.status === 'pending' &&
+        payment.checkoutExpiresAt &&
+        payment.checkoutExpiresAt <= now)
+    ) {
       throw new OrderException('ORDER.PAYMENT_EXPIRED', 'Payment link has expired');
     }
     if (payment.status !== 'pending') {
@@ -67,19 +96,12 @@ export class OrderPaymentService {
     return {
       paymentId: payment.paymentId,
       checkoutUrl: payment.checkoutUrl,
+      ...(payment.checkoutExpiresAt && payment.checkoutExpiresAt < target.paymentExpiresAt
+        ? { checkoutExpiresAt: payment.checkoutExpiresAt }
+        : {}),
       paymentExpiresAt: target.paymentExpiresAt,
+      qr: payment.qr,
     };
-  }
-
-  private async lockScreening(trx: Knex.Transaction, showtimeId: string) {
-    try {
-      return await this.selection.lockScreening(trx, showtimeId);
-    } catch (error) {
-      if (error instanceof ShowtimeException && error.code === 'SHOWTIME.NOT_FOUND') {
-        throw new OrderException('ORDER.SALES_CLOSED', 'Screening is no longer on sale');
-      }
-      throw error;
-    }
   }
 
   private async preparePayment(
@@ -97,7 +119,7 @@ export class OrderPaymentService {
           return resolveNonPending(initial, version, await orders.now());
         }
 
-        const screening = await this.lockScreening(trx, initial.showtimeId);
+        const screening = await lockOrderScreening(this.selection, trx, orders, initial);
         const order = await orders.lockOwnedDetail(orderId, owner);
         if (!order) throw new OrderNotFoundException();
 
@@ -121,26 +143,19 @@ export class OrderPaymentService {
           if (!saved) throw new OrderException('ORDER.EXPIRED', 'Order has expired');
           return { kind: PAYMENT_OUTCOME.PRICE_CHANGED } as const;
         }
-        const window = requirePaymentWindow(
-          order,
-          bill.totalAmount,
-          confirmedAt,
-          screening.show.salesCloseAt,
-        );
-        const confirmed = await orders.confirmPending(order.id, owner, version, window);
+        requirePaymentWindow(order, bill.totalAmount, confirmedAt, screening.show.salesCloseAt);
+        const confirmed = await orders.confirmPending(order, screening.show.salesCloseAt);
         if (!confirmed?.paymentExpiresAt) {
+          const atWrite = await orders.now();
+          requireCurrentBill(order, version, atWrite);
+          requireSales(screening.show, atWrite);
           throw new OrderException(
             'ORDER.VERSION_CONFLICT',
             'Order was updated; review the bill again',
           );
         }
 
-        return {
-          kind: PAYMENT_OUTCOME.READY,
-          orderId: confirmed.id,
-          amount: confirmed.totalAmount,
-          paymentExpiresAt: confirmed.paymentExpiresAt,
-        };
+        return resolveNonPending(confirmed, confirmed.version, confirmedAt);
       });
     } catch (error) {
       throw (

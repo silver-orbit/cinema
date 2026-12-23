@@ -1,5 +1,6 @@
 import { existsSync, rmSync } from 'node:fs';
 import { ApiError, AdminApi } from './api';
+import { expireTrackedHolds } from './db';
 import { e2eEnv } from './env';
 import { readRunState, statePath } from './run-state';
 
@@ -30,18 +31,19 @@ export default async function globalTeardown() {
     ? AdminApi.withToken(env.apiUrl, state.adminToken)
     : await AdminApi.login(env.apiUrl, env.adminEmail, env.adminPassword);
   try {
-    await api.list('/cinemas?limit=1');
-  } catch {
+    await api.list('/admin/cinemas?limit=1');
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
     api = await AdminApi.login(env.apiUrl, env.adminEmail, env.adminPassword);
   }
 
   await cancelOrders(env.apiUrl, env.baseUrl, state.orders);
 
   // A screening cannot be cancelled while a live order claims its seats; wait out
-  // any pending_payment order's deadline (at most ~5 minutes), then retry.
+  // any pending_payment order's deadline (up to six minutes from confirmation), then retry.
   const deadline = Math.max(
     // Confirm moves expiresAt past the tracked value; leave slack for that plus the expire job.
-    ...state.orders.map((o) => Date.parse(o.expiresAt) + 90_000),
+    ...state.orders.map((o) => Date.parse(o.expiresAt) + 150_000),
     Date.now() + 20_000,
   );
   const showtimes: { id: string; status: string }[] = [
@@ -50,6 +52,10 @@ export default async function globalTeardown() {
   if (state.capShowtimeId) {
     showtimes.push({ id: state.capShowtimeId, status: state.capShowtimeStatus ?? 'published' });
   }
+  await expireTrackedHolds(
+    state.orders.map((o) => o.orderId),
+    showtimes.map((s) => s.id),
+  );
   let firstError: unknown = null;
   for (const showtime of showtimes) {
     // Always attempt every showtime; a leftover one blocks the next run's seed.
@@ -57,11 +63,11 @@ export default async function globalTeardown() {
       for (;;) {
         try {
           if (showtime.status === 'published') {
-            await api.post(`/showtimes/${showtime.id}/cancel`, {
+            await api.post(`/admin/showtimes/${showtime.id}/cancel`, {
               reason: `E2E ${state.runId} finished`,
             });
           } else {
-            await api.delete(`/showtimes/${showtime.id}`);
+            await api.delete(`/admin/showtimes/${showtime.id}`);
           }
           break;
         } catch (error) {
@@ -84,19 +90,23 @@ export default async function globalTeardown() {
   // E2E_FRESH_FIXTURES runs retire their run-tagged fixtures via the same admin API.
   const fx = state.createdFixtures;
   if (fx) {
+    const recordFailure = (error: unknown) => {
+      firstError ??= error;
+    };
     if (fx.roomId)
-      await api.patch(`/rooms/${fx.roomId}`, { status: 'inactive' }).catch(() => undefined);
+      await api.patch(`/admin/rooms/${fx.roomId}`, { status: 'inactive' }).catch(recordFailure);
     if (fx.cinemaId)
-      await api.patch(`/cinemas/${fx.cinemaId}`, { status: 'inactive' }).catch(() => undefined);
-    if (fx.movieId) await api.post(`/movies/${fx.movieId}/archive`, {}).catch(() => undefined);
+      await api.patch(`/admin/cinemas/${fx.cinemaId}`, { status: 'inactive' }).catch(recordFailure);
+    if (fx.movieId) await api.post(`/admin/movies/${fx.movieId}/archive`, {}).catch(recordFailure);
     if (fx.concessionId)
       await api
-        .patch(`/concessions/${fx.concessionId}`, { status: 'inactive' })
-        .catch(() => undefined);
+        .patch(`/admin/concessions/${fx.concessionId}`, { status: 'inactive' })
+        .catch(recordFailure);
     for (const id of fx.priceListIds ?? [])
-      await api.patch(`/price-lists/${id}`, { active: false }).catch(() => undefined);
+      await api.patch(`/admin/price-lists/${id}`, { active: false }).catch(recordFailure);
   }
 
+  if (firstError) throw firstError;
   rmSync(statePath());
   console.log(`[e2e teardown] run ${state.runId}: showtime ${state.showtimeId} cancelled`);
 }

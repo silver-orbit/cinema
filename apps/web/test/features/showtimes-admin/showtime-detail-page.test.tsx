@@ -30,7 +30,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const useSessionMock = vi.mocked(useSession);
 
-const ST_URL = `/api/v1/showtimes/${SHOWTIME_ID}`;
+const ST_URL = `/api/v1/admin/showtimes/${SHOWTIME_ID}`;
 
 const prices = {
   showtimeId: SHOWTIME_ID,
@@ -42,10 +42,10 @@ const prices = {
 };
 
 const draftMap = (st: ShowtimeSchedule = makeSchedule(), overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => jsonResponse({ success: true, data: [], meta: {} }),
-  [`/api/v1/cinemas/${st.cinemaId}/rooms`]: () =>
+  '/api/v1/admin/cinemas': () => jsonResponse({ success: true, data: [], meta: {} }),
+  [`/api/v1/admin/cinemas/${st.cinemaId}/rooms`]: () =>
     jsonResponse({ success: true, data: [], meta: {} }),
-  '/api/v1/movies': () => jsonResponse({ success: true, data: [], meta: {} }),
+  '/api/v1/admin/movies': () => jsonResponse({ success: true, data: [], meta: {} }),
   [`${ST_URL}/prices`]: () => jsonResponse({ success: true, data: prices }),
   [ST_URL]: () => jsonResponse({ success: true, data: st }),
   ...overrides,
@@ -139,6 +139,15 @@ describe('ShowtimeDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
+  it('keeps edit and delete but hides publish for an elapsed draft', async () => {
+    vi.stubGlobal('fetch', stubFetch(draftMap(makeSchedule({ startAt: '2020-01-01T10:00:00Z' }))));
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Stellar Odyssey' });
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Edit/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Delete/ })).toBeInTheDocument();
+  });
+
   it('publishes with the server default sales opening', async () => {
     const published = makeSchedule({
       status: 'published',
@@ -185,7 +194,7 @@ describe('ShowtimeDetailPage', () => {
     });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
     expect(
-      await screen.findByText('Sales already opened — the opening time can no longer be changed.'),
+      await screen.findByText('Sales already opened. The opening time can no longer be changed.'),
     ).toBeInTheDocument();
     const patches = calls.filter((c) => c.method === 'PATCH' && c.url === `${ST_URL}/sales-window`);
     expect(patches[0].body).toEqual({ salesOpenAt: '2026-12-18T09:00:00+07:00' });

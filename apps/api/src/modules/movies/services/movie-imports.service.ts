@@ -48,7 +48,7 @@ export type TmdbMovieSummary = {
   posterUrl: string | null;
 };
 
-/** Values to prefill the movie form. Nothing is saved: the admin reviews them, then POST /movies. */
+/** Values to prefill the movie form. Nothing is saved: the admin reviews them, then POST /admin/movies. */
 export type TmdbMovieDraft = TmdbMovieSummary & {
   synopsis: string | null;
   durationMinutes: number | null;

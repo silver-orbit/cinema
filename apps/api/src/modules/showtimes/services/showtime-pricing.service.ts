@@ -1,3 +1,4 @@
+import { databaseNow, type DatabaseClock } from '@/db/clock';
 import { inCinemaScope, type AuthContext } from '@/common/auth';
 import type { Db } from '@repo/backend/database';
 import type { ShowtimesRepository } from '../model/showtimes.repository';
@@ -20,7 +21,7 @@ export class ShowtimePricingService {
     private readonly db: Db,
     private readonly repo: ShowtimesRepository,
     private readonly deps: PricingDependencies,
-    private readonly clock: () => Date = () => new Date(),
+    private readonly clock: DatabaseClock = databaseNow,
   ) {}
 
   getPublicPrices(id: string) {
@@ -39,7 +40,7 @@ export class ShowtimePricingService {
         if (!show) throw hidden();
         const isPublic = access.kind === PRICE_ACCESS.PUBLIC;
         const visible = isPublic
-          ? isPublicShowtime(show, this.clock())
+          ? isPublicShowtime(show, await this.clock(trx))
           : inCinemaScope(access.auth, show.cinemaId);
         if (!visible) throw hidden();
         const versions = await this.deps.versions.findVersions(trx, [show.movieVersionId]);

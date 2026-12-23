@@ -34,11 +34,11 @@ describe('listAuditLogsQuerySchema', () => {
   });
 });
 
-describe('GET /api/v1/audit-logs', () => {
+describe('GET /api/v1/admin/audit-logs', () => {
   const app = createTestApp();
 
   it('is for admins only', async () => {
-    const path = '/api/v1/audit-logs';
+    const path = '/api/v1/admin/audit-logs';
     expect((await request(app).get(path)).status).toBe(401);
     for (const role of ['customer', 'staff', 'manager'] as const) {
       const res = await request(app)

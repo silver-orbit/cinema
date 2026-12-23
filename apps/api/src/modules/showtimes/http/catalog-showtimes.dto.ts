@@ -1,3 +1,4 @@
+import { orderCreationDeadline } from '@/common/booking-time';
 import { pageQuerySchema } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
@@ -55,6 +56,9 @@ const showtimePublicSchema = z
     endAt: timestamp,
     salesOpenAt: timestamp.nullable(),
     salesCloseAt: timestamp,
+    orderCreationDeadline: timestamp.describe(
+      'Exclusive cutoff for new online orders. Existing orders keep their deadlines.',
+    ),
     isOnSale: z.boolean().describe('salesOpenAt <= now < salesCloseAt. Holding seats rechecks it.'),
     phase: z.enum(SCREENING_PHASES).describe('scheduled before startAt, started after.'),
     cinema: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), province: z.string() }),
@@ -96,6 +100,7 @@ export function toShowtimePublicDto(s: CatalogShowtime, now: Date): ShowtimePubl
     endAt: s.endAt.toISOString(),
     salesOpenAt: s.salesOpenAt?.toISOString() ?? null,
     salesCloseAt: s.salesCloseAt.toISOString(),
+    orderCreationDeadline: orderCreationDeadline(s.salesCloseAt).toISOString(),
     isOnSale: isOnSale(s, now),
     phase: screeningPhase(s, now),
     cinema: s.cinema,
