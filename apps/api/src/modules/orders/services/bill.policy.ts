@@ -3,7 +3,7 @@ import type { OrderDetail, OrderLines, PricedBill } from '../model/orders.model'
 import { OrderException } from '../orders.errors';
 
 export function invalidTotal() {
-  return new OrderException('ORDER.INVALID_TOTAL', 'Order exceeds the supported payment amount');
+  return new OrderException('ORDER.INVALID_TOTAL', 'Invalid order total or unavailable seat price');
 }
 
 function checkedTotal(lines: OrderLines) {

@@ -13,11 +13,11 @@ npm run db:setup
 npm run dev
 ```
 
-Kiểm tra [health](http://localhost:3002/health). Để xem các mẫu email, chạy `npm run mail:test -- user@cinema.local` ở terminal khác rồi mở [Mailpit](http://localhost:8025).
+Kiểm tra [health](http://localhost:3002/health). Để xem các mẫu email (4 mẫu OTP và 1 fixture mẫu vé điện tử `booking-ticket` kèm QR nội tuyến), chạy `npm run mail:test -- user@cinema.local` ở terminal khác rồi mở [Mailpit](http://localhost:8025).
 
 ## Cấu trúc và kiểm tra
 
-- [app.module.ts](src/app.module.ts) nối [HTTP](src/http), [service](src/services) và [repository](src/model) cho `POST /api/v1/emails`. Xem [xác thực, payload và retry](../../docs/feature/notification.md).
+- [app.module.ts](src/app.module.ts) nối [HTTP](src/http), [service](src/services) và [repository](src/model) cho `POST /api/v1/internal/emails`. Xem [xác thực, payload và retry](../../docs/feature/notification.md).
 - [src/mail](src/mail) gửi SMTP. [src/jobs](src/jobs) chạy lại các lần gửi lỗi. Đặt `JOBS_ENABLED=false` để tắt scheduler.
 - [src/db](src/db) quản lý schema `notification`. `npm test` dùng repository và mailer giả, không cần PostgreSQL hoặc Mailpit.
 - Chạy `npm run lint`, `npm run typecheck` và `npm run build` trước khi push.

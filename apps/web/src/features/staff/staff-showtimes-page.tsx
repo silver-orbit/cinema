@@ -11,6 +11,8 @@ import { NoCinemaAssigned, WorkingCinemaSelect } from '@/features/staff/working-
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/format';
 
+const SHOWTIMES_PAGE_SIZE = 10;
+
 const STATUS_STYLES: Record<ShowtimeSchedule['status'], { label: string; className: string }> = {
   draft: {
     label: 'Draft',
@@ -83,6 +85,7 @@ export function StaffShowtimesPage() {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('date') ?? '')
     ? searchParams.get('date')!
     : businessToday();
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
   const showtimesQuery = useAllShowtimes(
     { from: date, to: date, cinemaId: cinemaId ?? undefined },
@@ -91,16 +94,37 @@ export function StaffShowtimesPage() {
   const showtimes = (showtimesQuery.data ?? [])
     .filter((s) => s.status === 'published' || s.status === 'cancelled')
     .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const pageCount = Math.max(1, Math.ceil(showtimes.length / SHOWTIMES_PAGE_SIZE));
+  const pageIndex = showtimesQuery.data ? Math.min(page - 1, pageCount - 1) : page - 1;
 
   const setDate = (value: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('date', value || businessToday());
-    setSearchParams(next, { replace: true });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('date', value || businessToday());
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const setPage = (nextPage: number) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextPage <= 1) next.delete('page');
+        else next.set('page', String(nextPage));
+        return next;
+      },
+      { replace: true },
+    );
   };
 
   const attendanceLink = (id: string) => {
     const suffix = new URLSearchParams();
     if (working.mode === 'select' && working.cinemaId) suffix.set('cinemaId', working.cinemaId);
+    if (pageIndex > 0) suffix.set('showtimesPage', String(pageIndex + 1));
     const query = suffix.toString();
     return `${id}/attendance${query ? `?${query}` : ''}`;
   };
@@ -138,6 +162,9 @@ export function StaffShowtimesPage() {
           }
           onRetry={() => void showtimesQuery.refetch()}
           emptyMessage="No showtimes scheduled for this date."
+          pageSize={SHOWTIMES_PAGE_SIZE}
+          pagination={{ pageIndex, pageSize: SHOWTIMES_PAGE_SIZE }}
+          onPaginationChange={(p) => setPage(p.pageIndex + 1)}
         />
       )}
     </div>

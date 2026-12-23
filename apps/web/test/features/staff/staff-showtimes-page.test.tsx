@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
@@ -37,8 +37,8 @@ const cancelled = makeSchedule({
 });
 
 const showtimesMap = (overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => page([cinemaAdmin]),
-  '/api/v1/showtimes': () => page([published, cancelled]),
+  '/api/v1/admin/cinemas': () => page([cinemaAdmin]),
+  '/api/v1/admin/showtimes': () => page([published, cancelled]),
   ...overrides,
 });
 
@@ -71,7 +71,7 @@ describe('StaffShowtimesPage', () => {
     expect(screen.getByText('Silent Comet')).toBeInTheDocument();
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0);
 
-    const listCall = calls.find((c) => c.url.startsWith('/api/v1/showtimes'));
+    const listCall = calls.find((c) => c.url.startsWith('/api/v1/admin/showtimes'));
     expect(listCall?.url).toContain(`cinemaId=${CINEMA_ID}`);
     expect(listCall?.url).toContain('from=2026-12-20');
     expect(listCall?.url).toContain('to=2026-12-20');
@@ -82,7 +82,7 @@ describe('StaffShowtimesPage', () => {
     renderPage(`/staff/showtimes?date=2026-12-20&cinemaId=${OTHER_CINEMA_ID}`);
 
     await screen.findByText('Stellar Odyssey');
-    const listCall = calls.find((c) => c.url.startsWith('/api/v1/showtimes'));
+    const listCall = calls.find((c) => c.url.startsWith('/api/v1/admin/showtimes'));
     expect(listCall?.url).toContain(`cinemaId=${CINEMA_ID}`);
   });
 
@@ -99,7 +99,7 @@ describe('StaffShowtimesPage', () => {
     const router = renderPage('/staff/showtimes?date=2026-12-20', adminUser);
     expect(screen.getByText(/Select a working cinema/)).toBeInTheDocument();
     expect(
-      calls.find((c) => c.url.startsWith('/api/v1/showtimes') && c.url.includes('from')),
+      calls.find((c) => c.url.startsWith('/api/v1/admin/showtimes') && c.url.includes('from')),
     ).toBeUndefined();
 
     router.navigate(`/staff/showtimes?date=2026-12-20&cinemaId=${OTHER_CINEMA_ID}`);
@@ -115,5 +115,47 @@ describe('StaffShowtimesPage', () => {
     vi.stubGlobal('fetch', stubFetch(showtimesMap()));
     renderPage('/staff/showtimes', { ...staffUser, cinemaId: null });
     expect(await screen.findByText('No cinema assigned')).toBeInTheDocument();
+  });
+
+  it('keeps the showtimes page in the URL, passes showtimesPage to attendance, and resets on date change', async () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      makeSchedule({
+        id: `99999999-9999-4999-8999-${String(i + 1).padStart(12, '0')}`,
+        status: 'published',
+        startAt: `2026-12-20T${String(8 + i).padStart(2, '0')}:00:00.000Z`,
+        movie: {
+          id: `m-${i + 1}`,
+          title: `Movie ${i + 1}`,
+          slug: `movie-${i + 1}`,
+          posterUrl: null,
+        },
+      }),
+    );
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(showtimesMap({ '/api/v1/admin/showtimes': () => page(many) })),
+    );
+
+    const router = renderPage('/staff/showtimes?date=2026-12-20&page=2');
+    expect(await screen.findByText('Movie 11')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Attendance for Movie 11/ });
+    expect(link).toHaveAttribute(
+      'href',
+      '/staff/showtimes/99999999-9999-4999-8999-000000000011/attendance?showtimesPage=2',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    await waitFor(() => expect(router.state.location.search).not.toContain('page='));
+    expect(await screen.findByText('Movie 1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(router.state.location.search).toContain('page=2'));
+
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-21' } });
+    await waitFor(() => {
+      const params = new URLSearchParams(router.state.location.search);
+      expect(params.get('date')).toBe('2026-12-21');
+      expect(params.get('page')).toBeNull();
+    });
   });
 });

@@ -1,3 +1,4 @@
+import type { TimingPolicy } from './order-deadlines';
 import type { OrderStatus } from '@repo/contracts';
 
 /** Resolved by the server. Never accept these fields from the checkout body. */
@@ -35,15 +36,20 @@ export type NewOrder = OrderOwner &
     bookingCode: string;
     idempotencyKey: string;
     requestHash: string;
-    expiresAt: Date;
+    salesCloseAt: Date;
   };
-export type Order = Omit<NewOrder, 'seats' | 'concessions' | 'userId' | 'guestSessionHash'> &
+export type Order = Omit<
+  NewOrder,
+  'salesCloseAt' | 'seats' | 'concessions' | 'userId' | 'guestSessionHash'
+> &
   OrderOwner & {
     id: string;
     status: OrderStatus;
+    timingPolicy: TimingPolicy;
     version: number;
     createdAt: Date;
     updatedAt: Date;
+    expiresAt: Date;
     confirmedAt: Date | null;
     paymentExpiresAt: Date | null;
     paidAt: Date | null;

@@ -131,3 +131,15 @@ describe('createPaymentDtoSchema', () => {
     expect(createPaymentDtoSchema.safeParse(dto).success).toBe(false);
   });
 });
+
+it.each([-1, 0, 60_000, 60_001])('validates a provider grace interval of %i ms', (ms) => {
+  const expiresAt = '2026-12-22T12:07:00.000Z';
+  expect(
+    createPaymentBodySchema.safeParse({
+      orderId: randomUUID(),
+      amount: 280_000,
+      expiresAt,
+      providerExpiresAt: new Date(Date.parse(expiresAt) + ms).toISOString(),
+    }).success,
+  ).toBe(ms >= 0 && ms <= 60_000);
+});

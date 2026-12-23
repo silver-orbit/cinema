@@ -69,12 +69,12 @@ const version = {
 };
 
 const baseMap = (overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => page([cinema, cinema2]),
-  [`/api/v1/cinemas/${CINEMA_ID}/rooms`]: () => page([room, room2]),
-  [`/api/v1/cinemas/${cinema2.id}/rooms`]: () => page([]),
-  '/api/v1/movies': () => page([movie]),
-  [`/api/v1/movies/${MOVIE_ID}/versions`]: () => page([version]),
-  'POST /api/v1/showtimes': () =>
+  '/api/v1/admin/cinemas': () => page([cinema, cinema2]),
+  [`/api/v1/admin/cinemas/${CINEMA_ID}/rooms`]: () => page([room, room2]),
+  [`/api/v1/admin/cinemas/${cinema2.id}/rooms`]: () => page([]),
+  '/api/v1/admin/movies': () => page([movie]),
+  [`/api/v1/admin/movies/${MOVIE_ID}/versions`]: () => page([version]),
+  'POST /api/v1/admin/showtimes': () =>
     jsonResponse({ success: true, data: { id: 'new-id' }, message: 'OK' }, 201),
   ...overrides,
 });
@@ -82,7 +82,8 @@ const baseMap = (overrides: FetchMap = {}): FetchMap => ({
 const posts = () =>
   calls.filter(
     (c) =>
-      c.method === 'POST' && new URL(c.url, 'http://localhost').pathname === '/api/v1/showtimes',
+      c.method === 'POST' &&
+      new URL(c.url, 'http://localhost').pathname === '/api/v1/admin/showtimes',
   );
 
 const draftShowtime: ShowtimeAdmin = {
@@ -200,7 +201,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/showtimes': () =>
+          'POST /api/v1/admin/showtimes': () =>
             conflict
               ? err(409, 'SHOWTIME.SCHEDULE_CONFLICT', 'overlap', [
                   { field: 'startAt', message: 'overlap' },
@@ -231,12 +232,28 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
     expect(posts()[1].body).toMatchObject({ roomId: ROOM_2 });
   });
 
+  it('keeps the scheduled time and explains duplicate starts across rooms', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          'POST /api/v1/admin/showtimes': () => err(409, 'SHOWTIME.DUPLICATE_START', 'duplicate'),
+        }),
+      ),
+    );
+    renderDialog();
+    await fillForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
+    await screen.findAllByText(/already starts at this cinema/);
+    expect(screen.getByLabelText('Start time')).toHaveValue('19:30');
+  });
+
   it('maps FORMAT_MISMATCH to the version field', async () => {
     vi.stubGlobal(
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/showtimes': () =>
+          'POST /api/v1/admin/showtimes': () =>
             err(422, 'SHOWTIME.FORMAT_MISMATCH', 'format', [
               { field: 'movieVersionId', message: 'This room does not support 3D' },
             ]),
@@ -266,7 +283,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          '/api/v1/movies': () => (failed ? err(500, 'X', 'boom') : page([movie])),
+          '/api/v1/admin/movies': () => (failed ? err(500, 'X', 'boom') : page([movie])),
         }),
       ),
     );
@@ -283,12 +300,12 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          [`/api/v1/showtimes/${SHOWTIME_ID}/prices`]: () =>
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`]: () =>
             jsonResponse({
               success: true,
               data: { prices: [{ seatTypeCode: 'STD', amount: 80000 }] },
             }),
-          'PATCH /api/v1/showtimes': () =>
+          [`PATCH /api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
             jsonResponse({ success: true, data: draftShowtime, message: 'OK' }),
         }),
       ),
@@ -327,7 +344,8 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       calls.filter(
         (c) =>
           c.method === 'GET' &&
-          new URL(c.url, 'http://localhost').pathname === `/api/v1/showtimes/${SHOWTIME_ID}/prices`,
+          new URL(c.url, 'http://localhost').pathname ===
+            `/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`,
       );
     await waitFor(() => expect(priceCalls()).toHaveLength(1));
 
@@ -342,7 +360,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/showtimes': () =>
+          'POST /api/v1/admin/showtimes': () =>
             new Promise<Response>((r) => {
               release = () => r(jsonResponse({ success: true, data: { id: 'x' } }, 201));
             }),

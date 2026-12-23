@@ -1,4 +1,3 @@
-import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
 import {
   Select,
@@ -44,21 +43,4 @@ export function NoCinemaAssigned() {
       </p>
     </div>
   );
-}
-
-/** Prompts shown instead of page content when there is no working cinema. */
-export function WorkingCinemaEmpty() {
-  const { working } = useWorkingCinema();
-  if (working.mode === 'missing') return <NoCinemaAssigned />;
-  if (working.mode === 'select' && !working.cinemaId) {
-    return (
-      <div className="max-w-lg rounded-2xl border border-border bg-card p-6">
-        <h1 className="text-lg font-semibold">Choose a cinema</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Select a working cinema above to continue.
-        </p>
-      </div>
-    );
-  }
-  return <Skeleton className="h-24 max-w-lg" />;
 }

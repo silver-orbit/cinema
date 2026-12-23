@@ -4,6 +4,7 @@ import {
   type ConfirmOrderPayment,
   type CreateOrder,
   type EditOrder,
+  orderTicketsSchema,
 } from '@repo/contracts';
 import type { Response } from 'express';
 import { OrderException } from '../orders.errors';
@@ -57,9 +58,17 @@ export class OrdersController {
     auth: AuthContext | undefined,
     cookies: GuestSessionCookies,
   ): Promise<CheckoutResponse> {
-    const bill = await this.checkout.get(id, resolveOwner(auth, cookies));
+    const bill = await this.checkout.get(id, mutationOwner(auth, cookies));
     // Whitelist: parsing drops anything the order row adds later.
-    return checkoutResponse(bill, { validate: true });
+    return checkoutResponse(bill, {
+      validate: true,
+      ticketsIssuedAt: bill.tickets.ticketsIssuedAt,
+    });
+  }
+
+  async tickets(id: string, auth: AuthContext | undefined, cookies: GuestSessionCookies) {
+    const bill = await this.checkout.get(id, mutationOwner(auth, cookies));
+    return SuccessResponse.of(orderTicketsSchema.parse(bill.tickets));
   }
 
   async edit(

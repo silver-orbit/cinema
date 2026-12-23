@@ -45,9 +45,10 @@ const second = makeSchedule({ id: SECOND_ID });
 const foreign = makeSchedule({ id: FOREIGN_ID, cinemaId: FOREIGN_CINEMA_ID });
 
 const showtimeMap = (overrides: FetchMap = {}): FetchMap => ({
-  [`/api/v1/showtimes/${SHOWTIME_ID}`]: () => jsonResponse({ success: true, data: published }),
-  [`/api/v1/showtimes/${SECOND_ID}`]: () => jsonResponse({ success: true, data: second }),
-  [`/api/v1/showtimes/${FOREIGN_ID}`]: () => jsonResponse({ success: true, data: foreign }),
+  [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
+    jsonResponse({ success: true, data: published }),
+  [`/api/v1/admin/showtimes/${SECOND_ID}`]: () => jsonResponse({ success: true, data: second }),
+  [`/api/v1/admin/showtimes/${FOREIGN_ID}`]: () => jsonResponse({ success: true, data: foreign }),
   ...overrides,
 });
 
@@ -181,7 +182,7 @@ describe('AttendancePage', () => {
       'fetch',
       stubFetch(
         showtimeMap({
-          [`/api/v1/showtimes/${SHOWTIME_ID}`]: () =>
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
             jsonResponse({ success: true, data: cancelled }),
         }),
       ),
@@ -210,7 +211,7 @@ describe('AttendancePage', () => {
       'fetch',
       stubFetch(
         showtimeMap({
-          [`/api/v1/showtimes/${emptyId}`]: () =>
+          [`/api/v1/admin/showtimes/${emptyId}`]: () =>
             jsonResponse({ success: true, data: makeSchedule({ id: emptyId }) }),
         }),
       ),
@@ -240,5 +241,119 @@ describe('AttendancePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     const tickets = attendanceTickets(SHOWTIME_ID);
     expect(await screen.findByText(tickets[0].seatLabel)).toBeInTheDocument();
+  });
+
+  it('disables Refresh while the showtime scope is still loading', async () => {
+    let resolveShowtime!: (response: Response) => void;
+    const pendingShowtime = new Promise<Response>((resolve) => {
+      resolveShowtime = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith(`/api/v1/admin/showtimes/${SHOWTIME_ID}`)) return pendingShowtime;
+        return Promise.resolve(jsonResponse({ success: false, code: 'NOT_FOUND' }, 404));
+      }),
+    );
+
+    renderAttendance(pathFor(SHOWTIME_ID));
+
+    const refreshButton = screen.getByRole('button', { name: 'Refresh' });
+    expect(refreshButton).toBeDisabled();
+    fireEvent.click(refreshButton);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveShowtime(jsonResponse({ success: true, data: published }));
+    });
+    await waitFor(() => expect(refreshButton).not.toBeDisabled());
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it('preserves status changes made within the search debounce window', async () => {
+    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
+    const router = renderAttendance(pathFor(SHOWTIME_ID));
+
+    const input = await screen.findByLabelText('Search seat or guest');
+    fireEvent.change(input, { target: { value: 'H7' } });
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status filter' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('option', { name: 'Checked in' }));
+
+    await waitFor(() => expect(router.state.location.search).toContain('status=checked_in'));
+    await waitFor(
+      () => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('q')).toBe('H7');
+        expect(params.get('status')).toBe('checked_in');
+      },
+      { timeout: 1000 },
+    );
+  });
+
+  it('distinguishes showtime 404 from transient server errors and allows retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        showtimeMap({
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
+            jsonResponse({ success: false, code: 'SHOWTIME.NOT_FOUND', message: 'Missing' }, 404),
+        }),
+      ),
+    );
+    const { unmount } = (() => {
+      useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+      const router = createMemoryRouter(
+        [{ path: '/staff/showtimes/:id/attendance', element: <AttendancePage /> }],
+        { initialEntries: [pathFor(SHOWTIME_ID)] },
+      );
+      return render(
+        <QueryClientProvider client={createTestQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    })();
+    expect(await screen.findByText('Showtime not available')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    unmount();
+
+    let attempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        showtimeMap({
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () => {
+            attempts += 1;
+            if (attempts === 1) {
+              return jsonResponse(
+                { success: false, code: 'INTERNAL', message: 'Server error' },
+                500,
+              );
+            }
+            return jsonResponse({ success: true, data: published });
+          },
+        }),
+      ),
+    );
+    renderAttendance(pathFor(SHOWTIME_ID));
+
+    expect(await screen.findByText('Could not load showtime')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Stellar Odyssey — Hall 1/)).toBeInTheDocument();
+  });
+
+  it('preserves showtimesPage separately from attendance page in the back link', async () => {
+    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
+    renderAttendance(`${pathFor(SHOWTIME_ID)}?showtimesPage=2&page=3`);
+
+    const backLink = await screen.findByRole('link', { name: 'Attendance' });
+    await waitFor(() =>
+      expect(backLink).toHaveAttribute(
+        'href',
+        `/staff/showtimes?date=${published.showDate}&page=2`,
+      ),
+    );
   });
 });

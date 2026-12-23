@@ -1,3 +1,10 @@
+import { MeOrdersController } from './http/me-orders.controller';
+import { meOrdersRoutes } from './http/me-orders.routes';
+import { BookingHistoryService } from './services/booking-history.service';
+import { PaymentEventsService } from './services/payment-events.service';
+import { paymentEventsRoutes } from './http/payment-events.routes';
+import { OrderTicketsService } from './services/order-tickets.service';
+import type { OrderTickets, OrderTicketDelivery } from './services/orders.ports';
 import type { RouteGroup } from '@/common/http';
 import type { OrderSeatClaims } from '@/modules/cinemas';
 import type { ShowtimeBookings } from '@/modules/showtimes';
@@ -7,6 +14,7 @@ import { OrdersController } from './http/orders.controller';
 import { ordersRoutes } from './http/orders.routes';
 import { OrderClaimsReader } from './model/order-claims.reader';
 import { OrderSeatClaimsReader } from './model/order-seat-claims.reader';
+import { TicketHoldersReader } from './model/ticket-holders.reader';
 import { OrdersRepository } from './model/orders.repository';
 import { CheckoutService } from './services/checkout.service';
 import { CreateOrderService } from './services/create-order.service';
@@ -22,16 +30,23 @@ import type { OrderCatalog, OrderPayments } from './services/orders.ports';
 export type OrdersModuleDeps = {
   catalog: OrderCatalog;
   payments: OrderPayments;
+  tickets: OrderTickets;
+  delivery: OrderTicketDelivery;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
 };
 
-export type OrdersModule = { routes: RouteGroup[]; expiration: OrderExpirationService };
+export type OrdersModule = {
+  routes: RouteGroup[];
+  expiration: OrderExpirationService;
+  ticketReader: OrderTicketsService;
+};
 
 export type OrdersModuleFactory = {
   bookings: ShowtimeBookings;
   seatClaims: OrderSeatClaims;
+  ticketHolders: TicketHoldersReader;
   wire(deps: OrdersModuleDeps): OrdersModule;
 };
 
@@ -40,9 +55,12 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
   return {
     bookings: new OrderClaimsReader(),
     seatClaims: new OrderSeatClaimsReader(),
+    ticketHolders: new TicketHoldersReader(),
     wire({
       catalog,
       payments,
+      tickets,
+      delivery,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -50,15 +68,25 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       const selection = new OrderSelectionService(catalog, orders);
       const create = new CreateOrderService(db, orders, selection);
       const payment = new OrderPaymentService(db, orders, selection, payments);
+      const ticketReader = new OrderTicketsService(orders, tickets);
+      const events = new PaymentEventsService(db, orders, catalog.screenings, tickets, delivery);
       const controller = new OrdersController(
         create,
-        new CheckoutService(db, orders),
+        new CheckoutService(db, orders, ticketReader),
         new EditOrderService(db, orders, selection, catalog.screenings),
         payment,
       );
       return {
         expiration: new OrderExpirationService(db, orders, screenings),
-        routes: [ordersRoutes(controller, allowedOrigins, rateLimitStore)],
+        ticketReader,
+        routes: [
+          ordersRoutes(controller, allowedOrigins, rateLimitStore),
+          paymentEventsRoutes(events),
+          meOrdersRoutes(
+            new MeOrdersController(new BookingHistoryService(db, orders, ticketReader)),
+            rateLimitStore,
+          ),
+        ],
       };
     },
   };

@@ -1,0 +1,13 @@
+import { BarChart3Icon } from 'lucide-react';
+import type { AdminModule } from '@/features/admin/admin-module';
+
+export const reportsModule: AdminModule = {
+  path: 'reports',
+  label: 'Reports',
+  description: 'Revenue, tickets and occupancy.',
+  icon: BarChart3Icon,
+  permission: 'showtimes:read',
+  // Provisional until #214 publishes order/report permissions.
+  roles: ['manager', 'admin'],
+  lazy: () => import('@/features/reports/reports-page').then((m) => ({ Component: m.ReportsPage })),
+};

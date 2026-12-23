@@ -19,9 +19,15 @@ export function useWorkingCinema() {
   const cinemas = cinemasQuery.data ?? [];
 
   const select = (cinemaId: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('cinemaId', cinemaId);
-    setSearchParams(next, { replace: true });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('cinemaId', cinemaId);
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
   };
 
   const working: WorkingCinema =

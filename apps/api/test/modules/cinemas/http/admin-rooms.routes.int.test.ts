@@ -25,7 +25,7 @@ async function auditActions(targetId: string) {
   return rows.map((row) => row.action);
 }
 
-describe('/api/v1/rooms/:id with Postgres', () => {
+describe('/api/v1/admin/rooms/:id with Postgres', () => {
   it('allows removing unused IMAX and 3D while preserving a scheduled STANDARD 2D screening', async () => {
     const { roomId, screening } = await createCatalogFixture(db);
     await db('rooms')
@@ -43,12 +43,12 @@ describe('/api/v1/rooms/:id with Postgres', () => {
       blocked_until: db.raw("now() + interval '1 day 90 minutes'"),
     });
     await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ experiences: ['STANDARD'], supports3D: false })
       .expect(200);
     await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ experiences: ['IMAX'] })
       .expect(409);
@@ -68,7 +68,7 @@ describe('/api/v1/rooms/:id with Postgres', () => {
 
     // Create draft room with uppercased code
     const createRes = await request(app)
-      .post(`/api/v1/cinemas/${cinemaA.id}/rooms`)
+      .post(`/api/v1/admin/cinemas/${cinemaA.id}/rooms`)
       .set('authorization', adminToken)
       .send({
         code: '  hall-01 ',
@@ -111,7 +111,7 @@ describe('/api/v1/rooms/:id with Postgres', () => {
     const { roomId } = await createDraftRoom();
     // Activate without published layout -> 422 ROOM.NO_PUBLISHED_LAYOUT
     const noLayoutRes = await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ status: 'active' })
       .expect(422);
@@ -119,7 +119,7 @@ describe('/api/v1/rooms/:id with Postgres', () => {
 
     await publishLayout(roomId);
     const emptyLayoutRes = await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ status: 'active' })
       .expect(422);
@@ -142,7 +142,7 @@ describe('/api/v1/rooms/:id with Postgres', () => {
       status: 'active',
     });
     const activeRes = await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ status: 'active' })
       .expect(200);
@@ -171,14 +171,14 @@ describe('/api/v1/rooms/:id with Postgres', () => {
       blocked_until: db.raw("now() + interval '1 day 90 minutes'"),
     });
     const narrowRes = await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ experiences: ['STANDARD'] })
       .expect(409);
     expect((narrowRes.body as { code: string }).code).toBe('ROOM.SCHEDULED');
 
     const deactivateRes = await request(app)
-      .patch(`/api/v1/rooms/${roomId}`)
+      .patch(`/api/v1/admin/rooms/${roomId}`)
       .set('authorization', adminToken)
       .send({ status: 'inactive' })
       .expect(409);

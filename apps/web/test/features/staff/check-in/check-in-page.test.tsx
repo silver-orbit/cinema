@@ -93,8 +93,8 @@ function renderPage({
   vi.stubGlobal(
     'fetch',
     stubFetch({
-      '/api/v1/cinemas': () => page([cinemaAdmin]),
-      '/api/v1/showtimes': () => page([makeSchedule({ status: 'published' })]),
+      '/api/v1/admin/cinemas': () => page([cinemaAdmin]),
+      '/api/v1/admin/showtimes': () => page([makeSchedule({ status: 'published' })]),
       ...fetchMap,
     }),
   );
