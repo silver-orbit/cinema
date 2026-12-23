@@ -18,7 +18,7 @@ vi.mock('@/features/showtimes-admin/cancellation-impact.fixture', () => ({
 
 const fetchImpact = vi.mocked(fetchCancellationImpact);
 
-const ST_URL = `/api/v1/showtimes/${SHOWTIME_ID}`;
+const ST_URL = `/api/v1/admin/showtimes/${SHOWTIME_ID}`;
 const showtime = makeSchedule({ status: 'published', phase: 'scheduled' }) as ShowtimeAdmin;
 
 const ZERO: CancellationImpact = {
