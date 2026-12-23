@@ -22,7 +22,7 @@ export class HistoryRepository {
         'amount',
         'status',
         'provider',
-        this.db.raw('right(provider_ref,6) as "providerRefSuffix"'),
+        this.db.raw(`right(nullif(btrim(provider_ref), ''), 6) as "providerRefSuffix"`),
         'created_at as createdAt',
         'expires_at as expiresAt',
       );

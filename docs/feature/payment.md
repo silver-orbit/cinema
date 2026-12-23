@@ -95,7 +95,66 @@ curl -sS "$url/result" -H "Authorization: Bearer $SERVICE_JWT" \
 curl -sS "$url"
 ```
 
-Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Mock lưu kết quả và sự kiện cùng transaction. Khi có cấu hình callback, worker gửi sang Core. Dùng đơn đã xác nhận qua Core để kiểm tra vé. Giao dịch thử với UUID đơn tự tạo sẽ nhận ACK review nếu báo thành công.
+Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Mock chỉ mount ở `development`/`test` (bị chặn trên `production`), lưu kết quả và sự kiện cùng transaction. Khi có cấu hình callback, worker gửi sang Core. Dùng đơn đã xác nhận qua Core để kiểm tra vé. Giao dịch thử với UUID đơn tự tạo sẽ nhận ACK review nếu báo thành công.
+
+### Chạy xuyên Payment → Core giả
+
+Đặt cùng `PAYMENT_CALLBACK_KEY`, `PAYMENT_CALLBACK_SECRET` và `CORE_URL=http://localhost:3999/api/v1` trong `apps/payment/.env` (với `JOBS_ENABLED=true`). Có thể bật nhanh một Core giả bằng Node để quan sát `eventId` giữ nguyên và HMAC ký lại mỗi lần retry khi mất ACK:
+
+```bash
+node -e '
+  const http = require("node:http");
+  let count = 0;
+  http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => body += c);
+    req.on("end", () => {
+      count++;
+      console.log("Attempt", count, req.headers["x-event-id"], req.headers["x-timestamp"], body);
+      if (count === 1) return req.socket.destroy(); // Giả lập mất ACK sau khi nhận
+      const { eventId } = JSON.parse(body);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        success: true, message: "OK",
+        data: { eventId, outcome: "applied", duplicate: true },
+        timestamp: new Date().toISOString()
+      }));
+    });
+  }).listen(3999, "127.0.0.1", () => console.log("Fake Core listening on 3999"));
+'
+```
+
+Lần 1 mất ACK -> worker giữ nguyên `eventId` và raw JSON body, ký lại `x-signature` theo `x-timestamp` mới khi retry; Core giả nhận lần 2 trả `duplicate: true` và Payment đánh dấu `relay_status=relayed` (`relay_outcome=applied`), không sinh giao dịch thứ hai.
+
+### Tra lịch sử và danh sách cần đối soát
+
+Core dùng token Ed25519 có `aud=payment` và `scope=payments:read` (không dùng token `payments:create`, không để Web gọi thẳng Payment). Các response chỉ trả projection an toàn, không có `payload` gốc, `checkoutUrl`, chữ ký hay thông tin ngân hàng:
+
+```bash
+READ_JWT=$(cd apps/api && node_modules/.bin/tsx --env-file=.env --eval '
+  const {createServiceTokenSigner,importServicePrivateKey}=require("@repo/backend");
+  const sign=createServiceTokenSigner("api",importServicePrivateKey(process.env.SERVICE_PRIVATE_KEY));
+  sign("payment","payments:read").then(value=>process.stdout.write(value));
+')
+
+# Lịch sử các lần thử theo đơn
+curl -sS "http://localhost:3001/api/v1/internal/payments?orderId=$order_id&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+
+# Sự kiện chưa khớp đơn, sai tiền hoặc quá hạn (reconciliationStatus=needs_reconciliation)
+curl -sS "http://localhost:3001/api/v1/internal/payment-events?reconciliationStatus=needs_reconciliation&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+
+# Sự kiện thiếu dữ liệu hoặc nhận thiếu tiền (missing_data / partial_payment)
+curl -sS "http://localhost:3001/api/v1/internal/payment-events?reconciliationStatus=missing_data&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+curl -sS "http://localhost:3001/api/v1/internal/payment-events?reconciliationStatus=partial_payment&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+
+# Callback hỏng hoặc hết lượt retry (relayStatus=failed; reconciliationStatus vẫn là verified và reconciliationReason là null vì lý do lỗi nằm ở bảng reconciliations)
+curl -sS "http://localhost:3001/api/v1/internal/payment-events?relayStatus=failed&page=1&limit=20" \
+  -H "Authorization: Bearer $READ_JWT"
+```
 
 Với PayOS, cấu hình `PAYMENT_PROVIDER=payos`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_RETURN_URL` và `PAYOS_CANCEL_URL`. Xem [fixture PayOS](../../apps/payment/test/fixtures). Luôn đối soát đúng provider đã lưu. Nếu provider chưa được cấu hình, giữ nguyên giao dịch và trả 503. Không ghi credential, chữ ký hoặc payload thanh toán vào log.
 
