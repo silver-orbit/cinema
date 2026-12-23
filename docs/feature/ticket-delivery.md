@@ -72,7 +72,7 @@ Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callba
 | `POST /orders/lookup` (#224) | email, bookingCode? | 202 phản hồi chung kể cả không có đơn. Gửi lại OTP dùng cùng route |
 | `POST /orders/lookup/verify` (#224) | email, code | 200 với thời điểm hết quyền và Set-Cookie riêng. OTP sai hoặc hết hạn cùng trả 422 |
 | `GET /orders/lookup/results` và `GET /orders/lookup/results/:id` (#224) | Cookie tra cứu | 200 danh sách bookingSummarySchema hoặc chi tiết bookingDetailSchema |
-| `GET /me/orders` và `GET /me/orders/:id` (#225) | Access token customer | 200 danh sách hoặc chi tiết theo userId. Không ghép guest theo email |
+| `GET /me/orders` và `GET /me/orders/:id` đã có (#225) | Access token customer, phiên chưa logout hoặc thu hồi | 200 danh sách bookingSummarySchema mới nhất trước, không có vé và QR, hoặc chi tiết bookingDetailSchema theo userId. Không ghép guest theo email. Đơn người khác, đơn guest và ID lạ cùng trả 404. Có đủ vé thì availableActions gồm view_tickets và resend_tickets |
 | `POST /orders/:id/tickets/resend` (#254) | Customer đúng chủ hoặc guest đã xác minh email, Idempotency-Key UUID. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi |
 
 - **Checkout.** QR thanh toán có format vietqr/url, data và thông tin chuyển khoản tùy cổng. Chỉ dùng đến hạn sớm nhất của link. Không suy trạng thái tiền từ URL quay về. Chưa có bộ vé thì ticketsIssuedAt null, tickets rỗng. Dùng availableActions để hiển thị view_tickets và resend_tickets khi được phép.

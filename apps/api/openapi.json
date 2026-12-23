@@ -4954,6 +4954,430 @@
           "timestamp"
         ]
       },
+      "BookingSummaryPage": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "bookingCode": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "pending_payment",
+                    "paid",
+                    "expired",
+                    "cancelled"
+                  ]
+                },
+                "totalAmount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "screening": {
+                  "type": "object",
+                  "properties": {
+                    "showtimeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "cinemaName": {
+                      "type": "string"
+                    },
+                    "roomName": {
+                      "type": "string"
+                    },
+                    "movieTitle": {
+                      "type": "string"
+                    },
+                    "startAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "showtimeId",
+                    "cinemaName",
+                    "roomName",
+                    "movieTitle",
+                    "startAt"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "VND"
+                  ]
+                }
+              },
+              "required": [
+                "orderId",
+                "bookingCode",
+                "version",
+                "status",
+                "totalAmount",
+                "expiresAt",
+                "screening",
+                "createdAt",
+                "currency"
+              ]
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp"
+        ]
+      },
+      "BookingDetailResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bookingCode": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "pending_payment",
+                  "paid",
+                  "expired",
+                  "cancelled"
+                ]
+              },
+              "totalAmount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "screening": {
+                "type": "object",
+                "properties": {
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "cinemaName": {
+                    "type": "string"
+                  },
+                  "roomName": {
+                    "type": "string"
+                  },
+                  "movieTitle": {
+                    "type": "string"
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "showtimeId",
+                  "cinemaName",
+                  "roomName",
+                  "movieTitle",
+                  "startAt"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "VND"
+                ]
+              },
+              "ticketsIssuedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "availableActions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "view_tickets",
+                    "resend_tickets"
+                  ]
+                }
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "unitAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "lineAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "seat"
+                          ]
+                        },
+                        "seatId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "number",
+                          "enum": [
+                            1
+                          ]
+                        },
+                        "seatTypeCode": {
+                          "type": "string"
+                        },
+                        "maxOccupancy": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 4
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "unitAmount",
+                        "lineAmount",
+                        "kind",
+                        "seatId",
+                        "quantity",
+                        "seatTypeCode",
+                        "maxOccupancy"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "unitAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "lineAmount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "concession"
+                          ]
+                        },
+                        "concessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "unitAmount",
+                        "lineAmount",
+                        "kind",
+                        "concessionId",
+                        "quantity"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "paymentExpiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "paidAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "tickets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ticketId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "seatLabel": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "seatTypeCode": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "maxOccupancy": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "issued",
+                        "checked_in",
+                        "cancelled"
+                      ]
+                    },
+                    "ticketCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                    },
+                    "qrPayload": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                    },
+                    "issuedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "ticketId",
+                    "seatLabel",
+                    "seatTypeCode",
+                    "maxOccupancy",
+                    "status",
+                    "ticketCode",
+                    "qrPayload",
+                    "issuedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 8
+              }
+            },
+            "required": [
+              "orderId",
+              "bookingCode",
+              "version",
+              "status",
+              "totalAmount",
+              "expiresAt",
+              "screening",
+              "createdAt",
+              "currency",
+              "ticketsIssuedAt",
+              "availableActions",
+              "items",
+              "paymentExpiresAt",
+              "paidAt",
+              "tickets"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
       "PriceListPage": {
         "type": "object",
         "properties": {
@@ -15588,6 +16012,184 @@
           },
           "413": {
             "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/orders": {
+      "get": {
+        "operationId": "listMyOrders",
+        "summary": "List my orders, newest first",
+        "description": "Requires a live customer session: a signed-out or revoked session returns 401. Only orders placed while signed in are listed; guest orders with the same email are never merged. Sorted by createdAt then orderId, both descending, so pages stay stable. A pending or pending_payment order past expiresAt reads as expired before cleanup runs. The list never contains tickets, QR codes or contact details. Always sent with Cache-Control: no-store. Reads only.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSummaryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/orders/{id}": {
+      "get": {
+        "operationId": "getMyOrder",
+        "summary": "Read one of my orders with its lines, payment state and tickets",
+        "description": "Requires a live customer session. Another account’s order, a guest order and an unknown id all return the same 404 ORDER.NOT_FOUND. Ticket codes and QR payloads are only returned once the order is paid and every seat has its ticket; availableActions then lists view_tickets and resend_tickets. The response timestamp is the database time used to evaluate status. Always sent with Cache-Control: no-store. Reads only.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

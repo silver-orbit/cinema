@@ -165,6 +165,8 @@ describe('app', () => {
       '/me',
       '/me/email',
       '/me/email/confirm',
+      '/me/orders',
+      '/me/orders/{id}',
       '/me/sessions',
       '/me/sessions/{id}',
       '/orders',

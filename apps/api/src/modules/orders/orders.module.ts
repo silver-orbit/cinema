@@ -1,3 +1,6 @@
+import { BookingHistoryController } from './http/booking-history.controller';
+import { bookingHistoryRoutes } from './http/booking-history.routes';
+import { BookingHistoryService } from './services/booking-history.service';
 import { PaymentEventsService } from './services/payment-events.service';
 import { paymentEventsRoutes } from './http/payment-events.routes';
 import { OrderTicketsService } from './services/order-tickets.service';
@@ -76,6 +79,10 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         routes: [
           ordersRoutes(controller, allowedOrigins, rateLimitStore),
           paymentEventsRoutes(events),
+          bookingHistoryRoutes(
+            new BookingHistoryController(new BookingHistoryService(db, orders, ticketReader)),
+            rateLimitStore,
+          ),
         ],
       };
     },
