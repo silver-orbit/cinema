@@ -106,7 +106,10 @@ export function composeApi({
   });
   const delivery = createDeliveryModule(db);
   const ordersModule = orders.wire({
-    tickets: createTicketsModule(),
+    tickets: createTicketsModule({
+      holders: orders.ticketHolders,
+      screenings: showtimes.screenings,
+    }).issuance,
     delivery: delivery.requests,
     catalog: {
       screenings: showtimes.screenings,

@@ -96,3 +96,19 @@ Ví dụ lỗi khi đọc đơn người khác
 | booking-lookup-otp | code, expiresInMinutes. Không cần tài khoản |
 
 Core chỉ gửi tới email snapshot. Cùng thao tác dùng lại khóa, khi trùng khóa phải đối chiếu đúng đơn và loại yêu cầu. Khách chủ động gửi lại dùng khóa mới, cùng mã vé hợp lệ. Mất phản hồi hoặc restart thì Core thử lại tới khi nhận 202 và data.id, hoặc lưu failed khi hết lượt. Từ lúc tiếp nhận, [Notification](notification.md) xử lý retry SMTP. 202 không bảo đảm thư đã đến hộp thư.
+
+## 5. Phát và kiểm mã vé (#222)
+
+[TicketsService](../../apps/api/src/modules/tickets/services/tickets.service.ts) phát vé, [TicketVerificationService](../../apps/api/src/modules/tickets/services/ticket-verification.service.ts) soát vé. Cả hai chỉ đọc bảng `tickets`. Trạng thái đơn và ghế lấy qua port `TicketHolders` do Orders cài, rạp của suất lấy qua `TicketScreenings` do Showtimes cài.
+
+- **Phát.** `issueForOrder` nhận 1–8 ghế không trùng. Chỉ phát khi đơn đã paid, không ghế nào đã nhả và danh sách ghế khớp đủ các dòng ghế của đơn, sai thì ném lỗi trước khi ghi. Sinh mã bằng `crypto.randomInt`, chèn một lần bỏ qua trùng rồi đọc lại trong cùng transaction. Gọi lại hoặc chạy song song trả đúng mã đã lưu. Thiếu ghế nào thì ném lỗi để #253 rollback cả đơn.
+- **Hiển thị.** Lưu 16 ký tự liền. Khi in hoặc gửi email có thể chia nhóm 4, ví dụ `ABCD-EFGH-2345-6789`. Ô nhập và máy quét nhận cả hai dạng.
+- **Kiểm.** `verify` chỉ đọc, không đánh dấu đã dùng. Thứ tự: sai định dạng → mã đặt chỗ hoặc mã đơn thay vì mã vé → không tìm thấy → khác rạp của nhân viên → đơn không còn paid hoặc ghế đã nhả → khác suất đang soát → hợp lệ. Khác rạp chỉ trả kết quả, không lộ thông tin vé. Admin toàn chuỗi dùng cinemaId null.
+
+| Kết quả | Trả thêm |
+|---|---|
+| invalid_format, not_found, wrong_cinema | Không |
+| not_a_ticket | kind là booking hoặc order |
+| cancelled, wrong_showtime, valid | ticket gồm ticketId, orderId, showtimeId, seatLabel, seatTypeCode, maxOccupancy, status, issuedAt |
+
+Bảng `tickets` chưa có cột soát vé nên trạng thái `checked_in` và kết quả "đã dùng" để cho màn soát vé #228.

@@ -14,6 +14,7 @@ import { OrdersController } from './http/orders.controller';
 import { ordersRoutes } from './http/orders.routes';
 import { OrderClaimsReader } from './model/order-claims.reader';
 import { OrderSeatClaimsReader } from './model/order-seat-claims.reader';
+import { TicketHoldersReader } from './model/ticket-holders.reader';
 import { OrdersRepository } from './model/orders.repository';
 import { CheckoutService } from './services/checkout.service';
 import { CreateOrderService } from './services/create-order.service';
@@ -45,6 +46,7 @@ export type OrdersModule = {
 export type OrdersModuleFactory = {
   bookings: ShowtimeBookings;
   seatClaims: OrderSeatClaims;
+  ticketHolders: TicketHoldersReader;
   wire(deps: OrdersModuleDeps): OrdersModule;
 };
 
@@ -53,6 +55,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
   return {
     bookings: new OrderClaimsReader(),
     seatClaims: new OrderSeatClaimsReader(),
+    ticketHolders: new TicketHoldersReader(),
     wire({
       catalog,
       payments,
