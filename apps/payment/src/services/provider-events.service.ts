@@ -87,16 +87,24 @@ export class ProviderEventsService {
       const now = await ctx.payments.now();
       if (payment.status !== 'pending' || now >= payment.providerExpiresAt)
         throw new ConflictException({ message: 'Mock payment has expired or already settled' });
+      const amount = status === 'succeeded' ? payment.amount : 0;
       const event = normalizeProviderEventInput({
         provider: 'mock',
         providerEventId: 'mock:' + id,
         reference: payment.providerOrderCode,
-        providerRef: id,
-        transactionRef: id,
-        amount: status === 'succeeded' ? payment.amount : 0,
+        providerRef: payment.providerRef ?? id,
+        transactionRef: status === 'succeeded' ? id : null,
+        amount,
         currency: 'VND',
         state: status === 'succeeded' ? 'paid' : 'failed',
         occurredAt: now,
+        payload: {
+          source: 'mock',
+          paymentId: id,
+          status,
+          amount,
+          occurredAt: now.toISOString(),
+        },
       });
       const result = await this.persist(ctx, event, now);
       if (result.payment?.status !== status)

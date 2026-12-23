@@ -78,6 +78,17 @@ it.each(['succeeded', 'failed'])(
     const next = await checkout(body);
     if (status === 'failed') expect(next.body.data.paymentId).not.toBe(paymentId);
     else expect(next.body.data).toMatchObject({ paymentId, status });
+    const events = await db('provider_events').where({ payment_id: paymentId }).select();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      provider: 'mock',
+      provider_event_id: `mock:${paymentId}`,
+      amount: status === 'succeeded' ? body.amount : 0,
+      transaction_ref: status === 'succeeded' ? paymentId : null,
+      next_payment_status: status,
+      reconciliation_status: 'verified',
+      relay_status: 'pending',
+    });
   },
 );
 it('keeps both deadlines across failed attempts, even with older or conflicting clients', async () => {

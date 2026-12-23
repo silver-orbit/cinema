@@ -42,6 +42,7 @@ export function createApp({ env, logger, endpoints, webhooks = [] }: AppDeps) {
   mountEndpoints(app, endpoints, {
     audience: SERVICE_NAME,
     trustedKeys: { api: importServicePublicKey(env.API_SERVICE_PUBLIC_KEY) },
+    nodeEnv: env.NODE_ENV,
   });
 
   app.use(notFoundHandler);

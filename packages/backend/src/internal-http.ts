@@ -5,6 +5,7 @@ import {
   type ServiceScope,
   type ServiceTokenOptions,
 } from './http/service-token';
+import type { NodeEnv } from './node-env';
 
 export const API_PREFIX = '/api/v1';
 
@@ -25,12 +26,15 @@ export type InternalRoute = {
 
 export type Endpoint = { route: InternalRoute; handler: RequestHandler };
 
-export function mountEndpoints(
-  app: Express,
-  endpoints: Endpoint[],
-  auth: Omit<ServiceTokenOptions, 'scope'>,
-) {
+export type MountEndpointsOptions = Omit<ServiceTokenOptions, 'scope'> & {
+  nodeEnv?: NodeEnv;
+};
+
+export function mountEndpoints(app: Express, endpoints: Endpoint[], auth: MountEndpointsOptions) {
   for (const { route, handler } of endpoints) {
+    if (route.developmentOnly && auth.nodeEnv === 'production') {
+      continue;
+    }
     const guards = route.scope ? [requireServiceToken({ ...auth, scope: route.scope })] : [];
     app[route.method](API_PREFIX + route.path, ...guards, handler);
   }
