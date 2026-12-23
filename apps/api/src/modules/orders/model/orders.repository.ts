@@ -199,6 +199,28 @@ export class OrdersRepository<T extends Db = Db> {
     return readOwned(this.db, id, owner);
   }
 
+  /** Newest first; `id` breaks ties so pages never repeat or skip an order. */
+  async listForUser(
+    this: OrdersRepository<Knex.Transaction>,
+    userId: string,
+    page: { limit: number; offset: number },
+  ) {
+    const mine = this.db('orders').where({ user_id: userId });
+    const [rows, total] = await Promise.all([
+      mine
+        .clone()
+        .orderBy([
+          { column: 'created_at', order: 'desc' },
+          { column: 'id', order: 'desc' },
+        ])
+        .limit(page.limit)
+        .offset(page.offset)
+        .select<Order[]>(columns),
+      mine.clone().count<{ count: string }>({ count: '*' }).first(),
+    ]);
+    return { rows, total: Number(total?.count ?? 0) };
+  }
+
   /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
   async lockOwnedDetail(
     this: OrdersRepository<Knex.Transaction>,
