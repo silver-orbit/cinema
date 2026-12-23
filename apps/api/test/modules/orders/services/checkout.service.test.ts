@@ -81,7 +81,11 @@ function service(order: OrderDetail | undefined, now: Date) {
     checkout: new CheckoutService(
       db,
       orders,
-      new OrderTicketsService(orders, { forOrder: async () => [], issueForOrder: async () => [] }),
+      new OrderTicketsService(orders, {
+        forOrder: async () => [],
+        forOrders: async () => new Map(),
+        issueForOrder: async () => [],
+      }),
     ),
     findOwned,
     transaction,
