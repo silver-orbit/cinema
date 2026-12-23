@@ -1,13 +1,14 @@
 import { historyEndpoints } from './http/history.routes';
 import { HistoryRepository } from './model/history.repository';
 import { RelayRepository } from './model/relay.repository';
+import { CoreCallbackSender } from './services/callback.sender';
 import { RecoveryService } from './services/recovery.service';
 import { RelayService } from './services/relay.service';
 import type { JobDefinition } from '@repo/backend/jobs';
 import type { Db } from '@repo/backend/database';
 import type { Endpoint } from '@repo/backend/internal-http';
 import type { Logger } from 'pino';
-import type { Env } from './config';
+import { resolveCallbackConfig, type Env } from './config';
 import { PaymentsController } from './http/payments.controller';
 import { paymentsEndpoint } from './http/payments.routes';
 import { WebhooksController } from './http/webhooks.controller';
@@ -23,6 +24,7 @@ export type AppModule = {
   endpoints: Endpoint[];
   webhooks: WebhookRoute[];
   eventsService: ProviderEventsService;
+  relay: RelayService | null;
   jobs: JobDefinition[];
 };
 export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
@@ -37,13 +39,25 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
       : null;
   if (recovery)
     jobs.push({ name: 'recover-payments', intervalMs: 3000, run: () => recovery.runBatch() });
-  if (env.PAYMENT_CALLBACK_KEY && env.PAYMENT_CALLBACK_SECRET) {
-    const relay = new RelayService(
-      new RelayRepository(db),
-      env.CORE_URL.replace(/\/$/, '') + '/internal/payment-events',
-      { apiKey: env.PAYMENT_CALLBACK_KEY, secret: env.PAYMENT_CALLBACK_SECRET },
-    );
-    jobs.push({ name: 'relay-payments', intervalMs: 1000, run: () => relay.runBatch() });
+
+  const callbackConfig = resolveCallbackConfig(env);
+  const relay = callbackConfig
+    ? new RelayService(
+        new RelayRepository(db, callbackConfig.leaseSeconds),
+        new CoreCallbackSender(callbackConfig, logger),
+        logger,
+        {
+          concurrency: callbackConfig.workerConcurrency,
+          maxClaimsPerWorker: callbackConfig.maxClaimsPerWorker,
+        },
+      )
+    : null;
+  if (relay && callbackConfig) {
+    jobs.push({
+      name: 'relay-payments',
+      intervalMs: callbackConfig.intervalMs,
+      run: () => relay.runBatch(),
+    });
   }
   const service = new PaymentsService(repository, recovery ?? gateway, logger);
   const webhooks = webhookVerifier
@@ -52,6 +66,7 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
 
   return {
     jobs,
+    relay,
     endpoints: [
       paymentsEndpoint(new PaymentsController(service)),
       ...historyEndpoints(new HistoryRepository(db)),
