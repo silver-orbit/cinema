@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
-import { WorkingCinemaEmpty, WorkingCinemaSelect } from '@/features/staff/working-cinema';
+import { NoCinemaAssigned, WorkingCinemaSelect } from '@/features/staff/working-cinema';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatTime } from '@/lib/format';
 
@@ -153,7 +153,7 @@ export function CounterPage({
         <h1 className="text-2xl font-semibold">Counter</h1>
         <WorkingCinemaSelect />
         {working.mode === 'missing' ? (
-          <WorkingCinemaEmpty />
+          <NoCinemaAssigned />
         ) : (
           <p className="text-sm text-muted-foreground">
             Select a working cinema to look up an order.
