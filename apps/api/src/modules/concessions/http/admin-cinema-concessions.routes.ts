@@ -16,7 +16,7 @@ const offeringParams = z.object({
 });
 
 export function adminCinemaConcessionsRoutes(controller: AdminCinemaConcessionsController) {
-  return defineRoutes('/cinemas', 'Concessions', [
+  return defineRoutes('/admin/cinemas', 'Concessions', [
     route({
       method: 'get',
       path: '/:id/concessions',

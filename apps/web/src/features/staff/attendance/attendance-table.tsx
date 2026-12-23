@@ -1,5 +1,8 @@
 import type { ColumnDef } from '@tanstack/react-table';
-import type { AttendanceItem } from '@/features/staff/attendance/attendance.fixture';
+import {
+  ATTENDANCE_PAGE_SIZE,
+  type AttendanceItem,
+} from '@/features/staff/attendance/attendance.fixture';
 import { DataTable } from '@/components/data-table/data-table';
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/format';
@@ -98,9 +101,9 @@ export function AttendanceTable({
       error={error}
       onRetry={onRetry}
       emptyMessage={emptyMessage}
-      pageSize={10}
+      pageSize={ATTENDANCE_PAGE_SIZE}
       rowCount={total}
-      pagination={{ pageIndex, pageSize: 10 }}
+      pagination={{ pageIndex, pageSize: ATTENDANCE_PAGE_SIZE }}
       onPaginationChange={(p) => onPageChange(p.pageIndex)}
     />
   );

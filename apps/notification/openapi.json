@@ -81,7 +81,7 @@
     "parameters": {}
   },
   "paths": {
-    "/emails": {
+    "/internal/emails": {
       "post": {
         "operationId": "sendEmail",
         "summary": "Accept a templated email for delivery",
@@ -248,6 +248,145 @@
                           "code",
                           "expiresInMinutes"
                         ]
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "booking-lookup-otp"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "pattern": "^\\d{6}$"
+                          },
+                          "expiresInMinutes": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 10
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "expiresInMinutes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "booking-ticket"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "bookingCode": {
+                            "type": "string",
+                            "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
+                          },
+                          "screening": {
+                            "type": "object",
+                            "properties": {
+                              "movieTitle": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "cinemaName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "roomName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "movieTitle",
+                              "cinemaName",
+                              "roomName",
+                              "startsAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "tickets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "seatLabel": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ticketCode": {
+                                  "type": "string",
+                                  "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                                },
+                                "qrPayload": {
+                                  "type": "string",
+                                  "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$"
+                                }
+                              },
+                              "required": [
+                                "seatLabel",
+                                "ticketCode"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "minItems": 1,
+                            "maxItems": 8
+                          }
+                        },
+                        "required": [
+                          "bookingCode",
+                          "screening",
+                          "tickets"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [

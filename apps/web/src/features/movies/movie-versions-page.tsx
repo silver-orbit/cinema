@@ -364,7 +364,7 @@ export function MovieVersionsPage() {
           </Button>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-tight">
-              {movie ? `Versions — ${movie.title}` : 'Movie versions'}
+              {movie ? `Versions · ${movie.title}` : 'Movie versions'}
             </h1>
             {movie && <MovieStatusBadge status={movie.status} />}
           </div>

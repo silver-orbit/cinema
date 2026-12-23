@@ -1,5 +1,7 @@
 import { useGetShowtime } from '@/api/generated/endpoints/showtimes/showtimes';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError } from '@/api/client';
+import { getErrorMessage } from '@/api/errors';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { RotateCwIcon, TriangleAlertIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -59,25 +61,41 @@ export function AttendancePage() {
     setSearchInput(searchParamsRef.current.get('q') ?? '');
   }, [id]);
 
-  const updateParams = (patch: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined || value === '') next.delete(key);
-      else next.set(key, value);
-    }
-    if (!('page' in patch)) next.delete('page');
-    setSearchParams(next, { replace: true });
-  };
+  const updateParams = useCallback(
+    (patch: Record<string, string | undefined>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(patch)) {
+            if (value === undefined || value === '') next.delete(key);
+            else next.set(key, value);
+          }
+          if (!('page' in patch)) next.delete('page');
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
       const trimmed = searchInput.trim();
-      if (trimmed === (searchParamsRef.current.get('q') ?? '')) return;
-      updateParams({ q: trimmed || undefined });
+      setSearchParams(
+        (prev) => {
+          if (trimmed === (prev.get('q') ?? '')) return prev;
+          const next = new URLSearchParams(prev);
+          if (trimmed === '') next.delete('q');
+          else next.set('q', trimmed);
+          next.delete('page');
+          return next;
+        },
+        { replace: true },
+      );
     }, 300);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchInput, id]);
+  }, [searchInput, id, setSearchParams]);
 
   const showtimeQuery = useGetShowtime(id);
   const showtime = showtimeQuery.data?.data;
@@ -108,7 +126,7 @@ export function AttendancePage() {
     return 'No tickets sold for this screening.';
   }, [q, status]);
 
-  // Back links keep the admin's cinema and return to the screening's business date.
+  // Back links keep the admin's cinema, list page, and return to the screening's business date.
   const backHref = useMemo(() => {
     const params = new URLSearchParams();
     if (user?.role === 'admin') {
@@ -116,6 +134,8 @@ export function AttendancePage() {
       if (cinemaId) params.set('cinemaId', cinemaId);
     }
     if (showtime?.showDate) params.set('date', showtime.showDate);
+    const showtimesPage = Math.max(1, Number(searchParams.get('showtimesPage')) || 1);
+    if (showtimesPage > 1) params.set('page', String(showtimesPage));
     const suffix = params.toString();
     return `/staff/showtimes${suffix ? `?${suffix}` : ''}`;
   }, [user, searchParams, showtime]);
@@ -124,7 +144,10 @@ export function AttendancePage() {
     return <NoCinemaAssigned />;
   }
 
-  if (showtimeQuery.isError || outOfScope) {
+  const isShowtimeNotFound =
+    showtimeQuery.error instanceof ApiError && showtimeQuery.error.status === 404;
+
+  if (isShowtimeNotFound || outOfScope) {
     return (
       <div className="max-w-lg rounded-2xl border border-border bg-card p-6">
         <h1 className="text-lg font-semibold">Showtime not available</h1>
@@ -134,6 +157,24 @@ export function AttendancePage() {
         <Button asChild variant="outline" className="mt-4">
           <Link to={backHref}>Back to showtimes</Link>
         </Button>
+      </div>
+    );
+  }
+
+  if (showtimeQuery.isError) {
+    return (
+      <div className="max-w-lg rounded-2xl border border-border bg-card p-6">
+        <h1 className="text-lg font-semibold">Could not load showtime</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{getErrorMessage(showtimeQuery.error)}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => void showtimeQuery.refetch()}>
+            <RotateCwIcon className="size-4" aria-hidden="true" />
+            Try again
+          </Button>
+          <Button asChild variant="ghost">
+            <Link to={backHref}>Back to showtimes</Link>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -198,8 +239,10 @@ export function AttendancePage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void attendanceQuery.refetch()}
-          disabled={attendanceQuery.isFetching}
+          onClick={() => {
+            if (canView) void attendanceQuery.refetch();
+          }}
+          disabled={!canView || attendanceQuery.isFetching}
         >
           <RotateCwIcon
             className={attendanceQuery.isFetching ? 'size-4 animate-spin' : 'size-4'}

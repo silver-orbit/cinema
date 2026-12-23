@@ -163,7 +163,7 @@ export function ShowtimeDetailPage() {
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Screening published — sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
+            ? `Screening published. Sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
             : 'Screening published',
         );
         invalidate();
@@ -189,6 +189,11 @@ export function ShowtimeDetailPage() {
     if (!showtime || !action) return;
     try {
       if (action === 'publish') {
+        if (!availableActions(showtime).includes('publish')) {
+          toast.error('This screening can no longer be published. Check its start time.');
+          invalidate();
+          return;
+        }
         await publishMutation.mutateAsync({ id: showtime.id });
       } else if (action === 'delete') {
         await deleteMutation.mutateAsync({ id: showtime.id });
@@ -386,7 +391,7 @@ export function ShowtimeDetailPage() {
               action === 'publish'
                 ? showtime.salesOpenAt
                   ? `Sales open at ${formatScreeningDateTime(showtime.salesOpenAt)}.`
-                  : 'No sales opening is set — the server applies its default (05:00 three days before the business date).'
+                  : 'No sales opening is set. The server applies its default (05:00 three days before the business date).'
                 : 'This cannot be undone.'
             }
             confirmLabel={action === 'publish' ? 'Publish' : 'Delete'}

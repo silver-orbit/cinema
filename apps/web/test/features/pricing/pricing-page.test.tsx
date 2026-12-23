@@ -30,12 +30,13 @@ const useSessionMock = vi.mocked(useSession);
 const listCalls = () =>
   calls.filter(
     (c) =>
-      c.method === 'GET' && new URL(c.url, 'http://localhost').pathname === '/api/v1/price-lists',
+      c.method === 'GET' &&
+      new URL(c.url, 'http://localhost').pathname === '/api/v1/admin/price-lists',
   );
 
 const defaultMap = (lists: PriceList[] = [makeList()]): FetchMap => ({
-  '/api/v1/price-lists': () => page(lists),
-  '/api/v1/cinemas': () => page([cinemaAdmin]),
+  '/api/v1/admin/price-lists': () => page(lists),
+  '/api/v1/admin/cinemas': () => page([cinemaAdmin]),
 });
 
 function renderPage(url = '/admin/pricing', user: SessionUser = adminUser) {
@@ -157,7 +158,7 @@ describe('PricingPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        '/api/v1/price-lists': () => page([makeList()], { page: 2, totalPages: 1 }),
+        '/api/v1/admin/price-lists': () => page([makeList()], { page: 2, totalPages: 1 }),
       }),
     );
     const { router } = renderPage('/admin/pricing?page=2');
@@ -183,7 +184,7 @@ describe('PricingPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        '/api/v1/price-lists': () => (failed ? err(500, 'X', 'boom') : page([makeList()])),
+        '/api/v1/admin/price-lists': () => (failed ? err(500, 'X', 'boom') : page([makeList()])),
       }),
     );
     renderPage();
@@ -198,7 +199,7 @@ describe('PricingPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        'DELETE /api/v1/price-lists': () => new Response(null, { status: 204 }),
+        [`DELETE /api/v1/admin/price-lists/${LIST_ID}`]: () => new Response(null, { status: 204 }),
       }),
     );
     renderPage();
@@ -207,7 +208,9 @@ describe('PricingPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() =>
       expect(
-        calls.some((c) => c.method === 'DELETE' && c.url.includes(`/price-lists/${LIST_ID}`)),
+        calls.some(
+          (c) => c.method === 'DELETE' && c.url === `/api/v1/admin/price-lists/${LIST_ID}`,
+        ),
       ).toBe(true),
     );
   });
@@ -217,7 +220,8 @@ describe('PricingPage', () => {
       'fetch',
       stubFetch({
         ...defaultMap(),
-        'DELETE /api/v1/price-lists': () => err(409, 'PRICE_LIST.IN_USE', 'in use'),
+        [`DELETE /api/v1/admin/price-lists/${LIST_ID}`]: () =>
+          err(409, 'PRICE_LIST.IN_USE', 'in use'),
       }),
     );
     renderPage();

@@ -1,0 +1,228 @@
+import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { FIXTURE_CINEMAS } from '@/features/orders-admin/orders.fixture';
+
+// Provisional shapes until #214 publishes the reports API contract.
+export type ReportQuery = { cinemaId?: string; movieId?: string; from: string; to: string };
+
+export type ReportSummary = {
+  revenue: number;
+  ticketsSold: number;
+  ordersPaid: number;
+  ordersCancelled: number;
+  ordersRefunded: number;
+  /** 0..1, null when the range had no seat capacity to measure. */
+  occupancyRate: number | null;
+};
+
+export type ReportDay = {
+  date: string;
+  revenue: number;
+  ticketsSold: number;
+  occupancyRate: number | null;
+};
+
+export type ReportMovie = {
+  movieId: string;
+  movieTitle: string;
+  revenue: number;
+  ticketsSold: number;
+};
+
+export type ReportResponse = {
+  /** null = the range had no screenings at all — distinct from a real zero. */
+  summary: ReportSummary | null;
+  byDay: ReportDay[];
+  byMovie: ReportMovie[];
+};
+
+export const REPORT_MOVIES = [
+  { id: 'aa000000-0000-4000-8000-000000000001', title: 'Stellar Odyssey' },
+  { id: 'aa000000-0000-4000-8000-000000000002', title: 'Midnight Circuit' },
+  { id: 'aa000000-0000-4000-8000-000000000003', title: 'Paper Lanterns' },
+  { id: 'aa000000-0000-4000-8000-000000000004', title: 'The Last Reel' },
+] as const;
+
+/** Reports cover business dates up to today and 120 days back — outside that there is no data. */
+export const REPORT_HISTORY_DAYS = 120;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const seedOf = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
+const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+type RawDay = {
+  revenue: number;
+  ticketsSold: number;
+  ordersPaid: number;
+  ordersCancelled: number;
+  ordersRefunded: number;
+  occupancyRate: number | null;
+};
+
+/** A date exists in the dataset when screenings ran that day. */
+function rawDay(date: string, today: string): RawDay | null {
+  if (date > today || date < addDays(today, -REPORT_HISTORY_DAYS)) return null;
+  const rng = mulberry32(seedOf(date) * 2654435761);
+  const roll = rng();
+  // Every ~9th day is a real zero: screenings ran but nothing sold, no capacity.
+  if (roll < 1 / 9) {
+    return {
+      revenue: 0,
+      ticketsSold: 0,
+      ordersPaid: 0,
+      ordersCancelled: 0,
+      ordersRefunded: 0,
+      occupancyRate: null,
+    };
+  }
+  const ticketsSold = 40 + Math.floor(rng() * 260);
+  const ordersPaid = Math.max(1, Math.floor(ticketsSold / (1.6 + rng())));
+  return {
+    revenue: ticketsSold * (85000 + Math.floor(rng() * 40000)),
+    ticketsSold,
+    ordersPaid,
+    ordersCancelled: Math.floor(rng() * 6),
+    ordersRefunded: rng() < 0.15 ? Math.floor(rng() * 3) : 0,
+    occupancyRate: 0.2 + Math.floor(rng() * 65) / 100,
+  };
+}
+
+const MOVIE_WEIGHTS = [0.4, 0.3, 0.2, 0.1];
+
+/** A range known to produce a real-zero day — stable for tests. */
+export function fixtureZeroRange(today = businessToday()): { from: string; to: string } {
+  for (let back = 0; back < REPORT_HISTORY_DAYS; back += 1) {
+    const date = addDays(today, -back);
+    const day = rawDay(date, today);
+    if (day && day.revenue === 0) return { from: date, to: date };
+  }
+  return { from: today, to: today };
+}
+
+/** A range with no screenings at all — summary is null. */
+export function fixtureNoDataRange(today = businessToday()): { from: string; to: string } {
+  const before = addDays(today, -REPORT_HISTORY_DAYS - 10);
+  return { from: before, to: addDays(before, 3) };
+}
+
+export type ReportCinemaRef = { id: string; name: string };
+export type ReportMovieRef = { id: string; title: string };
+export type ReportFixtureOptions = {
+  cinemas?: readonly ReportCinemaRef[];
+  movies?: readonly ReportMovieRef[];
+};
+
+const EMPTY_REPORT: ReportResponse = { summary: null, byDay: [], byMovie: [] };
+
+const delay = () => new Promise((resolve) => setTimeout(resolve, 120));
+
+function cinemaWeights(count: number): number[] {
+  const raw = Array.from({ length: count }, (_, i) => 1 + (i % 3) * 0.4);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((w) => w / sum);
+}
+
+function movieWeights(count: number): number[] {
+  const raw = Array.from({ length: count }, (_, i) => MOVIE_WEIGHTS[i % MOVIE_WEIGHTS.length]);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((w) => w / sum);
+}
+
+export async function getReport(
+  query: ReportQuery,
+  options?: ReportFixtureOptions,
+): Promise<ReportResponse> {
+  await delay();
+  const today = businessToday();
+  const cinemas = options?.cinemas?.length ? options.cinemas : FIXTURE_CINEMAS;
+  const movies = options?.movies?.length ? options.movies : REPORT_MOVIES;
+
+  let cinemaShare = 1;
+  if (query.cinemaId) {
+    const idx = cinemas.findIndex((c) => c.id === query.cinemaId);
+    if (idx < 0) return EMPTY_REPORT;
+    cinemaShare = cinemaWeights(cinemas.length)[idx];
+  }
+
+  let movieIndex = -1;
+  const weights = movieWeights(movies.length);
+  let movieShare = 1;
+  if (query.movieId) {
+    movieIndex = movies.findIndex((m) => m.id === query.movieId);
+    if (movieIndex < 0) return EMPTY_REPORT;
+    movieShare = weights[movieIndex];
+  }
+
+  const byDay: ReportDay[] = [];
+  const totals = {
+    revenue: 0,
+    ticketsSold: 0,
+    ordersPaid: 0,
+    ordersCancelled: 0,
+    ordersRefunded: 0,
+  };
+  const occupancySamples: number[] = [];
+  const movieTotals = new Map<string, { revenue: number; ticketsSold: number }>();
+
+  for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
+    const raw = rawDay(date, today);
+    if (!raw) continue;
+    const scale = cinemaShare * movieShare;
+    const dayRevenue = Math.round(raw.revenue * scale);
+    const dayTickets = Math.round(raw.ticketsSold * scale);
+    byDay.push({
+      date,
+      revenue: dayRevenue,
+      ticketsSold: dayTickets,
+      occupancyRate: raw.occupancyRate,
+    });
+    totals.revenue += dayRevenue;
+    totals.ticketsSold += dayTickets;
+    totals.ordersPaid += Math.round(raw.ordersPaid * scale);
+    totals.ordersCancelled += Math.round(raw.ordersCancelled * scale);
+    totals.ordersRefunded += Math.round(raw.ordersRefunded * scale);
+    if (raw.occupancyRate !== null) occupancySamples.push(raw.occupancyRate);
+
+    movies.forEach((movie, i) => {
+      if (movieIndex >= 0 && i !== movieIndex) return;
+      const share = cinemaShare * weights[i];
+      const entry = movieTotals.get(movie.id) ?? { revenue: 0, ticketsSold: 0 };
+      entry.revenue += Math.round(raw.revenue * share);
+      entry.ticketsSold += Math.round(raw.ticketsSold * share);
+      movieTotals.set(movie.id, entry);
+    });
+  }
+
+  const byMovie = movies
+    .filter((m) => movieTotals.has(m.id))
+    .map((m) => ({
+      movieId: m.id,
+      movieTitle: m.title,
+      ...movieTotals.get(m.id)!,
+    }));
+
+  return {
+    summary:
+      byDay.length === 0
+        ? null
+        : {
+            ...totals,
+            occupancyRate:
+              occupancySamples.length === 0
+                ? null
+                : occupancySamples.reduce((a, b) => a + b, 0) / occupancySamples.length,
+          },
+    byDay,
+    byMovie,
+  };
+}

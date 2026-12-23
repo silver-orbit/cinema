@@ -70,7 +70,7 @@ export async function createOrderFixture(db: Db) {
     roomName: 'Room',
     movieTitle: 'Movie',
     startAt,
-    expiresAt: new Date(Date.now() + 300000),
+    salesCloseAt: startAt,
     ...priceBill({
       seats: [
         {
@@ -101,6 +101,7 @@ export async function seedCheckout(db: Db, order: NewOrder, status: 'pending' | 
     const existing = await orders.findRetry(order, order.idempotencyKey);
     if (existing) return existing.id;
     const created = await orders.create(order);
+    if (!created) throw new Error('Fixture is past the online booking cutoff');
     if (status === 'expired') {
       await trx('orders')
         .where({ id: created.id })
@@ -112,4 +113,54 @@ export async function seedCheckout(db: Db, order: NewOrder, status: 'pending' | 
     }
     return created.id;
   });
+}
+
+/**
+ * A paid order on its own catalog, with `extraSeats` more seat lines beside the fixture's
+ * couple seat A1. No tickets yet: tests issue them. Shared by #222, #224 and #225.
+ */
+export async function seedPaidOrder(db: Db, extraSeats = 0) {
+  const fixture = await createOrderFixture(db);
+  const orderId = await seedCheckout(db, fixture.order, 'pending');
+  const [first] = fixture.order.seats;
+  if (!first) throw new Error('Fixture has no seat');
+  const seatIds = [first.seatId];
+  for (let i = 0; i < extraSeats; i++) {
+    const seatId = randomUUID();
+    await db('seats').insert({
+      id: seatId,
+      layout_id: first.layoutId,
+      seat_type_code: first.seatTypeCode,
+      row_label: 'B',
+      column_number: i + 1,
+      x: i * 2,
+      y: 1,
+    });
+    await db('order_seats').insert({
+      order_id: orderId,
+      showtime_id: fixture.order.showtimeId,
+      seat_id: seatId,
+      layout_id: first.layoutId,
+      seat_label: `B${i + 1}`,
+      seat_type_code: first.seatTypeCode,
+      max_occupancy: first.maxOccupancy,
+      unit_amount: first.unitAmount,
+    });
+    seatIds.push(seatId);
+  }
+  await db('orders')
+    .where({ id: orderId })
+    .update({
+      status: 'paid',
+      version: 3,
+      created_at: db.raw("now() - interval '8 minutes'"),
+      confirmed_at: db.raw("now() - interval '7 minutes'"),
+      payment_expires_at: db.raw("now() - interval '2 minutes'"),
+      expires_at: db.raw("now() - interval '1 minute'"),
+      paid_at: db.raw("now() - interval '6 minutes'"),
+    });
+  const { cinema_id: cinemaId } = await db('showtimes')
+    .where({ id: fixture.order.showtimeId })
+    .first<{ cinema_id: string }>('cinema_id');
+  return { ...fixture, orderId, seatIds, cinemaId, showtimeId: fixture.order.showtimeId };
 }

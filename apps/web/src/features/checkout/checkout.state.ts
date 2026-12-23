@@ -1,5 +1,17 @@
 import type { CheckoutResponseData, CheckoutResponseDataItemsItem } from '@/api/generated/model';
 
+export function orderEditable(
+  order: CheckoutResponseData | undefined,
+  showtimeId: string,
+  now: number,
+) {
+  return (
+    order?.status === 'pending' &&
+    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
+    Date.parse(order.expiresAt) > now
+  );
+}
+
 export type CheckoutPhase =
   | 'pending'
   | 'pending_payment_active'
@@ -7,6 +19,17 @@ export type CheckoutPhase =
   | 'paid'
   | 'expired'
   | 'cancelled';
+
+export type TicketState = 'unknown' | 'preparing' | 'ready';
+
+export function deriveTicketState(
+  checkout: Pick<CheckoutResponseData, 'ticketsIssuedAt' | 'availableActions'>,
+): TicketState {
+  if (checkout.ticketsIssuedAt === null) return 'preparing';
+  if (!checkout.ticketsIssuedAt || !Number.isFinite(Date.parse(checkout.ticketsIssuedAt)))
+    return 'unknown';
+  return checkout.availableActions?.includes('view_tickets') ? 'ready' : 'unknown';
+}
 
 export type SeatLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'seat' }>;
 export type ConcessionLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'concession' }>;
@@ -23,7 +46,7 @@ export type ActiveDeadline = {
  * - `pending` expires immediately once `nowMs >= expiresAt`.
  * - `pending_payment` splits cleanly at `paymentExpiresAt`:
  *   - before `paymentExpiresAt`: user can continue the existing PayOS link.
- *   - from `paymentExpiresAt` until `expiresAt`: reconciliation window (no new payment link).
+ *   - from `paymentExpiresAt` until `expiresAt`: wait for settlement and reconciliation (no new link).
  *   - from `expiresAt` onward: expired (all actions locked).
  */
 export function deriveCheckoutPhase(
@@ -65,7 +88,7 @@ export function getActiveDeadline(
   if (phase === 'pending_payment_active' && checkout.paymentExpiresAt) {
     const targetMs = Date.parse(checkout.paymentExpiresAt);
     return Number.isFinite(targetMs)
-      ? { targetIso: checkout.paymentExpiresAt, targetMs, label: 'Payment link expires in' }
+      ? { targetIso: checkout.paymentExpiresAt, targetMs, label: 'Checkout closes in' }
       : null;
   }
   if (phase === 'pending_payment_reconciling') {
@@ -150,18 +173,18 @@ export function getCheckoutHeading(phase: CheckoutPhase): { title: string; subti
     case 'pending':
       return {
         title: 'Review your bill',
-        subtitle: 'Check your seats, concessions, and total before continuing to PayOS.',
+        subtitle: 'Check your seats, concessions, and total before paying.',
       };
     case 'pending_payment_active':
       return {
         title: 'Complete your payment',
         subtitle:
-          'Your order is locked for payment. Continue to PayOS before the payment link expires.',
+          'Your order is locked for payment. Continue to the payment page before checkout closes.',
       };
     case 'pending_payment_reconciling':
       return {
         title: 'Verifying your payment',
-        subtitle: 'The payment link has expired while we check for a completed PayOS transaction.',
+        subtitle: 'Checkout has closed. We are checking whether your payment was completed.',
       };
     case 'paid':
       return {

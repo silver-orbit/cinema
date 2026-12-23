@@ -1,0 +1,59 @@
+import type { Db } from '@repo/backend/database';
+import type { Knex } from 'knex';
+
+export type EmailClaim = { id: string; orderId: string; key: string; attempts: number };
+
+export class TicketEmailRepository {
+  constructor(private readonly db: Db) {}
+  async enqueueInitial(trx: Knex.Transaction, orderId: string) {
+    await trx('ticket_email_requests')
+      .insert({ order_id: orderId, kind: 'initial', idempotency_key: trx.raw('gen_random_uuid()') })
+      .onConflict(trx.raw("(order_id) WHERE kind='initial'"))
+      .ignore();
+  }
+  claim() {
+    return this.db.transaction(async (trx) => {
+      const due = await trx('ticket_email_requests')
+        .where({ status: 'pending', kind: 'initial' })
+        .whereRaw('next_attempt_at <= now() AND (lease_until IS NULL OR lease_until <= now())')
+        .orderBy('next_attempt_at')
+        .forUpdate()
+        .skipLocked()
+        .first<{ id: string }>('id');
+      if (!due) return;
+      const [row] = await trx('ticket_email_requests')
+        .where({ id: due.id })
+        .update({
+          attempts: trx.raw('attempts+1'),
+          lease_until: trx.raw("now()+interval '60 seconds'"),
+        })
+        .returning<EmailClaim[]>([
+          'id',
+          'order_id as orderId',
+          'idempotency_key as key',
+          'attempts',
+        ]);
+      return row;
+    });
+  }
+
+  async finish(claim: EmailClaim, messageId: string | undefined, delay: number | undefined) {
+    await this.db('ticket_email_requests')
+      .where({ id: claim.id, attempts: claim.attempts, status: 'pending' })
+      .update({
+        lease_until: null,
+        ...(messageId
+          ? {
+              status: 'accepted',
+              accepted_at: this.db.fn.now(),
+              notification_message_id: messageId,
+              last_error: null,
+            }
+          : {
+              status: delay ? 'pending' : 'failed',
+              last_error: 'delivery_unconfirmed',
+              next_attempt_at: this.db.raw('now()+make_interval(secs => ?)', [delay ?? 0]),
+            }),
+      });
+  }
+}

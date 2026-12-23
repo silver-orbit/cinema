@@ -1,3 +1,4 @@
+import { databaseNow, type DatabaseClock } from '@/db/clock';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import {
@@ -28,12 +29,12 @@ export class CatalogShowtimesService {
     private readonly repo: CatalogShowtimesRepository,
     private readonly db: Db,
     private readonly deps: CatalogDependencies,
-    private readonly clock: () => Date = () => new Date(),
+    private readonly clock: DatabaseClock = databaseNow,
   ) {}
 
   list(query: CatalogQuery) {
-    const now = this.clock();
     return this.read(async (trx) => {
+      const now = await this.clock(trx);
       const { dimension, experience, ...filters } = query;
       const page = await this.repo
         .with(trx)
@@ -43,8 +44,8 @@ export class CatalogShowtimesService {
   }
 
   get(id: string) {
-    const now = this.clock();
     return this.read(async (trx) => {
+      const now = await this.clock(trx);
       const show = await this.repo.with(trx).find(id, now, this.visible(trx, {}));
       if (!show) throw new ShowtimeException('SHOWTIME.NOT_FOUND', 'Screening not found');
       const [item] = await this.withCatalog(trx, [show]);

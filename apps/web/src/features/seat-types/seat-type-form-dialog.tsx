@@ -85,7 +85,7 @@ function SeatTypeFormContent({
   });
 
   const invalidate = () =>
-    // getListSeatTypesQueryKey() with no params returns ['/seat-types'], a prefix of every
+    // getListSeatTypesQueryKey() with no params returns ['/admin/seat-types'], a prefix of every
     // parameterized list key, so one call clears all filtered/paged variants.
     queryClient.invalidateQueries({ queryKey: getListSeatTypesQueryKey() });
 

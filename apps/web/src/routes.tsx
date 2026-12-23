@@ -127,6 +127,20 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'checkout/return',
+            lazy: () =>
+              import('@/features/checkout/checkout-return-page').then((m) => ({
+                Component: m.CheckoutReturnPage,
+              })),
+          },
+          {
+            path: 'checkout/cancel',
+            lazy: () =>
+              import('@/features/checkout/checkout-return-page').then((m) => ({
+                Component: m.CheckoutReturnPage,
+              })),
+          },
+          {
             path: 'checkout/:orderId',
             lazy: () =>
               import('@/features/checkout/checkout-page').then((m) => ({
@@ -162,12 +176,12 @@ export const routes: RouteObject[] = [
               },
               ...adminModules.map((m) => ({
                 path: m.path,
-                element: <RequireAuth permission={m.permission} />,
+                element: <RequireAuth permission={m.permission} roles={m.roles} />,
                 children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
               })),
               ...adminRoutes.map((r) => ({
                 path: r.path,
-                element: <RequireAuth permission={r.permission} />,
+                element: <RequireAuth permission={r.permission} roles={r.roles} />,
                 children: [{ index: true, lazy: r.lazy }],
               })),
             ],
@@ -190,6 +204,7 @@ export const routes: RouteObject[] = [
               },
               ...staffModules.map((m) => ({
                 path: m.path,
+                element: <RequireAuth roles={[...m.roles]} />,
                 children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
               })),
               { path: '*', Component: NotFound },

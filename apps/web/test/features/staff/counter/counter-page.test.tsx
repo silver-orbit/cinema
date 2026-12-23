@@ -62,7 +62,7 @@ function makeOrder(overrides: Partial<CounterOrder> = {}): CounterOrder {
 
 function renderPage(fns: Partial<CounterPageProps> = {}, url = '/staff/counter') {
   useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
-  vi.stubGlobal('fetch', stubFetch({ '/api/v1/cinemas': () => page([cinemaAdmin]) }));
+  vi.stubGlobal('fetch', stubFetch({ '/api/v1/admin/cinemas': () => page([cinemaAdmin]) }));
   const router = createMemoryRouter(
     [{ path: '/staff/counter', element: <CounterPage {...fns} /> }],
     { initialEntries: [url] },

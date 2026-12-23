@@ -137,16 +137,16 @@ describe('cinema concessions HTTP route authentication and RBAC', () => {
   it('returns 401 when unauthenticated on protected cinema concession routes', async () => {
     const origin = await originPromise;
 
-    const listRes = await fetch(`${origin}/api/v1/cinemas/${CINEMA_ID}/concessions`);
+    const listRes = await fetch(`${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions`);
     expect(listRes.status).toBe(401);
 
     const getRes = await fetch(
-      `${origin}/api/v1/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
+      `${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
     );
     expect(getRes.status).toBe(401);
 
     const putRes = await fetch(
-      `${origin}/api/v1/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
+      `${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
       {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -156,7 +156,7 @@ describe('cinema concessions HTTP route authentication and RBAC', () => {
     expect(putRes.status).toBe(401);
 
     const delRes = await fetch(
-      `${origin}/api/v1/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
+      `${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
       {
         method: 'DELETE',
       },
@@ -170,13 +170,13 @@ describe('cinema concessions HTTP route authentication and RBAC', () => {
     const staffToken = await bearer('staff');
     const managerToken = await bearer('manager');
 
-    const customerListRes = await fetch(`${origin}/api/v1/cinemas/${CINEMA_ID}/concessions`, {
+    const customerListRes = await fetch(`${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions`, {
       headers: { authorization: customerToken },
     });
     expect(customerListRes.status).toBe(403);
 
     const staffPutRes = await fetch(
-      `${origin}/api/v1/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
+      `${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
       {
         method: 'PUT',
         headers: {
@@ -189,7 +189,7 @@ describe('cinema concessions HTTP route authentication and RBAC', () => {
     expect(staffPutRes.status).toBe(403);
 
     const managerDeleteRes = await fetch(
-      `${origin}/api/v1/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
+      `${origin}/api/v1/admin/cinemas/${CINEMA_ID}/concessions/${CONCESSION_ID}`,
       {
         method: 'DELETE',
         headers: { authorization: managerToken },

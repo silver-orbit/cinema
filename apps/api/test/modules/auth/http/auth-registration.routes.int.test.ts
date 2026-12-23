@@ -1,7 +1,7 @@
 import { REFRESH_COOKIE } from '@/modules/auth';
 import { AUTH_ERROR_CODE } from '@/modules/auth/auth.errors';
 import { USER_ERROR_CODE } from '@/modules/users/users.errors';
-import { createLogger, type SendEmailBody } from '@repo/backend';
+import { createLogger, type OtpEmailTemplate, type SendEmailBody } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
 import { COMMON_ERROR_CODE, SuccessResponse } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
@@ -12,7 +12,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 type CapturedEmail = {
-  body: SendEmailBody;
+  body: Extract<SendEmailBody, { template: OtpEmailTemplate }>;
   requestId: string | undefined;
 };
 
@@ -37,8 +37,8 @@ describe('registration and email verification with Postgres and Redis', () => {
     await redis.connect();
     const notifyApp = express();
     notifyApp.use(express.json());
-    notifyApp.post('/api/v1/emails', (req, res) => {
-      const body = req.body as SendEmailBody;
+    notifyApp.post('/api/v1/internal/emails', (req, res) => {
+      const body = req.body as CapturedEmail['body'];
       if (body.to === UNAVAILABLE_EMAIL) {
         res.status(503).end();
         return;
