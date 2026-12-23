@@ -1,6 +1,6 @@
 import type { NewOrder } from '@/modules/orders/model/orders.model';
 import { newBookingCode, newGuestSession } from '@/modules/orders/services/order-identity';
-import { checkoutSchema, ticketAccessSchema } from '@repo/contracts';
+import { cancellationPolicySchema, checkoutSchema, ticketAccessSchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture, guestCookie, seedCheckout } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
@@ -101,9 +101,17 @@ describe('GET /orders/:id as a guest', () => {
     const reload = await asGuest(id).expect(200);
 
     expect(first.headers['cache-control']).toBe('no-store');
-    expect(checkoutSchema.extend(ticketAccessSchema.shape).parse(first.body.data)).toEqual(
-      first.body.data,
-    );
+    expect(
+      checkoutSchema
+        .extend({ ...ticketAccessSchema.shape, cancellationPolicy: cancellationPolicySchema })
+        .parse(first.body.data),
+    ).toEqual(first.body.data);
+    // The fixture screening is far away: 80% of 210,000 VND.
+    expect(first.body.data.cancellationPolicy).toMatchObject({
+      refundable: true,
+      refundPercent: 80,
+      refundAmount: 168_000,
+    });
     expect(first.body.data).toMatchObject({
       orderId: id,
       bookingCode: order.bookingCode,

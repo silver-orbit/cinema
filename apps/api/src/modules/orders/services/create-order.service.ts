@@ -71,6 +71,7 @@ export class CreateOrderService {
           ...venue,
           ...priceBill(lines),
           showtimeId: show.id,
+          cinemaId: show.cinemaId,
           startAt: show.startAt,
           movieTitle,
           contactName: input.contact.name,

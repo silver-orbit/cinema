@@ -84,8 +84,7 @@ function makeOrderDetail(
     cancelledAt: null,
     createdAt: minutesFromNow(-1),
     updatedAt: minutesFromNow(-1),
-    ticketsCollectedAt: null,
-    ticketsCollectedBy: null,
+    cinemaId: null,
     concessionsCollectedAt: null,
     concessionsCollectedBy: null,
     seats: [

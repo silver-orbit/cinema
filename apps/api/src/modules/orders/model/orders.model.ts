@@ -33,6 +33,8 @@ export type NewOrder = OrderOwner &
   OrderSnapshot &
   PricedBill & {
     showtimeId: string;
+    /** Null only on orders written by a release older than #267. */
+    cinemaId: string | null;
     bookingCode: string;
     idempotencyKey: string;
     requestHash: string;
@@ -54,8 +56,6 @@ export type Order = Omit<
     paymentExpiresAt: Date | null;
     paidAt: Date | null;
     cancelledAt: Date | null;
-    ticketsCollectedAt: Date | null;
-    ticketsCollectedBy: string | null;
     concessionsCollectedAt: Date | null;
     concessionsCollectedBy: string | null;
   };

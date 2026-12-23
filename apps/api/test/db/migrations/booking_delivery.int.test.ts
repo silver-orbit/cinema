@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
+import * as refunds from '@/db/migrations/20261224000000_create_refunds';
+import * as checkIn from '@/db/migrations/20261224000100_add_check_in_and_order_cinema';
 import * as migration from '@/db/migrations/20261222000100_booking_delivery';
 import { makeUserRow } from '@test/support/factories/users';
 import { useTestDb } from '@test/support/database';
@@ -67,7 +69,6 @@ async function fixture(status: 'paid' | 'pending_payment' = 'paid') {
 it.each(['pending', 'pending_payment', 'paid', 'expired'])(
   'preserves old %s bills without replay',
   async (status) => {
-    await db.transaction(migration.down);
     const { order } = await createOrderFixture(db);
     const id = await seedCheckout(db, order, status === 'expired' ? 'expired' : 'pending');
     if (status === 'pending_payment' || status === 'paid') {
@@ -80,6 +81,9 @@ it.each(['pending', 'pending_payment', 'paid', 'expired'])(
           paid_at: status === 'paid' ? db.raw('statement_timestamp()') : null,
         });
     }
+    await db.transaction(checkIn.down);
+    await db.transaction(refunds.down);
+    await db.transaction(migration.down);
     const before = await db('orders').where({ id }).first<{ id: string }>();
     await db.transaction(migration.up);
     expect(await db('orders').where({ id }).first()).toEqual(before);
@@ -87,6 +91,8 @@ it.each(['pending', 'pending_payment', 'paid', 'expired'])(
       expect(await db(table)).toHaveLength(0);
     await db.transaction(migration.down);
     await db.transaction(migration.up);
+    await db.transaction(refunds.up);
+    await db.transaction(checkIn.up);
   },
 );
 

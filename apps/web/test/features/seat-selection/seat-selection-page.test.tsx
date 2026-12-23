@@ -414,6 +414,12 @@ describe('SeatSelectionPage', () => {
     const order: CheckoutResponseData = {
       ticketsIssuedAt: null,
       availableActions: [],
+      cancellationPolicy: {
+        refundable: false,
+        deadline: null,
+        refundPercent: null,
+        refundAmount: null,
+      },
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',
@@ -733,6 +739,12 @@ describe('SeatSelectionPage', () => {
     const order: CheckoutResponseData = {
       ticketsIssuedAt: null,
       availableActions: [],
+      cancellationPolicy: {
+        refundable: false,
+        deadline: null,
+        refundPercent: null,
+        refundAmount: null,
+      },
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',

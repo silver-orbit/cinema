@@ -9,6 +9,8 @@ export const MAX_PAYMENT_AMOUNT_VND = 2_000_000_000;
 export const PAYMENT_ERROR_CODE = {
   AMOUNT_MISMATCH: 'PAYMENT.AMOUNT_MISMATCH',
   ORDER_EXPIRED: 'PAYMENT.ORDER_EXPIRED',
+  RECONCILIATION_NOT_FOUND: 'RECONCILIATION.NOT_FOUND',
+  RECONCILIATION_ALREADY_CLOSED: 'RECONCILIATION.ALREADY_CLOSED',
 } as const;
 export type PaymentErrorCode = (typeof PAYMENT_ERROR_CODE)[keyof typeof PAYMENT_ERROR_CODE];
 
@@ -48,3 +50,13 @@ export const createPaymentDtoSchema = z.object({
   qr: paymentQrSchema.nullish(),
 });
 export type CreatePaymentDto = z.infer<typeof createPaymentDtoSchema>;
+
+/** `unknown`: the provider did not answer or money may have arrived, so the order must stay. */
+export const PAYMENT_CANCEL_OUTCOMES = ['cancelled', 'paid', 'unknown'] as const;
+export type PaymentCancelOutcome = (typeof PAYMENT_CANCEL_OUTCOMES)[number];
+
+/** Contract of `POST /api/v1/internal/payments/cancel` (scope `payments:cancel`). */
+export const cancelPaymentBodySchema = z.strictObject({ orderId: z.uuid() });
+export type CancelPaymentBody = z.infer<typeof cancelPaymentBodySchema>;
+export const cancelPaymentDtoSchema = z.strictObject({ outcome: z.enum(PAYMENT_CANCEL_OUTCOMES) });
+export type CancelPaymentDto = z.infer<typeof cancelPaymentDtoSchema>;

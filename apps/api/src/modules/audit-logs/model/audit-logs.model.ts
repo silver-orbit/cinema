@@ -15,6 +15,8 @@ const CATALOG_TARGETS = [
   'cinema_combo',
   'concession',
   'cinema_concession',
+  'refund',
+  'reconciliation',
 ] as const;
 
 export const AUDIT_ACTIONS = [
@@ -65,6 +67,9 @@ export const AUDIT_ACTIONS = [
   'cinema_concession.create',
   'cinema_concession.update',
   'cinema_concession.delete',
+  'refund.complete',
+  'refund.fail',
+  'reconciliation.close',
   'user.cinema_change',
   'user.create',
   'user.update',

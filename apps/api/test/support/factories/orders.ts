@@ -61,6 +61,7 @@ export async function createOrderFixture(db: Db) {
   const order: NewOrder = {
     ...guestOwner(token),
     showtimeId,
+    cinemaId: catalog.cinemaId,
     bookingCode: newBookingCode(),
     idempotencyKey: randomUUID(),
     requestHash: orderRequestHash(input),
