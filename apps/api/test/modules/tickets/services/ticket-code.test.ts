@@ -5,8 +5,7 @@ import {
   formatTicketCode,
   generateTicketCode,
   parseScannedInput,
-  toQrPayload,
-} from '@/modules/tickets';
+} from '@/modules/tickets/services/ticket-code';
 
 // Made-up codes in the ticket alphabet; never real tickets.
 const CODE = 'ABCDEFGH23456789';
@@ -55,15 +54,8 @@ describe('parseScannedInput', () => {
 });
 
 describe('QR payload', () => {
-  it('carries only the ticket code and round-trips through the scanner input', () => {
-    const payload = toQrPayload(CODE);
-    expect(payload).toBe(CODE);
-    expect(parseScannedInput(payload)).toEqual({ kind: 'ticket', code: CODE });
-  });
-
-  it('refuses anything that is not a ticket code', () => {
-    expect(() => toQrPayload('C8A3B4J5X2')).toThrow();
-    expect(() => toQrPayload('abcdefgh23456789')).toThrow();
+  it('is the ticket code itself and round-trips through the scanner input', () => {
+    expect(parseScannedInput(CODE)).toEqual({ kind: 'ticket', code: CODE });
   });
 
   it('formats the fallback text in groups of four', () => {

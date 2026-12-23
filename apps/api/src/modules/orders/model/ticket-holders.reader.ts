@@ -1,7 +1,8 @@
+import type { OrderStatus } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { TicketHolder, TicketHolders } from '@/modules/tickets';
 
-type OrderRow = { orderId: string; status: string; paidAt: Date | null; showtimeId: string };
+type OrderRow = { orderId: string; status: OrderStatus; paidAt: Date | null; showtimeId: string };
 type SeatRow = {
   orderId: string;
   seatId: string;

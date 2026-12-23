@@ -11,6 +11,17 @@ export function ticketStatus(holder: TicketHolder, seat: HolderSeat | undefined)
   return 'issued';
 }
 
+/**
+ * Tickets go only to a paid order with no released seat, and only for exactly its seat lines:
+ * a subset would leave seats without a ticket, an extra seat is not on the order.
+ */
+export function canIssue(holder: TicketHolder, seatIds: readonly string[]): boolean {
+  if (holder.status !== 'paid' || !holder.paidAt) return false;
+  if (holder.seats.some((seat) => seat.released)) return false;
+  const lines = new Set(holder.seats.map((seat) => seat.seatId));
+  return lines.size === seatIds.length && seatIds.every((id) => lines.has(id));
+}
+
 /** Where the person checking the ticket works. `cinemaId: null` is a chain-wide admin. */
 export type VerifierScope = { cinemaId: string | null; showtimeId?: string };
 

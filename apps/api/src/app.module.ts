@@ -109,7 +109,7 @@ export function composeApi({
     tickets: createTicketsModule({
       holders: orders.ticketHolders,
       screenings: showtimes.screenings,
-    }),
+    }).issuance,
     delivery: delivery.requests,
     catalog: {
       screenings: showtimes.screenings,

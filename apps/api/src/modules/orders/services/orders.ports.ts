@@ -92,8 +92,6 @@ export interface OrderTickets {
     seatIds: readonly string[],
   ): Promise<IssuedSeat[]>;
   forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]>;
-  /** One query for a page of orders; orders without tickets are missing from the map. */
-  forOrders(trx: Knex.Transaction, orderIds: readonly string[]): Promise<Map<string, IssuedSeat[]>>;
 }
 export interface OrderTicketDelivery {
   enqueueInitial(trx: Knex.Transaction, orderId: string): Promise<void>;

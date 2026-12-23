@@ -13,28 +13,16 @@ const columns = [
 
 /** Reads and writes `tickets` only; order and seat facts come through ports. */
 export class TicketsRepository {
-  async forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]> {
-    const rows = await this.forOrders(trx, [orderId]);
-    return rows.get(orderId) ?? [];
-  }
-
-  /** One query for a whole page of orders. Orders without tickets are missing from the map. */
-  async forOrders(
-    trx: Knex.Transaction,
-    orderIds: readonly string[],
-  ): Promise<Map<string, IssuedSeat[]>> {
-    const byOrder = new Map<string, IssuedSeat[]>();
-    if (!orderIds.length) return byOrder;
-    const rows = await trx('tickets')
-      .whereIn('order_id', [...new Set(orderIds)])
-      .orderBy(['order_id', 'seat_id'])
-      .select<StoredTicket[]>(columns);
-    for (const { orderId, ...ticket } of rows) {
-      const list = byOrder.get(orderId) ?? [];
-      list.push(ticket);
-      byOrder.set(orderId, list);
-    }
-    return byOrder;
+  forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]> {
+    return trx('tickets')
+      .where({ order_id: orderId })
+      .orderBy('seat_id')
+      .select<IssuedSeat[]>(
+        'id as ticketId',
+        'seat_id as seatId',
+        'ticket_code as ticketCode',
+        'issued_at as issuedAt',
+      );
   }
 
   findByCode(trx: Knex.Transaction, code: string): Promise<StoredTicket | undefined> {

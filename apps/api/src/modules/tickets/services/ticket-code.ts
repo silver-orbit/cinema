@@ -1,10 +1,10 @@
+import { ticketCodeSchema } from '@repo/contracts';
 import { randomInt } from 'node:crypto';
 
 /** No 0, 1, I or O, so a code read aloud or typed from paper is not ambiguous. */
 export const TICKET_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const TICKET_CODE_LENGTH = 16;
 
-const TICKET_CODE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/;
 const BOOKING_CODE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,15 +32,9 @@ export function parseScannedInput(raw: string): ScannedInput {
   const trimmed = raw.trim();
   if (UUID.test(trimmed)) return { kind: 'order', id: trimmed.toLowerCase() };
   const compact = trimmed.replace(/[\s-]+/g, '').toUpperCase();
-  if (TICKET_CODE.test(compact)) return { kind: 'ticket', code: compact };
+  if (ticketCodeSchema.safeParse(compact).success) return { kind: 'ticket', code: compact };
   if (BOOKING_CODE.test(compact)) return { kind: 'booking', code: compact };
   return { kind: 'invalid' };
-}
-
-/** The QR carries the ticket code itself: no personal data, payment data or internal IDs. */
-export function toQrPayload(code: string): string {
-  if (!TICKET_CODE.test(code)) throw new Error('Not a ticket code');
-  return code;
 }
 
 /** Groups of four for the fallback text under the QR, e.g. "ABCD-EFGH-2345-6789". */

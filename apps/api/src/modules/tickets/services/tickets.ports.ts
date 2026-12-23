@@ -1,3 +1,4 @@
+import type { OrderStatus } from '@repo/contracts';
 import type { Knex } from 'knex';
 
 /** A seat line of an order, as saved when it was bought. */
@@ -12,7 +13,7 @@ export type HolderSeat = {
 /** What Tickets needs to know about the order behind a ticket. Implemented by Orders. */
 export type TicketHolder = {
   orderId: string;
-  status: string;
+  status: OrderStatus;
   paidAt: Date | null;
   showtimeId: string;
   seats: HolderSeat[];
