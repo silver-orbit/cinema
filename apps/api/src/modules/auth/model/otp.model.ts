@@ -1,4 +1,10 @@
-export const OTP_PURPOSES = ['email_verification', 'password_reset', 'email_change'] as const;
+export const OTP_PURPOSES = [
+  'email_verification',
+  'password_reset',
+  'email_change',
+  // Guest booking lookup (#224): keyed by a hash of the email, not a user id.
+  'booking_lookup',
+] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
 export type SaveOtpParams = {

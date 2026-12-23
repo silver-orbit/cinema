@@ -96,3 +96,34 @@ export interface OrderTickets {
 export interface OrderTicketDelivery {
   enqueueInitial(trx: Knex.Transaction, orderId: string): Promise<void>;
 }
+
+/**
+ * One-time code for a guest booking lookup, keyed by a hash of the normalized email.
+ * Auth's OTP store implements it under its own purpose, apart from account codes.
+ */
+export interface BookingLookupOtp {
+  readonly ttlMinutes: number;
+  /** Returns the raw code; throws 429 while the previous code is cooling down. */
+  issue(subject: string, bookingCode?: string): Promise<string>;
+  /** Consumes the code once and returns the booking code filter it was issued with. */
+  verify(subject: string, code: string): Promise<string | undefined>;
+}
+
+export interface BookingLookupMailer {
+  send(input: {
+    template: 'booking-lookup-otp';
+    to: string;
+    data: { code: string; expiresInMinutes: number };
+    idempotencyKey: string;
+    requestId?: string;
+  }): Promise<unknown>;
+}
+
+/** What a verified lookup may read: guest orders of this email, optionally one booking code. */
+export type BookingLookupGrant = { email: string; bookingCode: string | null };
+
+export interface BookingLookupSessions {
+  readonly ttlSeconds: number;
+  create(grant: BookingLookupGrant): Promise<{ token: string; expiresAt: Date }>;
+  find(token: string): Promise<BookingLookupGrant | undefined>;
+}

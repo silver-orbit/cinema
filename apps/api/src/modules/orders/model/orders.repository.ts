@@ -9,6 +9,7 @@ import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
+  HistoryScope,
   NewOrder,
   Order,
   OrderConcession,
@@ -76,6 +77,16 @@ async function readLines(trx: Knex.Transaction, id: string): Promise<OrderLines>
       'unit_amount as unitAmount',
     );
   return { seats, concessions };
+}
+
+/** A customer sees orders placed while signed in; a verified guest email sees only guest orders. */
+function inScope(db: Db, scope: HistoryScope) {
+  if ('userId' in scope) return db('orders').where({ user_id: scope.userId });
+  const query = db('orders')
+    .whereNotNull('guest_session_hash')
+    .where({ contact_email: scope.guestEmail });
+  if (scope.bookingCode) query.where({ booking_code: scope.bookingCode });
+  return query;
 }
 
 /** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
@@ -200,12 +211,12 @@ export class OrdersRepository<T extends Db = Db> {
   }
 
   /** Newest first; `id` breaks ties so pages never repeat or skip an order. */
-  async listForUser(
+  async listInScope(
     this: OrdersRepository<Knex.Transaction>,
-    userId: string,
+    scope: HistoryScope,
     page: { limit: number; offset: number },
   ) {
-    const mine = this.db('orders').where({ user_id: userId });
+    const mine = inScope(this.db, scope);
     const [rows, total] = await Promise.all([
       mine
         .clone()
@@ -219,6 +230,20 @@ export class OrdersRepository<T extends Db = Db> {
       mine.clone().count<{ count: string }>({ count: '*' }).first(),
     ]);
     return { rows, total: Number(total?.count ?? 0) };
+  }
+
+  async findInScope(
+    this: OrdersRepository<Knex.Transaction>,
+    scope: HistoryScope,
+    id: string,
+  ): Promise<OrderDetail | undefined> {
+    const order = await inScope(this.db, scope).where({ id }).first<Order | undefined>(columns);
+    if (!order) return undefined;
+    return { ...order, ...(await readLines(this.db, id)) };
+  }
+
+  async anyInScope(this: OrdersRepository<Knex.Transaction>, scope: HistoryScope) {
+    return Boolean(await inScope(this.db, scope).first('id'));
   }
 
   /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */

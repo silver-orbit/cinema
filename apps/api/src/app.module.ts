@@ -10,7 +10,13 @@ import { createCinemasModule } from '@/modules/cinemas';
 import { createConcessionsModule } from '@/modules/concessions';
 import { createMoviesModule, TmdbClient } from '@/modules/movies';
 import { NotificationClient, PaymentClient } from '@/clients';
-import { createOrdersModule, type OrderPayments } from '@/modules/orders';
+import {
+  createOrdersModule,
+  RedisBookingLookupSessions,
+  type BookingLookupMailer,
+  type BookingLookupSessions,
+  type OrderPayments,
+} from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
@@ -23,7 +29,8 @@ export type ApiDependencies = {
   db: Db;
   accessTokens: AccessTokenService;
   otp: AuthOtp;
-  mailer: AuthMailer & EmailChangeMailer;
+  mailer: AuthMailer & EmailChangeMailer & BookingLookupMailer;
+  lookupSessions: BookingLookupSessions;
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
@@ -39,6 +46,7 @@ export function composeApi({
   googleClientId,
   tmdb,
   payments,
+  lookupSessions,
 }: ApiDependencies) {
   const auditLogs = createAuditLogsModule(db);
   const auth = createAuthModule(db, otp);
@@ -122,6 +130,18 @@ export function composeApi({
     ...http,
     payments,
     screenings: showtimes.expiration,
+    lookup: {
+      // Auth's OTP store under its own purpose, apart from account codes.
+      otp: {
+        ttlMinutes: otp.ttlMinutes,
+        issue: (subject, bookingCode) =>
+          otp.issueCode({ userId: subject, purpose: 'booking_lookup', target: bookingCode }),
+        verify: (subject, code) =>
+          otp.verifyCode({ userId: subject, purpose: 'booking_lookup', code }),
+      },
+      mailer,
+      sessions: lookupSessions,
+    },
   });
   const routeGroups = [
     cinemasModule,
@@ -162,6 +182,7 @@ export function createAppModule(
     otp,
     mailer: notification,
     payments,
+    lookupSessions: new RedisBookingLookupSessions(redis),
     http: {
       allowedOrigins: config.app.corsOrigins,
       rateLimitStore,
