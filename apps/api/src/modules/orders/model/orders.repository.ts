@@ -237,6 +237,15 @@ export class OrdersRepository<T extends Db = Db> {
     return readDetail(this.db, inScope(this.db, scope).where({ id }));
   }
 
+  /** Locks the order row, so resend requests of one order are counted one at a time. */
+  async lockInScope(
+    this: OrdersRepository<Knex.Transaction>,
+    scope: HistoryScope,
+    id: string,
+  ): Promise<OrderDetail | undefined> {
+    return readDetail(this.db, inScope(this.db, scope).where({ id }).forUpdate());
+  }
+
   async anyInScope(this: OrdersRepository<Knex.Transaction>, scope: HistoryScope) {
     return Boolean(await inScope(this.db, scope).first('id'));
   }

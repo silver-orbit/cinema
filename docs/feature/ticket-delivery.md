@@ -1,6 +1,6 @@
 # Từ thanh toán đến nhận vé
 
-**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Đã nối callback, lịch sử nội bộ, hai GET checkout, phát vé và gửi email đầu tiên. Tra cứu OTP, lịch sử tài khoản và gửi lại thuộc các issue riêng.
+**Trạng thái #214** đã có [migration và ERD](../architecture/database.md#vé-và-kết-quả-thanh-toán), [schema nội bộ](../../packages/backend/src/payment-events.ts), [schema Web](../../packages/contracts/src/tickets.ts) và [fixture chung](../../packages/backend/test/booking.fixture.ts). Đã nối callback, lịch sử nội bộ, hai GET checkout, phát vé, gửi email đầu tiên và gửi lại vé (#254). Tra cứu OTP và lịch sử tài khoản thuộc các issue riêng.
 
 [Trần đơn hàng](orders.md#giới-hạn-10000000đ-mỗi-đơn) là 10 triệu VND. Receipt của provider vẫn phải ghi nhận được số tiền bất thường hoặc giao dịch cũ. [Hồ sơ đối soát](payment.md#hồ-sơ-đối-soát) lưu kết quả xử lý riêng cho từng sự kiện.
 
@@ -73,7 +73,7 @@ Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callba
 | `POST /orders/lookup/verify` đã có (#224) | email, code, Origin hợp lệ | 200 expiresAt và Set-Cookie `booking_lookup`. OTP sai, hết hạn hay đã bị hủy đều trả cùng 422 AUTH.OTP_INVALID, dù email có đơn hay không. Sai 5 lần thì mã bị hủy mà không báo riêng, khách phải xin mã mới |
 | `GET /orders/lookup/results` và `GET /orders/lookup/results/:id` đã có (#224) | Cookie tra cứu | 200 danh sách bookingSummarySchema hoặc chi tiết bookingDetailSchema. Thiếu hoặc hết hạn cookie trả 401. Đơn email khác, đơn customer trùng email, đơn ngoài mã đã lọc và ID lạ cùng trả 404 |
 | `GET /me/orders` và `GET /me/orders/:id` đã có (#225) | Access token customer, phiên chưa logout hoặc thu hồi | 200 danh sách bookingSummarySchema mới nhất trước, không có vé và QR, hoặc chi tiết bookingDetailSchema theo userId. Không ghép guest theo email. Đơn người khác, đơn guest và ID lạ cùng trả 404. Có đủ vé thì availableActions gồm view_tickets và resend_tickets |
-| `POST /orders/:id/tickets/resend` (#254) | Customer đúng chủ hoặc guest đã xác minh email, Idempotency-Key UUID. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi |
+| `POST /orders/:id/tickets/resend` (#254) đã có | Origin hợp lệ. Access token customer đúng chủ, hoặc cookie `booking_lookup` khi không đăng nhập. Idempotency-Key UUID, mỗi lần khách bấm gửi lại là một khóa mới. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi. Retry cùng khóa trả lại đúng requestId. Thiếu quyền tra cứu 401, staff/admin 403. Đơn người khác, ngoài email hoặc mã đã xác minh, và ID lạ cùng trả 404 `ORDER.NOT_FOUND`. Chưa đủ vé 409 `ORDER.TICKETS_NOT_ISSUED`. Khóa đã dùng cho đơn khác hoặc thư đầu 409 `ORDER.IDEMPOTENCY_CONFLICT`. Mỗi đơn tối đa 3 lần trong 15 phút, quá lượt 429 kèm Retry-After |
 
 - **Checkout.** QR thanh toán có format vietqr/url, data và thông tin chuyển khoản tùy cổng. Chỉ dùng đến hạn sớm nhất của link. Không suy trạng thái tiền từ URL quay về. Chưa có bộ vé thì ticketsIssuedAt null, tickets rỗng. Dùng availableActions để hiển thị view_tickets và resend_tickets khi được phép.
 - **Vé.** Mã gồm 16 ký tự ngẫu nhiên từ `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. QR mang đúng mã. Khi nhập tay bỏ khoảng trắng và gạch nối, đổi sang chữ hoa. Mã và QR cùng null khi vé vô hiệu hoặc thiếu quyền. Danh sách không trả QR. Không log OTP, mã vé, email hoặc thông tin xác thực.
@@ -88,7 +88,7 @@ Ví dụ lỗi khi đọc đơn người khác
 
 ## 4. Core → Notification
 
-#254 lưu yêu cầu gửi đầu trong transaction của #253 cùng bộ vé #222. Gửi sau commit tới `POST /internal/emails` bằng token emails:send, gồm to, idempotencyKey, template và data. #221 đăng ký hai [schema dữ liệu](../../packages/backend/src/booking-emails.ts) khi có renderer.
+#253 lưu yêu cầu gửi đầu trong transaction thanh toán cùng bộ vé #222. #254 lưu yêu cầu gửi lại (`kind = resend`) trong transaction khóa dòng đơn. Cùng một worker gửi cả hai loại. Gửi sau commit tới `POST /internal/emails` bằng token emails:send, gồm to, idempotencyKey, template và data. #221 đăng ký hai [schema dữ liệu](../../packages/backend/src/booking-emails.ts) khi có renderer.
 
 | Template | data |
 |---|---|

@@ -178,6 +178,7 @@ describe('app', () => {
       '/orders/{id}',
       '/orders/{id}/payment',
       '/orders/{id}/tickets',
+      '/orders/{id}/tickets/resend',
     ]);
     expect(res.body.paths['/auth/login'].post).toMatchObject({
       operationId: 'login',
