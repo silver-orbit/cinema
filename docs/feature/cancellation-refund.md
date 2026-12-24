@@ -180,7 +180,7 @@ Payment chưa gửi khoản về sau hạn cổng mà vẫn mở [hồ sơ đố
 | Đơn đã trả bằng link khác | Hoàn 100% khoản thừa | `additional_payment` |
 | Sai số tiền | Admin [đối soát](payment.md#hồ-sơ-đối-soát) | `amount_mismatch` |
 | Không tìm thấy đơn, hoặc lần thanh toán thuộc đơn khác | Admin đối soát | `unknown_order`, `payment_order_mismatch` |
-| Đơn còn giữ ghế nhưng giờ giao dịch lệch quá 60 giây | Admin đối soát | `outside_payment_window` |
+| Đơn còn giữ ghế nhưng giờ giao dịch lệch quá 60 giây, hoặc đơn `legacy` trả từ `paymentExpiresAt` | Admin đối soát | `outside_payment_window` |
 | Hóa đơn chưa từng xác nhận nên không có link | Admin đối soát | `order_not_payable` |
 | Trả hai lần trên cùng một link | Admin đối soát | `duplicate_settlement` |
 
@@ -277,7 +277,9 @@ Staff nhập hộ khi khách gọi tới hoặc ra quầy, ví dụ guest gõ sa
 2. Staff gõ nội dung đó cùng tài khoản nhận tiền của khách.
 3. Core so với các nội dung của đơn. Khớp thì lưu tài khoản và chuyển yêu cầu sang `requested`.
 
-Người nhặt được mã đặt chỗ không biết nội dung chuyển khoản, nên không thể nhờ staff chuyển tiền cho mình. Vì vậy màn hình **không hiện** nội dung đúng cho staff, kể cả khi gõ sai.
+Người nhặt được mã đặt chỗ không biết nội dung chuyển khoản, nên không thể nhờ staff chuyển tiền cho mình. API và màn hình không trả nội dung đúng, kể cả khi gõ sai.
+
+Bước này chặn người ngoài, **không chặn được staff cố tình gian lận**: nội dung tính ra được từ `orderId` mà staff nhìn thấy. Với staff thì dựa vào nhật ký và thư báo khách ở dưới.
 
 - Chỉ nhập khi yêu cầu ở `awaiting_account`. Không đổi số tiền, không hủy vé thay khách.
 - Ngân hàng có thể thêm chữ quanh nội dung, nên khi so chỉ lấy đoạn `DH` kèm 7 số, không phân biệt hoa thường.

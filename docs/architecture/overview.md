@@ -20,6 +20,7 @@ Các dịch vụ dùng REST API với dữ liệu dạng JSON.
 | Luồng | Auth |
 | --- | --- |
 | `api → payment` qua `POST /api/v1/internal/payments` | Bearer Ed25519 với `aud=payment` và `scope=payments:create` |
+| `api → payment` qua `GET /api/v1/internal/payments` | Như trên với `scope=payments:read` |
 | `payment → api` | `POST /api/v1/internal/payment-events` với API key và HMAC-SHA256 |
 | `api → notification` qua `POST /api/v1/internal/emails` | Bearer Ed25519 với `aud=notification` và `scope=emails:send` |
 

@@ -234,6 +234,22 @@ it('refunds money that is still being applied when the hold ends', async () => {
   expect(await db('tickets')).toHaveLength(0);
 });
 
+it('decides with the time after its locks, not when the callback arrived', async () => {
+  await db('orders').update({ expires_at: at(1) });
+  const markPaid = vi.spyOn(OrdersRepository.prototype, 'markPaid');
+  const trx = await db.transaction();
+  let pending: Promise<PaymentEventAck['outcome']>;
+  try {
+    await trx('showtimes').forUpdate().first();
+    pending = outcomeOf();
+    await trx.raw('SELECT pg_sleep_until(expires_at) FROM orders');
+  } finally {
+    await trx.rollback();
+  }
+  expect(await pending).toBe('refund_pending');
+  expect(markPaid).not.toHaveBeenCalled();
+});
+
 it('still refunds after the screening was cancelled', async () => {
   await db('orders').update({ status: 'expired', expires_at: at(-1) });
   await db('showtimes').update({

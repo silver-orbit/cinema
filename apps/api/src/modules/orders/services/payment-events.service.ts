@@ -45,14 +45,13 @@ export class PaymentEventsService {
         return { eventId, outcome: previous.outcome, duplicate: true };
       }
       const settlement = await this.settle(trx, orders, events, event);
-      const { outcome, reason } = settlement;
-      await events.record(event, fingerprint, outcome, reason, receivedAt);
+      await events.record(event, fingerprint, settlement.outcome, settlement.reason, receivedAt);
       if (settlement.outcome === 'refund_pending') {
         const { cinemaId, reason } = settlement;
         const receipt = { orderId, cinemaId, paymentEventId: eventId, amount, reason };
         await this.refunds.createForReceipt(trx, receipt);
       }
-      return { eventId, outcome, duplicate: false };
+      return { eventId, outcome: settlement.outcome, duplicate: false };
     });
   }
 

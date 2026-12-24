@@ -80,7 +80,7 @@ Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống r
 [{ "paymentId": "5d7e0b1a-1f55-4b1c-9f58-4f0a5e9f1b22", "orderId": "2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21", "amount": 230000, "status": "succeeded", "provider": "payos", "providerRefSuffix": "a1b2c3", "transferNote": "DH7890123", "createdAt": "2026-12-24T02:52:00.000Z", "expiresAt": "2026-12-24T02:57:00.000Z" }]
 ```
 
-Dùng lại `paymentAttemptSchema`. `transferNote` là nội dung chuyển khoản in trên biên lai, dùng để đối chiếu với sao kê. Chỉ admin xem được, vì staff [nhập hộ tài khoản](cancellation-refund.md#put-adminrefundsidaccount) phải hỏi khách. 503 khi Payment không trả lời.
+Dùng lại `paymentAttemptSchema`. `transferNote` là nội dung chuyển khoản in trên biên lai, dùng để đối chiếu với sao kê. API này chỉ dành cho admin. Staff [nhập hộ tài khoản](cancellation-refund.md#put-adminrefundsidaccount) phải hỏi khách. 503 khi Payment không trả lời.
 
 **`GET /admin/reconciliations`** · query `status` (mặc định `pending`), `orderId`, `page`, `limit`. Mới nhất trước.
 

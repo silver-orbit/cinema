@@ -323,6 +323,38 @@ describe('CoreCallbackSender & RelayService', () => {
     });
   });
 
+  it('logs only IDs when Core returns a payment, since no reconciliation case shows it', async () => {
+    const event = makePaymentEvent();
+    const claims: RelayClaim[] = [{ event, attempt: 1 }];
+    const repository = {
+      claim: async () => claims.shift(),
+      complete: async () => true,
+    } as unknown as RelayRepository;
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        lines.push(chunk.toString());
+        done();
+      },
+    });
+    const worker = new RelayService(
+      repository,
+      {
+        send: async ({ eventId }) => ({
+          kind: 'ack',
+          ack: { eventId, outcome: 'refund_pending', duplicate: false },
+        }),
+      },
+      pino({ base: null, timestamp: false }, stream),
+    );
+
+    await worker.runBatch();
+    const { eventId, paymentId, orderId } = event;
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([
+      { level: 30, eventId, paymentId, orderId, msg: 'Core will return this payment in full' },
+    ]);
+  });
+
   it('drains queued claims through RelayService using injected repository and sender', async () => {
     const sampleEvent = makePaymentEvent();
     const claims: RelayClaim[] = [{ event: sampleEvent, attempt: 1 }];
