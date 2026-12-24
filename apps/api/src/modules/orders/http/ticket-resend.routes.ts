@@ -1,11 +1,12 @@
 import { defineRoutes, route } from '@/common/http';
 import { noStore, requireAllowedOrigin } from '@/common/middlewares';
 import { clientIpKey, createRateLimit, type RateLimitStore } from '@repo/backend';
+import { resendTicketsHeadersSchema } from '@repo/contracts';
 import { RESEND_LIMIT, RESEND_WINDOW_SECONDS } from '../services/ticket-resend.service';
 import { bookingLookupCookiesSchema } from './booking-lookup.dto';
 import { orderParamsSchema } from './checkout.dto';
 import type { TicketResendController } from './ticket-resend.controller';
-import { resendTicketsHeadersSchema, ticketEmailReceiptResponseSchema } from './ticket-resend.dto';
+import { ticketEmailReceiptResponseSchema } from './ticket-resend.dto';
 
 export function ticketResendRoutes(
   controller: TicketResendController,
