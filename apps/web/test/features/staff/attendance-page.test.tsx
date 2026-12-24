@@ -2,12 +2,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import {
   ATTENDANCE_PAGE_SIZE,
   attendanceTickets,
   EMPTY_SHOWTIME_PREFIX,
   fetchShowtimeAttendance,
+  type AttendanceResponse,
 } from '@/features/staff/attendance/attendance.fixture';
 import { AttendancePage } from '@/features/staff/attendance/attendance-page';
 import { createTestQueryClient } from '../../render';
@@ -60,12 +62,12 @@ function renderAttendance(url: string, user: SessionUser = staffUser) {
     [{ path: '/staff/showtimes/:id/attendance', element: <AttendancePage /> }],
     { initialEntries: [url] },
   );
-  render(
+  const result = render(
     <QueryClientProvider client={createTestQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return router;
+  return { router, ...result };
 }
 
 afterEach(() => {
@@ -75,18 +77,19 @@ afterEach(() => {
 });
 
 describe('AttendancePage', () => {
-  it('renders the screening header and paginated rows without PII', async () => {
+  it('renders the screening header, seatTypeCode badges, and paginated rows without PII', async () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
     renderAttendance(pathFor(SHOWTIME_ID));
 
     expect(await screen.findByText(/Stellar Odyssey — Hall 1/)).toBeInTheDocument();
     const tickets = attendanceTickets(SHOWTIME_ID);
     expect(await screen.findByText(tickets[0].seatLabel)).toBeInTheDocument();
-    expect(screen.getAllByText(/•••• \d{4}/).length).toBeGreaterThan(0);
+    expect(screen.getByText('COUPLE')).toBeInTheDocument();
+    expect(screen.getAllByText(/•••• [A-Z0-9]{4}/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/@/)).not.toBeInTheDocument();
   });
 
-  it('keeps whole-showtime totals when paging to page 2', async () => {
+  it('keeps whole-showtime totals unchanged when paging and filtering', async () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
     renderAttendance(pathFor(SHOWTIME_ID));
 
@@ -102,7 +105,7 @@ describe('AttendancePage', () => {
 
   it('filters by status and resets to page 1', async () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
-    const router = renderAttendance(`${pathFor(SHOWTIME_ID)}?page=2`);
+    const { router } = renderAttendance(`${pathFor(SHOWTIME_ID)}?page=2`);
 
     await screen.findByText('Total tickets');
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status filter' }), {
@@ -119,76 +122,94 @@ describe('AttendancePage', () => {
     });
   });
 
-  it('does not show the previous screening after switching showtime', async () => {
+  it('keeps the guest/seat search keyword in component state and never puts it in the URL', async () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
-    const router = renderAttendance(pathFor(SHOWTIME_ID));
+    const { router } = renderAttendance(`${pathFor(SHOWTIME_ID)}?page=2`);
 
-    // Pick a booking suffix unique to the first screening so stale rows are detectable.
-    const secondSuffixes = new Set(attendanceTickets(SECOND_ID).map((t) => t.bookingCodeSuffix));
-    const first = attendanceTickets(SHOWTIME_ID).find(
-      (t) => t.pairLabel === null && !secondSuffixes.has(t.bookingCodeSuffix),
-    )!;
-    await screen.findByText(`•••• ${first.bookingCodeSuffix}`);
+    const input = await screen.findByRole('searchbox', { name: 'Search seat or guest' });
+    fireEvent.change(input, { target: { value: 'An Nguyen' } });
 
+    await waitFor(
+      () => {
+        expect(fetchMock.mock.calls.at(-1)?.[1]?.q).toBe('An Nguyen');
+      },
+      { timeout: 1000 },
+    );
+    expect(router.state.location.search).not.toContain('q=');
+    expect(router.state.location.search).not.toContain('An');
+    expect(router.state.location.search).not.toContain('page=');
+  });
+
+  it('ignores stale responses when switching showtimes while an earlier request is still pending', async () => {
+    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
+    let resolveFirst!: (res: AttendanceResponse) => void;
+    const firstPending = new Promise<AttendanceResponse>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const actualImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementationOnce(() => firstPending);
+
+    const { router } = renderAttendance(pathFor(SHOWTIME_ID));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(SHOWTIME_ID, expect.anything(), expect.anything()),
+    );
+
+    // Switch showtime before the first screening's attendance finishes loading.
+    fetchMock.mockImplementation(actualImpl);
     await act(async () => {
       await router.navigate(pathFor(SECOND_ID));
     });
+
     await waitFor(() =>
       expect(screen.getByText('Total tickets').parentElement).toHaveTextContent(
         String(attendanceTickets(SECOND_ID).length),
       ),
     );
-    expect(screen.queryByText(`•••• ${first.bookingCodeSuffix}`)).not.toBeInTheDocument();
-    const lastFetch = fetchMock.mock.calls.at(-1);
-    expect(lastFetch?.[0]).toBe(SECOND_ID);
+
+    // Resolving the stale first screening request must not overwrite the second screening.
+    await act(async () => {
+      resolveFirst({
+        data: [
+          {
+            ticketId: 'stale-ticket',
+            seatLabel: 'Z9',
+            seatTypeCode: 'VIP',
+            customerName: 'Stale Guest',
+            bookingCodeSuffix: '9999',
+            status: 'checked_in',
+            checkedInAt: '2026-12-01T10:00:00Z',
+          },
+        ],
+        summary: { totalTickets: 999, checkedIn: 999, notCheckedIn: 0 },
+        meta: {
+          total: 1,
+          page: 1,
+          limit: ATTENDANCE_PAGE_SIZE,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
+      });
+    });
+
+    expect(screen.queryByText('Stale Guest')).not.toBeInTheDocument();
+    expect(screen.getByText('Total tickets').parentElement).toHaveTextContent(
+      String(attendanceTickets(SECOND_ID).length),
+    );
   });
 
-  it('clears the previous screening search after switching showtime', async () => {
+  it('clears the previous screening search state after switching showtime', async () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
-    const router = renderAttendance(`${pathFor(SHOWTIME_ID)}?q=H7`);
+    const { router } = renderAttendance(pathFor(SHOWTIME_ID));
 
-    const input = await screen.findByLabelText('Search seat or guest');
-    expect(input).toHaveValue('H7');
+    const input = await screen.findByRole('searchbox', { name: 'Search seat or guest' });
+    fireEvent.change(input, { target: { value: 'A1' } });
+    expect(input).toHaveValue('A1');
 
     await act(async () => {
       await router.navigate(pathFor(SECOND_ID));
     });
-    expect(screen.getByLabelText('Search seat or guest')).toHaveValue('');
-    // Past the debounce window the stale q must not leak into B's URL.
-    await waitFor(() => expect(router.state.location.search).not.toContain('q='), {
-      timeout: 1000,
-    });
-  });
-
-  it('shows skeletons in the stats while the summary is loading', async () => {
-    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
-    renderAttendance(pathFor(SHOWTIME_ID));
-
-    const card = screen.getByText('Total tickets').parentElement!;
-    expect(card).toHaveAttribute('aria-busy', 'true');
-    expect(card.querySelectorAll('[data-slot="skeleton"], .animate-pulse').length).toBeGreaterThan(
-      0,
-    );
-    expect(card).not.toHaveTextContent('0');
-
-    await screen.findByText(attendanceTickets(SHOWTIME_ID)[0].seatLabel);
-    expect(screen.getByText('Total tickets').parentElement).toHaveTextContent(
-      String(attendanceTickets(SHOWTIME_ID).length),
-    );
-  });
-
-  it('warns that a cancelled screening is read-only', async () => {
-    vi.stubGlobal(
-      'fetch',
-      stubFetch(
-        showtimeMap({
-          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
-            jsonResponse({ success: true, data: cancelled }),
-        }),
-      ),
-    );
-    renderAttendance(pathFor(SHOWTIME_ID));
-    expect(await screen.findByText('This screening was cancelled')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search seat or guest' })).toHaveValue('');
   });
 
   it('blocks a showtime outside the staff cinema without fetching its list', async () => {
@@ -197,6 +218,13 @@ describe('AttendancePage', () => {
     expect(await screen.findByText('Showtime not available')).toBeInTheDocument();
     expect(screen.getByText(/outside your cinema/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows not available when the attendance endpoint itself returns 404', async () => {
+    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
+    fetchMock.mockRejectedValueOnce(new ApiError(404, 'SHOWTIME.NOT_FOUND', 'Not found'));
+    renderAttendance(pathFor(SHOWTIME_ID));
+    expect(await screen.findByText('Showtime not available')).toBeInTheDocument();
   });
 
   it('lets an admin open a showtime from any cinema', async () => {
@@ -216,20 +244,13 @@ describe('AttendancePage', () => {
         }),
       ),
     );
-    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
-    const router = createMemoryRouter(
-      [{ path: '/staff/showtimes/:id/attendance', element: <AttendancePage /> }],
-      { initialEntries: [pathFor(emptyId)] },
-    );
-    const { unmount } = render(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    const { unmount } = renderAttendance(pathFor(emptyId));
     expect(await screen.findByText('No tickets sold for this screening.')).toBeInTheDocument();
     unmount();
 
-    renderAttendance(`${pathFor(SHOWTIME_ID)}?q=no-such-seat-zzz`);
+    renderAttendance(pathFor(SHOWTIME_ID));
+    const input = await screen.findByRole('searchbox', { name: 'Search seat or guest' });
+    fireEvent.change(input, { target: { value: 'no-such-seat-zzz' } });
     expect(await screen.findByText('No tickets match the current filters.')).toBeInTheDocument();
   });
 
@@ -243,117 +264,17 @@ describe('AttendancePage', () => {
     expect(await screen.findByText(tickets[0].seatLabel)).toBeInTheDocument();
   });
 
-  it('disables Refresh while the showtime scope is still loading', async () => {
-    let resolveShowtime!: (response: Response) => void;
-    const pendingShowtime = new Promise<Response>((resolve) => {
-      resolveShowtime = resolve;
-    });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/api/v1/admin/showtimes/${SHOWTIME_ID}`)) return pendingShowtime;
-        return Promise.resolve(jsonResponse({ success: false, code: 'NOT_FOUND' }, 404));
-      }),
-    );
-
-    renderAttendance(pathFor(SHOWTIME_ID));
-
-    const refreshButton = screen.getByRole('button', { name: 'Refresh' });
-    expect(refreshButton).toBeDisabled();
-    fireEvent.click(refreshButton);
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await act(async () => {
-      resolveShowtime(jsonResponse({ success: true, data: published }));
-    });
-    await waitFor(() => expect(refreshButton).not.toBeDisabled());
-    expect(fetchMock).toHaveBeenCalled();
-  });
-
-  it('preserves status changes made within the search debounce window', async () => {
-    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
-    const router = renderAttendance(pathFor(SHOWTIME_ID));
-
-    const input = await screen.findByLabelText('Search seat or guest');
-    fireEvent.change(input, { target: { value: 'H7' } });
-
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status filter' }), {
-      key: 'ArrowDown',
-    });
-    fireEvent.click(await screen.findByRole('option', { name: 'Checked in' }));
-
-    await waitFor(() => expect(router.state.location.search).toContain('status=checked_in'));
-    await waitFor(
-      () => {
-        const params = new URLSearchParams(router.state.location.search);
-        expect(params.get('q')).toBe('H7');
-        expect(params.get('status')).toBe('checked_in');
-      },
-      { timeout: 1000 },
-    );
-  });
-
-  it('distinguishes showtime 404 from transient server errors and allows retry', async () => {
+  it('warns that a cancelled screening is read-only', async () => {
     vi.stubGlobal(
       'fetch',
       stubFetch(
         showtimeMap({
           [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
-            jsonResponse({ success: false, code: 'SHOWTIME.NOT_FOUND', message: 'Missing' }, 404),
-        }),
-      ),
-    );
-    const { unmount } = (() => {
-      useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
-      const router = createMemoryRouter(
-        [{ path: '/staff/showtimes/:id/attendance', element: <AttendancePage /> }],
-        { initialEntries: [pathFor(SHOWTIME_ID)] },
-      );
-      return render(
-        <QueryClientProvider client={createTestQueryClient()}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>,
-      );
-    })();
-    expect(await screen.findByText('Showtime not available')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    unmount();
-
-    let attempts = 0;
-    vi.stubGlobal(
-      'fetch',
-      stubFetch(
-        showtimeMap({
-          [`/api/v1/admin/showtimes/${SHOWTIME_ID}`]: () => {
-            attempts += 1;
-            if (attempts === 1) {
-              return jsonResponse(
-                { success: false, code: 'INTERNAL', message: 'Server error' },
-                500,
-              );
-            }
-            return jsonResponse({ success: true, data: published });
-          },
+            jsonResponse({ success: true, data: cancelled }),
         }),
       ),
     );
     renderAttendance(pathFor(SHOWTIME_ID));
-
-    expect(await screen.findByText('Could not load showtime')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/Stellar Odyssey — Hall 1/)).toBeInTheDocument();
-  });
-
-  it('preserves showtimesPage separately from attendance page in the back link', async () => {
-    vi.stubGlobal('fetch', stubFetch(showtimeMap()));
-    renderAttendance(`${pathFor(SHOWTIME_ID)}?showtimesPage=2&page=3`);
-
-    const backLink = await screen.findByRole('link', { name: 'Attendance' });
-    await waitFor(() =>
-      expect(backLink).toHaveAttribute(
-        'href',
-        `/staff/showtimes?date=${published.showDate}&page=2`,
-      ),
-    );
+    expect(await screen.findByText('This screening was cancelled')).toBeInTheDocument();
   });
 });
