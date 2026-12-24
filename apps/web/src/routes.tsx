@@ -3,6 +3,7 @@ import { PageLoading } from '@/components/page-loading';
 import { AccountLoading } from '@/features/account/account-loading';
 import { adminEntryPermissions, adminModules, adminRoutes } from '@/features/admin/admin-modules';
 import { RequireAuth } from '@/features/auth/require-auth';
+import { staffModules } from '@/features/staff/staff-modules';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
@@ -126,6 +127,20 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'checkout/return',
+            lazy: () =>
+              import('@/features/checkout/checkout-return-page').then((m) => ({
+                Component: m.CheckoutReturnPage,
+              })),
+          },
+          {
+            path: 'checkout/cancel',
+            lazy: () =>
+              import('@/features/checkout/checkout-return-page').then((m) => ({
+                Component: m.CheckoutReturnPage,
+              })),
+          },
+          {
             path: 'checkout/:orderId',
             lazy: () =>
               import('@/features/checkout/checkout-page').then((m) => ({
@@ -175,7 +190,27 @@ export const routes: RouteObject[] = [
       },
       {
         element: <RequireAuth roles={['staff', 'manager', 'admin']} />,
-        children: [{ path: '/staff', Component: StaffLayout }],
+        children: [
+          {
+            path: '/staff',
+            Component: StaffLayout,
+            children: [
+              {
+                index: true,
+                lazy: () =>
+                  import('@/features/staff/staff-overview').then((m) => ({
+                    Component: m.StaffOverview,
+                  })),
+              },
+              ...staffModules.map((m) => ({
+                path: m.path,
+                element: <RequireAuth roles={[...m.roles]} />,
+                children: [{ index: true, lazy: m.lazy }, ...(m.children ?? [])],
+              })),
+              { path: '*', Component: NotFound },
+            ],
+          },
+        ],
       },
     ],
   },

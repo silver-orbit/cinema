@@ -1,7 +1,21 @@
 import nodemailer from 'nodemailer';
 import type { Env } from '@/config';
 
-export type MailMessage = { to: string; subject: string; text: string; html?: string };
+export type MailAttachment = {
+  filename: string;
+  content: Buffer | string;
+  contentType: string;
+  cid?: string;
+  contentDisposition?: 'inline' | 'attachment';
+};
+
+export type MailMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  attachments?: MailAttachment[];
+};
 
 /** Timeout per SMTP phase. The outbox lease covers the entire claimed batch. */
 export const SMTP_TIMEOUT_MS = 10_000;

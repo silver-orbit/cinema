@@ -19,6 +19,16 @@ import {
   type UpdateShowtimeBody,
 } from './showtimes.dto';
 
+function toDraft(body: CreateShowtimeBody) {
+  return {
+    ...body,
+    startAt: new Date(body.startAt),
+    salesOpenAt: body.salesOpenAt ? new Date(body.salesOpenAt) : null,
+  };
+}
+function bulkResponse(shows: { id: string }[]) {
+  return SuccessResponse.of({ ids: shows.map((s) => s.id) });
+}
 export class AdminShowtimesController {
   constructor(
     private readonly service: ShowtimesService,
@@ -26,6 +36,24 @@ export class AdminShowtimesController {
     private readonly pricing: ShowtimePricingService,
   ) {}
 
+  async createMany(items: CreateShowtimeBody[], auth: AuthContext, req: Request) {
+    return bulkResponse(await this.service.createMany(items.map(toDraft), operator(auth, req)));
+  }
+  async publishMany(ids: string[], auth: AuthContext, req: Request) {
+    return bulkResponse(await this.service.publishMany(ids, operator(auth, req)));
+  }
+  async deleteMany(ids: string[], auth: AuthContext, req: Request) {
+    return bulkResponse(await this.service.deleteDrafts(ids, operator(auth, req)));
+  }
+  async cancelMany(
+    { ids, reason, note }: CancelShowtimeBody & { ids: string[] },
+    auth: AuthContext,
+    req: Request,
+  ) {
+    return bulkResponse(
+      await this.cancellation.cancelMany(ids, { reason, note: note || null }, operator(auth, req)),
+    );
+  }
   async previewPrices(showtimeId: string, auth: AuthContext): Promise<PreviewPricesResponse> {
     return SuccessResponse.of(
       toPreviewPricesDto(showtimeId, await this.pricing.previewPrices(showtimeId, auth)),
@@ -37,14 +65,7 @@ export class AdminShowtimesController {
     auth: AuthContext,
     req: Request,
   ): Promise<ShowtimeResponse> {
-    const { show, now } = await this.service.create(
-      {
-        ...body,
-        startAt: new Date(body.startAt),
-        salesOpenAt: body.salesOpenAt ? new Date(body.salesOpenAt) : null,
-      },
-      operator(auth, req),
-    );
+    const { show, now } = await this.service.create(toDraft(body), operator(auth, req));
     return SuccessResponse.of(toShowtimeAdminDto(show, now));
   }
 

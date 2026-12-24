@@ -90,14 +90,24 @@ export function ReportsPage() {
   );
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
 
-  const cinemasQuery = useAllCinemas({}, !lockedCinemaId);
+  const cinemasQuery = useAllCinemas({}, !missingCinema);
   const moviesQuery = useAllMovies(!missingCinema);
-  const cinemas = cinemasQuery.data ?? [];
-  const movies = moviesQuery.data ?? [];
+  const cinemas = useMemo(() => cinemasQuery.data ?? [], [cinemasQuery.data]);
+  const movies = useMemo(() => moviesQuery.data ?? [], [moviesQuery.data]);
+  const reportOptions = useMemo(
+    () => ({
+      cinemas: cinemas.length > 0 ? cinemas.map((c) => ({ id: c.id, name: c.name })) : undefined,
+      movies: movies.length > 0 ? movies.map((m) => ({ id: m.id, title: m.title })) : undefined,
+    }),
+    [cinemas, movies],
+  );
 
+  const refsReady = !missingCinema && !cinemasQuery.isLoading && !moviesQuery.isLoading;
+  const reportReady = refsReady && !query.invalid;
   const reportQuery = useReport(
     { cinemaId: effectiveCinemaId, movieId: query.movieId, from: query.from, to: query.to },
-    !missingCinema && !query.invalid,
+    reportReady,
+    reportOptions,
   );
   const report = reportQuery.data;
 
@@ -118,8 +128,10 @@ export function ReportsPage() {
         </div>
         <Button
           variant="outline"
-          onClick={() => void reportQuery.refetch()}
-          disabled={reportQuery.isFetching || !!query.invalid}
+          onClick={() => {
+            if (reportReady) void reportQuery.refetch();
+          }}
+          disabled={!reportReady || reportQuery.isFetching}
         >
           <RotateCwIcon className="size-4" aria-hidden="true" />
           Refresh
@@ -173,7 +185,14 @@ export function ReportsPage() {
             </div>
           </div>
 
-          {reportQuery.isError ? (
+          {query.invalid ? (
+            <Alert variant="warning">
+              <AlertTitle>Invalid date range</AlertTitle>
+              <AlertDescription>
+                Adjust the start and end dates to view this report.
+              </AlertDescription>
+            </Alert>
+          ) : reportQuery.isError ? (
             <Alert variant="error">
               <AlertTitle>Could not load the report</AlertTitle>
               <AlertDescription className="flex items-center gap-3">
@@ -279,10 +298,7 @@ export function ReportsPage() {
                   <DataTable
                     label="Revenue by movie"
                     columns={movieColumns}
-                    data={report?.byMovie.map((m) => ({
-                      ...m,
-                      movieTitle: movies.find((x) => x.id === m.movieId)?.title ?? m.movieTitle,
-                    }))}
+                    data={report?.byMovie}
                     isLoading={reportQuery.isPending}
                     emptyMessage="No data in this period"
                     getRowId={(row) => row.movieId}

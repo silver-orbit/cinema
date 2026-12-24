@@ -4,7 +4,7 @@ import type { AdminLayoutsController } from './admin-layouts.controller';
 import { layoutResponseSchema } from './layout.dto';
 
 export function adminLayoutsRoutes(controller: AdminLayoutsController) {
-  return defineRoutes('/room-layouts', 'Room layouts', [
+  return defineRoutes('/admin/room-layouts', 'Room layouts', [
     route({
       method: 'get',
       path: '/:id',

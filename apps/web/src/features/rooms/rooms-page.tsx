@@ -514,7 +514,7 @@ export function RoomsPage() {
           </Button>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-tight">
-              {cinema ? `Rooms — ${cinema.name}` : 'Rooms'}
+              {cinema ? `Rooms · ${cinema.name}` : 'Rooms'}
             </h1>
             {cinema && <CinemaStatusBadge status={cinema.status} />}
           </div>
@@ -661,7 +661,7 @@ export function RoomsPage() {
               pendingAction?.kind === 'delete'
                 ? 'This cannot be undone. Only draft rooms without referenced layouts or screenings can be deleted.'
                 : pendingAction?.kind === 'status' && pendingAction.next === 'closed'
-                  ? 'Closing is permanent — the room cannot be reopened.'
+                  ? 'Closing is permanent. The room cannot be reopened.'
                   : pendingAction?.kind === 'status' && pendingAction.next === 'active'
                     ? 'Activating requires a published seat layout with active seats.'
                     : 'Running or upcoming screenings may keep this room active.'

@@ -8,8 +8,8 @@ export function SiteFooter() {
     <footer className="border-t border-white/10">
       <Container className="flex flex-col items-start gap-4 py-10 md:flex-wrap lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-2">
-          <img src={logoUrl} alt="" width="29" height="28" className="h-7 w-[29px]" />
-          <span className="text-sm font-bold text-white">Cinema Ticketing System</span>
+          <img src={logoUrl} alt="" width="39.2" height="28" className="h-7 w-auto" />
+          <span className="text-sm font-bold text-white">CVA</span>
         </div>
         <nav aria-label="Footer">
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-faint-foreground">
@@ -19,7 +19,7 @@ export function SiteFooter() {
           </ul>
         </nav>
         <p className="text-xs text-faint-foreground">
-          © {new Date().getFullYear()} Cinema Ticketing System (CTS). All rights reserved.
+          © {new Date().getFullYear()} CVA. All rights reserved.
         </p>
       </Container>
     </footer>

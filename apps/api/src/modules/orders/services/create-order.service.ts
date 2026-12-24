@@ -49,6 +49,10 @@ export class CreateOrderService {
 
         const screening = await this.selection.lockScreening(trx, input.showtimeId);
         const { show, venue, movieTitle } = screening;
+        const lockedAt = await orders.now();
+        requireSales(show, lockedAt);
+        if (!billDeadline(lockedAt, show.salesCloseAt))
+          throw new OrderException('ORDER.SALES_CLOSED', 'Online booking has closed');
         await orders.expireForShowtime(show.id);
         const open = await orders.findOpen(owner, show.id);
         if (open)
@@ -61,8 +65,7 @@ export class CreateOrderService {
         const lines = await this.selection.quote(trx, screening, input);
         const now = await orders.now();
         requireSales(show, now);
-        const expiresAt = billDeadline(now, show.salesCloseAt);
-        if (!expiresAt) throw new OrderException('ORDER.SALES_CLOSED', 'Sales have closed');
+
         const order = await orders.create({
           ...owner,
           ...venue,
@@ -75,9 +78,10 @@ export class CreateOrderService {
           idempotencyKey: key,
           requestHash,
           bookingCode: newBookingCode(),
-          expiresAt,
+          salesCloseAt: show.salesCloseAt,
         });
-        return createdOrder(order, now);
+        if (!order) throw new OrderException('ORDER.SALES_CLOSED', 'Online booking has closed');
+        return createdOrder(order, await orders.now());
       });
     } catch (error) {
       throw (
@@ -85,7 +89,6 @@ export class CreateOrderService {
           error,
           {
             '23505': { order_seats_occupied_key: ['ORDER.SEAT_UNAVAILABLE', 'Seat unavailable'] },
-            '23514': { orders_window_check: ['ORDER.SALES_CLOSED', 'Sales have closed'] },
           },
           OrderException,
         ) ?? error

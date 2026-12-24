@@ -15,8 +15,9 @@ const WIZARD_MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERINVALID_SEAT]: 'Select seats that are available for this showtime.',
   [ErrorCode.ORDERINVALID_STATUS]: 'This order can no longer be changed.',
   [ErrorCode.ORDEREXPIRED]: 'This order has expired.',
-  [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales are closed for this showtime.',
-  [ErrorCode.ORDERINVALID_TOTAL]: 'The order total changed. Review it and try again.',
+  [ErrorCode.ORDERSALES_CLOSED]: 'Online booking has closed for this showtime.',
+  [ErrorCode.ORDERINVALID_TOTAL]:
+    'Check the current prices. Your order cannot exceed 10,000,000 VND.',
   [ErrorCode.ORDERVERSION_CONFLICT]: 'Your order changed. Review it and confirm again.',
   [ErrorCode.ORDERPAYMENT_EXPIRED]: 'The payment window for this order has expired.',
   [ErrorCode.ORDERPRICE_CHANGED]: 'Prices changed. Review your order and try again.',

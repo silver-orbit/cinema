@@ -4,6 +4,12 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { getGetPriceListQueryKey } from '@/api/generated/endpoints/pricing/pricing';
+import {
+  getPreviewShowtimePricesQueryKey,
+  getGetPublicShowtimePricesQueryKey,
+  getListShowtimesQueryKey,
+} from '@/api/generated/endpoints/showtimes/showtimes';
+import { invalidatePreviews } from '@/features/pricing/pricing.queries';
 import { PriceListEditorPage } from '@/features/pricing/price-list-editor-page';
 import { createTestQueryClient } from '../../render';
 import {
@@ -32,23 +38,24 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const useSessionMock = vi.mocked(useSession);
 
 const baseMap = (overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => page([cinemaAdmin]),
-  '/api/v1/seat-types': () => page(seatTypes),
-  '/api/v1/showtimes': () => page([]),
-  [`/api/v1/price-lists/${LIST_ID}`]: () => detail(makeDetail()),
+  '/api/v1/admin/cinemas': () => page([cinemaAdmin]),
+  '/api/v1/admin/seat-types': () => page(seatTypes),
+  '/api/v1/admin/showtimes': () => page([]),
+  [`/api/v1/admin/price-lists/${LIST_ID}`]: () => detail(makeDetail()),
   ...overrides,
 });
 
 const posts = () =>
   calls.filter(
     (c) =>
-      c.method === 'POST' && new URL(c.url, 'http://localhost').pathname === '/api/v1/price-lists',
+      c.method === 'POST' &&
+      new URL(c.url, 'http://localhost').pathname === '/api/v1/admin/price-lists',
   );
 const patches = () =>
   calls.filter(
     (c) =>
       c.method === 'PATCH' &&
-      new URL(c.url, 'http://localhost').pathname === `/api/v1/price-lists/${LIST_ID}`,
+      new URL(c.url, 'http://localhost').pathname === `/api/v1/admin/price-lists/${LIST_ID}`,
   );
 
 function renderEditor(url: string, user: SessionUser = adminUser) {
@@ -98,7 +105,7 @@ describe('PriceListEditorPage create', () => {
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/price-lists': () => detail(makeDetail()),
+          'POST /api/v1/admin/price-lists': () => detail(makeDetail()),
         }),
       ),
     );
@@ -127,7 +134,7 @@ describe('PriceListEditorPage create', () => {
   it('requires a cinema when switching chain → cinema, and clears it switching back', async () => {
     vi.stubGlobal(
       'fetch',
-      stubFetch(baseMap({ 'POST /api/v1/price-lists': () => detail(makeDetail()) })),
+      stubFetch(baseMap({ 'POST /api/v1/admin/price-lists': () => detail(makeDetail()) })),
     );
     renderEditor('/admin/pricing/new');
     await screen.findByLabelText('Standard (STD)');
@@ -160,7 +167,9 @@ describe('PriceListEditorPage edit', () => {
   it('patches only the changed field', async () => {
     vi.stubGlobal(
       'fetch',
-      stubFetch(baseMap({ 'PATCH /api/v1/price-lists': () => detail(makeDetail()) })),
+      stubFetch(
+        baseMap({ [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () => detail(makeDetail()) }),
+      ),
     );
     renderDetail();
     const name = await screen.findByLabelText('Name');
@@ -175,7 +184,9 @@ describe('PriceListEditorPage edit', () => {
   it('sends [] for a fully cleared group and nothing for untouched groups', async () => {
     vi.stubGlobal(
       'fetch',
-      stubFetch(baseMap({ 'PATCH /api/v1/price-lists': () => detail(makeDetail()) })),
+      stubFetch(
+        baseMap({ [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () => detail(makeDetail()) }),
+      ),
     );
     renderDetail();
     const sunday = await screen.findByLabelText('Sunday');
@@ -204,7 +215,7 @@ describe('PriceListEditorPage edit', () => {
       'fetch',
       stubFetch(
         baseMap({
-          'PATCH /api/v1/price-lists': () =>
+          [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () =>
             err(400, 'VALIDATION', 'bad', [{ field: 'seatPrices.0', message: 'Too small' }]),
         }),
       ),
@@ -222,7 +233,8 @@ describe('PriceListEditorPage edit', () => {
       'fetch',
       stubFetch(
         baseMap({
-          'PATCH /api/v1/price-lists': () => err(409, 'PRICE_LIST.OVERLAP', 'overlap'),
+          [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () =>
+            err(409, 'PRICE_LIST.OVERLAP', 'overlap'),
         }),
       ),
     );
@@ -243,7 +255,8 @@ describe('PriceListEditorPage edit', () => {
       'fetch',
       stubFetch(
         baseMap({
-          'PATCH /api/v1/price-lists': () => err(409, 'PRICE_LIST.IN_USE', 'in use'),
+          [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () =>
+            err(409, 'PRICE_LIST.IN_USE', 'in use'),
         }),
       ),
     );
@@ -268,8 +281,8 @@ describe('PriceListEditorPage edit', () => {
       'fetch',
       stubFetch(
         baseMap({
-          [`/api/v1/price-lists/${LIST_ID}`]: () => detail(remote),
-          'PATCH /api/v1/price-lists': () => detail(remote),
+          [`/api/v1/admin/price-lists/${LIST_ID}`]: () => detail(remote),
+          [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () => detail(remote),
         }),
       ),
     );
@@ -304,8 +317,8 @@ describe('PriceListEditorPage edit', () => {
       'fetch',
       stubFetch(
         baseMap({
-          [`/api/v1/price-lists/${LIST_ID}`]: () => detail(remote),
-          'PATCH /api/v1/price-lists': () => detail(remote),
+          [`/api/v1/admin/price-lists/${LIST_ID}`]: () => detail(remote),
+          [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () => detail(remote),
         }),
       ),
     );
@@ -333,7 +346,7 @@ describe('PriceListEditorPage edit', () => {
       'fetch',
       stubFetch(
         baseMap({
-          [`/api/v1/price-lists/${LIST_ID}`]: () => err(404, 'PRICE_LIST.NOT_FOUND', 'nf'),
+          [`/api/v1/admin/price-lists/${LIST_ID}`]: () => err(404, 'PRICE_LIST.NOT_FOUND', 'nf'),
         }),
       ),
     );
@@ -346,8 +359,8 @@ describe('PriceListEditorPage edit', () => {
 describe('PriceListEditorPage preview', () => {
   const previewMap = (prices: () => Response): FetchMap =>
     baseMap({
-      '/api/v1/showtimes': () => page([makeSchedule()]),
-      [`/api/v1/showtimes/${SHOWTIME_ID}/prices`]: prices,
+      '/api/v1/admin/showtimes': () => page([makeSchedule()]),
+      [`/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`]: prices,
     });
 
   async function selectScreening() {
@@ -411,13 +424,16 @@ describe('PriceListEditorPage preview', () => {
       'fetch',
       stubFetch({
         ...previewMap(() => detail({ showtimeId: SHOWTIME_ID, currency: 'VND', prices: [] })),
-        'PATCH /api/v1/price-lists': () => detail(makeDetail({ name: 'Renamed' })),
+        [`PATCH /api/v1/admin/price-lists/${LIST_ID}`]: () =>
+          detail(makeDetail({ name: 'Renamed' })),
       }),
     );
     renderEditor(`/admin/pricing/${LIST_ID}`);
     await selectScreening();
     const priceCalls = () =>
-      calls.filter((c) => c.url.includes(`/showtimes/${SHOWTIME_ID}/prices`));
+      calls.filter(
+        (c) => c.method === 'GET' && c.url === `/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`,
+      );
     await waitFor(() => expect(priceCalls()).toHaveLength(1));
 
     const name = screen.getByLabelText('Name');
@@ -432,7 +448,7 @@ describe('PriceListEditorPage preview', () => {
       'fetch',
       stubFetch({
         ...previewMap(() => detail({ showtimeId: SHOWTIME_ID, currency: 'VND', prices: [] })),
-        [`/api/v1/price-lists/${LIST_ID}`]: () => detail(remote),
+        [`/api/v1/admin/price-lists/${LIST_ID}`]: () => detail(remote),
       }),
     );
     const { queryClient } = renderEditor(`/admin/pricing/${LIST_ID}`);
@@ -440,7 +456,9 @@ describe('PriceListEditorPage preview', () => {
     fireEvent.change(dateInput, { target: { value: '2026-12-20' } });
     await selectScreening();
     const priceCalls = () =>
-      calls.filter((c) => c.url.includes(`/showtimes/${SHOWTIME_ID}/prices`));
+      calls.filter(
+        (c) => c.method === 'GET' && c.url === `/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`,
+      );
     await waitFor(() => expect(priceCalls()).toHaveLength(1));
 
     remote = makeDetail({ validFrom: '2026-12-25', validTo: '2026-12-31' });
@@ -454,7 +472,7 @@ describe('PriceListEditorPage preview', () => {
         calls.some((c) => {
           const u = new URL(c.url, 'http://localhost');
           return (
-            u.pathname === '/api/v1/showtimes' &&
+            u.pathname === '/api/v1/admin/showtimes' &&
             u.searchParams.get('from') === '2026-12-25' &&
             u.searchParams.get('to') === '2026-12-25'
           );
@@ -478,11 +496,11 @@ describe('PriceListEditorPage preview', () => {
       'fetch',
       stubFetch(
         baseMap({
-          '/api/v1/cinemas': (_i, url) =>
+          '/api/v1/admin/cinemas': (_i, url) =>
             pageParam(url) === 1
               ? page(manyCinemas)
               : page([{ ...cinemaAdmin, id: CINEMA_ID, name: 'Cinema 101' }]),
-          '/api/v1/showtimes': (_i, url) =>
+          '/api/v1/admin/showtimes': (_i, url) =>
             pageParam(url) === 1
               ? page(manyShowtimes)
               : page([makeSchedule({ movie: { ...makeSchedule().movie, title: 'Show 101' } })]),
@@ -503,4 +521,19 @@ describe('PriceListEditorPage preview', () => {
     fireEvent.change(name, { target: { value: 'Other' } });
     expect(screen.getByText('Preview shows saved prices. Save to update it.')).toBeInTheDocument();
   });
+});
+
+it('invalidates price previews for all screenings but keeps catalog prices and schedules', async () => {
+  const client = createTestQueryClient();
+  const previews = [SHOWTIME_ID, 'another-screening'].map((id) =>
+    getPreviewShowtimePricesQueryKey(id),
+  );
+  const other = [getGetPublicShowtimePricesQueryKey(SHOWTIME_ID), getListShowtimesQueryKey()];
+  for (const key of [...previews, ...other]) client.setQueryData(key, {});
+
+  await invalidatePreviews(client);
+
+  for (const key of previews) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  for (const key of other) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  client.clear();
 });

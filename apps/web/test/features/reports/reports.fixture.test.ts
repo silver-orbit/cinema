@@ -83,22 +83,32 @@ describe('getReport', () => {
     expect(filtered.byMovie[0].movieId).toBe(REPORT_MOVIES[0].id);
   });
 
-  it('derives a deterministic share for ids outside the fixture lists', async () => {
-    const unknownCinema = 'aa000000-0000-4000-8000-00000000ffff';
+  it('supports real API refs via options and returns null summary for unknown ids', async () => {
+    const realCinema = { id: 'aa000000-0000-4000-8000-00000000ffff', name: 'Real Cinema' };
+    const otherCinema = { id: 'aa000000-0000-4000-8000-00000000fffe', name: 'Other Cinema' };
     const [a, b, all] = await Promise.all([
-      getReport({ ...lastWeek, cinemaId: unknownCinema }),
-      getReport({ ...lastWeek, cinemaId: unknownCinema }),
-      getReport(lastWeek),
+      getReport({ ...lastWeek, cinemaId: realCinema.id }, { cinemas: [realCinema, otherCinema] }),
+      getReport({ ...lastWeek, cinemaId: realCinema.id }, { cinemas: [realCinema, otherCinema] }),
+      getReport(lastWeek, { cinemas: [realCinema, otherCinema] }),
     ]);
     expect(a.summary!.revenue).toBe(b.summary!.revenue);
     expect(a.summary!.revenue).toBeGreaterThan(0);
     expect(a.summary!.revenue).toBeLessThan(all.summary!.revenue);
 
-    const unknownMovie = 'bb000000-0000-4000-8000-00000000ffff';
-    const byMovie = await getReport({ ...lastWeek, movieId: unknownMovie });
+    const realMovie = { id: 'bb000000-0000-4000-8000-00000000ffff', title: 'Real Movie' };
+    const otherMovie = { id: 'bb000000-0000-4000-8000-00000000fffe', title: 'Other Movie' };
+    const byMovie = await getReport(
+      { ...lastWeek, movieId: realMovie.id },
+      { movies: [realMovie, otherMovie] },
+    );
     expect(byMovie.summary!.revenue).toBeGreaterThan(0);
     expect(byMovie.summary!.revenue).toBeLessThan(all.summary!.revenue);
     expect(byMovie.byMovie).toHaveLength(1);
-    expect(byMovie.byMovie[0].movieId).toBe(unknownMovie);
+    expect(byMovie.byMovie[0].movieId).toBe(realMovie.id);
+
+    const unknown = await getReport({ ...lastWeek, cinemaId: realCinema.id });
+    expect(unknown.summary).toBeNull();
+    expect(unknown.byDay).toEqual([]);
+    expect(unknown.byMovie).toEqual([]);
   });
 });
