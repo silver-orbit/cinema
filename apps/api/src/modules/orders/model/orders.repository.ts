@@ -4,7 +4,6 @@ import {
   orderCreationDeadline,
   PAYMENT_WINDOW_MINUTES,
 } from '@/common/booking-time';
-import { RECONCILIATION_MINUTES } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
@@ -125,24 +124,20 @@ export class OrdersRepository<T extends Db = Db> {
       );
   }
 
+  /** The caller decided under lock to accept the money. False when the hold ended meanwhile. */
   async markPaid(this: OrdersRepository<Knex.Transaction>, id: string, occurredAt: string) {
     const { query, now } = timedWrite(this.db, 'orders');
-    // Compare at PostgreSQL precision after all locks have been acquired.
-    return query
+    const updated = await query
       .where({ id, status: 'pending_payment' })
       .where('expires_at', '>', now)
-      .where('confirmed_at', '<=', occurredAt)
-      .whereRaw('?::timestamptz <= ?', [occurredAt, now])
-      .whereRaw(
-        `?::timestamptz < CASE WHEN timing_policy = ? THEN expires_at - make_interval(mins => ?) ELSE payment_expires_at END`,
-        [occurredAt, TIMING_POLICY.STANDARD, RECONCILIATION_MINUTES],
-      )
       .update({
         status: 'paid',
-        paid_at: occurredAt,
+        // The provider clock may be off; payment_events keeps the time it reported.
+        paid_at: this.db.raw('least(greatest(?::timestamptz, confirmed_at), ?)', [occurredAt, now]),
         version: this.db.raw('version+1'),
         updated_at: now,
       });
+    return updated > 0;
   }
 
   async hasReleasedSeats(this: OrdersRepository<Knex.Transaction>, id: string) {

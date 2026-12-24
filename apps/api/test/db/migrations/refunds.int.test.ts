@@ -2,6 +2,7 @@ import * as refunds from '@/db/migrations/20261224000000_create_refunds';
 import * as checkIn from '@/db/migrations/20261224000100_replace_ticket_collection_with_check_in';
 import * as orderTiers from '@/db/migrations/20261224000300_add_order_cancellation_tiers';
 import * as audit from '@/db/migrations/20261224000400_add_refund_audit_actions';
+import * as accountAudit from '@/db/migrations/20261224000500_add_refund_account_audit_action';
 import { useTestDb } from '@test/support/database';
 import { seedPaidOrder } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
@@ -157,7 +158,15 @@ it('accepts refund audit actions only on their own target', async () => {
     });
   await log('refund.complete', 'refund');
   await log('refund.fail', 'refund');
+  await log('refund.account_change', 'refund');
   await log('reconciliation.close', 'reconciliation');
   await expect(log('refund.complete', 'user')).rejects.toThrow('audit_logs_action_check');
   await expect(db.transaction(audit.down)).rejects.toThrow('refund audit history');
+
+  await expect(db.transaction(accountAudit.down)).rejects.toThrow('refund account changes');
+  await db('audit_logs').where({ action: 'refund.account_change' }).delete();
+  await db.transaction(accountAudit.down);
+  await expect(log('refund.account_change', 'refund')).rejects.toThrow('audit_logs_action_check');
+  await db.transaction(accountAudit.up);
+  await log('refund.account_change', 'refund');
 });

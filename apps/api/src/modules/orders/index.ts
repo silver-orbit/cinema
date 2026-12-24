@@ -13,6 +13,8 @@ export { RedisBookingLookupSessions } from './model/redis-booking-lookup.session
 export type {
   BookingLookupMailer,
   IssuedSeat,
+  LatePaymentReceipt,
+  LatePaymentRefunds,
   OrderTickets,
   OrderTicketDelivery,
   TicketEmailRequest,

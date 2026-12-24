@@ -74,7 +74,13 @@ it.each(['succeeded', 'failed'])(
       amount: body.amount,
       status,
       expiresAt: body.expiresAt,
+      transferNote: expect.stringMatching(/^DH\d{7}$/) as string,
     });
+    const attempts = await request(app)
+      .get(`/api/v1/internal/payments?orderId=${body.orderId}`)
+      .set('authorization', 'Bearer ' + (await signAsApi('payment', 'payments:read')))
+      .expect(200);
+    expect(attempts.body.data[0].transferNote).toBe(result.body.data.transferNote);
     const next = await checkout(body);
     if (status === 'failed') expect(next.body.data.paymentId).not.toBe(paymentId);
     else expect(next.body.data).toMatchObject({ paymentId, status });

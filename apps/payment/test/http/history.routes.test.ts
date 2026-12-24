@@ -119,6 +119,7 @@ describe('Internal payment history routes', () => {
       status: 'succeeded',
       provider: 'payos',
       providerRefSuffix: '123456',
+      transferNote: 'DH7890123',
       createdAt: '2026-12-23T05:00:00.000Z',
       expiresAt: '2026-12-23T05:05:00.000Z',
     };

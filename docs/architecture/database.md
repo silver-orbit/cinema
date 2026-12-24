@@ -35,6 +35,8 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `tickets.checked_in_*`, bỏ `orders.tickets_collected_*` | `api` | `20261224000100_replace_ticket_collection_with_check_in.ts` |
 | `orders.cinema_id` | `api` | `20261224000200_add_order_cinema.ts` |
 | `orders.cancellation_tiers` | `api` | `20261224000300_add_order_cancellation_tiers.ts` |
+| `audit_logs.action` nhận `refund.complete`, `refund.fail`, `reconciliation.close` | `api` | `20261224000400_add_refund_audit_actions.ts` |
+| `audit_logs.action` nhận `refund.account_change` | `api` | `20261224000500_add_refund_account_audit_action.ts` |
 | `provider_events.relay_outcome` nhận `refund_pending` | `payment` | `20261224000000_add_refund_pending_outcome.ts` |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |

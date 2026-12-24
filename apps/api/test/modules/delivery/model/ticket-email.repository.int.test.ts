@@ -27,22 +27,21 @@ it('leaves refund mail in the queue for its own templates', async () => {
     percent: 80,
     accountNumberMasked: '******6789',
     reason: null,
+    latePaymentReason: null,
     transactionRef: null,
   };
-  await db('ticket_email_requests').insert(
-    REFUND_MAIL_KINDS.map((kind) => ({
-      order_id: orderId,
-      refund_id: refund!.id,
-      kind,
-      data,
-      idempotency_key: randomUUID(),
-    })),
-  );
+  const queue = new TicketEmailRepository(db);
+  await db.transaction(async (trx) => {
+    for (const kind of REFUND_MAIL_KINDS)
+      await queue.enqueueRefund(trx, { orderId, refundId: refund!.id, kind, data });
+  });
 
-  expect(await new TicketEmailRepository(db).claim()).toBeUndefined();
-  expect(await db('ticket_email_requests').select('status', 'attempts')).toEqual(
-    REFUND_MAIL_KINDS.map(() => ({ status: 'pending', attempts: 0 })),
-  );
+  expect(await queue.claim()).toBeUndefined();
+  expect(
+    await db('ticket_email_requests')
+      .orderBy('created_at')
+      .select('kind', 'data', 'status', 'attempts'),
+  ).toEqual(REFUND_MAIL_KINDS.map((kind) => ({ kind, data, status: 'pending', attempts: 0 })));
 });
 
 it('ties refund mail, and only refund mail, to a refund and its data', async () => {

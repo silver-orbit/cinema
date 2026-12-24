@@ -1,4 +1,5 @@
 import type { Showtime } from '@/modules/showtimes';
+import type { LatePaymentReason } from '@repo/backend';
 import type { Dimension, Experience, PaymentQr } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
@@ -109,6 +110,19 @@ export interface OrderTicketDelivery {
   ): Promise<{ count: number; oldestAt: Date | null }>;
   /** Saves a resend request; undefined when another request took the key first. */
   enqueueResend(trx: Knex.Transaction, orderId: string, key: string): Promise<string | undefined>;
+}
+
+/** A full payment that its order cannot use. `paymentEventId` is already saved. */
+export type LatePaymentReceipt = {
+  orderId: string;
+  cinemaId: string;
+  paymentEventId: string;
+  amount: number;
+  reason: LatePaymentReason;
+};
+/** Returns such a payment in full. Implemented by Refunds. */
+export interface LatePaymentRefunds {
+  createForReceipt(trx: Knex.Transaction, receipt: LatePaymentReceipt): Promise<void>;
 }
 
 /**
