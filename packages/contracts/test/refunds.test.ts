@@ -20,6 +20,7 @@ describe('bankAccountSchema', () => {
     { accountNumber: '12345' },
     { accountNumber: '1'.repeat(20) },
     { accountNumber: '0123-456-789' },
+    { accountNumber: '+84901234567' },
     { accountNumber: '12345\u017f\u0131' },
     { accountName: 'A' },
     { accountName: '\u200b\u200b' },
@@ -37,6 +38,14 @@ describe('bankAccountSchema', () => {
   it('keeps Vietnamese names, composed or not', () => {
     for (const accountName of ['NGUYỄN VĂN ÂN', 'NGUYỄN VĂN ÂN'.normalize('NFD')])
       expect(bankAccountSchema.parse({ ...account, accountName }).accountName).toBe(accountName);
+  });
+
+  it('takes a phone number as the account number of a MoMo wallet', () => {
+    const wallet = { ...account, bankBin: '971025', accountNumber: '090 123 4567' };
+    expect(bankAccountSchema.parse(wallet)).toMatchObject({
+      bankBin: '971025',
+      accountNumber: '0901234567',
+    });
   });
 
   it('lists every bank once', () => {

@@ -1,8 +1,19 @@
+import { PAYMENT_ERROR_CODE } from '@repo/backend';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { MODULE_ERROR_HTTP_STATUS } from '@/payments.errors';
 import { createTestApp } from '../helpers';
 
 const app = createTestApp();
+
+it('gives every payment error code a status', () => {
+  expect(MODULE_ERROR_HTTP_STATUS).toEqual({
+    [PAYMENT_ERROR_CODE.AMOUNT_MISMATCH]: 409,
+    [PAYMENT_ERROR_CODE.ORDER_EXPIRED]: 422,
+    [PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]: 404,
+    [PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]: 409,
+  });
+});
 
 describe('app', () => {
   it('GET /health returns ok', async () => {

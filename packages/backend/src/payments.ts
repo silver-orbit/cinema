@@ -14,6 +14,12 @@ export const PAYMENT_ERROR_CODE = {
 } as const;
 export type PaymentErrorCode = (typeof PAYMENT_ERROR_CODE)[keyof typeof PAYMENT_ERROR_CODE];
 
+/** Shared so Core can pass these answers of Payment on with the same status. */
+export const RECONCILIATION_ERROR_HTTP_STATUS = {
+  [PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]: 404,
+  [PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]: 409,
+} as const;
+
 /** Request body contract of `POST /api/v1/internal/payments` between `api` and `payment`. */
 export const createPaymentBodySchema = z
   .object({

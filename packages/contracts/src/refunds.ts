@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Retail banks by NAPAS BIN. Staff transfer by hand, so e-wallets are left out on purpose. */
+/** Retail banks by NAPAS BIN, and MoMo, which banks can transfer to by the wallet's phone number. */
 export const BANKS = [
   { bin: '970436', name: 'Vietcombank' },
   { bin: '970415', name: 'VietinBank' },
@@ -51,6 +51,7 @@ export const BANKS = [
   { bin: '546034', name: 'CAKE' },
   { bin: '546035', name: 'Ubank' },
   { bin: '963388', name: 'Timo' },
+  { bin: '971025', name: 'MoMo' },
 ] as const;
 export type BankBin = (typeof BANKS)[number]['bin'];
 const BANK_BINS = new Set<string>(BANKS.map((bank) => bank.bin));
