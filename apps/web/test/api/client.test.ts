@@ -184,6 +184,30 @@ describe('apiFetch', () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
+    it('does not trigger bearer token refresh on guest booking lookup 401 responses', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            json({ message: 'Lookup session required', code: 'UNAUTHORIZED' }, 401),
+          ),
+      );
+      setAccessToken('customer-token');
+      const handler = vi.fn();
+      setUnauthorizedHandler(() => handler);
+
+      await expect(apiFetch('/orders/lookup/results?page=1&limit=20')).rejects.toMatchObject({
+        status: 401,
+      });
+      await expect(
+        apiFetch('/orders/lookup/results/e9a25399-ca49-4b36-aebd-74aebcb21181'),
+      ).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
     it('does not retry when no bearer token was sent', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Nope' }, 401)));
       const handler = vi.fn();

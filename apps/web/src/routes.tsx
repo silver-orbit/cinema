@@ -147,6 +147,20 @@ export const routes: RouteObject[] = [
                 Component: m.CheckoutPage,
               })),
           },
+          {
+            path: 'tickets',
+            lazy: () =>
+              import('@/features/booking-lookup/booking-lookup-page').then((m) => ({
+                Component: m.BookingLookupPage,
+              })),
+          },
+          {
+            path: 'tickets/:orderId',
+            lazy: () =>
+              import('@/features/booking-lookup/booking-lookup-detail-page').then((m) => ({
+                Component: m.BookingLookupDetailPage,
+              })),
+          },
           { path: '403', Component: Forbidden },
           ...(import.meta.env.DEV
             ? [

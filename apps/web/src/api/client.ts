@@ -56,8 +56,14 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | undefined)
   unauthorizedHandler = handler;
 }
 
-/** Endpoints where a 401 is an answer, not an expired token — never retry them. */
+/** Endpoints where a 401 is an answer (or a non-Bearer session check), not an expired Bearer token — never retry them. */
 const NO_RETRY_PATHS = new Set(['/auth/login', '/auth/google', '/auth/refresh', '/auth/logout']);
+
+function isNoRetryPath(path: string): boolean {
+  return (
+    NO_RETRY_PATHS.has(path) || path === '/orders/lookup' || path.startsWith('/orders/lookup/')
+  );
+}
 
 /** Fetch wrapper used by the generated client (orval mutator). Returns the parsed body. */
 export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -99,7 +105,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
       error instanceof ApiError &&
       error.status === 401 &&
       sentToken !== undefined &&
-      !NO_RETRY_PATHS.has(path) &&
+      !isNoRetryPath(path) &&
       onUnauthorized
     ) {
       const next = await onUnauthorized(sentToken);
