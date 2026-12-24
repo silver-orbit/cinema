@@ -5967,6 +5967,111 @@
           "checkedInBy"
         ]
       },
+      "AttendancePageResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendeeDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AttendanceSummaryDto"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "meta",
+          "message",
+          "timestamp",
+          "summary"
+        ]
+      },
+      "AttendeeDto": {
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seatLabel": {
+            "type": "string"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "bookingCodeSuffix": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4,
+            "description": "Last 4 characters; never the full code."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "checked_in",
+              "not_checked_in"
+            ]
+          },
+          "checkedInAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "ticketId",
+          "seatLabel",
+          "seatTypeCode",
+          "customerName",
+          "bookingCodeSuffix",
+          "status",
+          "checkedInAt"
+        ]
+      },
+      "AttendanceSummaryDto": {
+        "type": "object",
+        "properties": {
+          "totalTickets": {
+            "type": "integer"
+          },
+          "checkedIn": {
+            "type": "integer"
+          },
+          "notCheckedIn": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "totalTickets",
+          "checkedIn",
+          "notCheckedIn"
+        ],
+        "description": "Whole screening; filters do not change it."
+      },
       "PriceListPage": {
         "type": "object",
         "properties": {
@@ -18008,6 +18113,149 @@
           },
           "422": {
             "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/showtimes/{id}/attendance": {
+      "get": {
+        "operationId": "listShowtimeAttendance",
+        "summary": "List who is in and who is not for a screening",
+        "description": "One row per ticket, in seat order (A2 before A10); a couple seat is one row. Tickets of cancelled orders are left out. summary counts the whole screening and does not change with status or q; meta counts the filtered rows. Never returns emails, ticket codes or full booking codes. A screening of another cinema returns the same 404 as an unknown one.",
+        "tags": [
+          "Tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "checked_in",
+                "not_checked_in"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Part of the customer name or seat label; letter case and accents are ignored."
+            },
+            "required": false,
+            "description": "Part of the customer name or seat label; letter case and accents are ignored.",
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
