@@ -74,7 +74,7 @@ Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callba
 | `GET /orders/lookup/results` và `GET /orders/lookup/results/:id` đã có (#224) | Cookie tra cứu | 200 danh sách bookingSummarySchema hoặc chi tiết bookingDetailSchema. Thiếu hoặc hết hạn cookie trả 401. Đơn email khác, đơn customer trùng email, đơn ngoài mã đã lọc và ID lạ cùng trả 404 |
 | `POST /orders/lookup/logout` | Origin hợp lệ | 204 kể cả khi không còn phiên. Thu hồi phiên tra cứu và xóa cookie, dùng khi khách bấm bắt đầu lại trên máy chung |
 | `GET /me/orders` và `GET /me/orders/:id` đã có (#225) | Access token customer, phiên chưa logout hoặc thu hồi | 200 danh sách bookingSummarySchema mới nhất trước, không có vé và QR, hoặc chi tiết bookingDetailSchema theo userId. Không ghép guest theo email. Đơn người khác, đơn guest và ID lạ cùng trả 404. Có đủ vé thì availableActions gồm view_tickets và resend_tickets |
-| `POST /orders/:id/tickets/resend` (#254) đã có | Origin hợp lệ. Access token customer đúng chủ, hoặc cookie `booking_lookup` khi không đăng nhập. Idempotency-Key UUID, mỗi lần khách bấm gửi lại là một khóa mới. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi. Retry cùng khóa trả lại đúng requestId. Thiếu quyền tra cứu 401, staff/admin 403. Đơn người khác, ngoài email hoặc mã đã xác minh, và ID lạ cùng trả 404 `ORDER.NOT_FOUND`. Chưa đủ vé 409 `ORDER.TICKETS_NOT_ISSUED`. Khóa đã dùng cho đơn khác hoặc thư đầu 409 `ORDER.IDEMPOTENCY_CONFLICT`. Mỗi đơn tối đa 3 lần trong 15 phút, quá lượt 429 kèm Retry-After |
+| `POST /orders/:id/tickets/resend` (#254) đã có | Origin hợp lệ. Access token customer đúng chủ, hoặc cookie `booking_lookup` khi không đăng nhập. Idempotency-Key UUID, mỗi lần khách bấm gửi lại là một khóa mới. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi. Retry cùng khóa trả lại đúng requestId. Thiếu quyền tra cứu 401, staff/admin 403. Đơn người khác, ngoài email hoặc mã đã xác minh, và ID lạ cùng trả 404 `ORDER.NOT_FOUND`. Chưa đủ vé hoặc mọi vé đã quét 409 `ORDER.TICKETS_NOT_ISSUED`. Thư chỉ gồm vé chưa quét. Khóa đã dùng cho đơn khác hoặc thư đầu 409 `ORDER.IDEMPOTENCY_CONFLICT`. Mỗi đơn tối đa 3 lần trong 15 phút, quá lượt 429 kèm Retry-After |
 
 - **Checkout.** QR thanh toán có format vietqr/url, data và thông tin chuyển khoản tùy cổng. Chỉ dùng đến hạn sớm nhất của link. Không suy trạng thái tiền từ URL quay về. Chưa có bộ vé thì ticketsIssuedAt null, tickets rỗng. Dùng availableActions để hiển thị view_tickets và resend_tickets khi được phép.
 - **Vé.** Mã gồm 16 ký tự ngẫu nhiên từ `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. QR mang đúng mã. Khi nhập tay bỏ khoảng trắng và gạch nối, đổi sang chữ hoa. Mã và QR cùng null khi vé vô hiệu hoặc thiếu quyền. Danh sách không trả QR. Không log OTP, mã vé, email hoặc thông tin xác thực.
@@ -100,16 +100,16 @@ Core chỉ gửi tới email snapshot. Cùng thao tác dùng lại khóa, khi tr
 
 ## 5. Phát và kiểm mã vé (#222)
 
-[TicketsService](../../apps/api/src/modules/tickets/services/tickets.service.ts) phát vé, [TicketVerificationService](../../apps/api/src/modules/tickets/services/ticket-verification.service.ts) soát vé. Cả hai chỉ đọc bảng `tickets`. Trạng thái đơn và ghế lấy qua port `TicketHolders` do Orders cài, rạp của suất lấy qua `TicketScreenings` do Showtimes cài.
+[TicketsService](../../apps/api/src/modules/tickets/services/tickets.service.ts) phát vé, [TicketVerificationService](../../apps/api/src/modules/tickets/services/ticket-verification.service.ts) soát vé. Cả hai chỉ dùng bảng `tickets`. Trạng thái đơn và ghế lấy qua port `TicketHolders` do Orders cài, rạp và giờ của suất lấy qua `TicketScreenings` do Showtimes cài.
 
 - **Phát.** `issueForOrder` nhận 1–8 ghế không trùng. Chỉ phát khi đơn đã paid, không ghế nào đã nhả và danh sách ghế khớp đủ các dòng ghế của đơn, sai thì ném lỗi trước khi ghi. Sinh mã bằng `crypto.randomInt`, chèn một lần bỏ qua trùng rồi đọc lại trong cùng transaction. Gọi lại hoặc chạy song song trả đúng mã đã lưu. Thiếu ghế nào thì ném lỗi để #253 rollback cả đơn.
 - **Hiển thị.** Lưu 16 ký tự liền. Khi in hoặc gửi email có thể chia nhóm 4, ví dụ `ABCD-EFGH-2345-6789`. Ô nhập và máy quét nhận cả hai dạng.
-- **Kiểm.** `verify` chỉ đọc, không đánh dấu đã dùng. Thứ tự: sai định dạng → mã đặt chỗ hoặc mã đơn thay vì mã vé → không tìm thấy → khác rạp của nhân viên → đơn không còn paid hoặc ghế đã nhả → khác suất đang soát → hợp lệ. Khác rạp chỉ trả kết quả, không lộ thông tin vé. Admin toàn chuỗi dùng cinemaId null.
+- **Kiểm.** `verify` chỉ đọc, không đánh dấu đã dùng. Thứ tự: sai định dạng → mã đặt chỗ hoặc mã đơn thay vì mã vé → không tìm thấy → khác rạp của nhân viên → đơn không còn paid hoặc ghế đã nhả → đã quét → khác suất đang soát → quá sớm hoặc đã hết suất → hợp lệ. Khác rạp chỉ trả kết quả, không lộ thông tin vé. Admin toàn chuỗi dùng cinemaId null.
 
 | Kết quả | Trả thêm |
 |---|---|
 | invalid_format, not_found, wrong_cinema | Không |
 | not_a_ticket | kind là booking hoặc order |
-| cancelled, wrong_showtime, valid | ticket gồm ticketId, orderId, showtimeId, seatLabel, seatTypeCode, maxOccupancy, status, issuedAt |
+| cancelled, already_used, wrong_showtime, too_early, ended, valid | ticket gồm mã, ghế, suất chiếu, status, issuedAt và checkedInAt |
 
-Cột soát vé đã có từ #267. Trạng thái `checked_in` và kết quả "đã dùng" chưa có, thuộc [API soát vé](cinema-operations.md#soát-vé) (#276).
+Bảng trên là kết quả trong service. API trả gì và cách ghi nhận khách vào phòng xem [Soát vé](cinema-operations.md#soát-vé) (#276).

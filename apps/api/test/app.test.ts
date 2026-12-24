@@ -132,6 +132,8 @@ describe('app', () => {
       '/admin/showtimes/{id}/prices',
       '/admin/showtimes/{id}/publish',
       '/admin/showtimes/{id}/sales-window',
+      '/admin/tickets/verify',
+      '/admin/tickets/{id}/check-in',
       '/admin/users',
       '/admin/users/{id}',
       '/admin/users/{id}/ban',

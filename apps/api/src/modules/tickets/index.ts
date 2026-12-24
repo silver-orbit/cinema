@@ -3,5 +3,7 @@ export type {
   HolderSeat,
   TicketHolder,
   TicketHolders,
+  TicketScreening,
   TicketScreenings,
+  TicketStaff,
 } from './services/tickets.ports';

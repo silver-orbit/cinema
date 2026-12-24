@@ -16,14 +16,26 @@ export type TicketHolder = {
   status: OrderStatus;
   paidAt: Date | null;
   showtimeId: string;
+  movieTitle: string;
+  cinemaName: string;
+  roomName: string;
   seats: HolderSeat[];
 };
 
 export interface TicketHolders {
+  /** Holds the order still until the transaction ends; several tickets of it can lock it together. */
+  lock(trx: Knex.Transaction, orderId: string): Promise<void>;
   describe(trx: Knex.Transaction, orderIds: readonly string[]): Promise<Map<string, TicketHolder>>;
 }
 
-/** The cinema of a screening. Implemented by Showtimes. */
+export type TicketScreening = { cinemaId: string; startAt: Date; endAt: Date };
+
+/** Where and when a screening runs. Implemented by Showtimes. */
 export interface TicketScreenings {
-  findById(trx: Knex.Transaction, id: string): Promise<{ cinemaId: string } | undefined>;
+  findById(trx: Knex.Transaction, id: string): Promise<TicketScreening | undefined>;
+}
+
+/** Full names of the staff who scanned tickets. Implemented by Users. */
+export interface TicketStaff {
+  names(trx: Knex.Transaction, userIds: readonly string[]): Promise<Map<string, string>>;
 }

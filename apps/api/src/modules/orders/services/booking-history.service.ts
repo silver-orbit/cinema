@@ -33,9 +33,15 @@ export type BookingDetailResult = ReturnType<typeof checkoutBill> & {
   availableActions: TicketAction[];
 };
 
-/** What the owner (customer or verified guest email) can do once every seat has its ticket. */
+/**
+ * What the owner (customer or verified guest email) can do once every seat has its ticket.
+ * Resending stops when every ticket has been used.
+ */
 export function ticketActions(tickets: IssuedTickets): TicketAction[] {
-  return tickets.ticketsIssuedAt ? ['view_tickets', 'resend_tickets'] : [];
+  if (!tickets.ticketsIssuedAt) return [];
+  return tickets.tickets.some((ticket) => ticket.status === 'issued')
+    ? ['view_tickets', 'resend_tickets']
+    : ['view_tickets'];
 }
 
 /**

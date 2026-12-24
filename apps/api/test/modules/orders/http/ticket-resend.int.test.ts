@@ -5,7 +5,6 @@ import { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { TicketHoldersReader } from '@/modules/orders/model/ticket-holders.reader';
 import { OrderTicketsService } from '@/modules/orders/services/order-tickets.service';
 import { RESEND_LIMIT } from '@/modules/orders/services/ticket-resend.service';
-import { createShowtimesModule } from '@/modules/showtimes';
 import { createTicketsModule } from '@/modules/tickets';
 import { createLogger } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
@@ -276,10 +275,7 @@ describe('delivering a resend', () => {
   const reader = () =>
     new OrderTicketsService(
       new OrdersRepository(db),
-      createTicketsModule({
-        holders: new TicketHoldersReader(),
-        screenings: createShowtimesModule(db).screenings,
-      }).issuance,
+      createTicketsModule(db, new TicketHoldersReader()).issuance,
     );
 
   it('sends every issued code to the saved email with its own key, once', async () => {
@@ -320,6 +316,39 @@ describe('delivering a resend', () => {
     await createDeliveryModule(db).wire(reader(), { send }).runBatch();
     expect(send).toHaveBeenCalledTimes(2);
     expect(await db('tickets').where({ order_id: order.id })).toHaveLength(3);
+  });
+
+  it('leaves out used tickets, and stops offering a resend once all are used', async () => {
+    const me = await h.customer();
+    const order = await ticketed(me, { seats: 2 });
+    const checkIn = (seatId: string) =>
+      db('tickets')
+        .where({ order_id: order.id, seat_id: seatId })
+        .update({ checked_in_at: db.raw('clock_timestamp()'), checked_in_by: me.userId });
+    const detail = async () =>
+      (
+        await request(app)
+          .get(`/api/v1/me/orders/${order.id}`)
+          .set('authorization', me.authorization)
+          .expect(200)
+      ).body.data;
+    await checkIn(order.seatIds[0]!);
+    expect((await detail()).availableActions).toEqual(['view_tickets', 'resend_tickets']);
+    await resend(order.id, { auth: me.authorization }).expect(202);
+
+    const send = vi.fn().mockResolvedValue({ id: randomUUID() });
+    await createDeliveryModule(db).wire(reader(), { send }).runBatch();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![0].data.tickets).toMatchObject([{ ticketCode: order.codes[1] }]);
+
+    await checkIn(order.seatIds[1]!);
+    const used = await detail();
+    expect(used.availableActions).toEqual(['view_tickets']);
+    expect(used.tickets).toHaveLength(2);
+    for (const ticket of used.tickets)
+      expect(ticket).toMatchObject({ status: 'checked_in', ticketCode: null, qrPayload: null });
+    const res = await resend(order.id, { auth: me.authorization }).expect(409);
+    expect(res.body.code).toBe('ORDER.TICKETS_NOT_ISSUED');
   });
 
   it('keeps the same key after a lost acceptance', async () => {

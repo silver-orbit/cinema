@@ -2,17 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { ticketCodeSchema } from '@repo/contracts';
 import { describe, expect, it } from 'vitest';
 import { TicketHoldersReader } from '@/modules/orders/model/ticket-holders.reader';
-import { createShowtimesModule } from '@/modules/showtimes';
 import { createTicketsModule } from '@/modules/tickets';
 import { TicketIssuanceError } from '@/modules/tickets/tickets.errors';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture, seedCheckout, seedPaidOrder } from '@test/support/factories/orders';
 
 const { db } = useTestDb();
-const { issuance: tickets } = createTicketsModule({
-  holders: new TicketHoldersReader(),
-  screenings: createShowtimesModule(db).screenings,
-});
+const { issuance: tickets } = createTicketsModule(db, new TicketHoldersReader());
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const issue = (orderId: string, seatIds: string[]) =>

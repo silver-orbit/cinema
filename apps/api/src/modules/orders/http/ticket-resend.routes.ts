@@ -23,7 +23,7 @@ export function ticketResendRoutes(
         'Requires an allowed Origin and either a live customer session (Bearer token) or the booking_lookup cookie from POST /orders/lookup/verify; otherwise 401. Staff and admin accounts get 403. ' +
         'The email always goes to the address saved on the order; the request never names a recipient. ' +
         'Another owner’s order, an order outside the verified email (or booking code) and an unknown id all return the same 404 ORDER.NOT_FOUND. ' +
-        'An order without a full set of issued tickets returns 409 ORDER.TICKETS_NOT_ISSUED. ' +
+        'An order without a full set of tickets, or with every ticket already used, returns 409 ORDER.TICKETS_NOT_ISSUED. Used tickets are left out of the email. ' +
         `Each order can be resent ${RESEND_LIMIT} times per ${RESEND_WINDOW_SECONDS / 60} minutes (429 with Retry-After). ` +
         'Send a new Idempotency-Key for each resend. Retrying with the same key returns the same requestId and sends one email; the same key on another order returns 409 ORDER.IDEMPOTENCY_CONFLICT. ' +
         '202 means Core saved the request and will hand it to Notification with the ticket codes already issued, not that the email arrived.',
