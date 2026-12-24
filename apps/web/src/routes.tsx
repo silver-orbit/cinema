@@ -87,6 +87,20 @@ export const routes: RouteObject[] = [
                         Component: m.AccountSecurityPage,
                       })),
                   },
+                  {
+                    path: 'orders',
+                    lazy: () =>
+                      import('@/features/account/account-orders-page').then((m) => ({
+                        Component: m.AccountOrdersPage,
+                      })),
+                  },
+                  {
+                    path: 'orders/:orderId',
+                    lazy: () =>
+                      import('@/features/account/account-order-detail-page').then((m) => ({
+                        Component: m.AccountOrderDetailPage,
+                      })),
+                  },
                 ],
               },
             ],
@@ -145,6 +159,20 @@ export const routes: RouteObject[] = [
             lazy: () =>
               import('@/features/checkout/checkout-page').then((m) => ({
                 Component: m.CheckoutPage,
+              })),
+          },
+          {
+            path: 'tickets',
+            lazy: () =>
+              import('@/features/booking-lookup/booking-lookup-page').then((m) => ({
+                Component: m.BookingLookupPage,
+              })),
+          },
+          {
+            path: 'tickets/:orderId',
+            lazy: () =>
+              import('@/features/booking-lookup/booking-lookup-detail-page').then((m) => ({
+                Component: m.BookingLookupDetailPage,
               })),
           },
           { path: '403', Component: Forbidden },

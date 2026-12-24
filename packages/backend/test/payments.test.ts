@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  closeReconciliationBodySchema,
+  closeReconciliationSchema,
   createPaymentBodySchema,
   createPaymentDtoSchema,
   MAX_PAYMENT_AMOUNT_VND,
@@ -142,4 +144,13 @@ it.each([-1, 0, 60_000, 60_001])('validates a provider grace interval of %i ms',
       providerExpiresAt: new Date(Date.parse(expiresAt) + ms).toISOString(),
     }).success,
   ).toBe(ms >= 0 && ms <= 60_000);
+});
+
+it('takes the operator of a reconciliation from Core, never from the browser body', () => {
+  const close = { status: 'resolved', resolution: 'refunded', note: 'Transferred back' };
+  const resolvedBy = '7a1f3c52-3a40-4a53-8b0e-5b7f5a0f2c33';
+  expect(closeReconciliationSchema.safeParse(close).success).toBe(true);
+  expect(closeReconciliationSchema.safeParse({ ...close, resolvedBy }).success).toBe(false);
+  expect(closeReconciliationBodySchema.safeParse({ ...close, resolvedBy }).success).toBe(true);
+  expect(closeReconciliationSchema.safeParse({ ...close, note: ' ' }).success).toBe(false);
 });

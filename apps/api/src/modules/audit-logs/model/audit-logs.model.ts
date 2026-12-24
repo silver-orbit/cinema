@@ -15,6 +15,8 @@ const CATALOG_TARGETS = [
   'cinema_combo',
   'concession',
   'cinema_concession',
+  'refund',
+  'reconciliation',
 ] as const;
 
 export const AUDIT_ACTIONS = [
@@ -65,6 +67,11 @@ export const AUDIT_ACTIONS = [
   'cinema_concession.create',
   'cinema_concession.update',
   'cinema_concession.delete',
+  'refund.complete',
+  'refund.fail',
+  // Staff entered the bank account a customer gave them by phone or at the counter.
+  'refund.account_change',
+  'reconciliation.close',
   'user.cinema_change',
   'user.create',
   'user.update',

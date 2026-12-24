@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { MAX_PAYMENT_AMOUNT_VND, PAYMENT_STATUSES } from './payments';
 
-export const PAYMENT_EVENT_OUTCOMES = ['applied', 'ignored', 'review'] as const;
+export const PAYMENT_EVENT_OUTCOMES = ['applied', 'ignored', 'review', 'refund_pending'] as const;
+/** Why Core returns a whole receipt instead of applying it. The refund mail explains each one. */
+export const LATE_PAYMENT_REASONS = [
+  'order_expired',
+  'order_cancelled',
+  'seats_released',
+  'additional_payment',
+] as const;
+export type LatePaymentReason = (typeof LATE_PAYMENT_REASONS)[number];
 export const RECONCILIATION_STATUSES = [
   'verified',
   'missing_data',
@@ -50,6 +58,8 @@ export const paymentAttemptSchema = z.strictObject({
   status: z.enum(PAYMENT_STATUSES),
   provider: z.string().min(1),
   providerRefSuffix: z.string().max(6).nullable(),
+  // What the bank printed on the receipt. Staff check it to know that a caller is the payer.
+  transferNote: z.string().min(1).nullable(),
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
 });
@@ -122,3 +132,25 @@ export const reconciliationCaseSchema = z
     { path: ['resolution'] },
   );
 export type ReconciliationCase = z.infer<typeof reconciliationCaseSchema>;
+
+export const RECONCILIATION_RESOLUTIONS = ['refunded', 'customer_contacted', 'no_action'] as const;
+export type ReconciliationResolution = (typeof RECONCILIATION_RESOLUTIONS)[number];
+
+/** Contracts of `/api/v1/internal/reconciliations` (scopes `payments:read`, `reconciliations:close`). */
+export const reconciliationCasesQuerySchema = z.strictObject({
+  ...page,
+  status: z.enum(RECONCILIATION_CASE_STATUSES).default('pending'),
+  orderId: fields.orderId.optional(),
+});
+export type ReconciliationCasesQuery = z.infer<typeof reconciliationCasesQuerySchema>;
+export const closeReconciliationSchema = z.strictObject({
+  status: z.enum(['resolved', 'dismissed']),
+  resolution: z.enum(RECONCILIATION_RESOLUTIONS),
+  note: z.string().trim().min(1).max(1000),
+});
+export type CloseReconciliation = z.infer<typeof closeReconciliationSchema>;
+/** Core adds the signed-in admin; it is never read from the browser request. */
+export const closeReconciliationBodySchema = closeReconciliationSchema.extend({
+  resolvedBy: z.uuid(),
+});
+export type CloseReconciliationBody = z.infer<typeof closeReconciliationBodySchema>;

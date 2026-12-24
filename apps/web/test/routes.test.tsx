@@ -286,6 +286,60 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
   });
 
+  it('blocks unauthenticated guests and non-customer roles from /account/orders without calling the API', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Unauthenticated guest -> redirected to /login
+    const guest = renderAt('/account/orders');
+    expect(
+      await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    guest.unmount();
+
+    // Staff -> redirected to /403
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    renderAt('/account/orders');
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lazy loads /account/orders for an authenticated customer inside AccountLayout', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [],
+          meta: {
+            total: 0,
+            page: 1,
+            limit: 20,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/account/orders');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Booking history' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Bookings' })).toHaveAttribute(
+      'href',
+      '/account/orders',
+    );
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url) === '/api/v1/me/orders?page=1&limit=20'),
+    ).toBe(true);
+  });
+
   it('lazy loads the public checkout page at /checkout/:orderId for guests without login redirect', async () => {
     const orderId = '4aade7a2-d45b-4a36-83df-f060bf1dbd5e';
     vi.stubGlobal(
@@ -338,6 +392,29 @@ describe('routes', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
+  });
+
+  it('lazy loads the guest booking lookup page at /tickets without login redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            code: 'UNAUTHORIZED',
+            message: 'Lookup session required',
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    renderAt('/tickets');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Find your guest bookings' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /My Tickets/i })).toHaveAttribute('href', '/tickets');
   });
 
   it('lazy loads the movies page at /movies', async () => {

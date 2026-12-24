@@ -16,7 +16,7 @@ export type StoredFakeOtp = {
 
 export type FakeOtpStore = OtpStore & {
   readonly saved: SaveOtpParams[];
-  peek(purpose: OtpPurpose, userId: string): StoredFakeOtp | undefined;
+  peek(purpose: OtpPurpose, subject: string): StoredFakeOtp | undefined;
 };
 
 export function createFakeOtpStore(): FakeOtpStore {
@@ -24,13 +24,13 @@ export function createFakeOtpStore(): FakeOtpStore {
   const cooldowns = new Map<string, number>();
   const saved: SaveOtpParams[] = [];
 
-  const keyOf = (purpose: OtpPurpose, userId: string) => `${purpose}:${userId}`;
+  const keyOf = (purpose: OtpPurpose, subject: string) => `${purpose}:${subject}`;
 
   return {
     saved,
 
-    peek(purpose, userId) {
-      const key = keyOf(purpose, userId);
+    peek(purpose, subject) {
+      const key = keyOf(purpose, subject);
       const entry = entries.get(key);
       if (!entry) return undefined;
       if (Date.now() >= entry.expiresAtMs) {
@@ -40,20 +40,27 @@ export function createFakeOtpStore(): FakeOtpStore {
       return { ...entry };
     },
 
-    async save(params): Promise<SaveOtpResult> {
+    async holdCooldown({ subject, purpose, cooldownSeconds }): Promise<SaveOtpResult> {
       const now = Date.now();
-      const key = keyOf(params.purpose, params.userId);
+      const key = keyOf(purpose, subject);
       const cooldownUntil = cooldowns.get(key);
-
       if (cooldownUntil !== undefined && now < cooldownUntil) {
         return {
           status: 'cooldown',
           retryAfterSeconds: Math.max(1, Math.ceil((cooldownUntil - now) / 1000)),
         };
       }
+      cooldowns.set(key, now + cooldownSeconds * 1000);
+      return { status: 'saved' };
+    },
+
+    async save(params): Promise<SaveOtpResult> {
+      const now = Date.now();
+      const key = keyOf(params.purpose, params.subject);
+      const cooldown = await this.holdCooldown(params);
+      if (cooldown.status === 'cooldown') return cooldown;
 
       saved.push({ ...params });
-      cooldowns.set(key, now + params.cooldownSeconds * 1000);
       entries.set(key, {
         codeHash: params.codeHash,
         attempts: 0,
@@ -65,13 +72,13 @@ export function createFakeOtpStore(): FakeOtpStore {
     },
 
     async verify({
-      userId,
+      subject,
       purpose,
       codeHash,
       maxAttempts,
     }: VerifyOtpParams): Promise<VerifyOtpResult> {
       const now = Date.now();
-      const key = keyOf(purpose, userId);
+      const key = keyOf(purpose, subject);
       const entry = entries.get(key);
 
       if (!entry || now >= entry.expiresAtMs) {

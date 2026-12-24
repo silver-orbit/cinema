@@ -180,6 +180,7 @@
           "ORDER.IDEMPOTENCY_CONFLICT",
           "ORDER.VERSION_CONFLICT",
           "ORDER.INVALID_STATUS",
+          "ORDER.TICKETS_NOT_ISSUED",
           "ORDER.PRICE_CHANGED",
           "ORDER.EXPIRED",
           "ORDER.PAYMENT_EXPIRED",
@@ -187,6 +188,23 @@
           "ORDER.INVALID_SEAT",
           "ORDER.CONCESSION_UNAVAILABLE",
           "ORDER.INVALID_TOTAL",
+          "ORDER.CANCELLATION_CLOSED",
+          "ORDER.ALREADY_USED",
+          "ORDER.ALREADY_PAID",
+          "ORDER.CANCEL_UNCONFIRMED",
+          "ORDER.CONCESSIONS_COLLECTED",
+          "ORDER.NO_CONCESSIONS",
+          "ORDER.OUTSIDE_COLLECTION_WINDOW",
+          "TICKET.NOT_FOUND",
+          "TICKET.ALREADY_USED",
+          "TICKET.CANCELLED",
+          "TICKET.WRONG_SHOWTIME",
+          "TICKET.OUTSIDE_CHECK_IN_WINDOW",
+          "REFUND.NOT_FOUND",
+          "REFUND.INVALID_STATUS",
+          "REFUND.TRANSFER_NOTE_MISMATCH",
+          "RECONCILIATION.NOT_FOUND",
+          "RECONCILIATION.ALREADY_CLOSED",
           "AUTH.INVALID_CREDENTIALS",
           "AUTH.EMAIL_NOT_VERIFIED",
           "AUTH.ACCOUNT_BANNED",
@@ -4568,6 +4586,43 @@
                     "resend_tickets"
                   ]
                 }
+              },
+              "cancellationPolicy": {
+                "type": "object",
+                "properties": {
+                  "refundable": {
+                    "type": "boolean"
+                  },
+                  "deadline": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "refundPercent": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "refundAmount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "refundable",
+                  "deadline",
+                  "refundPercent",
+                  "refundAmount"
+                ]
               }
             },
             "required": [
@@ -4582,7 +4637,8 @@
               "screening",
               "items",
               "ticketsIssuedAt",
-              "availableActions"
+              "availableActions",
+              "cancellationPolicy"
             ]
           },
           "message": {
@@ -4925,7 +4981,8 @@
                 "enum": [
                   "applied",
                   "ignored",
-                  "review"
+                  "review",
+                  "refund_pending"
                 ]
               },
               "duplicate": {
@@ -5376,6 +5433,279 @@
           "data",
           "message",
           "timestamp"
+        ]
+      },
+      "BookingLookupSessionResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/BookingLookupSession"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "BookingLookupSession": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the lookup grant ends; verify again after this."
+          }
+        },
+        "required": [
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "TicketEmailReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "requestId"
+            ],
+            "additionalProperties": false
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "VerifyTicketResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/VerifyTicketDto"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "VerifyTicketDto": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "already_used",
+              "cancelled",
+              "wrong_showtime",
+              "too_early",
+              "ended",
+              "not_a_ticket",
+              "not_found"
+            ]
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/ScannedTicketDto"
+          },
+          "checkedInAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "First scan, for already_used."
+          }
+        },
+        "required": [
+          "result",
+          "ticket",
+          "checkedInAt"
+        ]
+      },
+      "ScannedTicketDto": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticketCodeSuffix": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4,
+            "description": "Last 4 characters; never the full code."
+          },
+          "seatLabel": {
+            "type": "string"
+          },
+          "seatTypeCode": {
+            "type": "string"
+          },
+          "maxOccupancy": {
+            "type": "integer",
+            "description": "How many people this one ticket admits."
+          },
+          "screening": {
+            "type": "object",
+            "properties": {
+              "showtimeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "movieTitle": {
+                "type": "string"
+              },
+              "cinemaName": {
+                "type": "string"
+              },
+              "roomName": {
+                "type": "string"
+              },
+              "startAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "showtimeId",
+              "movieTitle",
+              "cinemaName",
+              "roomName",
+              "startAt"
+            ]
+          }
+        },
+        "required": [
+          "ticketId",
+          "ticketCodeSuffix",
+          "seatLabel",
+          "seatTypeCode",
+          "maxOccupancy",
+          "screening"
+        ],
+        "description": "Null for not_a_ticket and not_found."
+      },
+      "TicketCheckInResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/TicketCheckInDto"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "TicketCheckInDto": {
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "checked_in"
+            ]
+          },
+          "checkedInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkedInBy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fullName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "fullName"
+            ]
+          }
+        },
+        "required": [
+          "ticketId",
+          "status",
+          "checkedInAt",
+          "checkedInBy"
         ]
       },
       "PriceListPage": {
@@ -6647,6 +6977,10 @@
               "cinema_concession.create",
               "cinema_concession.update",
               "cinema_concession.delete",
+              "refund.complete",
+              "refund.fail",
+              "refund.account_change",
+              "reconciliation.close",
               "user.cinema_change",
               "user.create",
               "user.update",
@@ -6672,7 +7006,9 @@
               "combo",
               "cinema_combo",
               "concession",
-              "cinema_concession"
+              "cinema_concession",
+              "refund",
+              "reconciliation"
             ]
           },
           "targetId": {
@@ -16241,6 +16577,860 @@
         }
       }
     },
+    "/orders/lookup": {
+      "post": {
+        "operationId": "requestBookingLookup",
+        "summary": "Email a one-time code to find guest bookings",
+        "description": "Requires an allowed Origin. Always 202 with no body, whether or not the email has bookings, so the answer reveals nothing. A 6-digit code valid for 10 minutes is emailed only when guest bookings match the email (and bookingCode, if sent). Send the same request again to resend; a new code needs 60 seconds since the last one (429 AUTH.OTP_RESEND_TOO_SOON with retryAfterSeconds). Bookings made while signed in are never found here; use GET /me/orders.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "bookingCode": {
+                    "type": "string",
+                    "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/lookup/verify": {
+      "post": {
+        "operationId": "verifyBookingLookup",
+        "summary": "Verify the emailed code and open a 10-minute lookup",
+        "description": "Requires an allowed Origin. A code works once. A wrong, expired or discarded code always returns the same 422 AUTH.OTP_INVALID, whether or not the email has bookings. After 5 wrong codes the code is discarded without saying so; request a new one. On success sets the booking_lookup cookie, which only reads guest bookings of this email for 10 minutes. It never edits or pays for an order.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string",
+                  "description": "booking_lookup, HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders, valid for 10 minutes"
+                },
+                "required": true,
+                "description": "booking_lookup, HttpOnly, Secure, SameSite=Strict, Path=/api/v1/orders, valid for 10 minutes"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingLookupSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/lookup/logout": {
+      "post": {
+        "operationId": "endBookingLookup",
+        "summary": "End the guest lookup before its 10 minutes are over",
+        "description": "Requires an allowed Origin. Revokes the booking_lookup grant and clears its cookie, for shared computers. Always 204, even without a live lookup.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/lookup/results": {
+      "get": {
+        "operationId": "listLookedUpBookings",
+        "summary": "List guest bookings of the verified email, newest first",
+        "description": "Requires the booking_lookup cookie; missing or expired returns 401, so verify again. Lists guest bookings of the verified email only, filtered by the booking code given when the code was requested. Never contains tickets, QR codes or contact details. Always sent with Cache-Control: no-store.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingSummaryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/lookup/results/{id}": {
+      "get": {
+        "operationId": "getLookedUpBooking",
+        "summary": "Read one guest booking of the verified email with its tickets",
+        "description": "Requires the booking_lookup cookie; missing or expired returns 401. A booking of another email, a customer booking with the same email, one outside the booking code filter and an unknown id all return 404 ORDER.NOT_FOUND. Ticket codes and QR payloads are only returned once the booking is paid and every seat has its ticket. Always sent with Cache-Control: no-store.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/tickets/resend": {
+      "post": {
+        "operationId": "resendOrderTickets",
+        "summary": "Email the issued tickets of my order again",
+        "description": "Requires an allowed Origin and either a live customer session (Bearer token) or the booking_lookup cookie from POST /orders/lookup/verify; otherwise 401. Staff and admin accounts get 403. The email always goes to the address saved on the order; the request never names a recipient. Another owner’s order, an order outside the verified email (or booking code) and an unknown id all return the same 404 ORDER.NOT_FOUND. An order without a full set of tickets, or with every ticket already used, returns 409 ORDER.TICKETS_NOT_ISSUED. Used tickets are left out of the email. Each order can be resent 3 times per 15 minutes (429 with Retry-After). Send a new Idempotency-Key for each resend. Retrying with the same key returns the same requestId and sends one email; the same key on another order returns 409 ORDER.IDEMPOTENCY_CONFLICT. 202 means Core saved the request and will hand it to Notification with the ticket codes already issued, not that the email arrived.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "A new UUID for each resend; reuse it only to retry the same resend."
+            },
+            "required": true,
+            "description": "A new UUID for each resend; reuse it only to retry the same resend.",
+            "name": "idempotency-key",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketEmailReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tickets/verify": {
+      "post": {
+        "operationId": "verifyTicket",
+        "summary": "Check a scanned or typed ticket without using it",
+        "description": "Reads only. Every scan returns 200 with a result, checked in this order: cinema, cancelled, already used, screening, time. valid means the guest can enter: from 60 minutes before the start until the screening ends. An unknown or malformed code and a ticket of another cinema all return not_found; a booking code or order ID returns not_a_ticket. Never returns the full ticket code, order or customer. Limited per staff account and per IP (429).",
+        "tags": [
+          "Tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Scanned or typed code; spaces, hyphens and letter case are ignored."
+                  },
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The screening being checked; a ticket for another one is refused."
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyTicketResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tickets/{id}/check-in": {
+      "post": {
+        "operationId": "checkInTicket",
+        "summary": "Let the guest in and mark the ticket used",
+        "description": "Checks every condition again, whatever an earlier scan said. A ticket works once: when two scanners send it together, one gets 200 and the other 409 TICKET.ALREADY_USED. A couple seat is one ticket and one scan for everyone on it. Allowed from 60 minutes before the start until the screening ends, otherwise 422 TICKET.OUTSIDE_CHECK_IN_WINDOW. An unknown ticket and a ticket of another cinema return the same 404 TICKET.NOT_FOUND. Limited per staff account and per IP (429).",
+        "tags": [
+          "Tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "showtimeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The screening being checked; a ticket for another one is refused."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketCheckInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/price-lists": {
       "get": {
         "operationId": "listPriceLists",
@@ -19766,6 +20956,10 @@
                 "cinema_concession.create",
                 "cinema_concession.update",
                 "cinema_concession.delete",
+                "refund.complete",
+                "refund.fail",
+                "refund.account_change",
+                "reconciliation.close",
                 "user.cinema_change",
                 "user.create",
                 "user.update",
@@ -19796,7 +20990,9 @@
                 "combo",
                 "cinema_combo",
                 "concession",
-                "cinema_concession"
+                "cinema_concession",
+                "refund",
+                "reconciliation"
               ]
             },
             "required": false,

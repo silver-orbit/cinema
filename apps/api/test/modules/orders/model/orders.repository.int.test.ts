@@ -169,7 +169,6 @@ it('rejects invalid state transitions and unpaired collection fields', async () 
     { status: 'pending_payment' },
     { status: 'cancelled' },
     { version: 0 },
-    { tickets_collected_at: new Date() },
     { concessions_collected_at: new Date() },
   ])
     await expect(db('orders').update(patch)).rejects.toMatchObject({ code: '23514' });

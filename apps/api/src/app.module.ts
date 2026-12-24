@@ -10,8 +10,15 @@ import { createCinemasModule } from '@/modules/cinemas';
 import { createConcessionsModule } from '@/modules/concessions';
 import { createMoviesModule, TmdbClient } from '@/modules/movies';
 import { NotificationClient, PaymentClient } from '@/clients';
-import { createOrdersModule, type OrderPayments } from '@/modules/orders';
+import {
+  createOrdersModule,
+  RedisBookingLookupSessions,
+  type BookingLookupMailer,
+  type BookingLookupSessions,
+  type OrderPayments,
+} from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
+import { createRefundsModule } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
 import type { RateLimitStore } from '@repo/backend';
@@ -23,7 +30,8 @@ export type ApiDependencies = {
   db: Db;
   accessTokens: AccessTokenService;
   otp: AuthOtp;
-  mailer: AuthMailer & EmailChangeMailer;
+  mailer: AuthMailer & EmailChangeMailer & BookingLookupMailer;
+  lookupSessions: BookingLookupSessions;
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
@@ -39,6 +47,7 @@ export function composeApi({
   googleClientId,
   tmdb,
   payments,
+  lookupSessions,
 }: ApiDependencies) {
   const auditLogs = createAuditLogsModule(db);
   const auth = createAuthModule(db, otp);
@@ -105,12 +114,17 @@ export function composeApi({
     audit,
   });
   const delivery = createDeliveryModule(db);
+  const refunds = createRefundsModule(delivery.requests);
+  const tickets = createTicketsModule(db, orders.ticketHolders);
+  const ticketsModule = tickets.wire({
+    screenings: showtimes.screenings,
+    staff: users.ticketStaff,
+    rateLimitStore: http.rateLimitStore,
+  });
   const ordersModule = orders.wire({
-    tickets: createTicketsModule({
-      holders: orders.ticketHolders,
-      screenings: showtimes.screenings,
-    }).issuance,
+    tickets: tickets.issuance,
     delivery: delivery.requests,
+    refunds: refunds.latePayments,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,
@@ -122,6 +136,20 @@ export function composeApi({
     ...http,
     payments,
     screenings: showtimes.expiration,
+    lookup: {
+      // Auth's OTP store under its own purpose, apart from account codes.
+      otp: {
+        ttlMinutes: otp.ttlMinutes,
+        issue: (subject, bookingCode) =>
+          otp.issueCode({ subject, purpose: 'booking_lookup', target: bookingCode }),
+        holdCooldown: (subject) => otp.holdCooldown({ subject, purpose: 'booking_lookup' }),
+        verify: (subject, code) =>
+          // One answer for wrong, expired and discarded codes: no hint that the email has orders.
+          otp.verifyCode({ subject, purpose: 'booking_lookup', code, uniformErrors: true }),
+      },
+      mailer,
+      sessions: lookupSessions,
+    },
   });
   const routeGroups = [
     cinemasModule,
@@ -129,6 +157,7 @@ export function composeApi({
     moviesModule,
     showtimesModule,
     ordersModule,
+    ticketsModule,
     pricingModule,
     usersModule,
     authModule,
@@ -162,6 +191,7 @@ export function createAppModule(
     otp,
     mailer: notification,
     payments,
+    lookupSessions: new RedisBookingLookupSessions(redis),
     http: {
       allowedOrigins: config.app.corsOrigins,
       rateLimitStore,

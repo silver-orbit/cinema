@@ -12,6 +12,7 @@ type OtpInputProps = {
   className?: string;
   'aria-invalid'?: ComponentProps<'input'>['aria-invalid'];
   'aria-label'?: string;
+  digitLabel?: string;
   id?: string;
 };
 
@@ -25,6 +26,7 @@ export function OtpInput({
   className,
   'aria-invalid': ariaInvalid,
   'aria-label': ariaLabel = 'Mã xác thực',
+  digitLabel = 'Chữ số',
   id,
 }: OtpInputProps) {
   const boxesRef = useRef<Array<HTMLInputElement | null>>([]);
@@ -97,7 +99,7 @@ export function OtpInput({
           inputMode="numeric"
           autoComplete={i === 0 ? 'one-time-code' : 'off'}
           maxLength={1}
-          aria-label={`Chữ số ${i + 1}`}
+          aria-label={`${digitLabel} ${i + 1}`}
           aria-invalid={ariaInvalid}
           value={value[i] ?? ''}
           disabled={disabled}

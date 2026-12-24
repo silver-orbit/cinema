@@ -105,7 +105,7 @@ export class PasswordService implements PasswordCredentials {
     let code: string;
     try {
       code = await this.otp.issueCode({
-        userId: user.id,
+        subject: user.id,
         purpose: 'password_reset',
         target: user.email,
       });
@@ -132,7 +132,7 @@ export class PasswordService implements PasswordCredentials {
     if (!user || user.status === 'banned') throw new OtpInvalidException();
 
     const emailAtIssue = await this.otp.verifyCode({
-      userId: user.id,
+      subject: user.id,
       purpose: 'password_reset',
       code,
     });

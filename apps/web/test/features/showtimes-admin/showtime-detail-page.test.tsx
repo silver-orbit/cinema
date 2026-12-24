@@ -229,6 +229,7 @@ describe('ShowtimeDetailPage', () => {
     fireEvent.keyDown(await screen.findByLabelText('Reason'), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'Low demand' }));
     const confirm = within(dialog()).getByRole('button', { name: 'Cancel screening' });
+    await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await waitFor(() =>
@@ -254,7 +255,9 @@ describe('ShowtimeDetailPage', () => {
     renderDetail();
     await screen.findByRole('heading', { name: 'Stellar Odyssey' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel screening' }));
-    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel screening' }));
+    const confirmBtn = within(dialog()).getByRole('button', { name: 'Cancel screening' });
+    await waitFor(() => expect(confirmBtn).toBeEnabled());
+    fireEvent.click(confirmBtn);
     expect(
       await screen.findByText('This screening has sold or held seats and cannot be cancelled.'),
     ).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { defineRoutes, route } from '@/common/http';
-import { noStore, requireAllowedOrigin } from '@/common/middlewares';
+import { emailKey, noStore, requireAllowedOrigin } from '@/common/middlewares';
 import { clientIpKey, createRateLimit, type RateLimitStore } from '@repo/backend';
-import { emailKey, FIFTEEN_MINUTES, ipLimit, RATE_LIMIT } from './auth-request';
+import { FIFTEEN_MINUTES, ipLimit, RATE_LIMIT } from './auth-request';
 import type { AuthController } from './auth.controller';
 import {
   accessTokenResponseSchema,
@@ -40,7 +40,7 @@ export function authRoutes(
           name: RATE_LIMIT.LOGIN_EMAIL,
           limit: 5,
           windowMs: FIFTEEN_MINUTES,
-          key: (req) => `${emailKey(req.body)}:${clientIpKey(req)}`,
+          key: (req) => `${emailKey(req)}:${clientIpKey(req)}`,
           store,
         }),
       ],

@@ -126,6 +126,7 @@ it('allows unmatched events but excludes raw gateway details from history', () =
     status: event.status,
     provider: 'mock',
     providerRefSuffix: null,
+    transferNote: 'DH7890123',
     createdAt: booking.createdAt,
     expiresAt: booking.paymentExpiresAt,
   };

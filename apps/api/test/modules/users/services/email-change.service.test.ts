@@ -103,7 +103,7 @@ describe('EmailChangeService', () => {
   it('also forbids an account whose stored role in the database is no longer customer', async () => {
     const { staff, otp, service } = setup();
     const code = await otp.issueCode({
-      userId: staff.id,
+      subject: staff.id,
       purpose: 'email_change',
       target: 'next@example.com',
     });
@@ -254,7 +254,7 @@ describe('EmailChangeService', () => {
     );
 
     const code = await otp.issueCode({
-      userId: customer.id,
+      subject: customer.id,
       purpose: 'email_change',
       target: 'race@example.com',
     });
@@ -292,7 +292,7 @@ describe('EmailChangeService', () => {
     const { otp, service } = setup();
     const missingId = '00000000-0000-4000-8000-000000000099';
     const code = await otp.issueCode({
-      userId: missingId,
+      subject: missingId,
       purpose: 'email_change',
       target: 'fresh@example.com',
     });

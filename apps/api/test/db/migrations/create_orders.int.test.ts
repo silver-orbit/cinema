@@ -6,10 +6,12 @@ import * as delivery from '@/db/migrations/20261222000100_booking_delivery';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
+import { redoRefundMigrations, undoRefundMigrations } from '@test/support/refund-migrations';
 
 const { db } = useTestDb();
 
 it('round-trips the old catalog, including cinema overrides and historical audit events', async () => {
+  await undoRefundMigrations(db);
   await db.transaction(delivery.down);
   await db.transaction(orders.down);
   await db.transaction(catalog.down);
@@ -40,4 +42,5 @@ it('round-trips the old catalog, including cinema overrides and historical audit
   await db.transaction(orders.down);
   await db.transaction(orders.up);
   await db.transaction(delivery.up);
+  await redoRefundMigrations(db);
 });

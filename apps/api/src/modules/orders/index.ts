@@ -8,10 +8,17 @@ export {
   OrderExpirationService,
   type ExpirationScreenings,
 } from './services/order-expiration.service';
+export type { BookingLookupSessions } from './model/booking-lookup.model';
+export { RedisBookingLookupSessions } from './model/redis-booking-lookup.sessions';
 export type {
+  BookingLookupMailer,
   IssuedSeat,
+  LatePaymentReceipt,
+  LatePaymentRefunds,
   OrderTickets,
   OrderTicketDelivery,
+  TicketEmailRequest,
+  TicketEmailRequestKind,
   OrderPaymentLink,
   OrderPaymentRequest,
   OrderPayments,

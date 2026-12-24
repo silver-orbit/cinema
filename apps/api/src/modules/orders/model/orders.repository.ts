@@ -4,11 +4,11 @@ import {
   orderCreationDeadline,
   PAYMENT_WINDOW_MINUTES,
 } from '@/common/booking-time';
-import { RECONCILIATION_MINUTES } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
+  HistoryScope,
   NewOrder,
   Order,
   OrderConcession,
@@ -23,6 +23,7 @@ const columns = [
   'id',
   'booking_code as bookingCode',
   'showtime_id as showtimeId',
+  'cinema_id as cinemaId',
   'user_id as userId',
   'guest_session_hash as guestSessionHash',
   'contact_name as contactName',
@@ -35,6 +36,7 @@ const columns = [
   'timing_policy as timingPolicy',
   'version',
   'total_amount as totalAmount',
+  'cancellation_tiers as cancellationTiers',
   'idempotency_key as idempotencyKey',
   'request_hash as requestHash',
   'expires_at as expiresAt',
@@ -44,8 +46,6 @@ const columns = [
   'cancelled_at as cancelledAt',
   'created_at as createdAt',
   'updated_at as updatedAt',
-  'tickets_collected_at as ticketsCollectedAt',
-  'tickets_collected_by as ticketsCollectedBy',
   'concessions_collected_at as concessionsCollectedAt',
   'concessions_collected_by as concessionsCollectedBy',
 ];
@@ -78,15 +78,24 @@ async function readLines(trx: Knex.Transaction, id: string): Promise<OrderLines>
   return { seats, concessions };
 }
 
+/** A customer sees orders placed while signed in; a verified guest email sees only guest orders. */
+function inScope(db: Db, scope: HistoryScope) {
+  if ('userId' in scope) return db('orders').where({ user_id: scope.userId });
+  const query = db('orders')
+    .whereNotNull('guest_session_hash')
+    .where({ contact_email: scope.guestEmail });
+  if (scope.bookingCode) query.where({ booking_code: scope.bookingCode });
+  return query;
+}
+
 /** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
-async function readOwned(
+async function readDetail(
   trx: Knex.Transaction,
-  id: string,
-  owner: OrderOwner,
+  query: Knex.QueryBuilder,
 ): Promise<OrderDetail | undefined> {
-  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+  const order = await query.first<Order | undefined>(columns);
   if (!order) return undefined;
-  return { ...order, ...(await readLines(trx, id)) };
+  return { ...order, ...(await readLines(trx, order.id)) };
 }
 
 export class OrdersRepository<T extends Db = Db> {
@@ -115,24 +124,20 @@ export class OrdersRepository<T extends Db = Db> {
       );
   }
 
+  /** The caller decided under lock to accept the money. False when the hold ended meanwhile. */
   async markPaid(this: OrdersRepository<Knex.Transaction>, id: string, occurredAt: string) {
     const { query, now } = timedWrite(this.db, 'orders');
-    // Compare at PostgreSQL precision after all locks have been acquired.
-    return query
+    const updated = await query
       .where({ id, status: 'pending_payment' })
       .where('expires_at', '>', now)
-      .where('confirmed_at', '<=', occurredAt)
-      .whereRaw('?::timestamptz <= ?', [occurredAt, now])
-      .whereRaw(
-        `?::timestamptz < CASE WHEN timing_policy = ? THEN expires_at - make_interval(mins => ?) ELSE payment_expires_at END`,
-        [occurredAt, TIMING_POLICY.STANDARD, RECONCILIATION_MINUTES],
-      )
       .update({
         status: 'paid',
-        paid_at: occurredAt,
+        // The provider clock may be off; payment_events keeps the time it reported.
+        paid_at: this.db.raw('least(greatest(?::timestamptz, confirmed_at), ?)', [occurredAt, now]),
         version: this.db.raw('version+1'),
         updated_at: now,
       });
+    return updated > 0;
   }
 
   async hasReleasedSeats(this: OrdersRepository<Knex.Transaction>, id: string) {
@@ -145,9 +150,7 @@ export class OrdersRepository<T extends Db = Db> {
   }
 
   async paidSnapshot(trx: Knex.Transaction, id: string) {
-    const order = await trx('orders').where({ id, status: 'paid' }).first<Order>(columns);
-    if (!order) return undefined;
-    return { ...order, ...(await readLines(trx, id)) };
+    return readDetail(trx, trx('orders').where({ id, status: 'paid' }));
   }
 
   // Serialize retries even when two requests with the same key target different screenings.
@@ -196,16 +199,16 @@ export class OrdersRepository<T extends Db = Db> {
     id: string,
     owner: OrderOwner,
   ): Promise<OrderDetail | undefined> {
-    return readOwned(this.db, id, owner);
+    return readDetail(this.db, owned(this.db, owner).where({ id }));
   }
 
   /** Newest first; `id` breaks ties so pages never repeat or skip an order. */
-  async listForUser(
+  async listInScope(
     this: OrdersRepository<Knex.Transaction>,
-    userId: string,
+    scope: HistoryScope,
     page: { limit: number; offset: number },
   ) {
-    const mine = this.db('orders').where({ user_id: userId });
+    const mine = inScope(this.db, scope);
     const [rows, total] = await Promise.all([
       mine
         .clone()
@@ -221,18 +224,34 @@ export class OrdersRepository<T extends Db = Db> {
     return { rows, total: Number(total?.count ?? 0) };
   }
 
+  async findInScope(
+    this: OrdersRepository<Knex.Transaction>,
+    scope: HistoryScope,
+    id: string,
+  ): Promise<OrderDetail | undefined> {
+    return readDetail(this.db, inScope(this.db, scope).where({ id }));
+  }
+
+  /** Locks the order row, so resend requests of one order are counted one at a time. */
+  async lockInScope(
+    this: OrdersRepository<Knex.Transaction>,
+    scope: HistoryScope,
+    id: string,
+  ): Promise<OrderDetail | undefined> {
+    return readDetail(this.db, inScope(this.db, scope).where({ id }).forUpdate());
+  }
+
+  async anyInScope(this: OrdersRepository<Knex.Transaction>, scope: HistoryScope) {
+    return Boolean(await inScope(this.db, scope).first('id'));
+  }
+
   /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
   async lockOwnedDetail(
     this: OrdersRepository<Knex.Transaction>,
     id: string,
     owner: OrderOwner,
   ): Promise<OrderDetail | undefined> {
-    const order = await owned(this.db, owner)
-      .where({ id })
-      .forUpdate()
-      .first<Order | undefined>(columns);
-    if (!order) return undefined;
-    return { ...order, ...(await readLines(this.db, id)) };
+    return readDetail(this.db, owned(this.db, owner).where({ id }).forUpdate());
   }
 
   /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
@@ -271,17 +290,20 @@ export class OrdersRepository<T extends Db = Db> {
     const { query, now } = timedWrite(this.db, 'orders');
     const selection = this.db.raw(
       `
-        (timing_policy, booking_code, showtime_id, user_id, guest_session_hash,
+        (timing_policy, booking_code, showtime_id, cinema_id, user_id, guest_session_hash,
          contact_name, contact_email, cinema_name, room_name, movie_title, start_at,
-         total_amount, idempotency_key, request_hash, expires_at, created_at, updated_at)
-        SELECT :policy, :bookingCode, :showtimeId, :userId, :guestSessionHash,
+         total_amount, cancellation_tiers, idempotency_key, request_hash,
+         expires_at, created_at, updated_at)
+        SELECT :policy, :bookingCode, :showtimeId, :cinemaId, :userId, :guestSessionHash,
                :contactName, :contactEmail, :cinemaName, :roomName, :movieTitle, :startAt,
-               :totalAmount, :idempotencyKey, :requestHash,
+               :totalAmount, :cancellationTiers, :idempotencyKey, :requestHash,
                :now + make_interval(mins => :billMinutes), :now, :now
         WHERE :now < :cutoff
       `,
       {
         ...input,
+        // pg would send a plain array as a Postgres array, not as JSON.
+        cancellationTiers: JSON.stringify(input.cancellationTiers),
         policy: TIMING_POLICY.STANDARD,
         now,
         billMinutes: BILL_HOLD_MINUTES,

@@ -29,10 +29,14 @@ export type OrderSnapshot = {
   movieTitle: string;
   startAt: Date;
 };
+/** Refunds `percent` of the order while at least `hours` remain before the screening. */
+export type CancellationTier = { hours: number; percent: number };
 export type NewOrder = OrderOwner &
   OrderSnapshot &
   PricedBill & {
     showtimeId: string;
+    cinemaId: string;
+    cancellationTiers: readonly CancellationTier[];
     bookingCode: string;
     idempotencyKey: string;
     requestHash: string;
@@ -54,8 +58,6 @@ export type Order = Omit<
     paymentExpiresAt: Date | null;
     paidAt: Date | null;
     cancelledAt: Date | null;
-    ticketsCollectedAt: Date | null;
-    ticketsCollectedBy: string | null;
     concessionsCollectedAt: Date | null;
     concessionsCollectedBy: string | null;
   };
@@ -66,3 +68,6 @@ export type ConfirmOrderPaymentWindow = {
   paymentExpiresAt: Date;
   expiresAt: Date;
 };
+
+/** Whose orders a history read may return: a signed-in customer, or a guest email verified by OTP. */
+export type HistoryScope = { userId: string } | { guestEmail: string; bookingCode: string | null };

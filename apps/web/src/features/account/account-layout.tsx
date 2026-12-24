@@ -1,10 +1,11 @@
-import { ShieldCheckIcon, UserIcon } from 'lucide-react';
+import { ShieldCheckIcon, TicketIcon, UserIcon } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import { Container, headerOffset } from '@/components/layout/container';
 import { cn } from '@/lib/cn';
 
 const accountNavItems = [
   { label: 'Profile', to: '/account', end: true, icon: UserIcon },
+  { label: 'Bookings', to: '/account/orders', end: false, icon: TicketIcon },
   { label: 'Security', to: '/account/security', end: false, icon: ShieldCheckIcon },
 ] as const;
 

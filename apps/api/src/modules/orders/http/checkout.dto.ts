@@ -1,6 +1,7 @@
 import { successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
 import {
+  cancellationPolicySchema,
   checkoutSchema,
   ticketAccessSchema,
   orderTicketsSchema,
@@ -33,7 +34,10 @@ export const orderVersionQuerySchema = z.object({
 
 export { lowercaseIdParamsSchema as orderParamsSchema } from '@/common/requests';
 
-const checkoutAccess = checkoutSchema.extend(ticketAccessSchema.shape);
+const checkoutAccess = checkoutSchema.extend({
+  ...ticketAccessSchema.shape,
+  cancellationPolicy: cancellationPolicySchema,
+});
 export const checkoutResponseSchema = successResponseSchema(checkoutAccess, 'CheckoutResponse');
 export const orderTicketsResponseSchema = successResponseSchema(
   orderTicketsSchema,
@@ -97,6 +101,10 @@ export function checkoutResponse(
   const ticketsIssuedAt = options.ticketsIssuedAt ?? null;
   const dto = {
     ...toCheckout(bill),
+    cancellationPolicy: {
+      ...bill.cancellationPolicy,
+      deadline: bill.cancellationPolicy.deadline?.toISOString() ?? null,
+    },
     ticketsIssuedAt,
     availableActions: ticketsIssuedAt ? ['view_tickets' as const] : [],
   };

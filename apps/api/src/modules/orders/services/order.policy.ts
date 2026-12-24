@@ -7,6 +7,7 @@ import { holdAfterCheckoutMinutes } from '../model/order-deadlines';
 import type { OrderStatus } from '@repo/contracts';
 import type { ConfirmOrderPaymentWindow, Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
+import { cancellationPolicy } from './cancellation.policy';
 
 const MINUTE = 60_000;
 
@@ -66,6 +67,7 @@ export function checkoutBill(order: OrderDetail, now: Date) {
     startAt: order.startAt,
     seats: order.seats,
     concessions: order.concessions,
+    cancellationPolicy: cancellationPolicy(order, now),
   };
 }
 export type CheckoutBill = ReturnType<typeof checkoutBill>;

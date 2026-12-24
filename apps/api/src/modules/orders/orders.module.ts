@@ -1,10 +1,23 @@
 import { MeOrdersController } from './http/me-orders.controller';
 import { meOrdersRoutes } from './http/me-orders.routes';
 import { BookingHistoryService } from './services/booking-history.service';
+import { BookingLookupController } from './http/booking-lookup.controller';
+import { bookingLookupRoutes } from './http/booking-lookup.routes';
+import { BookingLookupService } from './services/booking-lookup.service';
 import { PaymentEventsService } from './services/payment-events.service';
+import { TicketResendService } from './services/ticket-resend.service';
+import { TicketResendController } from './http/ticket-resend.controller';
+import { ticketResendRoutes } from './http/ticket-resend.routes';
 import { paymentEventsRoutes } from './http/payment-events.routes';
 import { OrderTicketsService } from './services/order-tickets.service';
-import type { OrderTickets, OrderTicketDelivery } from './services/orders.ports';
+import type {
+  BookingLookupMailer,
+  BookingLookupOtp,
+  LatePaymentRefunds,
+  OrderTickets,
+  OrderTicketDelivery,
+} from './services/orders.ports';
+import type { BookingLookupSessions } from './model/booking-lookup.model';
 import type { RouteGroup } from '@/common/http';
 import type { OrderSeatClaims } from '@/modules/cinemas';
 import type { ShowtimeBookings } from '@/modules/showtimes';
@@ -32,9 +45,11 @@ export type OrdersModuleDeps = {
   payments: OrderPayments;
   tickets: OrderTickets;
   delivery: OrderTicketDelivery;
+  refunds: LatePaymentRefunds;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
+  lookup: { otp: BookingLookupOtp; mailer: BookingLookupMailer; sessions: BookingLookupSessions };
 };
 
 export type OrdersModule = {
@@ -61,29 +76,54 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       payments,
       tickets,
       delivery,
+      refunds,
       allowedOrigins,
       rateLimitStore,
       screenings,
+      lookup,
     }: OrdersModuleDeps): OrdersModule {
       const selection = new OrderSelectionService(catalog, orders);
       const create = new CreateOrderService(db, orders, selection);
       const payment = new OrderPaymentService(db, orders, selection, payments);
       const ticketReader = new OrderTicketsService(orders, tickets);
-      const events = new PaymentEventsService(db, orders, catalog.screenings, tickets, delivery);
+      const events = new PaymentEventsService(
+        db,
+        orders,
+        catalog.screenings,
+        tickets,
+        delivery,
+        refunds,
+      );
       const controller = new OrdersController(
         create,
         new CheckoutService(db, orders, ticketReader),
         new EditOrderService(db, orders, selection, catalog.screenings),
         payment,
       );
+      const history = new BookingHistoryService(db, orders, ticketReader);
+      const lookupService = new BookingLookupService(
+        db,
+        orders,
+        lookup.otp,
+        lookup.mailer,
+        lookup.sessions,
+      );
+      const resends = new TicketResendService(db, orders, ticketReader, delivery);
       return {
         expiration: new OrderExpirationService(db, orders, screenings),
         ticketReader,
         routes: [
           ordersRoutes(controller, allowedOrigins, rateLimitStore),
           paymentEventsRoutes(events),
-          meOrdersRoutes(
-            new MeOrdersController(new BookingHistoryService(db, orders, ticketReader)),
+          meOrdersRoutes(new MeOrdersController(history), rateLimitStore),
+          bookingLookupRoutes(
+            new BookingLookupController(lookupService, history, lookup.sessions.ttlSeconds),
+            allowedOrigins,
+            rateLimitStore,
+          ),
+          ticketResendRoutes(
+            new TicketResendController(resends, lookupService),
+            allowedOrigins,
             rateLimitStore,
           ),
         ],

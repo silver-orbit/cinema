@@ -1,4 +1,4 @@
-import type { PaymentStatus } from '@repo/backend';
+import type { PaymentEventAck, PaymentStatus } from '@repo/backend';
 import type { GatewayState } from '@/services/payments.ports';
 import type { PaymentProvider } from './payments.model';
 
@@ -34,8 +34,7 @@ export type ReconciliationReason = (typeof RECONCILIATION_REASONS)[number];
 export const RELAY_STATUSES = ['not_required', 'pending', 'relayed', 'failed'] as const;
 export type RelayStatus = (typeof RELAY_STATUSES)[number];
 
-export const RELAY_OUTCOMES = ['applied', 'ignored', 'review'] as const;
-export type RelayOutcome = (typeof RELAY_OUTCOMES)[number];
+export type RelayOutcome = PaymentEventAck['outcome'];
 
 export type ProviderEventRecord = {
   id: string;

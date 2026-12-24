@@ -30,7 +30,7 @@ stateDiagram-v2
 | Xác nhận | Kiểm lại trạng thái suất, giá và phiên bản đơn. Nếu giá từng dòng thay đổi, kể cả khi tổng giữ nguyên, hiển thị lại để khách xác nhận. Chưa hỗ trợ thanh toán đơn tổng 0 đồng |
 | Thanh toán | Đóng băng nội dung. Web cho mở hoặc lấy lại link trong 5 phút từ lần xác nhận đầu. Retry không gia hạn |
 | Dung sai | Trong phút thứ 6, Web ẩn QR và link. Cổng vẫn có thể nhận tiền cho giao dịch đã mở |
-| Đối soát | Phút thứ 7 dành cho kết quả của khoản đã trả trước hạn cổng. Core tiếp tục giữ ghế đến trước `expiresAt` |
+| Đối soát | Phút thứ 7 dành cho kết quả tới trễ. Core giữ ghế và nhận tiền vào đơn đến trước `expiresAt`. Từ đó tiền về được [hoàn 100%](cancellation-refund.md#tiền-về-muộn) |
 | Hết hạn hoặc hủy | Cập nhật trạng thái đơn và nhả tất cả ghế trong cùng transaction. Giữ các dòng cũ để tra cứu |
 | Đã thanh toán | Ghế tiếp tục thuộc đơn kể cả khi thời điểm hết hạn đã qua. Không tự động nhả |
 
@@ -65,6 +65,7 @@ Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên m�
 erDiagram
     users o|--o{ orders : user_id
     showtimes ||--o{ orders : showtime_id
+    cinemas ||--o{ orders : cinema_id
     orders ||--|{ order_seats : contains
     seats ||--o{ order_seats : seat_id
     showtimes ||--o{ order_seats : layout
@@ -74,6 +75,7 @@ erDiagram
         uuid id PK
         text booking_code UK
         uuid showtime_id FK
+        uuid cinema_id FK
         uuid user_id FK "nullable"
         text guest_session_hash "nullable"
         text contact_name
@@ -85,6 +87,7 @@ erDiagram
         text status
         integer version
         integer total_amount
+        jsonb cancellation_tiers
         uuid idempotency_key
         text request_hash
         timestamptz expires_at
@@ -93,8 +96,6 @@ erDiagram
         timestamptz payment_expires_at "nullable"
         timestamptz paid_at "nullable"
         timestamptz cancelled_at "nullable"
-        timestamptz tickets_collected_at "nullable"
-        uuid tickets_collected_by FK "nullable"
         timestamptz concessions_collected_at "nullable"
         uuid concessions_collected_by FK "nullable"
         timestamptz created_at
@@ -122,7 +123,7 @@ erDiagram
 
 ### Đơn và quyền chiếm ghế
 
-- `orders` có đúng một owner. Hai cặp unique index theo customer hoặc guest lần lượt giới hạn đơn đang mở theo suất và bảo vệ khóa retry suốt lịch sử. Index theo hạn giúp tìm đơn cần dọn. Phạm vi rạp lấy từ suất. Tên phim, rạp, phòng và giờ chiếu đã lưu bảo toàn thông tin trên hóa đơn.
+- `orders` có đúng một owner. Hai cặp unique index theo customer hoặc guest lần lượt giới hạn đơn đang mở theo suất và bảo vệ khóa retry suốt lịch sử. Index theo hạn giúp tìm đơn cần dọn. `cinema_id` chép từ suất lúc tạo đơn, dùng để lọc đơn theo rạp. `cancellation_tiers` giữ [mức hoàn](cancellation-refund.md#khách-hủy-vé) đã báo cho khách. Tên phim, rạp, phòng và giờ chiếu đã lưu bảo toàn thông tin trên hóa đơn.
 - FK ghép kiểm tra cùng lúc ba cặp `(order_id, showtime_id)`, `(showtime_id, layout_id)`, `(seat_id, layout_id)`. Ghế phải thuộc đúng layout của suất ngay cả khi phòng đã công bố sơ đồ mới.
 - Unique index `order_seats_occupied_key` giới hạn mỗi cặp suất và ghế ở một dòng có `released_at IS NULL`. Khi sửa đơn pending, xóa trực tiếp ghế bỏ và thêm ghế mới trong cùng transaction. Nếu có xung đột, rollback để khách vẫn giữ ghế ban đầu.
 - Thời gian trôi qua không tự loại dòng khỏi index. Khi đọc sơ đồ ghế, chỉ tính các đơn paid hoặc đang mở còn hạn và dòng chưa nhả. Trước khi cấp ghế, dùng `expireForShowtime` dưới khóa suất để xử lý cả đơn cũ của owner ở lô khác. Worker có thể dùng chung thao tác này. Hai lần dọn liên tiếp không được ảnh hưởng đơn mới.
@@ -235,6 +236,7 @@ Xử lý 400 cho payload sai, 404 ngoài quyền, 409 khi ghế bị chiếm, ph
 - **404 đồng nhất:** không có phiên, cookie sai dạng, đơn của người khác và ID không tồn tại đều trả `404 ORDER.NOT_FOUND` với cùng message. ID sai định dạng UUID trả 400. Mọi response, kể cả lỗi, có `Cache-Control: no-store`.
 - **Đọc nhất quán:** [CheckoutService.get](../../apps/api/src/modules/orders/services/checkout.service.ts) đọc đơn, dòng ghế, dòng bắp nước và `clock_timestamp()` trong cùng một transaction `repeatable read` chỉ đọc. `checkoutBill` tính trạng thái theo giờ DB đó, nên đơn `pending` hoặc `pending_payment` quá `expiresAt` đọc là `expired` ngay cả khi cleanup chưa chạy. Đơn `paid` giữ nguyên. GET không ghi DB và không gọi Payment.
 - **Snapshot:** số tiền và tên lấy từ dòng đã lưu, không đọc lại giá hiện hành.
+- **Chính sách hủy:** `cancellationPolicy` cho biết hạn hủy và số tiền được hoàn, hoặc vé không thể hủy. Xem [ví dụ](cancellation-refund.md#get-ordersid).
 - **Giới hạn:** 120 lần mỗi phút theo user hoặc IP.
 - **Fixture cho #156:** `createOrderFixture` và `seedCheckout(db, order, 'pending' | 'expired')` tạo đơn guest; `guestCookie(token)` tạo header Cookie. Đơn ngoài quyền: dùng `guestCookie(newGuestSession())`. Xem [test route](../../apps/api/test/modules/orders/http/orders.routes.checkout.int.test.ts).
 
@@ -244,9 +246,9 @@ Nếu tổng mới vượt 10.000.000đ, API trả 422 ORDER.INVALID_TOTAL và g
 
 ## Tích hợp Payment và nhận tại quầy
 
-[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, gửi `paymentExpiresAt` làm hạn mở link và `expiresAt − 1 phút` làm hạn thu của đơn standard. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Mock local và PayOS đều chuyển [sự kiện đã xác minh](ticket-delivery.md) tới Core. Sau khi commit, khách có thể mở vé ngay trong checkout. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
+[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, gửi `paymentExpiresAt` làm hạn mở link và `expiresAt − 1 phút` làm hạn thu của đơn standard. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Mock local và PayOS đều chuyển [sự kiện đã xác minh](ticket-delivery.md) tới Core. Sau khi commit, khách có thể mở vé ngay trong checkout. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế thì [hoàn 100%](cancellation-refund.md#tiền-về-muộn), không lấy ghế của khách mới.
 
-Sprint 3 dùng mã hóa đơn để tra cứu tại quầy. Hai thao tác giao toàn bộ vé và giao toàn bộ bắp nước độc lập. Mỗi thao tác chỉ cho phép một lần trên đơn paid, đúng nhân viên thuộc rạp, ghi cùng lúc thời điểm và người giao. Check-in tại cửa phòng thuộc từng vé. Cách mã hóa QR hay barcode có thể chọn sau.
+Khách vào thẳng phòng chiếu bằng QR, mỗi vé [quét một lần ở cửa phòng](cinema-operations.md#soát-vé). Tại [quầy](cinema-operations.md#quầy), nhân viên in vé giấy khi khách cần và giao bắp nước một lần cho cả đơn, ghi cùng lúc thời điểm và người giao.
 
 ## Migration và kiểm thử
 
