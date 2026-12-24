@@ -294,7 +294,7 @@ function SchedulePage() {
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Screening published — sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
+            ? `Screening published. Sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
             : 'Screening published',
         );
         invalidate();
@@ -758,7 +758,7 @@ function SchedulePage() {
           action?.kind === 'publish'
             ? action.showtime.salesOpenAt
               ? `Sales open at ${formatScreeningDateTime(action.showtime.salesOpenAt)}.`
-              : 'No sales opening is set — the server applies its default (05:00 three days before the business date).'
+              : 'No sales opening is set. The server applies its default (05:00 three days before the business date).'
             : 'This cannot be undone.'
         }
         confirmLabel={action?.kind === 'publish' ? 'Publish' : 'Delete'}

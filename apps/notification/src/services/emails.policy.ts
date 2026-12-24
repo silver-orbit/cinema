@@ -1,4 +1,5 @@
-import type { OtpEmailData } from '@repo/backend';
+import { bookingLookupOtpEmailSchema, type BookingLookupOtpEmail } from '@repo/backend';
+import type { BookingTicketEmail, OtpEmailData, OtpEmailTemplate } from '@repo/backend';
 import type { OutboxMessage } from '../model/emails.model';
 
 const MINUTE_MS = 60 * 1000;
@@ -56,11 +57,33 @@ export function planFailureOutcome(previousAttempts: number, now: Date): Failure
   };
 }
 
-type Preparation =
-  { kind: 'ready'; data: OtpEmailData } | { kind: 'expired' } | { kind: 'invalid' };
+export type PreparedDelivery =
+  | { kind: 'ready'; template: 'booking-lookup-otp'; data: BookingLookupOtpEmail }
+  | { kind: 'ready'; template: 'booking-ticket'; data: BookingTicketEmail }
+  | { kind: 'ready'; template: OtpEmailTemplate; data: OtpEmailData }
+  | { kind: 'expired' }
+  | { kind: 'invalid' };
 
 // Persisted messages predate the stricter HTTP validation. Preserve their original values.
-export function prepareDelivery(message: OutboxMessage, now: Date): Preparation {
+export function prepareDelivery(message: OutboxMessage, now: Date): PreparedDelivery {
+  if (message.type === 'booking-ticket') {
+    return prepareBookingTicketDelivery(message.payload);
+  }
+  if (message.type === 'booking-lookup-otp') {
+    const parsed = bookingLookupOtpEmailSchema.safeParse(message.payload);
+    if (!parsed.success) return { kind: 'invalid' };
+    if (isEmailExpired(message.createdAt, parsed.data.expiresInMinutes, now))
+      return { kind: 'expired' };
+    return { kind: 'ready', template: message.type, data: parsed.data };
+  }
+  return prepareOtpDelivery(message.type, message, now);
+}
+
+function prepareOtpDelivery(
+  template: OtpEmailTemplate,
+  message: OutboxMessage,
+  now: Date,
+): PreparedDelivery {
   const { fullName, code, expiresInMinutes } = message.payload ?? {};
   if (
     typeof fullName !== 'string' ||
@@ -69,5 +92,55 @@ export function prepareDelivery(message: OutboxMessage, now: Date): Preparation 
   )
     return { kind: 'invalid' };
   if (isEmailExpired(message.createdAt, expiresInMinutes, now)) return { kind: 'expired' };
-  return { kind: 'ready', data: { fullName, code, expiresInMinutes } };
+  return {
+    kind: 'ready',
+    template,
+    data: { fullName, code, expiresInMinutes },
+  };
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function prepareBookingTicketDelivery(
+  payload: Record<string, unknown> | null | undefined,
+): PreparedDelivery {
+  const { bookingCode, screening, tickets } = payload ?? {};
+  if (!isNonEmptyString(bookingCode)) return { kind: 'invalid' };
+  if (!screening || typeof screening !== 'object') return { kind: 'invalid' };
+
+  const { movieTitle, cinemaName, roomName, startsAt } = screening as Record<string, unknown>;
+  if (
+    !isNonEmptyString(movieTitle) ||
+    !isNonEmptyString(cinemaName) ||
+    !isNonEmptyString(roomName) ||
+    !isNonEmptyString(startsAt)
+  ) {
+    return { kind: 'invalid' };
+  }
+
+  if (!Array.isArray(tickets) || tickets.length === 0) return { kind: 'invalid' };
+  const parsedTickets: BookingTicketEmail['tickets'] = [];
+  for (const rawItem of tickets) {
+    if (!rawItem || typeof rawItem !== 'object') return { kind: 'invalid' };
+    const { seatLabel, ticketCode, qrPayload } = rawItem as Record<string, unknown>;
+    if (!isNonEmptyString(seatLabel) || !isNonEmptyString(ticketCode)) return { kind: 'invalid' };
+    if (qrPayload !== undefined && typeof qrPayload !== 'string') return { kind: 'invalid' };
+    parsedTickets.push({
+      seatLabel,
+      ticketCode,
+      ...(qrPayload !== undefined ? { qrPayload } : {}),
+    });
+  }
+
+  return {
+    kind: 'ready',
+    template: 'booking-ticket',
+    data: {
+      bookingCode,
+      screening: { movieTitle, cinemaName, roomName, startsAt },
+      tickets: parsedTickets,
+    },
+  };
 }

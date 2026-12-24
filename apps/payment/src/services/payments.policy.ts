@@ -1,9 +1,16 @@
-import type { CreatePaymentDto, PaymentStatus } from '@repo/backend';
+import type { CreatePaymentBody, CreatePaymentDto, PaymentStatus } from '@repo/backend';
+import type { PaymentQr } from '@repo/contracts';
 import type { Payment } from '../model/payments.model';
 import type { GatewayLink } from './payments.ports';
 
 type Write =
-  | { kind: 'attach'; providerRef: string; checkoutUrl: string | null; status: PaymentStatus }
+  | {
+      kind: 'attach';
+      providerRef: string;
+      checkoutUrl: string | null;
+      status: PaymentStatus;
+      qr?: PaymentQr | null;
+    }
   | { kind: 'status'; status: 'failed' | 'expired' };
 type Outcome =
   { kind: 'return'; url: string } | { kind: 'next' } | { kind: 'error'; reason: Failure };
@@ -20,9 +27,36 @@ export type Failure =
   | 'unknown'
   | 'missing_link';
 
+export type PaymentDeadlines = Pick<Payment, 'expiresAt' | 'providerExpiresAt'>;
+
+export function resolvePaymentDeadlines(
+  input: Pick<CreatePaymentBody, 'expiresAt' | 'providerExpiresAt'>,
+  history: readonly PaymentDeadlines[],
+  normalize?: (deadline: Date) => Date,
+): PaymentDeadlines {
+  // Only the first reservation takes deadlines from the caller.
+  let expiresAt = history[0]?.expiresAt ?? new Date(input.expiresAt);
+  let providerExpiresAt =
+    history[0]?.providerExpiresAt ?? new Date(input.providerExpiresAt ?? input.expiresAt);
+  for (const attempt of history) {
+    if (attempt.expiresAt < expiresAt) expiresAt = attempt.expiresAt;
+    if (attempt.providerExpiresAt < providerExpiresAt)
+      providerExpiresAt = attempt.providerExpiresAt;
+  }
+  const effective = normalize?.(providerExpiresAt);
+  if (effective && effective < providerExpiresAt) providerExpiresAt = effective;
+  if (providerExpiresAt < expiresAt) expiresAt = providerExpiresAt;
+  return { expiresAt, providerExpiresAt };
+}
+
 export function settled(payment: Payment): CreatePaymentDto | null {
   if (payment.status !== 'succeeded' || !payment.checkoutUrl) return null;
-  return { paymentId: payment.id, status: payment.status, checkoutUrl: payment.checkoutUrl };
+  return {
+    paymentId: payment.id,
+    status: payment.status,
+    checkoutUrl: payment.checkoutUrl,
+    qr: null,
+  };
 }
 
 export function missingLink(payment: Payment, expired: boolean): Decision | null {
@@ -42,7 +76,7 @@ export function reconcile(
   const { state, providerRef, checkoutUrl } = link;
   if (state === 'paid')
     return {
-      write: { kind: 'attach', providerRef, checkoutUrl, status: 'succeeded' },
+      write: { kind: 'attach', providerRef, checkoutUrl, status: 'succeeded', qr: null },
       outcome: { kind: 'return', url: checkoutUrl },
     };
   const partial =
@@ -50,7 +84,7 @@ export function reconcile(
     (link.amountRemaining !== undefined && link.amountRemaining !== payment.amount);
   if (state === 'pending' && !partial && !expired)
     return {
-      write: { kind: 'attach', providerRef, checkoutUrl, status: 'pending' },
+      write: { kind: 'attach', providerRef, checkoutUrl, status: 'pending', qr: link.qr },
       outcome: { kind: 'return', url: checkoutUrl },
     };
   if ((state === 'failed' || state === 'expired') && link.amountPaid === 0 && !partial) {
@@ -59,13 +93,13 @@ export function reconcile(
     return {
       write:
         payment.providerRef === null
-          ? { kind: 'attach', providerRef, checkoutUrl: null, status: state }
+          ? { kind: 'attach', providerRef, checkoutUrl: null, status: state, qr: null }
           : { kind: 'status', status: state },
       outcome: { kind: 'next' },
     };
   }
   return {
-    write: { kind: 'attach', providerRef, checkoutUrl: null, status: 'pending' },
+    write: { kind: 'attach', providerRef, checkoutUrl: null, status: 'pending', qr: null },
     outcome: {
       kind: 'error',
       reason:

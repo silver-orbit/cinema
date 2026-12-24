@@ -28,6 +28,7 @@
 - [Phim, suất chiếu và giá vé](feature/movies.md)
 - [Thanh toán PayOS](feature/payment.md) và [gửi email](feature/notification.md)
 - [Đơn hàng, giữ ghế và thanh toán](feature/orders.md)
+- [Contract nhận tiền, phát vé và tra cứu](feature/ticket-delivery.md)
 - [Rạp, phòng, sơ đồ ghế và sản phẩm](feature/cinemas.md)
 - [Hướng dẫn phát triển tính năng](feature/guide.md)
 

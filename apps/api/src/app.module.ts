@@ -1,3 +1,5 @@
+import { createTicketsModule } from '@/modules/tickets';
+import { createDeliveryModule } from '@/modules/delivery';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
@@ -102,7 +104,13 @@ export function composeApi({
     screenings: showtimes.onSaleScreenings(schedule),
     audit,
   });
+  const delivery = createDeliveryModule(db);
   const ordersModule = orders.wire({
+    tickets: createTicketsModule({
+      holders: orders.ticketHolders,
+      screenings: showtimes.screenings,
+    }).issuance,
+    delivery: delivery.requests,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,
@@ -132,6 +140,8 @@ export function composeApi({
     authenticate: createAuthenticate(accessTokens),
     checkAccess: authModule.checkAccess,
     expiration: ordersModule.expiration,
+    ticketDelivery: (client: NotificationClient) =>
+      delivery.wire(ordersModule.ticketReader, client),
   };
 }
 
@@ -146,7 +156,7 @@ export function createAppModule(
   const otp = createAuthOtp(redis, config.auth.otp);
   const notification = new NotificationClient(config.notification, logger);
   const payments = new PaymentClient(config.payment);
-  const { expiration, ...http } = composeApi({
+  const { expiration, ticketDelivery, ...http } = composeApi({
     db,
     accessTokens,
     otp,
@@ -159,5 +169,12 @@ export function createAppModule(
     googleClientId: config.auth.google.clientId,
     tmdb: new TmdbClient(config.tmdb),
   });
-  return { ...http, jobs: [createOrderExpirationJob(expiration, config.app.expiration, logger)] };
+  const worker = ticketDelivery(notification);
+  return {
+    ...http,
+    jobs: [
+      createOrderExpirationJob(expiration, config.app.expiration, logger),
+      { name: 'deliver-tickets', intervalMs: 2000, run: () => worker.runBatch() },
+    ],
+  };
 }

@@ -242,6 +242,47 @@ describe('EmailsService', () => {
       }),
     ]);
   });
+
+  it('sends booking-ticket emails with inline QR attachments and redacts ticket credentials', async () => {
+    const clock = new Date('2026-12-08T10:00:00.000Z');
+    const repository = createFakeEmailsRepository();
+    const mailer = createFakeMailer();
+    const service = new EmailsService(repository, mailer, silentLogger, () => clock);
+
+    const result = await service.send({
+      template: 'booking-ticket',
+      to: 'guest@cinema.local',
+      idempotencyKey: 'booking-ticket-1',
+      data: {
+        bookingCode: 'BK26DEC25B',
+        screening: {
+          movieTitle: 'Inception',
+          cinemaName: 'Cinema Q3',
+          roomName: 'Room 2',
+          startsAt: '2026-12-25T13:00:00.000Z',
+        },
+        tickets: [
+          { seatLabel: 'D05', ticketCode: 'TCK26DEC25SEATD5', qrPayload: 'TCK26DEC25SEATD5' },
+          { seatLabel: 'D06', ticketCode: 'TCK26DEC25SEATD6', qrPayload: 'TCK26DEC25SEATD6' },
+        ],
+      },
+    });
+
+    expect(result.id).toBe(repository.messages[0]?.id);
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0]?.subject).toBe('Your Cinema e-tickets (BK26DEC25B)');
+    expect(mailer.sent[0]?.attachments).toHaveLength(2);
+    expect(repository.messages[0]?.payload).toEqual({
+      bookingCode: 'BK26DEC25B',
+      screening: {
+        movieTitle: 'Inception',
+        cinemaName: 'Cinema Q3',
+        roomName: 'Room 2',
+        startsAt: '2026-12-25T13:00:00.000Z',
+      },
+      tickets: [{ seatLabel: 'D05' }, { seatLabel: 'D06' }],
+    });
+  });
 });
 
 it.each(['invalid_payload', 'render', 'mark_sent'] as const)(

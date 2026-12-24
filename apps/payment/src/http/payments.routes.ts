@@ -5,7 +5,7 @@ import { createPaymentResponseSchema } from './payments.dto';
 
 export const paymentsRoute = {
   method: 'post',
-  path: '/payments',
+  path: '/internal/payments',
   scope: 'payments:create',
   operationId: 'createPayment',
   summary: 'Create or reuse a checkout link',

@@ -9,6 +9,9 @@ export {
   type ExpirationScreenings,
 } from './services/order-expiration.service';
 export type {
+  IssuedSeat,
+  OrderTickets,
+  OrderTicketDelivery,
   OrderPaymentLink,
   OrderPaymentRequest,
   OrderPayments,
@@ -19,3 +22,4 @@ export type {
   SelectedSeat,
   VenueKeys,
 } from './services/orders.ports';
+export { verifyCallback } from './http/payment-events.routes';

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import request from 'supertest';
-import { createLogger, createPaymentDtoSchema } from '@repo/backend';
+import { createLogger, createPaymentDtoSchema, type CreatePaymentBody } from '@repo/backend';
 import { createApp } from '@/app';
 import { createAppModule } from '@/app.module';
 import { envSchema, loadEnv, SERVICE_NAME } from '@/config';
@@ -27,9 +27,9 @@ const input = () => ({
   amount: 120000,
   expiresAt: new Date(Date.now() + 300000).toISOString(),
 });
-async function checkout(body = input()) {
+async function checkout(body: CreatePaymentBody = input()) {
   return request(app)
-    .post('/api/v1/payments')
+    .post('/api/v1/internal/payments')
     .set('authorization', await token())
     .send(body);
 }
@@ -40,6 +40,15 @@ async function settle(id: string, status: string) {
     .set('authorization', await token())
     .send({ status });
 }
+it('does not accept checkout requests on the old payment path', async () => {
+  const res = await request(app)
+    .post('/api/v1/payments')
+    .set('authorization', await token())
+    .send(input())
+    .expect(404);
+  expect(res.body.code).toBe('NOT_FOUND');
+});
+
 it.each(['succeeded', 'failed'])(
   'persists a mock %s result and supports idempotent replay',
   async (status) => {
@@ -69,8 +78,43 @@ it.each(['succeeded', 'failed'])(
     const next = await checkout(body);
     if (status === 'failed') expect(next.body.data.paymentId).not.toBe(paymentId);
     else expect(next.body.data).toMatchObject({ paymentId, status });
+    const events = await db('provider_events').where({ payment_id: paymentId }).select();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      provider: 'mock',
+      provider_event_id: `mock:${paymentId}`,
+      amount: status === 'succeeded' ? body.amount : 0,
+      transaction_ref: status === 'succeeded' ? paymentId : null,
+      next_payment_status: status,
+      reconciliation_status: 'verified',
+      relay_status: 'pending',
+    });
   },
 );
+it('keeps both deadlines across failed attempts, even with older or conflicting clients', async () => {
+  const original = input();
+  const providerExpiresAt = new Date(Date.parse(original.expiresAt) + 60_000).toISOString();
+  const first = await checkout({ ...original, providerExpiresAt });
+  const { paymentId } = createPaymentDtoSchema.parse(first.body.data);
+  expect((await settle(paymentId, 'failed')).status).toBe(200);
+  const legacy = await checkout(original);
+  const next = createPaymentDtoSchema.parse(legacy.body.data);
+  expect(next.paymentId).not.toBe(paymentId);
+  expect((await settle(next.paymentId, 'failed')).status).toBe(200);
+  const shortened = await checkout({
+    ...original,
+    expiresAt: new Date(Date.parse(original.expiresAt) - 30_000).toISOString(),
+  });
+  expect(shortened.status).toBe(200);
+  const rows = await db('payments').select('expires_at', 'provider_expires_at');
+  expect(rows).toEqual(
+    Array(3).fill({
+      expires_at: new Date(original.expiresAt),
+      provider_expires_at: new Date(providerExpiresAt),
+    }),
+  );
+});
+
 it('settles at most once across opposite simultaneous results', async () => {
   const { paymentId } = createPaymentDtoSchema.parse((await checkout()).body.data);
   const results = await Promise.all(
@@ -83,7 +127,10 @@ it('rejects a mock settlement that waited for a locked payment past expiry', asy
   const { paymentId: id } = createPaymentDtoSchema.parse((await checkout()).body.data);
   await db('payments')
     .where({ id })
-    .update({ expires_at: db.raw("clock_timestamp()+interval '1 second'") });
+    .update({
+      provider_expires_at: null,
+      expires_at: db.raw("clock_timestamp()+interval '1 second'"),
+    });
   const trx = await db.transaction();
   let response: ReturnType<typeof settle>;
   try {
@@ -102,7 +149,7 @@ it('rejects expired payments and isolates other providers', async () => {
   const { paymentId: id } = createPaymentDtoSchema.parse((await checkout(body)).body.data);
   await db('payments')
     .where({ id })
-    .update({ expires_at: new Date(0) });
+    .update({ provider_expires_at: null, expires_at: new Date(0) });
   expect((await settle(id, 'failed')).status).toBe(409);
   await db('payments').where({ id }).update({ provider: 'payos', expires_at: body.expiresAt });
   await request(app).get(path(id)).expect(404);
@@ -127,9 +174,11 @@ it('supports legacy configuration and never mounts simulation routes for live pa
     PAYOS_CANCEL_URL: 'https://example.org/cancel',
   });
   const server = createApp({ env: live, logger, ...createAppModule({ db, logger, env: live }) });
-  await request(server).get(path(randomUUID())).expect(404);
+  const { paymentId } = createPaymentDtoSchema.parse((await checkout()).body.data);
+  await request(app).get(path(paymentId)).expect(200);
+  await request(server).get(path(paymentId)).expect(404);
   await request(server)
-    .post(path(randomUUID()) + '/result')
+    .post(path(paymentId) + '/result')
     .expect(404);
 });
 
@@ -138,10 +187,46 @@ it('never assigns a new reference after the original deadline', async () => {
   const first = createPaymentDtoSchema.parse((await checkout(body)).body.data);
   await db('payments')
     .where({ id: first.paymentId })
-    .update({ expires_at: new Date(0) });
+    .update({ provider_expires_at: null, expires_at: new Date(0) });
   expect((await checkout(body)).status).toBe(422);
   expect((await checkout(body)).status).toBe(422);
   expect(
     await db('payments').where({ order_id: body.orderId }).orderBy('created_at').pluck('status'),
   ).toEqual(['expired']);
+});
+
+it('accepts money during grace after restart without reopening checkout', async () => {
+  const body = { ...input(), providerExpiresAt: new Date(Date.now() + 355_000).toISOString() };
+  const created = await checkout(body);
+  const { paymentId: id } = createPaymentDtoSchema.parse(created.body.data);
+  const row = await db('payments')
+    .where({ id })
+    .first<{ provider_expires_at: Date }>('provider_expires_at');
+  expect(row!.provider_expires_at.toISOString()).toBe(body.providerExpiresAt);
+  await db('payments')
+    .where({ id })
+    .update({
+      expires_at: db.raw("statement_timestamp()-interval '30 seconds'"),
+      provider_expires_at: db.raw("statement_timestamp()+interval '30 seconds'"),
+    });
+  expect((await checkout(body)).status).toBe(422);
+  const restarted = build();
+  await request(restarted)
+    .post(path(id) + '/result')
+    .set('authorization', await token())
+    .send({ status: 'succeeded' })
+    .expect(200);
+  expect((await checkout(body)).status).toBe(422);
+  expect(await db('payments').pluck('status')).toEqual(['succeeded']);
+});
+
+it('rejects money once the provider deadline passes even before seat cleanup', async () => {
+  const { paymentId: id } = createPaymentDtoSchema.parse((await checkout()).body.data);
+  await db('payments')
+    .where({ id })
+    .update({
+      expires_at: db.raw("statement_timestamp()-interval '1 minute'"),
+      provider_expires_at: db.raw('statement_timestamp()'),
+    });
+  expect((await settle(id, 'succeeded')).status).toBe(409);
 });

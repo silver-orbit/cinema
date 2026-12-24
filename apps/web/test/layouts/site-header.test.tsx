@@ -70,7 +70,7 @@ describe('SiteHeader', () => {
     mockSession('unauthenticated');
     renderAt('/');
 
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('shows a sign-in link pointing back to the current page when unauthenticated', () => {
@@ -159,6 +159,22 @@ describe('SiteHeader', () => {
     },
   );
 
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'shows a Staff workspace menu link for %s accounts',
+    async (role) => {
+      mockSession('authenticated', { ...user, role });
+      renderAt('/');
+
+      const trigger = screen.getByRole('button', { name: /Ada Lovelace/ });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+      expect(await screen.findByRole('menuitem', { name: 'Staff workspace' })).toHaveAttribute(
+        'href',
+        '/staff',
+      );
+    },
+  );
+
   it('hides the Admin menu link for customers', async () => {
     mockSession('authenticated', user);
     renderAt('/');
@@ -168,6 +184,7 @@ describe('SiteHeader', () => {
 
     expect(await screen.findByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Staff workspace' })).not.toBeInTheDocument();
   });
 
   it('shows an error toast and stays put when sign-out fails', async () => {

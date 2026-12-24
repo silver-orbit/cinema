@@ -2,6 +2,7 @@ import { checkoutResponse, toCheckout } from '@/modules/orders/http/checkout.dto
 import { resolveOwner } from '@/modules/orders/http/order-session';
 import type { OrderDetail } from '@/modules/orders/model/orders.model';
 import type { OrdersRepository } from '@/modules/orders/model/orders.repository';
+import { OrderTicketsService } from '@/modules/orders/services/order-tickets.service';
 import { CheckoutService } from '@/modules/orders/services/checkout.service';
 import { newGuestSession } from '@/modules/orders/services/order-identity';
 import type { Db } from '@repo/backend/database';
@@ -68,11 +69,25 @@ function service(order: OrderDetail | undefined, now: Date) {
   const trx = {};
   const transaction = vi.fn((work: (connection: object) => unknown) => work(trx));
   const db = { transaction } as unknown as Db;
-  const bind = vi.fn(() => ({ findOwned, now: async () => now }));
+  const bind = vi.fn(() => ({
+    findOwned,
+    now: async () => now,
+    hasReleasedSeats: async () => false,
+  }));
   const orders = {
     with: bind,
   } as unknown as OrdersRepository;
-  return { checkout: new CheckoutService(db, orders), findOwned, transaction, bind, trx };
+  return {
+    checkout: new CheckoutService(
+      db,
+      orders,
+      new OrderTicketsService(orders, { forOrder: async () => [], issueForOrder: async () => [] }),
+    ),
+    findOwned,
+    transaction,
+    bind,
+    trx,
+  };
 }
 
 describe('CheckoutService.get', () => {

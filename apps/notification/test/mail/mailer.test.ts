@@ -60,4 +60,46 @@ describe('createMailer', () => {
     });
     expect(result).toEqual({ messageId: '<msg-1@cinema.local>' });
   });
+
+  it('forwards inline CID attachments to nodemailer', async () => {
+    const sendMail = vi.fn(async () => ({ messageId: '<msg-2@cinema.local>' }));
+    vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+      sendMail,
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+
+    const qrContent = Buffer.from('fake-png-bytes');
+    const mailer = createMailer(makeEnv());
+    await mailer.send({
+      to: 'user@cinema.local',
+      subject: 'Your Tickets',
+      text: 'Ticket body',
+      html: '<img src="cid:ticket-1@cinema.local">',
+      attachments: [
+        {
+          filename: 'ticket-1.png',
+          content: qrContent,
+          contentType: 'image/png',
+          cid: 'ticket-1@cinema.local',
+          contentDisposition: 'inline',
+        },
+      ],
+    });
+
+    expect(sendMail).toHaveBeenCalledWith({
+      from: 'Cinema <no-reply@cinema.local>',
+      to: 'user@cinema.local',
+      subject: 'Your Tickets',
+      text: 'Ticket body',
+      html: '<img src="cid:ticket-1@cinema.local">',
+      attachments: [
+        {
+          filename: 'ticket-1.png',
+          content: qrContent,
+          contentType: 'image/png',
+          cid: 'ticket-1@cinema.local',
+          contentDisposition: 'inline',
+        },
+      ],
+    });
+  });
 });

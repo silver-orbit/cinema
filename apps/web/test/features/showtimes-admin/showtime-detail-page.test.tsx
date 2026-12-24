@@ -26,7 +26,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const useSessionMock = vi.mocked(useSession);
 
-const ST_URL = `/api/v1/showtimes/${SHOWTIME_ID}`;
+const ST_URL = `/api/v1/admin/showtimes/${SHOWTIME_ID}`;
 
 const prices = {
   showtimeId: SHOWTIME_ID,
@@ -38,10 +38,10 @@ const prices = {
 };
 
 const draftMap = (st: ShowtimeSchedule = makeSchedule(), overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => jsonResponse({ success: true, data: [], meta: {} }),
-  [`/api/v1/cinemas/${st.cinemaId}/rooms`]: () =>
+  '/api/v1/admin/cinemas': () => jsonResponse({ success: true, data: [], meta: {} }),
+  [`/api/v1/admin/cinemas/${st.cinemaId}/rooms`]: () =>
     jsonResponse({ success: true, data: [], meta: {} }),
-  '/api/v1/movies': () => jsonResponse({ success: true, data: [], meta: {} }),
+  '/api/v1/admin/movies': () => jsonResponse({ success: true, data: [], meta: {} }),
   [`${ST_URL}/prices`]: () => jsonResponse({ success: true, data: prices }),
   [ST_URL]: () => jsonResponse({ success: true, data: st }),
   ...overrides,
@@ -178,7 +178,7 @@ describe('ShowtimeDetailPage', () => {
     });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
     expect(
-      await screen.findByText('Sales already opened — the opening time can no longer be changed.'),
+      await screen.findByText('Sales already opened. The opening time can no longer be changed.'),
     ).toBeInTheDocument();
     const patches = calls.filter((c) => c.method === 'PATCH' && c.url === `${ST_URL}/sales-window`);
     expect(patches[0].body).toEqual({ salesOpenAt: '2026-12-18T09:00:00+07:00' });

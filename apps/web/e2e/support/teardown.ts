@@ -31,8 +31,9 @@ export default async function globalTeardown() {
     ? AdminApi.withToken(env.apiUrl, state.adminToken)
     : await AdminApi.login(env.apiUrl, env.adminEmail, env.adminPassword);
   try {
-    await api.list('/cinemas?limit=1');
-  } catch {
+    await api.list('/admin/cinemas?limit=1');
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
     api = await AdminApi.login(env.apiUrl, env.adminEmail, env.adminPassword);
   }
 
@@ -62,11 +63,11 @@ export default async function globalTeardown() {
       for (;;) {
         try {
           if (showtime.status === 'published') {
-            await api.post(`/showtimes/${showtime.id}/cancel`, {
+            await api.post(`/admin/showtimes/${showtime.id}/cancel`, {
               reason: `E2E ${state.runId} finished`,
             });
           } else {
-            await api.delete(`/showtimes/${showtime.id}`);
+            await api.delete(`/admin/showtimes/${showtime.id}`);
           }
           break;
         } catch (error) {
@@ -89,19 +90,23 @@ export default async function globalTeardown() {
   // E2E_FRESH_FIXTURES runs retire their run-tagged fixtures via the same admin API.
   const fx = state.createdFixtures;
   if (fx) {
+    const recordFailure = (error: unknown) => {
+      firstError ??= error;
+    };
     if (fx.roomId)
-      await api.patch(`/rooms/${fx.roomId}`, { status: 'inactive' }).catch(() => undefined);
+      await api.patch(`/admin/rooms/${fx.roomId}`, { status: 'inactive' }).catch(recordFailure);
     if (fx.cinemaId)
-      await api.patch(`/cinemas/${fx.cinemaId}`, { status: 'inactive' }).catch(() => undefined);
-    if (fx.movieId) await api.post(`/movies/${fx.movieId}/archive`, {}).catch(() => undefined);
+      await api.patch(`/admin/cinemas/${fx.cinemaId}`, { status: 'inactive' }).catch(recordFailure);
+    if (fx.movieId) await api.post(`/admin/movies/${fx.movieId}/archive`, {}).catch(recordFailure);
     if (fx.concessionId)
       await api
-        .patch(`/concessions/${fx.concessionId}`, { status: 'inactive' })
-        .catch(() => undefined);
+        .patch(`/admin/concessions/${fx.concessionId}`, { status: 'inactive' })
+        .catch(recordFailure);
     for (const id of fx.priceListIds ?? [])
-      await api.patch(`/price-lists/${id}`, { active: false }).catch(() => undefined);
+      await api.patch(`/admin/price-lists/${id}`, { active: false }).catch(recordFailure);
   }
 
+  if (firstError) throw firstError;
   rmSync(statePath());
   console.log(`[e2e teardown] run ${state.runId}: showtime ${state.showtimeId} cancelled`);
 }

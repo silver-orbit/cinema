@@ -9,11 +9,17 @@ import {
   notFoundHandler,
 } from '@repo/backend';
 import { SERVICE_NAME, type Env } from './config';
-import { mountEndpoints, INTERNAL_PREFIX, type Endpoint } from '@repo/backend/internal-http';
+import { mountEndpoints, API_PREFIX, type Endpoint } from '@repo/backend/internal-http';
+import type { WebhookRoute } from './http/webhooks.routes';
 import { MODULE_ERROR_HTTP_STATUS } from './payments.errors';
 
-export type AppDeps = { env: Env; logger: Logger; endpoints: Endpoint[] };
-export function createApp({ env, logger, endpoints }: AppDeps) {
+export type AppDeps = {
+  env: Env;
+  logger: Logger;
+  endpoints: Endpoint[];
+  webhooks?: WebhookRoute[];
+};
+export function createApp({ env, logger, endpoints, webhooks = [] }: AppDeps) {
   const app = express();
 
   app.set('trust proxy', env.TRUST_PROXY);
@@ -25,11 +31,18 @@ export function createApp({ env, logger, endpoints }: AppDeps) {
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
-  app.use(INTERNAL_PREFIX, createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
+  app.use(API_PREFIX, createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
+  if (webhooks.length > 0) {
+    app.use('/webhooks', createRateLimit({ limit: env.RATE_LIMIT_PER_MINUTE }));
+    for (const webhook of webhooks) {
+      app.post(webhook.path, webhook.handler);
+    }
+  }
 
   mountEndpoints(app, endpoints, {
     audience: SERVICE_NAME,
     trustedKeys: { api: importServicePublicKey(env.API_SERVICE_PUBLIC_KEY) },
+    nodeEnv: env.NODE_ENV,
   });
 
   app.use(notFoundHandler);
