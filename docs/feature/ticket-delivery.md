@@ -69,9 +69,9 @@ Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callba
 | `GET /orders/:id` đã có | Chủ đơn checkout | 200 hóa đơn. #253 bổ sung ticketAccessSchema gồm ticketsIssuedAt nullable và availableActions |
 | `POST /orders/:id/payment` đã có | Chủ đơn, version | 200 paymentId, checkoutUrl, paymentExpiresAt, checkoutExpiresAt?. #245 bổ sung qr nullable |
 | `GET /orders/:id/tickets` (#253) | Chủ đơn xem kết quả ngay sau thanh toán | 200 orderTicketsSchema gồm screening, ticketsIssuedAt nullable và tickets |
-| `POST /orders/lookup` (#224) | email, bookingCode? | 202 phản hồi chung kể cả không có đơn. Gửi lại OTP dùng cùng route |
-| `POST /orders/lookup/verify` (#224) | email, code | 200 với thời điểm hết quyền và Set-Cookie riêng. OTP sai hoặc hết hạn cùng trả 422 |
-| `GET /orders/lookup/results` và `GET /orders/lookup/results/:id` (#224) | Cookie tra cứu | 200 danh sách bookingSummarySchema hoặc chi tiết bookingDetailSchema |
+| `POST /orders/lookup` đã có (#224) | email, bookingCode?, Origin hợp lệ | 202 không body kể cả không có đơn hoặc Notification lỗi. Luôn tạo OTP nên chờ 60 giây áp dụng cho mọi email, 429 AUTH.OTP_RESEND_TOO_SOON. Chỉ gửi thư khi có đơn guest khớp, gửi nền để thời gian phản hồi không lộ kết quả. Gửi lại OTP dùng cùng route |
+| `POST /orders/lookup/verify` đã có (#224) | email, code, Origin hợp lệ | 200 expiresAt và Set-Cookie `booking_lookup`. OTP sai, hết hạn hay đã bị hủy đều trả cùng 422 AUTH.OTP_INVALID, dù email có đơn hay không. Sai 5 lần thì mã bị hủy mà không báo riêng, khách phải xin mã mới |
+| `GET /orders/lookup/results` và `GET /orders/lookup/results/:id` đã có (#224) | Cookie tra cứu | 200 danh sách bookingSummarySchema hoặc chi tiết bookingDetailSchema. Thiếu hoặc hết hạn cookie trả 401. Đơn email khác, đơn customer trùng email, đơn ngoài mã đã lọc và ID lạ cùng trả 404 |
 | `GET /me/orders` và `GET /me/orders/:id` đã có (#225) | Access token customer, phiên chưa logout hoặc thu hồi | 200 danh sách bookingSummarySchema mới nhất trước, không có vé và QR, hoặc chi tiết bookingDetailSchema theo userId. Không ghép guest theo email. Đơn người khác, đơn guest và ID lạ cùng trả 404. Có đủ vé thì availableActions gồm view_tickets và resend_tickets |
 | `POST /orders/:id/tickets/resend` (#254) | Customer đúng chủ hoặc guest đã xác minh email, Idempotency-Key UUID. Không nhận email đích | 202 ticketEmailReceiptSchema với requestId của yêu cầu gửi |
 

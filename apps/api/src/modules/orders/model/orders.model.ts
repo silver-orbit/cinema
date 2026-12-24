@@ -66,3 +66,6 @@ export type ConfirmOrderPaymentWindow = {
   paymentExpiresAt: Date;
   expiresAt: Date;
 };
+
+/** Whose orders a history read may return: a signed-in customer, or a guest email verified by OTP. */
+export type HistoryScope = { userId: string } | { guestEmail: string; bookingCode: string | null };

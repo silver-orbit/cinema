@@ -9,6 +9,7 @@ import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
+  HistoryScope,
   NewOrder,
   Order,
   OrderConcession,
@@ -78,15 +79,24 @@ async function readLines(trx: Knex.Transaction, id: string): Promise<OrderLines>
   return { seats, concessions };
 }
 
+/** A customer sees orders placed while signed in; a verified guest email sees only guest orders. */
+function inScope(db: Db, scope: HistoryScope) {
+  if ('userId' in scope) return db('orders').where({ user_id: scope.userId });
+  const query = db('orders')
+    .whereNotNull('guest_session_hash')
+    .where({ contact_email: scope.guestEmail });
+  if (scope.bookingCode) query.where({ booking_code: scope.bookingCode });
+  return query;
+}
+
 /** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
-async function readOwned(
+async function readDetail(
   trx: Knex.Transaction,
-  id: string,
-  owner: OrderOwner,
+  query: Knex.QueryBuilder,
 ): Promise<OrderDetail | undefined> {
-  const order = await owned(trx, owner).where({ id }).first<Order | undefined>(columns);
+  const order = await query.first<Order | undefined>(columns);
   if (!order) return undefined;
-  return { ...order, ...(await readLines(trx, id)) };
+  return { ...order, ...(await readLines(trx, order.id)) };
 }
 
 export class OrdersRepository<T extends Db = Db> {
@@ -145,9 +155,7 @@ export class OrdersRepository<T extends Db = Db> {
   }
 
   async paidSnapshot(trx: Knex.Transaction, id: string) {
-    const order = await trx('orders').where({ id, status: 'paid' }).first<Order>(columns);
-    if (!order) return undefined;
-    return { ...order, ...(await readLines(trx, id)) };
+    return readDetail(trx, trx('orders').where({ id, status: 'paid' }));
   }
 
   // Serialize retries even when two requests with the same key target different screenings.
@@ -196,16 +204,16 @@ export class OrdersRepository<T extends Db = Db> {
     id: string,
     owner: OrderOwner,
   ): Promise<OrderDetail | undefined> {
-    return readOwned(this.db, id, owner);
+    return readDetail(this.db, owned(this.db, owner).where({ id }));
   }
 
   /** Newest first; `id` breaks ties so pages never repeat or skip an order. */
-  async listForUser(
+  async listInScope(
     this: OrdersRepository<Knex.Transaction>,
-    userId: string,
+    scope: HistoryScope,
     page: { limit: number; offset: number },
   ) {
-    const mine = this.db('orders').where({ user_id: userId });
+    const mine = inScope(this.db, scope);
     const [rows, total] = await Promise.all([
       mine
         .clone()
@@ -221,18 +229,25 @@ export class OrdersRepository<T extends Db = Db> {
     return { rows, total: Number(total?.count ?? 0) };
   }
 
+  async findInScope(
+    this: OrdersRepository<Knex.Transaction>,
+    scope: HistoryScope,
+    id: string,
+  ): Promise<OrderDetail | undefined> {
+    return readDetail(this.db, inScope(this.db, scope).where({ id }));
+  }
+
+  async anyInScope(this: OrdersRepository<Knex.Transaction>, scope: HistoryScope) {
+    return Boolean(await inScope(this.db, scope).first('id'));
+  }
+
   /** Lock the owned order row after locking the screening, then read its lines in the same snapshot. */
   async lockOwnedDetail(
     this: OrdersRepository<Knex.Transaction>,
     id: string,
     owner: OrderOwner,
   ): Promise<OrderDetail | undefined> {
-    const order = await owned(this.db, owner)
-      .where({ id })
-      .forUpdate()
-      .first<Order | undefined>(columns);
-    if (!order) return undefined;
-    return { ...order, ...(await readLines(this.db, id)) };
+    return readDetail(this.db, owned(this.db, owner).where({ id }).forUpdate());
   }
 
   /** Transition a locked pending order to pending_payment once; caller holds the screening and order locks. */
