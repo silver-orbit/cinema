@@ -1,36 +1,48 @@
-// Fixture data shape is provisional until the attendance API lands in #214.
+// Fixture mirrors GET /admin/showtimes/{id}/attendance (#277, docs/feature/cinema-operations.md)
+// until #277 merges and Orval generates the live hook.
 
-export type AttendanceStatus = 'not_checked_in' | 'checked_in' | 'cancelled';
+export const ATTENDANCE_STATUSES = ['checked_in', 'not_checked_in'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
 export type AttendanceItem = {
   ticketId: string;
   seatLabel: string;
-  seatType: string;
-  pairLabel: string | null;
+  seatTypeCode: string;
   customerName: string;
   bookingCodeSuffix: string;
   status: AttendanceStatus;
   checkedInAt: string | null;
 };
 
+export type AttendanceSummary = {
+  totalTickets: number;
+  checkedIn: number;
+  notCheckedIn: number;
+};
+
+export type AttendanceMeta = {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+};
+
 export type AttendanceResponse = {
-  summary: {
-    totalTickets: number;
-    checkedIn: number;
-    notCheckedIn: number;
-    cancelled: number;
-  };
   data: AttendanceItem[];
-  meta: { page: number; pageSize: number; total: number };
+  summary: AttendanceSummary;
+  meta: AttendanceMeta;
 };
 
 export type AttendanceQuery = {
-  status?: 'checked_in' | 'not_checked_in';
+  status?: AttendanceStatus;
   q?: string;
   page?: number;
+  limit?: number;
 };
 
-export const ATTENDANCE_PAGE_SIZE = 10;
+export const ATTENDANCE_PAGE_SIZE = 20;
 
 /** Any showtime whose id starts with this prefix returns an empty list. */
 export const EMPTY_SHOWTIME_PREFIX = '00000000';
@@ -54,8 +66,9 @@ const NAMES = [
   'Uyen Chu',
 ];
 
+const SUFFIX_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROWS = 'ABCDEFGH';
-const LATENCY_MS = 120;
+const LATENCY_MS = 80;
 
 function hashId(id: string): number {
   let h = 2166136261;
@@ -77,25 +90,32 @@ function rng(seed: number) {
   };
 }
 
+function makeSuffix(rand: () => number): string {
+  let out = '';
+  for (let i = 0; i < 4; i += 1) {
+    out += SUFFIX_CHARS[Math.floor(rand() * SUFFIX_CHARS.length)];
+  }
+  return out;
+}
+
 function buildTickets(showtimeId: string): AttendanceItem[] {
   if (showtimeId.startsWith(EMPTY_SHOWTIME_PREFIX)) return [];
   const rand = rng(hashId(showtimeId));
-  const count = 24 + Math.floor(rand() * 12); // 24–35 tickets, always >1 page
+  // 28–39 active tickets so pagination (> 20 per page) is always exercised.
+  const count = 28 + Math.floor(rand() * 12);
   const tickets: AttendanceItem[] = [];
 
   for (let i = 0; i < count; i += 1) {
     const row = ROWS[Math.floor(i / 8) % ROWS.length];
     const seat = (i % 8) + 1;
-    const roll = rand();
-    const status: AttendanceStatus =
-      roll < 0.5 ? 'checked_in' : roll < 0.92 ? 'not_checked_in' : 'cancelled';
+    const status: AttendanceStatus = rand() < 0.48 ? 'checked_in' : 'not_checked_in';
+    const seatTypeCode = i === 0 ? 'COUPLE' : i % 5 === 0 ? 'VIP' : 'STANDARD';
     tickets.push({
       ticketId: `${showtimeId}-t${String(i + 1).padStart(3, '0')}`,
       seatLabel: `${row}${seat}`,
-      seatType: i % 5 === 0 ? 'VIP' : 'STANDARD',
-      pairLabel: null,
+      seatTypeCode,
       customerName: NAMES[i % NAMES.length],
-      bookingCodeSuffix: String(1000 + Math.floor(rand() * 9000)),
+      bookingCodeSuffix: makeSuffix(rand),
       status,
       checkedInAt:
         status === 'checked_in'
@@ -104,19 +124,11 @@ function buildTickets(showtimeId: string): AttendanceItem[] {
     });
   }
 
-  // Always include a couple seat: two tickets sharing a pair label.
-  tickets[0].pairLabel = 'H7+H8';
-  tickets[0].seatLabel = 'H7';
-  tickets[0].seatType = 'COUPLE';
-  tickets[1].pairLabel = 'H7+H8';
-  tickets[1].seatLabel = 'H8';
-  tickets[1].seatType = 'COUPLE';
-  tickets[1].customerName = tickets[0].customerName;
-  tickets[1].bookingCodeSuffix = tickets[0].bookingCodeSuffix;
-
-  // Guarantee at least one cancelled ticket.
-  tickets[2].status = 'cancelled';
-  tickets[2].checkedInAt = null;
+  // Guarantee both statuses exist for filter tests.
+  tickets[0].status = 'checked_in';
+  tickets[0].checkedInAt = new Date(Date.UTC(2026, 0, 5, 12, 15)).toISOString();
+  tickets[1].status = 'not_checked_in';
+  tickets[1].checkedInAt = null;
 
   return tickets;
 }
@@ -132,10 +144,11 @@ export function attendanceTickets(showtimeId: string): AttendanceItem[] {
   return tickets;
 }
 
-/** Simulates a server-side filtered/paginated attendance endpoint. */
+/** Simulates GET /admin/showtimes/{id}/attendance with filtering, paging, and whole-showtime summary. */
 export async function fetchShowtimeAttendance(
   showtimeId: string,
   query: AttendanceQuery = {},
+  signal?: AbortSignal,
 ): Promise<AttendanceResponse> {
   const all = attendanceTickets(showtimeId);
 
@@ -148,15 +161,39 @@ export async function fetchShowtimeAttendance(
     );
   }
 
+  const limit = Math.min(100, Math.max(1, query.limit ?? ATTENDANCE_PAGE_SIZE));
   const page = Math.max(1, query.page ?? 1);
-  const data = filtered.slice((page - 1) * ATTENDANCE_PAGE_SIZE, page * ATTENDANCE_PAGE_SIZE);
-  const summary = {
+  const total = filtered.length;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  const data = filtered.slice((page - 1) * limit, page * limit);
+  const summary: AttendanceSummary = {
     totalTickets: all.length,
     checkedIn: all.filter((t) => t.status === 'checked_in').length,
     notCheckedIn: all.filter((t) => t.status === 'not_checked_in').length,
-    cancelled: all.filter((t) => t.status === 'cancelled').length,
   };
 
-  await new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
-  return { summary, data, meta: { page, pageSize: ATTENDANCE_PAGE_SIZE, total: filtered.length } };
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, LATENCY_MS);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException('Aborted', 'AbortError'));
+      },
+      { once: true },
+    );
+  });
+
+  return {
+    data,
+    summary,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1,
+    },
+  };
 }

@@ -9,7 +9,7 @@ import {
 const ID = 'staff-fixture-a';
 const OTHER_ID = 'staff-fixture-b';
 
-describe('attendance fixture', () => {
+describe('attendance fixture (#277 contract)', () => {
   it('is deterministic per showtime id', async () => {
     const a = await fetchShowtimeAttendance(ID);
     const b = await fetchShowtimeAttendance(ID);
@@ -22,38 +22,38 @@ describe('attendance fixture', () => {
     );
   });
 
-  it('always returns more than one page and includes all statuses', async () => {
+  it('returns more than one page with meta pagination flags and excludes cancelled tickets', async () => {
     const res = await fetchShowtimeAttendance(ID);
     expect(res.meta.total).toBeGreaterThan(ATTENDANCE_PAGE_SIZE);
+    expect(res.meta.limit).toBe(ATTENDANCE_PAGE_SIZE);
+    expect(res.meta.hasNextPage).toBe(true);
+    expect(res.meta.hasPreviousPage).toBe(false);
     expect(res.summary.totalTickets).toBe(res.meta.total);
-    expect(res.summary.checkedIn).toBeGreaterThan(0);
-    expect(res.summary.notCheckedIn).toBeGreaterThan(0);
-    expect(res.summary.cancelled).toBeGreaterThan(0);
+    expect(res.summary.checkedIn + res.summary.notCheckedIn).toBe(res.summary.totalTickets);
+
     const page2 = await fetchShowtimeAttendance(ID, { page: 2 });
     expect(page2.data.length).toBeGreaterThan(0);
+    expect(page2.meta.hasPreviousPage).toBe(true);
   });
 
-  it('marks a couple seat with a shared pair label', () => {
+  it('includes COUPLE seatTypeCode as a single physical ticket row', () => {
     const tickets = attendanceTickets(ID);
-    const pair = tickets.filter((t) => t.pairLabel === 'H7+H8');
-    expect(pair).toHaveLength(2);
-    expect(pair[0].seatType).toBe('COUPLE');
-    expect(pair[1].seatType).toBe('COUPLE');
+    expect(tickets.some((t) => t.seatTypeCode === 'COUPLE')).toBe(true);
   });
 
   it('returns an empty list for the empty showtime', async () => {
     const res = await fetchShowtimeAttendance(`${EMPTY_SHOWTIME_PREFIX}-empty`);
     expect(res.meta.total).toBe(0);
-    expect(res.summary.totalTickets).toBe(0);
+    expect(res.meta.totalPages).toBe(0);
+    expect(res.summary).toEqual({ totalTickets: 0, checkedIn: 0, notCheckedIn: 0 });
     expect(res.data).toEqual([]);
   });
 
-  it('filters by status', async () => {
+  it('filters by status while keeping summary whole-showtime', async () => {
     const res = await fetchShowtimeAttendance(ID, { status: 'checked_in' });
     expect(res.data.length).toBeGreaterThan(0);
     expect(res.data.every((t) => t.status === 'checked_in')).toBe(true);
     expect(res.meta.total).toBeLessThan(res.summary.totalTickets);
-    // Summary stays whole-showtime regardless of the filter.
     expect(res.summary.totalTickets).toBe(attendanceTickets(ID).length);
   });
 
@@ -67,9 +67,9 @@ describe('attendance fixture', () => {
     expect(none.meta.total).toBe(0);
   });
 
-  it('only stores the booking code suffix', () => {
+  it('only stores a 4-character booking code suffix', () => {
     for (const t of attendanceTickets(ID)) {
-      expect(t.bookingCodeSuffix).toMatch(/^\d{4}$/);
+      expect(t.bookingCodeSuffix).toMatch(/^[A-Z0-9]{4}$/);
     }
   });
 });
