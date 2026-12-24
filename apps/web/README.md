@@ -24,7 +24,7 @@ Khung làm việc của nhân viên dùng `StaffLayout` và danh sách đăng k�
 | Route | Quyền truy cập | Mô tả |
 | --- | --- | --- |
 | `/staff` | `staff`, `manager`, `admin` | Trang tổng quan, hiển thị các thẻ module theo vai trò |
-| `/staff/counter` | `staff`, `manager`, `admin` | Trang chờ cho quầy giao vé và bắp nước (#227) |
+| `/staff/counter` | `staff`, `manager`, `admin` | Trang chờ cho quầy in vé giấy và giao bắp nước (#227) |
 | `/staff/check-in` | `staff`, `manager`, `admin` | Trang chờ cho soát vé QR (#228) |
 | `/staff/showtimes` | `staff`, `manager`, `admin` | Danh sách suất chiếu `published` và `cancelled` theo ngày kinh doanh, giữ trang trên URL (`page`) |
 | `/staff/showtimes/:id/attendance` | `staff`, `manager`, `admin` | Danh sách khách theo suất (dữ liệu fixture tạm). Tách riêng `page` (danh sách khách) và `showtimesPage` (trang danh sách suất khi quay lại) |

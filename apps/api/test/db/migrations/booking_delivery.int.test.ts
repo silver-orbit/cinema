@@ -4,6 +4,7 @@ import * as migration from '@/db/migrations/20261222000100_booking_delivery';
 import { makeUserRow } from '@test/support/factories/users';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture, seedCheckout } from '@test/support/factories/orders';
+import { redoRefundMigrations, undoRefundMigrations } from '@test/support/refund-migrations';
 
 const { db } = useTestDb();
 
@@ -67,7 +68,6 @@ async function fixture(status: 'paid' | 'pending_payment' = 'paid') {
 it.each(['pending', 'pending_payment', 'paid', 'expired'])(
   'preserves old %s bills without replay',
   async (status) => {
-    await db.transaction(migration.down);
     const { order } = await createOrderFixture(db);
     const id = await seedCheckout(db, order, status === 'expired' ? 'expired' : 'pending');
     if (status === 'pending_payment' || status === 'paid') {
@@ -80,6 +80,8 @@ it.each(['pending', 'pending_payment', 'paid', 'expired'])(
           paid_at: status === 'paid' ? db.raw('statement_timestamp()') : null,
         });
     }
+    await undoRefundMigrations(db);
+    await db.transaction(migration.down);
     const before = await db('orders').where({ id }).first<{ id: string }>();
     await db.transaction(migration.up);
     expect(await db('orders').where({ id }).first()).toEqual(before);
@@ -87,6 +89,11 @@ it.each(['pending', 'pending_payment', 'paid', 'expired'])(
       expect(await db(table)).toHaveLength(0);
     await db.transaction(migration.down);
     await db.transaction(migration.up);
+    await redoRefundMigrations(db);
+    expect(await db('orders').where({ id }).first('cinema_id', 'cancellation_tiers')).toEqual({
+      cinema_id: order.cinemaId,
+      cancellation_tiers: [{ hours: 24, percent: 80 }],
+    });
   },
 );
 

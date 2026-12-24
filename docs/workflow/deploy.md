@@ -76,7 +76,7 @@ Chạy workflow [production.yml](../../.github/workflows/production.yml) trên `
 
 Deploy lỗi giữa chừng thì các service trước đó đã chạy version mới, service lỗi và các bước sau vẫn chạy bản cũ (Render giữ bản cũ khi deploy lỗi). Xem log, sửa nguyên nhân rồi chạy lại cùng version, hoặc chạy version cũ để đưa tất cả về bản trước.
 
-Rollback: chạy Production với version cũ. Image cũ vẫn khởi động trên database đã có migration mới, vì `migrate` bỏ qua migration lạ (xem README của [`@repo/backend`](../../packages/backend/README.md)). Điều kiện là migration tương thích ngược.
+Rollback: chạy Production với version cũ. Image cũ vẫn khởi động trên database đã có migration mới, vì `migrate` bỏ qua migration lạ (xem README của [`@repo/backend`](../../packages/backend/README.md)). Điều kiện là migration tương thích ngược. Migration của #267 thì không: image cũ vẫn khởi động nhưng đọc và tạo đơn sẽ lỗi, nên phải lùi migration trước khi về bản cũ hơn.
 
 Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../convention/branching.md#hotfix).
 

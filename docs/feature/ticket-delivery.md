@@ -55,7 +55,7 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 
 | Kết quả | Xử lý |
 |---|---|
-| 200 với data gồm eventId khớp, outcome và duplicate | Dừng gửi. applied đã ghi paid, ignored không đổi đơn, review cần đối soát. Khi mất ACK, cùng ID và nội dung trả kết quả cũ với duplicate true kể cả sau hạn |
+| 200 với data gồm eventId khớp, outcome và duplicate | Dừng gửi. applied đã ghi paid, ignored không đổi đơn, review cần đối soát. refund_pending (chưa có, #271) nghĩa là Core đã tạo yêu cầu [hoàn 100%](cancellation-refund.md#tiền-về-muộn). Khi mất ACK, cùng ID và nội dung trả kết quả cũ với duplicate true kể cả sau hạn |
 | 400 VALIDATION, 401 UNAUTHORIZED, 409 PAYMENT.EVENT_CONFLICT | Dừng tự gửi. Cùng ID khác fingerprint giữ bản gốc, ghi nhận xung đột |
 | Timeout, 408, 429, 5xx hoặc ACK sai | Timeout 5 giây, chờ lần lượt 2, 5, 10, 20, 60 giây rồi 5 và 15 phút. Tôn trọng Retry-After. Ký lại mỗi lần, giữ nguyên bytes body |
 | Sai tiền, tiền muộn, đơn đã nhả ghế | Giữ lý do review tại service phát hiện. Không tự cấp vé. Khoản chưa khớp có thể thiếu paymentId và orderId |
@@ -111,4 +111,4 @@ Core chỉ gửi tới email snapshot. Cùng thao tác dùng lại khóa, khi tr
 | not_a_ticket | kind là booking hoặc order |
 | cancelled, wrong_showtime, valid | ticket gồm ticketId, orderId, showtimeId, seatLabel, seatTypeCode, maxOccupancy, status, issuedAt |
 
-Bảng `tickets` chưa có cột soát vé nên trạng thái `checked_in` và kết quả "đã dùng" để cho màn soát vé #228.
+Cột soát vé đã có từ #267. Trạng thái `checked_in` và kết quả "đã dùng" chưa có, thuộc [API soát vé](cinema-operations.md#soát-vé) (#276).

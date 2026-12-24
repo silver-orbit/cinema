@@ -910,6 +910,7 @@
                               "applied",
                               "ignored",
                               "review",
+                              "refund_pending",
                               null
                             ]
                           }

@@ -31,6 +31,11 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `tickets`, `payment_events`, `ticket_email_requests` | `api` | `20261222000100_booking_delivery.ts` |
 | `provider_events` (mở rộng) | `payment` | `20261221232000_expand_provider_events.ts` |
 | `reconciliations` | `payment` | `20261222000200_create_reconciliations.ts` |
+| `refunds`, thêm kết quả `refund_pending` và email hoàn tiền | `api` | `20261224000000_create_refunds.ts` |
+| `tickets.checked_in_*`, bỏ `orders.tickets_collected_*` | `api` | `20261224000100_replace_ticket_collection_with_check_in.ts` |
+| `orders.cinema_id` | `api` | `20261224000200_add_order_cinema.ts` |
+| `orders.cancellation_tiers` | `api` | `20261224000300_add_order_cancellation_tiers.ts` |
+| `provider_events.relay_outcome` nhận `refund_pending` | `payment` | `20261224000000_add_refund_pending_outcome.ts` |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
 
@@ -76,6 +81,13 @@ erDiagram
     concessions ||--o{ order_concessions : concession_id
     order_seats ||--o| tickets : "order_id + seat_id"
     orders ||--o{ ticket_email_requests : order_id
+    cinemas ||--o{ orders : cinema_id
+    orders ||--o{ refunds : order_id
+    cinemas ||--o{ refunds : cinema_id
+    payment_events o|--o| refunds : payment_event_id
+    refunds o|--o{ ticket_email_requests : refund_id
+    users o|--o{ refunds : processed_by
+    users o|--o{ tickets : checked_in_by
 ```
 
 ### Thời hạn đặt vé online
@@ -88,9 +100,12 @@ erDiagram
 
 | Bảng | Dữ liệu và ràng buộc |
 |---|---|
-| `tickets` | id, order_id, seat_id, ticket_code unique, issued_at. FK và unique trên (order_id, seat_id). Mỗi dòng ghế có tối đa một vé. Service kiểm tra đủ một vé cho mỗi ghế khi phát hành |
+| `tickets` | id, order_id, seat_id, ticket_code unique, issued_at, checked_in_at?, checked_in_by?. Hai cột check-in cùng có hoặc cùng trống. FK và unique trên (order_id, seat_id). Mỗi dòng ghế có tối đa một vé. Service kiểm tra đủ một vé cho mỗi ghế khi phát hành |
 | `payment_events` | event_id PK, payment_id, order_id, fingerprint SHA-256, status, amount, currency, occurred_at, received_at, processed_at, outcome, reason?. Hai partial unique riêng theo đơn và payment khi applied. Không ép FK trên ID đầu vào để lưu được khoản chưa khớp. Index theo đơn, payment và các dòng review |
-| `ticket_email_requests` | id, order_id FK, kind initial/resend, idempotency_key unique, status, attempts, next_attempt_at, lease_until?, notification_message_id?, accepted_at?, last_error?, created_at. Unique một yêu cầu initial mỗi đơn. Index theo đơn và hạn gửi của dòng pending |
+| `ticket_email_requests` | id, order_id FK, kind initial/resend hoặc một trong ba loại `refund-*`, refund_id? và data? chỉ có ở thư hoàn tiền, idempotency_key unique, status, attempts, next_attempt_at, lease_until?, notification_message_id?, accepted_at?, last_error?, created_at. Unique một yêu cầu initial mỗi đơn. Index theo đơn và hạn gửi của dòng pending |
+| `refunds` | id, order_id FK, cinema_id FK chép từ đơn để lọc theo rạp, source, payment_event_id? unique, status, method, amount, percent, bank_bin?, account_number?, account_name?, account_issue?, transaction_ref?, note?, processed_by?, completed_at?. Unique một dòng `cancellation` mỗi đơn. Đủ tài khoản mới rời `awaiting_account`, đủ mã giao dịch và người xử lý mới `succeeded`. Xem [quy tắc](../feature/cancellation-refund.md) |
+
+`orders.cinema_id` và `orders.cancellation_tiers` bắt buộc và không có giá trị mặc định, nên lúc tạo đơn phải ghi rõ. `cancellation_tiers` là danh sách mốc như `[{"hours":24,"percent":80}]`, xem [cách tính](../feature/cancellation-refund.md#khách-hủy-vé).
 
 Khi nâng cấp, không phát vé hay gửi thư cho các đơn cũ. `down()` chỉ chạy khi cả ba bảng mới trống. Cần tính thời gian tạo index trên orders khi triển khai. Không xóa lịch sử để ép rollback.
 

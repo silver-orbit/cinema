@@ -11,8 +11,14 @@ const OPERATIONAL_READ = [
   'prices:read',
   'concessions:read',
 ] as const;
+/** Work at the cinema: the door, the counter and refund transfers. */
+const CINEMA_OPERATIONS = ['tickets:check-in', 'counter:serve', 'refunds:process'] as const;
 export const PERMISSIONS = [
   ...OPERATIONAL_READ,
+  ...CINEMA_OPERATIONS,
+  'orders:read',
+  'reports:read',
+  'payments:reconcile',
   'cinemas:manage',
   'rooms:manage',
   'layouts:manage',
@@ -36,8 +42,14 @@ export type Permission = (typeof PERMISSIONS)[number];
 /** Which cinemas a permission reaches is not listed here: it follows the role (see `CINEMA_ROLES`). */
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   customer: [],
-  staff: OPERATIONAL_READ,
-  manager: [...OPERATIONAL_READ, 'showtimes:manage'],
+  staff: [...OPERATIONAL_READ, ...CINEMA_OPERATIONS],
+  manager: [
+    ...OPERATIONAL_READ,
+    ...CINEMA_OPERATIONS,
+    'showtimes:manage',
+    'orders:read',
+    'reports:read',
+  ],
   admin: PERMISSIONS,
 };
 

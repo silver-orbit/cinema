@@ -188,6 +188,22 @@
           "ORDER.INVALID_SEAT",
           "ORDER.CONCESSION_UNAVAILABLE",
           "ORDER.INVALID_TOTAL",
+          "ORDER.CANCELLATION_CLOSED",
+          "ORDER.ALREADY_USED",
+          "ORDER.ALREADY_PAID",
+          "ORDER.CANCEL_UNCONFIRMED",
+          "ORDER.CONCESSIONS_COLLECTED",
+          "ORDER.NO_CONCESSIONS",
+          "ORDER.OUTSIDE_COLLECTION_WINDOW",
+          "TICKET.NOT_FOUND",
+          "TICKET.ALREADY_USED",
+          "TICKET.CANCELLED",
+          "TICKET.WRONG_SHOWTIME",
+          "TICKET.OUTSIDE_CHECK_IN_WINDOW",
+          "REFUND.NOT_FOUND",
+          "REFUND.INVALID_STATUS",
+          "RECONCILIATION.NOT_FOUND",
+          "RECONCILIATION.ALREADY_CLOSED",
           "AUTH.INVALID_CREDENTIALS",
           "AUTH.EMAIL_NOT_VERIFIED",
           "AUTH.ACCOUNT_BANNED",
@@ -4569,6 +4585,43 @@
                     "resend_tickets"
                   ]
                 }
+              },
+              "cancellationPolicy": {
+                "type": "object",
+                "properties": {
+                  "refundable": {
+                    "type": "boolean"
+                  },
+                  "deadline": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "refundPercent": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "refundAmount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "refundable",
+                  "deadline",
+                  "refundPercent",
+                  "refundAmount"
+                ]
               }
             },
             "required": [
@@ -4583,7 +4636,8 @@
               "screening",
               "items",
               "ticketsIssuedAt",
-              "availableActions"
+              "availableActions",
+              "cancellationPolicy"
             ]
           },
           "message": {
@@ -4926,7 +4980,8 @@
                 "enum": [
                   "applied",
                   "ignored",
-                  "review"
+                  "review",
+                  "refund_pending"
                 ]
               },
               "duplicate": {
@@ -6726,6 +6781,9 @@
               "cinema_concession.create",
               "cinema_concession.update",
               "cinema_concession.delete",
+              "refund.complete",
+              "refund.fail",
+              "reconciliation.close",
               "user.cinema_change",
               "user.create",
               "user.update",
@@ -6751,7 +6809,9 @@
               "combo",
               "cinema_combo",
               "concession",
-              "cinema_concession"
+              "cinema_concession",
+              "refund",
+              "reconciliation"
             ]
           },
           "targetId": {
@@ -20371,6 +20431,9 @@
                 "cinema_concession.create",
                 "cinema_concession.update",
                 "cinema_concession.delete",
+                "refund.complete",
+                "refund.fail",
+                "reconciliation.close",
                 "user.cinema_change",
                 "user.create",
                 "user.update",
@@ -20401,7 +20464,9 @@
                 "combo",
                 "cinema_combo",
                 "concession",
-                "cinema_concession"
+                "cinema_concession",
+                "refund",
+                "reconciliation"
               ]
             },
             "required": false,

@@ -168,6 +168,18 @@ describe('Relay retry policy', () => {
       reconciliationReason: null,
     });
 
+    // Core returns this money itself; a case here could make an admin return it twice.
+    expect(
+      resolveRelayOutcome(1, {
+        kind: 'ack',
+        ack: { eventId, outcome: 'refund_pending', duplicate: false },
+      }),
+    ).toEqual({
+      status: 'relayed',
+      outcome: 'refund_pending',
+      reconciliationReason: null,
+    });
+
     expect(
       resolveRelayOutcome(1, {
         kind: 'ack',
