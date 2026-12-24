@@ -1,4 +1,11 @@
-import type { BankAccount, RefundMethod, RefundSource, RefundStatus } from '@repo/contracts';
+import type { OrderRefund } from '@/modules/orders';
+import {
+  maskAccountNumber,
+  type BankAccount,
+  type RefundMethod,
+  type RefundSource,
+  type RefundStatus,
+} from '@repo/contracts';
 
 export type Refund = {
   id: string;
@@ -13,6 +20,25 @@ export type Refund = {
   createdAt: Date;
   completedAt: Date | null;
 };
+
+/** What the customer may see: never the full account number, operator or bank reference. */
+export function refundForOwner({ account, ...refund }: Refund): OrderRefund {
+  return {
+    refundId: refund.id,
+    source: refund.source,
+    status: refund.status,
+    amount: refund.amount,
+    percent: refund.percent,
+    account: account && {
+      bankBin: account.bankBin,
+      accountNumberMasked: maskAccountNumber(account.accountNumber),
+      accountName: account.accountName,
+    },
+    accountIssue: refund.accountIssue,
+    createdAt: refund.createdAt,
+    completedAt: refund.completedAt,
+  };
+}
 
 /** A cancelled order, returned by its own terms to the account the customer entered. */
 export type NewCancellationRefund = {

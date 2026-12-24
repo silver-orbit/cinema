@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { insertNew, seedId } from './seed-id';
+import { insertNew, seedId } from './seed-rows';
 
 /** Demo staff and manager work here. Found by id, since an admin can change the slug. */
 export const DEMO_CINEMA_ID = seedId('cinema:saigon');

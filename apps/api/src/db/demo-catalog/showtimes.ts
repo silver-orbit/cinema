@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { MOVIE_IDS } from './movies';
-import { seedId } from './seed-id';
+import { seedId } from './seed-rows';
 import { ROOM_IDS } from './venues';
 
 const DAYS = 10;

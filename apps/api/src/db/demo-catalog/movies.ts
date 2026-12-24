@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import catalog from './movies.json';
-import { insertNew, seedId } from './seed-id';
+import { insertNew, seedId } from './seed-rows';
 
 const MOVIES = catalog.map((movie) => ({ ...movie, id: seedId(`tmdb:${movie.tmdb_id}`) }));
 export const MOVIE_IDS = MOVIES.map((movie) => movie.id);

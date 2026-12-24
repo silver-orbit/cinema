@@ -125,7 +125,7 @@ export function composeApi({
     tickets: tickets.issuance,
     delivery: delivery.requests,
     refunds: refunds.latePayments,
-    refundViews: refunds.views,
+    orderRefunds: refunds.orderRefunds,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,

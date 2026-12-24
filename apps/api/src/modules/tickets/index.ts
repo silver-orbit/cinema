@@ -1,4 +1,9 @@
-export { createTicketsModule, type TicketsModuleDeps } from './tickets.module';
+export {
+  createTicketsModule,
+  type TicketsModule,
+  type TicketsModuleDeps,
+  type TicketsModuleFactory,
+} from './tickets.module';
 export type {
   HolderSeat,
   TicketHolder,

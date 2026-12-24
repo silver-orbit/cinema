@@ -1,10 +1,10 @@
 import type { HistoryScope } from '@/modules/orders';
 import type { Db } from '@repo/backend/database';
-import type { BankAccount, RefundView, RequestRefund } from '@repo/contracts';
+import type { BankAccount, RequestRefund } from '@repo/contracts';
+import type { Refund } from '../model/refunds.model';
 import type { RefundsRepository } from '../model/refunds.repository';
 import { RefundException } from '../refunds.errors';
 import { refundMail } from './refund-mail';
-import { toRefundView } from './refund-views.reader';
 import type { RefundableOrders, RefundMailQueue } from './refunds.ports';
 
 export class RefundRequestsService {
@@ -23,17 +23,17 @@ export class RefundRequestsService {
     scope: HistoryScope,
     orderId: string,
     { version, account }: RequestRefund,
-  ): Promise<RefundView> {
+  ): Promise<Refund> {
     return this.db.transaction(async (trx) => {
       const cancelled = await this.orders.cancelPaid(trx, scope, orderId, version);
       if (!cancelled) {
         const existing = await this.refunds.findCancellation(trx, orderId);
         if (!existing) throw new Error('Cancelled paid order has no refund');
-        return toRefundView(existing);
+        return existing;
       }
       const refund = await this.refunds.createCancellation(trx, { ...cancelled, account });
       await this.mail.enqueueRefund(trx, refundMail(refund, 'refund-requested'));
-      return toRefundView(refund);
+      return refund;
     });
   }
 
@@ -43,14 +43,14 @@ export class RefundRequestsService {
     orderId: string,
     refundId: string,
     account: BankAccount,
-  ): Promise<RefundView> {
+  ): Promise<Refund> {
     return this.db.transaction(async (trx) => {
       const mine = await this.orders.owns(trx, scope, orderId);
       const refund = mine && (await this.refunds.lock(trx, refundId, orderId));
       if (!refund) throw new RefundException('REFUND.NOT_FOUND', 'Refund not found');
       if (refund.status !== 'awaiting_account')
         throw new RefundException('REFUND.INVALID_STATUS', 'This refund already has an account');
-      return toRefundView(await this.refunds.submitAccount(trx, refundId, account));
+      return this.refunds.submitAccount(trx, refundId, account);
     });
   }
 }

@@ -5,7 +5,7 @@ import { OrderException, OrderNotFoundException } from '../orders.errors';
 import { decideCancellation } from './cancellation.policy';
 import type { OrderScreenings, OrderTickets } from './orders.ports';
 
-export type CancelledOrder = {
+export type CancelPaidOrderResult = {
   orderId: string;
   cinemaId: string;
   percent: number;
@@ -26,7 +26,7 @@ export class OrderCancellationService {
     scope: HistoryScope,
     id: string,
     version: number,
-  ): Promise<CancelledOrder | null> {
+  ): Promise<CancelPaidOrderResult | null> {
     const orders = this.orders.with(trx);
     const found = await orders.findInScope(scope, id);
     if (!found) throw new OrderNotFoundException();

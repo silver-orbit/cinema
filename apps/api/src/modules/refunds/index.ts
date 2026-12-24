@@ -1,4 +1,9 @@
-export { createRefundsModule } from './refunds.module';
+export {
+  createRefundsModule,
+  type RefundsModule,
+  type RefundsModuleDeps,
+  type RefundsModuleFactory,
+} from './refunds.module';
 export {
   REFUND_MAIL_KINDS,
   type RefundMail,

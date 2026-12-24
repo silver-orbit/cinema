@@ -49,7 +49,7 @@ export type OrdersModuleDeps = {
   tickets: OrderTickets;
   delivery: OrderTicketDelivery;
   refunds: LatePaymentRefunds;
-  refundViews: OrderRefunds;
+  orderRefunds: OrderRefunds;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
@@ -83,7 +83,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       tickets,
       delivery,
       refunds,
-      refundViews,
+      orderRefunds,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -107,7 +107,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         new EditOrderService(db, orders, selection, catalog.screenings),
         payment,
       );
-      const history = new BookingHistoryService(db, orders, ticketReader, refundViews);
+      const history = new BookingHistoryService(db, orders, ticketReader, orderRefunds);
       const lookupService = new BookingLookupService(
         db,
         orders,

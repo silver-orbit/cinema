@@ -2,7 +2,7 @@ import type { AuthContext } from '@/common/auth';
 import { SuccessResponse, type BankAccount, type RequestRefund } from '@repo/contracts';
 import type { RefundRequestsService } from '../services/refund-requests.service';
 import type { BookingAccess } from '../services/refunds.ports';
-import type { RefundResponse } from './refunds.dto';
+import { toRefundView, type RefundResponse } from './refunds.dto';
 
 type Caller = { auth: AuthContext | undefined; lookupToken: string | undefined };
 
@@ -18,7 +18,7 @@ export class RefundsController {
     { auth, lookupToken }: Caller,
   ): Promise<RefundResponse> {
     const scope = await this.access.scope(auth, lookupToken);
-    return SuccessResponse.of(await this.requests.request(scope, orderId, body));
+    return SuccessResponse.of(toRefundView(await this.requests.request(scope, orderId, body)));
   }
 
   async submitAccount(
@@ -27,6 +27,8 @@ export class RefundsController {
     { auth, lookupToken }: Caller,
   ): Promise<RefundResponse> {
     const scope = await this.access.scope(auth, lookupToken);
-    return SuccessResponse.of(await this.requests.submitAccount(scope, id, refundId, body));
+    return SuccessResponse.of(
+      toRefundView(await this.requests.submitAccount(scope, id, refundId, body)),
+    );
   }
 }

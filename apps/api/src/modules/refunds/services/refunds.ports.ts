@@ -1,5 +1,5 @@
 import type { AuthContext } from '@/common/auth';
-import type { CancelledOrder, HistoryScope } from '@/modules/orders';
+import type { CancelPaidOrderResult, HistoryScope } from '@/modules/orders';
 import type { Knex } from 'knex';
 import type { RefundMail } from './refund-mail';
 
@@ -16,7 +16,7 @@ export interface RefundableOrders {
     scope: HistoryScope,
     orderId: string,
     version: number,
-  ): Promise<CancelledOrder | null>;
+  ): Promise<CancelPaidOrderResult | null>;
   owns(trx: Knex.Transaction, scope: HistoryScope, orderId: string): Promise<boolean>;
 }
 

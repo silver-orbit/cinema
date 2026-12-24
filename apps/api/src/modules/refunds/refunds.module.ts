@@ -1,12 +1,13 @@
 import type { RouteGroup } from '@/common/http';
+import type { LatePaymentRefunds, OrderRefunds } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import { RefundsController } from './http/refunds.controller';
 import { refundsRoutes } from './http/refunds.routes';
+import { OrderRefundsReader } from './model/order-refunds.reader';
 import { RefundsRepository } from './model/refunds.repository';
 import { LatePaymentRefundsService } from './services/late-payment-refunds.service';
 import { RefundRequestsService } from './services/refund-requests.service';
-import { RefundViewsReader } from './services/refund-views.reader';
 import type { BookingAccess, RefundableOrders, RefundMailQueue } from './services/refunds.ports';
 
 export type RefundsModuleDeps = {
@@ -17,12 +18,19 @@ export type RefundsModuleDeps = {
 };
 export type RefundsModule = { routes: RouteGroup[] };
 
-export function createRefundsModule(db: Db, mail: RefundMailQueue) {
+export type RefundsModuleFactory = {
+  /** Implement the Orders ports; available before Orders itself is wired. */
+  /** Implement the Orders ports; available before Orders itself is wired. */
+  latePayments: LatePaymentRefunds;
+  orderRefunds: OrderRefunds;
+  wire(deps: RefundsModuleDeps): RefundsModule;
+};
+
+export function createRefundsModule(db: Db, mail: RefundMailQueue): RefundsModuleFactory {
   const refunds = new RefundsRepository();
   return {
-    /** Implement the Orders ports; available before Orders itself is wired. */
     latePayments: new LatePaymentRefundsService(refunds, mail),
-    views: new RefundViewsReader(refunds),
+    orderRefunds: new OrderRefundsReader(refunds),
     wire({ orders, access, allowedOrigins, rateLimitStore }: RefundsModuleDeps): RefundsModule {
       const requests = new RefundRequestsService(db, refunds, orders, mail);
       const controller = new RefundsController(requests, access);

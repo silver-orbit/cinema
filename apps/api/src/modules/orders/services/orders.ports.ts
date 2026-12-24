@@ -131,9 +131,14 @@ export interface LatePaymentRefunds {
   createForReceipt(trx: Knex.Transaction, receipt: LatePaymentReceipt): Promise<void>;
 }
 
-/** Refunds of an order as its owner may see them, newest first. Implemented by Refunds. */
+/** A refund as the owner of its order may see it. */
+export type OrderRefund = Omit<RefundView, 'createdAt' | 'completedAt'> & {
+  createdAt: Date;
+  completedAt: Date | null;
+};
+/** Refunds of an order, newest first. Implemented by Refunds. */
 export interface OrderRefunds {
-  forOrder(trx: Knex.Transaction, orderId: string): Promise<RefundView[]>;
+  forOrder(trx: Knex.Transaction, orderId: string): Promise<OrderRefund[]>;
 }
 
 /**
