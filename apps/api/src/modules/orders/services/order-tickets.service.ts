@@ -28,13 +28,15 @@ export class OrderTicketsService {
     for (const seat of order.seats) {
       const issued = rows.find((t) => t.seatId === seat.seatId);
       if (!issued) return empty;
-      const { ticketId, ticketCode, issuedAt } = issued;
+      const { ticketId, issuedAt, checkedInAt } = issued;
+      // A used code opens nothing, so it is not shown or sent again.
+      const ticketCode = checkedInAt ? null : issued.ticketCode;
       tickets.push({
         ticketId,
         ticketCode,
         issuedAt: issuedAt.toISOString(),
         qrPayload: ticketCode,
-        status: 'issued',
+        status: checkedInAt ? 'checked_in' : 'issued',
         seatLabel: seat.seatLabel,
         seatTypeCode: seat.seatTypeCode,
         maxOccupancy: seat.maxOccupancy,
@@ -51,18 +53,17 @@ export class OrderTicketsService {
     const order = await this.orders.paidSnapshot(trx, orderId);
     if (!order) return;
     const { tickets, screening } = await this.read(trx, order);
-    if (!tickets.length) return;
+    const usable = tickets.flatMap(({ seatLabel, ticketCode }) =>
+      ticketCode ? [{ seatLabel, ticketCode, qrPayload: ticketCode }] : [],
+    );
+    if (!usable.length) return;
     const { movieTitle, cinemaName, roomName, startAt } = screening;
     return {
       to: order.contactEmail,
       data: {
         bookingCode: order.bookingCode,
         screening: { movieTitle, cinemaName, roomName, startsAt: startAt },
-        tickets: tickets.map((t) => ({
-          seatLabel: t.seatLabel,
-          ticketCode: t.ticketCode!,
-          qrPayload: t.qrPayload!,
-        })),
+        tickets: usable,
       },
     };
   }

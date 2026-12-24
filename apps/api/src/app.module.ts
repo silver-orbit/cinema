@@ -115,11 +115,14 @@ export function composeApi({
   });
   const delivery = createDeliveryModule(db);
   const refunds = createRefundsModule(delivery.requests);
+  const tickets = createTicketsModule(db, orders.ticketHolders);
+  const ticketsModule = tickets.wire({
+    screenings: showtimes.screenings,
+    staff: users.ticketStaff,
+    rateLimitStore: http.rateLimitStore,
+  });
   const ordersModule = orders.wire({
-    tickets: createTicketsModule({
-      holders: orders.ticketHolders,
-      screenings: showtimes.screenings,
-    }).issuance,
+    tickets: tickets.issuance,
     delivery: delivery.requests,
     refunds: refunds.latePayments,
     catalog: {
@@ -154,6 +157,7 @@ export function composeApi({
     moviesModule,
     showtimesModule,
     ordersModule,
+    ticketsModule,
     pricingModule,
     usersModule,
     authModule,

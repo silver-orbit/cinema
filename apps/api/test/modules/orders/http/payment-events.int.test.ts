@@ -13,7 +13,6 @@ import { createTicketsModule } from '@/modules/tickets';
 import { OrderTicketsService } from '@/modules/orders/services/order-tickets.service';
 import { createDeliveryModule } from '@/modules/delivery';
 import { TicketHoldersReader } from '@/modules/orders/model/ticket-holders.reader';
-import { createShowtimesModule } from '@/modules/showtimes';
 
 const { db } = useTestDb();
 const apiKey = randomUUID(),
@@ -108,10 +107,7 @@ it('keeps the original email key through an uncertain acceptance and restart', a
   await send().expect(200);
   const reader = new OrderTicketsService(
     new OrdersRepository(db),
-    createTicketsModule({
-      holders: new TicketHoldersReader(),
-      screenings: createShowtimesModule(db).screenings,
-    }).issuance,
+    createTicketsModule(db, new TicketHoldersReader()).issuance,
   );
   const sendEmail = vi
     .fn()

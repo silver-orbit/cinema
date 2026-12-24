@@ -85,7 +85,13 @@ export type OrderCatalog = {
   pricing: OrderPricing;
 };
 
-export type IssuedSeat = { seatId: string; ticketId: string; ticketCode: string; issuedAt: Date };
+export type IssuedSeat = {
+  seatId: string;
+  ticketId: string;
+  ticketCode: string;
+  issuedAt: Date;
+  checkedInAt: Date | null;
+};
 export interface OrderTickets {
   issueForOrder(
     trx: Knex.Transaction,
