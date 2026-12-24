@@ -105,10 +105,7 @@ describe('collect', () => {
 
   it('the TIMEOUT order exceeds the client timeout', async () => {
     await expect(
-      collectTickets(
-        { ...collect, orderId: `o-${DEMO_BOOKING_CODES.TIMEOUT}` },
-        { timeoutMs: 50 },
-      ),
+      collectTickets({ ...collect, orderId: `o-${DEMO_BOOKING_CODES.TIMEOUT}` }, { timeoutMs: 50 }),
     ).rejects.toBeInstanceOf(CounterTimeoutError);
   });
 });

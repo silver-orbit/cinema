@@ -4,10 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { useSession, type SessionUser } from '@/features/auth/session';
-import {
-  CounterTimeoutError,
-  type CounterOrder,
-} from '@/features/staff/counter/counter.api';
+import { CounterTimeoutError, type CounterOrder } from '@/features/staff/counter/counter.api';
 import { CounterPage, type CounterPageProps } from '@/features/staff/counter/counter-page';
 import { createTestQueryClient } from '../../../render';
 import {
@@ -175,9 +172,7 @@ describe('CounterPage', () => {
   it('shows no concessions action for a seats-only order', async () => {
     await searchFor(makeOrder({ concessions: [] }));
     expect(screen.getByText('No concessions in this order')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Hand over concessions' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hand over concessions' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hand over tickets' })).toBeInTheDocument();
   });
 
@@ -189,9 +184,7 @@ describe('CounterPage', () => {
       }),
     );
     expect(screen.getByText(/Collected at .* by Lan Nguyen/)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Hand over tickets' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hand over tickets' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hand over concessions' })).toBeInTheDocument();
   });
 
@@ -219,7 +212,9 @@ describe('CounterPage', () => {
   });
 
   it('shows the same "Order not found" for unknown codes', async () => {
-    const lookupFn = vi.fn().mockRejectedValue(new ApiError(404, 'ORDER.NOT_FOUND', 'Order not found'));
+    const lookupFn = vi
+      .fn()
+      .mockRejectedValue(new ApiError(404, 'ORDER.NOT_FOUND', 'Order not found'));
     renderPage({ lookupFn });
     submit('NOPE-000');
     await screen.findByText('Order not found');
@@ -241,7 +236,10 @@ describe('CounterPage', () => {
     expect(collectTicketsFn).toHaveBeenCalledTimes(1);
 
     gate.resolve(
-      makeOrder({ ticketsCollectedAt: '2026-12-20T19:55:00+07:00', ticketsCollectedBy: 'Demo Staff' }),
+      makeOrder({
+        ticketsCollectedAt: '2026-12-20T19:55:00+07:00',
+        ticketsCollectedBy: 'Demo Staff',
+      }),
     );
     await screen.findByText(/Tickets handed over/);
   });
@@ -249,19 +247,27 @@ describe('CounterPage', () => {
   it('keeps the confirm dialog open while the request is sending', async () => {
     const order = makeOrder();
     const gate = deferred<CounterOrder>();
-    renderPage({ lookupFn: vi.fn().mockResolvedValue(order), collectTicketsFn: vi.fn().mockReturnValue(gate.promise) });
+    renderPage({
+      lookupFn: vi.fn().mockResolvedValue(order),
+      collectTicketsFn: vi.fn().mockReturnValue(gate.promise),
+    });
     submit(order.bookingCode);
     await screen.findByText(order.bookingCode);
 
     fireEvent.click(screen.getByRole('button', { name: 'Hand over tickets' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hand over' }));
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Hand over' })).toBeDisabled());
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Hand over' })).toBeDisabled(),
+    );
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     gate.resolve(
-      makeOrder({ ticketsCollectedAt: '2026-12-20T19:55:00+07:00', ticketsCollectedBy: 'Demo Staff' }),
+      makeOrder({
+        ticketsCollectedAt: '2026-12-20T19:55:00+07:00',
+        ticketsCollectedBy: 'Demo Staff',
+      }),
     );
     await screen.findByText(/Tickets handed over/);
   });
@@ -286,18 +292,13 @@ describe('CounterPage', () => {
     );
     await screen.findByText(/Already handed over by Mai Tran/);
     expect(lookupFn).toHaveBeenCalledTimes(2);
-    expect(
-      screen.queryByRole('button', { name: 'Hand over tickets' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hand over tickets' })).not.toBeInTheDocument();
   });
 
   it('on timeout re-reads first, then Try again reuses the same idempotency key', async () => {
     const before = makeOrder();
     const stillUncollected = makeOrder();
-    const lookupFn = vi
-      .fn()
-      .mockResolvedValueOnce(before)
-      .mockResolvedValue(stillUncollected);
+    const lookupFn = vi.fn().mockResolvedValueOnce(before).mockResolvedValue(stillUncollected);
     const collectTicketsFn = vi
       .fn()
       .mockRejectedValueOnce(new CounterTimeoutError())
@@ -349,10 +350,7 @@ describe('CounterPage', () => {
   it('a newer lookup is not overwritten by a slower older response', async () => {
     const first = deferred<CounterOrder>();
     const second = deferred<CounterOrder>();
-    const lookupFn = vi
-      .fn()
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValue(second.promise);
+    const lookupFn = vi.fn().mockReturnValueOnce(first.promise).mockReturnValue(second.promise);
     renderPage({ lookupFn });
 
     submit('AAA-111');
@@ -365,5 +363,3 @@ describe('CounterPage', () => {
     expect(screen.queryByText('AAA-111')).not.toBeInTheDocument();
   });
 });
-
-

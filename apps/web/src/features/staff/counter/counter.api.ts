@@ -24,7 +24,10 @@ export class CounterTimeoutError extends Error {
 
 /** Trim, uppercase, drop spaces and dashes. */
 export function normalizeBookingCode(raw: string): string {
-  return raw.trim().toUpperCase().replace(/[\s-]+/g, '');
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '');
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
