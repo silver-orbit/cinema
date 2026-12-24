@@ -6,24 +6,36 @@ import {
   validCalendarDate,
 } from '@/features/admin/filters/date-range';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
-import type { AdminOrderStatus } from './orders.fixture';
+import { ADMIN_ORDER_STATUSES, type AdminOrderStatus } from './orders.fixture';
 
 export { MAX_RANGE_DAYS };
-export const ORDERS_PAGE_SIZE = 10;
-const STATUSES = new Set<string>(['pending', 'pending_payment', 'paid', 'expired', 'cancelled']);
+export const ORDERS_PAGE_SIZE = 20;
+
+export const ORDER_SORTS = ['createdAt', 'totalAmount'] as const;
+export type OrderSort = (typeof ORDER_SORTS)[number];
+export const DEFAULT_ORDER_SORT: OrderSort = 'createdAt';
+
+const STATUS_SET = new Set<string>(ADMIN_ORDER_STATUSES);
 
 export type OrdersListQuery = {
   from: string;
   to: string;
   cinemaId?: string;
   status?: AdminOrderStatus;
-  q?: string;
+  sort: OrderSort;
   page: number;
-  /** why `from`/`to` were adjusted ('order': to<from, 'range': >31 days) — the page shows a hint. */
-  clamped: false | 'order' | 'range';
+  /** why the range is rejected — the page shows an inline error and does not query. */
+  invalid: false | 'date' | 'order' | 'range';
 };
 
 export const defaultRange = defaultDateRange;
+
+function parseSort(value: string | null): OrderSort {
+  if (value && (ORDER_SORTS as readonly string[]).includes(value)) {
+    return value as OrderSort;
+  }
+  return DEFAULT_ORDER_SORT;
+}
 
 export function parseOrdersParams(
   params: URLSearchParams,
@@ -31,32 +43,33 @@ export function parseOrdersParams(
   lockedCinemaId?: string,
 ): OrdersListQuery {
   const defaults = defaultRange(today);
-  const from = validCalendarDate(params.get('from')) ?? defaults.from;
-  let to = validCalendarDate(params.get('to')) ?? defaults.to;
-  let clamped: OrdersListQuery['clamped'] = false;
-  if (to < from) {
-    to = from;
-    if (validCalendarDate(params.get('to')) !== undefined) clamped = 'order';
+  const rawFrom = params.get('from');
+  const rawTo = params.get('to');
+  const from = validCalendarDate(rawFrom) ?? defaults.from;
+  const to = validCalendarDate(rawTo) ?? defaults.to;
+
+  let invalid: OrdersListQuery['invalid'] = false;
+  if ((rawFrom && !validCalendarDate(rawFrom)) || (rawTo && !validCalendarDate(rawTo))) {
+    invalid = 'date';
+  } else if (to < from) {
+    invalid = 'order';
+  } else if (to > addCalendarDays(from, MAX_RANGE_DAYS)) {
+    invalid = 'range';
   }
-  const maxTo = addCalendarDays(from, MAX_RANGE_DAYS);
-  if (to > maxTo) {
-    to = maxTo;
-    clamped = 'range';
-  }
+
   const rawCinema = params.get('cinemaId');
   const cinemaId = rawCinema && UUID_RE.test(rawCinema) ? rawCinema : undefined;
   const rawStatus = params.get('status');
-  const q = params.get('q')?.trim() || undefined;
   const page = Number(params.get('page'));
   return {
     from,
     to,
     // Managers filter on their own cinema; a URL cinemaId is ignored.
     cinemaId: lockedCinemaId ? undefined : cinemaId,
-    status: rawStatus && STATUSES.has(rawStatus) ? (rawStatus as AdminOrderStatus) : undefined,
-    q,
+    status: rawStatus && STATUS_SET.has(rawStatus) ? (rawStatus as AdminOrderStatus) : undefined,
+    sort: parseSort(params.get('sort')),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
-    clamped,
+    invalid,
   };
 }
 
@@ -72,7 +85,7 @@ export function serializeOrdersParams(
   }
   if (query.cinemaId) params.set('cinemaId', query.cinemaId);
   if (query.status) params.set('status', query.status);
-  if (query.q) params.set('q', query.q);
+  if (query.sort !== DEFAULT_ORDER_SORT) params.set('sort', query.sort);
   if (query.page > 1) params.set('page', String(query.page));
   return params;
 }

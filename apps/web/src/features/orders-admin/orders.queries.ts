@@ -15,7 +15,7 @@ export const adminOrdersKeys = {
     ['orders-admin', 'detail', orderId, scopeCinemaId, cinemas?.map((c) => c.id) ?? null] as const,
 };
 
-/** Provisional until #214: reads the orders fixture, not a real endpoint. */
+/** TODO(#280): swap to Orval GET /admin/orders hook once #280 merges to OpenAPI. */
 export function useAdminOrders(
   query: AdminOrdersQuery,
   enabled = true,
@@ -32,7 +32,7 @@ export function useAdminOrders(
   });
 }
 
-/** Provisional until #214: `scopeCinemaId` enforces the manager's cinema like the API will. */
+/** TODO(#280): swap to Orval GET /admin/orders/{id} hook once #280 merges to OpenAPI. */
 export function useAdminOrderDetail(
   orderId: string,
   scopeCinemaId?: string,
