@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { canEnterAdmin } from '@/features/admin/admin-modules';
+import { canEnterStaff } from '@/features/staff/staff-modules';
 import { loginPath } from '@/features/auth/return-to';
 import { signOut, useSession } from '@/features/auth/session';
 import { isNavItemActive, navItems } from '@/layouts/nav-items';
@@ -172,6 +173,11 @@ function AccountArea() {
         {canEnterAdmin(user.role) && (
           <DropdownMenuItem asChild>
             <Link to="/admin">Admin</Link>
+          </DropdownMenuItem>
+        )}
+        {canEnterStaff(user.role) && (
+          <DropdownMenuItem asChild>
+            <Link to="/staff">Staff workspace</Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem

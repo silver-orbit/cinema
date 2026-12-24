@@ -11,5 +11,6 @@ export default defineConfig(({ mode }) => ({
       mode === 'integration'
         ? configDefaults.exclude
         : [...configDefaults.exclude, '**/*.int.test.ts'],
+    ...(mode === 'integration' ? { testTimeout: 30_000, hookTimeout: 30_000 } : {}),
   },
 }));

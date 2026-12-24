@@ -38,7 +38,8 @@ const showtime: ShowtimePublic = {
   startAt: '2026-06-15T12:00:00Z',
   endAt: '2026-06-15T14:00:00Z',
   salesOpenAt: '2026-06-01T00:00:00Z',
-  salesCloseAt: '2026-06-15T11:00:00Z',
+  salesCloseAt: new Date(Date.now() + 3_600_000).toISOString(),
+  orderCreationDeadline: new Date(Date.now() + 3_000_000).toISOString(),
   isOnSale: true,
   phase: 'on_sale' as ShowtimePublic['phase'],
   cinema: { id: CINEMA_ID, name: 'Rap Demo', slug: 'rap-demo', province: 'HCMC' },
@@ -208,6 +209,8 @@ const defaultMap = (seats = buildSeats()): FetchMap => ({
 });
 
 const orderCheckout = (overrides: Partial<CheckoutResponseData> = {}): CheckoutResponseData => ({
+  ticketsIssuedAt: null,
+  availableActions: [],
   orderId: ORDER_ID,
   bookingCode: 'ABC123',
   status: 'pending',
@@ -300,7 +303,7 @@ async function renderLoaded(
   state?: Record<string, unknown>,
 ) {
   renderPage(undefined, { seatIds, ...state });
-  await screen.findByText('Concessions');
+  await screen.findByText('Add concessions');
   await screen.findByText('Popcorn Large');
 }
 
@@ -321,6 +324,20 @@ afterEach(() => {
 });
 
 describe('OrderWizardPage', () => {
+  it('blocks a new booking during the final ten minutes even if the screening is on sale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SHOWTIME_URL]: () => ok({ ...showtime, orderCreationDeadline: new Date(0).toISOString() }),
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    expect(screen.getByText('Online booking has closed for this showtime.')).toBeInTheDocument();
+    for (const button of screen.getAllByRole('button', { name: 'Create order' }))
+      expect(button).toBeDisabled();
+  });
   it('asks to select seats when there is no draft or router state', async () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
     renderPage();
@@ -606,6 +623,65 @@ describe('OrderWizardPage', () => {
     expect(posts[0].headers.get('Idempotency-Key')).toBe(posts[1].headers.get('Idempotency-Key'));
   });
 
+  it('recovers a lost response after reload when the requested seat now looks held', async () => {
+    const seats = buildSeats();
+    let sent = false;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SHOWTIME_URL]: () =>
+          ok(sent ? { ...showtime, orderCreationDeadline: new Date(0).toISOString() } : showtime),
+        [SEATS_URL]: () => ok(inventory(seats)),
+        [`POST ${ORDERS_URL}`]: () => {
+          if (sent) return jsonResponse({ success: true, data: receipt(), message: 'OK' }, 201);
+          sent = true;
+          return Promise.reject(new TypeError('network down'));
+        },
+      }),
+    );
+    const first = renderPage(undefined, { seatIds: [seats[0].id] });
+    await screen.findByText('Popcorn Large');
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText('Cannot reach the server. Check your connection and try again.');
+    first.unmount();
+    seats[0].availability = 'held';
+    renderPage(undefined, { seatIds: [seats[0].id] });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Recover order' }))[0]);
+    await screen.findByText('checkout stub');
+    const posts = calls.filter((c) => c.method === 'POST' && c.path === ORDERS_URL);
+    expect(posts).toHaveLength(2);
+    expect(posts[1].headers.get('Idempotency-Key')).toEqual(
+      posts[0].headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('counts unavailable seats missing from inventory without displaying their IDs', async () => {
+    const missing = [
+      '00000000-0000-4000-8000-000000000098',
+      '00000000-0000-4000-8000-000000000099',
+    ];
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [`POST ${ORDERS_URL}`]: () =>
+          err(
+            409,
+            'ORDER.SEAT_UNAVAILABLE',
+            'Unavailable',
+            missing.map((resourceId) => ({ field: 'seatIds', resourceId, message: 'Unavailable' })),
+          ),
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(/2 seats are no longer available/);
+    expect(document.body.textContent).not.toMatch(/unknown|00000000-0000/i);
+  });
+
   it('handles SEAT_UNAVAILABLE: keeps concessions/contact, removes the seat, lists its code', async () => {
     const seats = buildSeats();
     vi.stubGlobal(
@@ -623,13 +699,43 @@ describe('OrderWizardPage', () => {
     fillContact();
     fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
     expect(
-      await screen.findByText(/Seat A1 is no longer available and was removed from your order/),
+      await screen.findByText(/Seat A1 is no longer available and was removed from your selection/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Full name')).toHaveValue('Guest One');
     expect(screen.getByLabelText('Popcorn Large quantity')).toHaveTextContent('1');
     const draft = JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!);
     expect(draft.seatIds).toEqual([seats[1].id]);
     expect(screen.getAllByRole('link', { name: 'Change seats' }).length).toBeGreaterThan(0);
+  });
+
+  it('refreshes inventory instead of recovering a rejected order when seat IDs are absent', async () => {
+    const seats = buildSeats();
+    let conflict = false;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(seats),
+        [SEATS_URL]: () =>
+          ok(
+            inventory(
+              seats.map((seat, index) =>
+                conflict && !index ? { ...seat, availability: 'held' } : seat,
+              ),
+            ),
+          ),
+        [`POST ${ORDERS_URL}`]: () => {
+          conflict = true;
+          return err(409, 'ORDER.SEAT_UNAVAILABLE', 'Unavailable');
+        },
+      }),
+    );
+    await renderLoaded([seats[0].id]);
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(/Seat A1 is no longer available/);
+    expect(screen.queryByRole('button', { name: 'Recover order' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+    expect(screen.getByLabelText('Full name')).toHaveValue('Guest One');
   });
 
   it('handles ALREADY_OPEN with a continue link and never cancels the other order', async () => {
@@ -1059,3 +1165,80 @@ describe('OrderWizardPage edit mode review fixes', () => {
     expect(screen.getByRole('button', { name: 'Add one Cola' })).toBeEnabled();
   });
 });
+
+it('allows exactly ten million VND and blocks a higher estimated bill', async () => {
+  vi.stubGlobal(
+    'fetch',
+    stubFetch({
+      ...defaultMap(),
+      [PRICES_URL]: () =>
+        ok({ ...pricesBody, prices: [{ ...pricesBody.prices[0], amount: 9_950_000 }] }),
+    }),
+  );
+  await renderLoaded();
+  fillContact();
+  const add = screen.getByRole('button', { name: 'Add one Popcorn Large' });
+  fireEvent.click(add);
+  const buttons = screen.getAllByRole('button', { name: 'Create order' });
+  for (const button of buttons) expect(button).toBeEnabled();
+  fireEvent.click(add);
+  expect(screen.getByText(/The order limit is/)).toBeInTheDocument();
+  for (const button of buttons) expect(button).toBeDisabled();
+});
+
+it.each(['ORDER.SALES_CLOSED', 'ORDER.INVALID_TOTAL'])(
+  'drops rejected POST keys after %s',
+  async (code) => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({ ...defaultMap(), [`POST ${ORDERS_URL}`]: () => err(422, code, 'Rejected') }),
+    );
+    await renderLoaded();
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText(
+      code === 'ORDER.SALES_CLOSED'
+        ? 'Online booking has closed for this showtime.'
+        : /Check the current prices/,
+    );
+    expect(JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!)).not.toHaveProperty(
+      'idempotency',
+    );
+    expect(screen.queryByRole('button', { name: 'Recover order' })).not.toBeInTheDocument();
+    if (code === 'ORDER.SALES_CLOSED')
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+  },
+);
+
+it.each([-10, 10])(
+  'uses server time as the wizard crosses the cutoff with %i minutes of clock skew',
+  async (skew) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = Date.parse('2026-12-22T13:04:30Z');
+      vi.setSystemTime(server + skew * 60_000);
+      vi.stubGlobal(
+        'fetch',
+        stubFetch({
+          ...defaultMap(),
+          [SHOWTIME_URL]: () =>
+            jsonResponse({
+              success: true,
+              message: 'OK',
+              timestamp: new Date(server).toISOString(),
+              data: { ...showtime, orderCreationDeadline: new Date(server + 30_000).toISOString() },
+            }),
+        }),
+      );
+      await renderLoaded();
+      fillContact();
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeEnabled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.getAllByRole('button', { name: 'Create order' })[0]).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

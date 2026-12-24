@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCwIcon, SearchIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { DataTable } from '@/components/data-table/data-table';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -23,6 +23,7 @@ import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
 import type { AdminOrderRow, AdminOrderStatus } from './orders.fixture';
 import {
+  defaultRange,
   ORDERS_PAGE_SIZE,
   parseOrdersParams,
   serializeOrdersParams,
@@ -57,9 +58,15 @@ export function OrdersAdminPage() {
   );
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
 
-  const cinemasQuery = useAllCinemas({}, !lockedCinemaId);
-  const cinemas = cinemasQuery.data ?? [];
+  const cinemasQuery = useAllCinemas({}, !missingCinema);
+  const cinemas = useMemo(() => cinemasQuery.data ?? [], [cinemasQuery.data]);
+  const fixtureCinemas = useMemo(
+    () => (cinemas.length > 0 ? cinemas.map((c) => ({ id: c.id, name: c.name })) : undefined),
+    [cinemas],
+  );
 
+  // Wait for cinema refs on initial load so orders match the API cinema IDs (including managers).
+  const ordersReady = !missingCinema && !cinemasQuery.isLoading;
   const ordersQuery = useAdminOrders(
     {
       cinemaId: effectiveCinemaId,
@@ -70,22 +77,32 @@ export function OrdersAdminPage() {
       page: query.page,
       pageSize: ORDERS_PAGE_SIZE,
     },
-    !missingCinema,
+    ordersReady,
+    fixtureCinemas,
   );
 
-  const update = (patch: Partial<OrdersListQuery>) => {
-    setSearchParams(serializeOrdersParams({ ...query, ...patch }));
-  };
+  const update = useCallback(
+    (patch: Partial<OrdersListQuery>) => {
+      setSearchParams((prev) => {
+        const current = parseOrdersParams(prev, businessToday(), lockedCinemaId);
+        return serializeOrdersParams({ ...current, ...patch });
+      });
+    },
+    [setSearchParams, lockedCinemaId],
+  );
 
   const [searchInput, setSearchInput] = useState(query.q ?? '');
   useEffect(() => {
     const timer = setTimeout(() => {
       const next = searchInput.trim();
-      if (next !== (query.q ?? '')) update({ q: next || undefined, page: 1 });
+      setSearchParams((prev) => {
+        const current = parseOrdersParams(prev, businessToday(), lockedCinemaId);
+        if (next === (current.q ?? '')) return prev;
+        return serializeOrdersParams({ ...current, q: next || undefined, page: 1 });
+      });
     }, 350);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync only on the URL value
-  }, [searchInput, query.q]);
+  }, [searchInput, lockedCinemaId, setSearchParams]);
 
   const [lastQ, setLastQ] = useState(query.q ?? '');
   if ((query.q ?? '') !== lastQ) {
@@ -93,10 +110,13 @@ export function OrdersAdminPage() {
     if (searchInput.trim() !== (query.q ?? '')) setSearchInput(query.q ?? '');
   }
 
-  const hasFilters = !!(query.status || query.q || query.cinemaId);
+  const defaults = defaultRange(businessToday());
+  const hasDateFilter = query.from !== defaults.from || query.to !== defaults.to;
+  const hasNonDateFilters = !!(query.status || query.q || query.cinemaId);
+  const hasFilters = hasNonDateFilters || hasDateFilter;
   const clearFilters = () => {
     setSearchInput('');
-    update({ status: undefined, q: undefined, cinemaId: undefined, page: 1 });
+    update({ ...defaults, status: undefined, q: undefined, cinemaId: undefined, page: 1 });
   };
 
   const columns = useMemo<ColumnDef<AdminOrderRow>[]>(
@@ -195,8 +215,10 @@ export function OrdersAdminPage() {
         </div>
         <Button
           variant="outline"
-          onClick={() => void ordersQuery.refetch()}
-          disabled={ordersQuery.isFetching}
+          onClick={() => {
+            if (ordersReady) void ordersQuery.refetch();
+          }}
+          disabled={!ordersReady || ordersQuery.isFetching}
         >
           <RotateCwIcon className="size-4" aria-hidden="true" />
           Refresh
@@ -283,7 +305,7 @@ export function OrdersAdminPage() {
             error={ordersQuery.isError && ordersQuery.error}
             onRetry={() => void ordersQuery.refetch()}
             emptyMessage={
-              hasFilters ? 'No orders match the current filters' : 'No orders in this period'
+              hasNonDateFilters ? 'No orders match the current filters' : 'No orders in this period'
             }
             pageSize={ORDERS_PAGE_SIZE}
             rowCount={ordersQuery.data?.meta.total}

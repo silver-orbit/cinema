@@ -18,7 +18,9 @@ export function availableActions(st: ShowtimeAdmin, now = Date.now()): ShowtimeA
   const started = st.phase !== 'scheduled' && st.phase !== 'draft';
   const actions: ShowtimeActionKind[] = [];
   if (st.status === 'draft') {
-    actions.push('edit', 'publish', 'delete');
+    actions.push('edit');
+    if (startInFuture) actions.push('publish');
+    actions.push('delete');
     if (startInFuture) actions.push('salesWindow');
     return actions;
   }

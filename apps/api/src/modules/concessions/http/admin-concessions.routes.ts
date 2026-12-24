@@ -11,7 +11,7 @@ import {
 import { lowercaseIdParamsSchema as params } from '@/common/requests';
 
 export function adminConcessionsRoutes(concessions: AdminConcessionsController) {
-  return defineRoutes('/concessions', 'Concessions', [
+  return defineRoutes('/admin/concessions', 'Concessions', [
     route({
       method: 'get',
       path: '/',

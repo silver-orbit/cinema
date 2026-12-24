@@ -11,5 +11,7 @@ export function toCreatePaymentDto(result: CreatePaymentResult): CreatePaymentDt
     paymentId: result.paymentId,
     status: result.status,
     checkoutUrl: result.checkoutUrl,
+    checkoutExpiresAt: result.checkoutExpiresAt,
+    qr: result.qr,
   };
 }

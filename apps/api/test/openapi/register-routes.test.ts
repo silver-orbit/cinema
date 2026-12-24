@@ -15,8 +15,10 @@ describe('registerRoutes', () => {
   const byId = (id: string) => paths.find((r) => r.operationId === id)!;
 
   it('turns Express paths into OpenAPI paths', () => {
-    expect(toOpenApiPath('/users', '/')).toBe('/users');
-    expect(toOpenApiPath('/users', '/:id/roles/:roleId')).toBe('/users/{id}/roles/{roleId}');
+    expect(toOpenApiPath('/admin/users', '/')).toBe('/admin/users');
+    expect(toOpenApiPath('/admin/users', '/:id/roles/:roleId')).toBe(
+      '/admin/users/{id}/roles/{roleId}',
+    );
     expect(byId('getItem').path).toBe('/items/{id}');
   });
 

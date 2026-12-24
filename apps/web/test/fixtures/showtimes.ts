@@ -52,6 +52,7 @@ export function makeShowtime(overrides: Partial<ShowtimePublic> & { id: string }
     endAt: '2026-06-15T21:45:00+07:00',
     salesOpenAt: '2026-06-01T00:00:00+07:00',
     salesCloseAt: '2026-06-15T19:35:00+07:00',
+    orderCreationDeadline: '2026-06-15T19:25:00+07:00',
     isOnSale: true,
     phase: 'scheduled',
     cinema: CINEMA_A,
@@ -90,4 +91,6 @@ export const notOnSaleShowtime = makeShowtime({
   id: 'st-6',
   isOnSale: false,
   salesOpenAt: '2026-06-16T08:00:00+07:00',
+  salesCloseAt: '2026-06-16T19:35:00+07:00',
+  orderCreationDeadline: '2026-06-16T19:25:00+07:00',
 });

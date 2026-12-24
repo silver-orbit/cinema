@@ -8,6 +8,7 @@ export const ORDER_STATUSES = [
   'cancelled',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const MAX_ORDER_TOTAL_VND = 10_000_000;
 export const MAX_ORDER_SEATS = 8;
 export const MAX_ORDER_PORTIONS = 20;
 
@@ -99,9 +100,22 @@ export const confirmOrderPaymentSchema = z.strictObject({
 });
 export type ConfirmOrderPayment = z.infer<typeof confirmOrderPaymentSchema>;
 
+/** Provider-neutral QR: 'vietqr' is a bank-transfer EMV payload, 'url' opens the pay page. */
+export const paymentQrSchema = z.object({
+  format: z.enum(['vietqr', 'url']),
+  data: z.string().min(1).max(2048),
+  bankBin: z.string().nullable(),
+  accountNumber: z.string().nullable(),
+  accountName: z.string().nullable(),
+  transferNote: z.string().nullable(),
+});
+export type PaymentQr = z.infer<typeof paymentQrSchema>;
+
 export const orderPaymentSchema = z.object({
   paymentId: z.uuid(),
+  checkoutExpiresAt: z.iso.datetime().optional(),
   checkoutUrl: z.url({ protocol: /^https?$/ }),
   paymentExpiresAt: z.iso.datetime(),
+  qr: paymentQrSchema.nullable(),
 });
 export type OrderPayment = z.infer<typeof orderPaymentSchema>;

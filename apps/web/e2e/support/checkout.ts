@@ -10,7 +10,7 @@ export async function confirmViaUi(
   const path = '/api/v1/orders/' + orderId + '/payment';
   const mockCheckout = '**/api/v1/mock/payments/*';
   const button = page.getByRole('button', {
-    name: options.retry ? 'Continue to PayOS' : 'Confirm & pay with PayOS',
+    name: options.retry ? 'Continue to payment' : 'Confirm & pay',
   });
   const result = page
     .waitForResponse((r) => new URL(r.url()).pathname === path && r.request().method() === 'POST')

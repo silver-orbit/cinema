@@ -1,12 +1,15 @@
-import { isCalendarDate } from '@/lib/calendar-date';
+import {
+  addCalendarDays,
+  defaultDateRange,
+  MAX_RANGE_DAYS,
+  UUID_RE,
+  validCalendarDate,
+} from '@/features/admin/filters/date-range';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import type { AdminOrderStatus } from './orders.fixture';
 
+export { MAX_RANGE_DAYS };
 export const ORDERS_PAGE_SIZE = 10;
-/** The list allows at most 31 days between `from` and `to`, inclusive. */
-export const MAX_RANGE_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUSES = new Set<string>(['pending', 'pending_payment', 'paid', 'expired', 'cancelled']);
 
 export type OrdersListQuery = {
@@ -20,29 +23,22 @@ export type OrdersListQuery = {
   clamped: false | 'order' | 'range';
 };
 
-const addDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-
-const validDate = (value: string | null) => (value && isCalendarDate(value) ? value : undefined);
-
-/** Default window: the last 7 business days. */
-export function defaultRange(today = businessToday()) {
-  return { from: addDays(today, -6), to: today };
-}
+export const defaultRange = defaultDateRange;
 
 export function parseOrdersParams(
   params: URLSearchParams,
   today = businessToday(),
   lockedCinemaId?: string,
 ): OrdersListQuery {
-  const from = validDate(params.get('from')) ?? defaultRange(today).from;
-  let to = validDate(params.get('to')) ?? defaultRange(today).to;
+  const defaults = defaultRange(today);
+  const from = validCalendarDate(params.get('from')) ?? defaults.from;
+  let to = validCalendarDate(params.get('to')) ?? defaults.to;
   let clamped: OrdersListQuery['clamped'] = false;
   if (to < from) {
     to = from;
-    if (validDate(params.get('to')) !== undefined) clamped = 'order';
+    if (validCalendarDate(params.get('to')) !== undefined) clamped = 'order';
   }
-  const maxTo = addDays(from, MAX_RANGE_DAYS);
+  const maxTo = addCalendarDays(from, MAX_RANGE_DAYS);
   if (to > maxTo) {
     to = maxTo;
     clamped = 'range';

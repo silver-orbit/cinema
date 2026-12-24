@@ -76,6 +76,28 @@ describe('orders fixture', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(404);
   });
+
+  it('syncs list and detail when given real API cinemas outside FIXTURE_CINEMAS', async () => {
+    const realCinema = { id: 'f1111111-1111-4111-8111-111111111111', name: 'Cinema Real' };
+    const otherReal = { id: 'f2222222-2222-4222-8222-222222222222', name: 'Cinema Other' };
+
+    const list = await listAdminOrders(
+      { ...wide(), cinemaId: realCinema.id, page: 1, pageSize: 10 },
+      { cinemas: [realCinema] },
+    );
+    expect(list.meta.total).toBe(60);
+    expect(list.data[0].cinemaId).toBe(realCinema.id);
+    expect(list.data[0].cinemaName).toBe(realCinema.name);
+
+    const detail = await getAdminOrderDetail(list.data[0].orderId, realCinema.id, {
+      cinemas: [realCinema],
+    });
+    expect(detail.cinemaId).toBe(realCinema.id);
+
+    await expect(
+      getAdminOrderDetail(list.data[0].orderId, otherReal.id, { cinemas: [realCinema] }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
 });
 
 describe('order detail collection/activity invariants', () => {

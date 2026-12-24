@@ -137,7 +137,7 @@ describe('public catalog during session changes', () => {
         refresh.resolve(tokenResponse('first'));
         await waitFor(() => expect(get().status).toBe('authenticated'));
         queryClient.setQueryData(['/me'], me);
-        queryClient.setQueryData(['/users'], [me]);
+        queryClient.setQueryData(['/admin/users'], [me]);
       }
 
       const catalog = deferred<string[]>();
@@ -151,7 +151,7 @@ describe('public catalog during session changes', () => {
         logoutMock.mockResolvedValueOnce(undefined);
         await act(() => session.signOut());
         expect(queryClient.getQueryData(['/me'])).toBeUndefined();
-        expect(queryClient.getQueryData(['/users'])).toBeUndefined();
+        expect(queryClient.getQueryData(['/admin/users'])).toBeUndefined();
         getMeMock.mockResolvedValueOnce(meResponse({ ...me, id: 'u2' }));
         await act(async () => {
           await session.signIn(tokenResponse('second'));
@@ -311,7 +311,7 @@ describe('unauthorized handler', () => {
     const pending = deferred<Response>();
     const fetchMock = vi.fn().mockReturnValue(pending.promise);
     vi.stubGlobal('fetch', fetchMock);
-    const request = client.apiFetch('/users');
+    const request = client.apiFetch('/admin/users');
     request.catch(() => {});
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 

@@ -99,10 +99,8 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'Now Showing' }, { timeout: 3000 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
-    expect(
-      screen.getByText(/Cinema Ticketing System \(CTS\)\. All rights reserved\./),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
+    expect(screen.getByText(/CVA\. All rights reserved\./)).toBeInTheDocument();
   });
 
   it('renders the public cinema listing page at /cinemas even when signed in as staff', async () => {
@@ -207,7 +205,7 @@ describe('routes', () => {
         await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 5000 }),
       ).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+      expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
     },
   );
 
@@ -215,14 +213,14 @@ describe('routes', () => {
     renderAt('/forgot-password');
 
     expect(await screen.findByRole('heading', { name: 'Forgot password' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('renders the verify-email page inside the public layout', async () => {
     renderAt('/verify-email?email=a@b.c');
 
     expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('lazy loads the movie detail page at /movies/:slug', async () => {
@@ -339,7 +337,7 @@ describe('routes', () => {
       await screen.findByRole('heading', { name: 'Review your bill' }, { timeout: 3000 }),
     ).toBeInTheDocument();
     expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('lazy loads the movies page at /movies', async () => {
@@ -651,7 +649,7 @@ describe('routes', () => {
 
   it.each([
     ['/admin', 'Administration'],
-    ['/staff', 'Ticket Check-In'],
+    ['/staff', 'Staff workspace'],
   ])('renders the layout at %s for an admin', async (path, heading) => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt(path);
@@ -692,11 +690,58 @@ describe('routes', () => {
     '/admin/pricing/new',
     '/admin/pricing/11111111-1111-4111-8111-111111111111',
     '/admin/rooms/r1/layout',
+    '/staff',
+    '/staff/counter',
+    '/staff/check-in',
+    '/staff/showtimes',
+    '/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance',
   ])('redirects a customer at %s to /403', async (path) => {
     useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
     renderAt(path);
 
     expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it.each(['staff', 'manager', 'admin'] as const)(
+    'lets %s open the staff workspace pages',
+    async (role) => {
+      useSessionMock.mockReturnValue({
+        user: { ...adminUser, role, cinemaId: '11111111-1111-4111-8111-111111111111' },
+        status: 'authenticated',
+      });
+      renderAt('/staff');
+      expect(
+        await screen.findByRole('heading', { name: 'Staff workspace' }, { timeout: 3000 }),
+      ).toBeInTheDocument();
+      for (const link of screen.getAllByRole('link', { name: 'Counter' })) {
+        expect(link).toHaveAttribute('href', '/staff/counter');
+      }
+      expect(screen.getAllByRole('link', { name: 'Check-in' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('link', { name: 'Attendance' }).length).toBeGreaterThan(0);
+    },
+  );
+
+  it('renders the attendance page, not the showtime picker, at /staff/showtimes/:id/attendance', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => new Promise(() => {})),
+    );
+    useSessionMock.mockReturnValue({
+      user: { ...staffUser, cinemaId: '11111111-1111-4111-8111-111111111111' },
+      status: 'authenticated',
+    });
+    renderAt('/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance');
+    expect(
+      await screen.findByRole('heading', { name: 'Screening attendance' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('lets staff open the placeholder pages directly', async () => {
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    renderAt('/staff/counter');
+    expect(
+      await screen.findByRole('heading', { name: 'Counter' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it.each(['staff', 'manager'] as const)(
@@ -727,7 +772,7 @@ describe('routes', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/cinemas/${cinemaId}`)) {
+        if (url.endsWith(`/api/v1/admin/cinemas/${cinemaId}`)) {
           return Promise.resolve(
             new Response(
               JSON.stringify({
@@ -871,10 +916,13 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'Users' }, { timeout: 3000 }),
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/users'),
-      expect.anything(),
-    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          (init?.method ?? 'GET') === 'GET' &&
+          new URL(url, 'http://localhost').pathname === '/api/v1/admin/users',
+      ),
+    ).toBe(true);
   });
 
   it('renders /admin/audit-logs directly for an admin', async () => {
@@ -905,10 +953,13 @@ describe('routes', () => {
     expect(
       await screen.findByRole('heading', { name: 'Audit logs' }, { timeout: 3000 }),
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/audit-logs'),
-      expect.anything(),
-    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          (init?.method ?? 'GET') === 'GET' &&
+          new URL(url, 'http://localhost').pathname === '/api/v1/admin/audit-logs',
+      ),
+    ).toBe(true);
   });
 
   it('renders /admin/users/:id directly for an admin (valid user and missing user)', async () => {
@@ -1052,7 +1103,7 @@ describe('routes', () => {
       const status = await screen.findByRole('status', { name: 'Loading account' });
       expect(status).toHaveAttribute('aria-busy', 'true');
       expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'CTS Cinema' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'CVA' })).toBeInTheDocument();
     },
   );
 
@@ -1062,6 +1113,10 @@ describe('routes', () => {
     '/admin/users',
     '/admin/users/11111111-1111-4111-8111-111111111111',
     '/staff',
+    '/staff/counter',
+    '/staff/check-in',
+    '/staff/showtimes',
+    '/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance',
     '/account',
     '/account/security',
   ])('redirects %s to login when unauthenticated', async (path) => {
@@ -1147,7 +1202,7 @@ describe('routes', () => {
     renderAt('/nope/deeper');
 
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CTS Cinema' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
   it('renders the error page when a route throws', () => {

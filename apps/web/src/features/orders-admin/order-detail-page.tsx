@@ -26,7 +26,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useSession } from '@/features/auth/session';
+import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
+import { useMemo } from 'react';
 import { OrderStatusBadge } from './order-status-badge';
 import type { AdminOrderDetail, OrderActivity } from './orders.fixture';
 import { useAdminOrderDetail } from './orders.queries';
@@ -94,7 +96,20 @@ export function OrderDetailPage() {
   const missingCinema = user?.role === 'manager' && !user.cinemaId;
   const backSearch = (location.state as { listSearch?: string } | null)?.listSearch ?? '';
 
-  const detailQuery = useAdminOrderDetail(id ?? '', scopeCinemaId, !missingCinema);
+  const cinemasQuery = useAllCinemas({}, !missingCinema);
+  const fixtureCinemas = useMemo(
+    () =>
+      cinemasQuery.data?.length
+        ? cinemasQuery.data.map((c) => ({ id: c.id, name: c.name }))
+        : undefined,
+    [cinemasQuery.data],
+  );
+  const detailQuery = useAdminOrderDetail(
+    id ?? '',
+    scopeCinemaId,
+    !missingCinema && !cinemasQuery.isLoading,
+    fixtureCinemas,
+  );
   const detail = detailQuery.data;
 
   if (missingCinema) {

@@ -1,4 +1,5 @@
 import { createOrderSchema, type CreateOrder } from '@repo/contracts';
+import type { ErrorCode } from '@/api/generated/model';
 import { ApiError } from '@/api/client';
 import type { SeatDraft } from '@/features/seat-selection/seat-selection.draft';
 
@@ -53,6 +54,6 @@ export function errorResourceIds(error: unknown, field?: string): string[] {
     .map((d) => d.resourceId as string);
 }
 
-export function isOrderError(error: unknown, code: string): boolean {
+export function isOrderError(error: unknown, code: ErrorCode): boolean {
   return error instanceof ApiError && error.code === code;
 }

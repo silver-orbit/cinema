@@ -14,6 +14,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { adminModules, adminRoutes, visibleAdminModules } from '@/features/admin/admin-modules';
 import { signOut, useSession } from '@/features/auth/session';
+import { canEnterStaff } from '@/features/staff/staff-modules';
 import { SiteLogo } from '@/layouts/site-logo';
 import { cn } from '@/lib/cn';
 
@@ -81,6 +82,11 @@ function UserMenu() {
         <DropdownMenuItem asChild>
           <Link to="/">Back to site</Link>
         </DropdownMenuItem>
+        {canEnterStaff(user.role) && (
+          <DropdownMenuItem asChild>
+            <Link to="/staff">Staff workspace</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={() => {
             void signOut()

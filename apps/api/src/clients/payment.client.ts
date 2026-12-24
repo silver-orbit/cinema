@@ -15,8 +15,10 @@ import {
 export class PaymentClient implements OrderPayments {
   private readonly signToken: ReturnType<typeof createServiceTokenSigner>;
   private readonly call: ServiceClient;
+  private readonly qrEnabled: boolean;
 
   constructor(config: PaymentConfig) {
+    this.qrEnabled = config.qrEnabled;
     this.signToken = createServiceTokenSigner(
       SERVICE_NAME,
       importServicePrivateKey(config.servicePrivateKey),
@@ -28,21 +30,35 @@ export class PaymentClient implements OrderPayments {
     orderId,
     amount,
     expiresAt,
+    providerExpiresAt,
     requestId,
   }: OrderPaymentRequest): Promise<OrderPaymentLink> {
     const token = await this.signToken('payment', 'payments:create');
-    const data: CreatePaymentBody = { orderId, amount, expiresAt: expiresAt.toISOString() };
+    const data: CreatePaymentBody = {
+      orderId,
+      amount,
+      expiresAt: expiresAt.toISOString(),
+      providerExpiresAt: providerExpiresAt?.toISOString(),
+    };
     try {
       const payment = await this.call(createPaymentDtoSchema, {
         method: 'POST',
-        url: '/payments',
+        url: '/internal/payments',
         headers: { Authorization: `Bearer ${token}` },
         data,
         requestId,
       });
       if (payment.status === 'expired') return { status: 'expired' };
       if (payment.status !== 'pending') return { status: 'unavailable' };
-      return { status: 'pending', paymentId: payment.paymentId, checkoutUrl: payment.checkoutUrl };
+      return {
+        status: 'pending',
+        paymentId: payment.paymentId,
+        checkoutUrl: payment.checkoutUrl,
+        ...(payment.checkoutExpiresAt
+          ? { checkoutExpiresAt: new Date(payment.checkoutExpiresAt) }
+          : {}),
+        qr: this.qrEnabled ? (payment.qr ?? null) : null,
+      };
     } catch (error) {
       if (error instanceof ServiceCallException) {
         switch (error.body.code) {
