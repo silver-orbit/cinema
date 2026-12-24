@@ -38,6 +38,7 @@ const lookupSessions: BookingLookupSessions = {
     throw new Error('Unexpected lookup session during OpenAPI generation');
   },
   find: async () => undefined,
+  end: async () => undefined,
 };
 
 try {

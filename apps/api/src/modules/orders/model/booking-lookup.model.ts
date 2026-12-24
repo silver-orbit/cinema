@@ -6,4 +6,5 @@ export interface BookingLookupSessions {
   readonly ttlSeconds: number;
   create(grant: BookingLookupGrant): Promise<{ token: string; expiresAt: Date }>;
   find(token: string): Promise<BookingLookupGrant | undefined>;
+  end(token: string): Promise<void>;
 }

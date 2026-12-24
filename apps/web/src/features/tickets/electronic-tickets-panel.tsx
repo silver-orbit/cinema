@@ -23,7 +23,7 @@ import {
   TicketIcon,
   UsersIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -82,6 +82,27 @@ function getUnpaidNotice(orderStatus: OrderStatus): { title: string; body: strin
         body: 'Tickets are ready below.',
       };
   }
+}
+
+function TicketsHeading() {
+  return (
+    <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+      <TicketIcon className="size-4 text-primary" aria-hidden="true" />
+      <h2 id="electronic-tickets-heading">Electronic tickets</h2>
+    </div>
+  );
+}
+
+function TicketsSection({ children }: { children: ReactNode }) {
+  return (
+    <section
+      aria-labelledby="electronic-tickets-heading"
+      className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
+    >
+      <TicketsHeading />
+      {children}
+    </section>
+  );
 }
 
 function TicketsSkeleton() {
@@ -153,14 +174,7 @@ export function ElectronicTicketsPanel({
 
   if (error) {
     return (
-      <section
-        aria-labelledby="electronic-tickets-heading"
-        className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-          <h2 id="electronic-tickets-heading">Electronic tickets</h2>
-        </div>
+      <TicketsSection>
         <Alert variant="error">
           <OctagonXIcon aria-hidden="true" />
           <AlertTitle>Could not load electronic tickets</AlertTitle>
@@ -183,7 +197,7 @@ export function ElectronicTicketsPanel({
             Try again
           </Button>
         )}
-      </section>
+      </TicketsSection>
     );
   }
 
@@ -196,18 +210,17 @@ export function ElectronicTicketsPanel({
   const activeTicket = visibleTickets[safeIndex];
   const totalSeatsCovered = visibleTickets.reduce((sum, ticket) => sum + ticket.maxOccupancy, 0);
 
-  const handleCopyCode = (ticket: Ticket) => {
+  const handleCopyCode = async (ticket: Ticket) => {
     if (!ticket.ticketCode) return;
-    void navigator.clipboard
-      ?.writeText(ticket.ticketCode)
-      .then(() => {
-        setCopiedState({ forOrderId: orderId, ticketId: ticket.ticketId });
-        if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopiedState(null), 2000);
-      })
-      .catch(() => {
-        toast.error('Could not copy the ticket code.');
-      });
+    try {
+      // `clipboard` is missing on insecure origins, which must also be reported.
+      await navigator.clipboard.writeText(ticket.ticketCode);
+      setCopiedState({ forOrderId: orderId, ticketId: ticket.ticketId });
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedState(null), 2000);
+    } catch {
+      toast.error('Could not copy the ticket code.');
+    }
   };
 
   const handleSwitcherKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -230,33 +243,19 @@ export function ElectronicTicketsPanel({
   if (orderStatus !== 'paid') {
     const notice = getUnpaidNotice(orderStatus);
     return (
-      <section
-        aria-labelledby="electronic-tickets-heading"
-        className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-          <h2 id="electronic-tickets-heading">Electronic tickets</h2>
-        </div>
+      <TicketsSection>
         <Alert variant="info">
           <InfoIcon aria-hidden="true" />
           <AlertTitle>{notice.title}</AlertTitle>
           <AlertDescription>{notice.body}</AlertDescription>
         </Alert>
-      </section>
+      </TicketsSection>
     );
   }
 
   if (ticketsIssuedAt === null) {
     return (
-      <section
-        aria-labelledby="electronic-tickets-heading"
-        className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-          <h2 id="electronic-tickets-heading">Electronic tickets</h2>
-        </div>
+      <TicketsSection>
         <Alert variant="info">
           <RefreshCwIcon className="text-primary" aria-hidden="true" />
           <AlertTitle>Preparing your electronic tickets</AlertTitle>
@@ -284,20 +283,13 @@ export function ElectronicTicketsPanel({
             )}
           </AlertDescription>
         </Alert>
-      </section>
+      </TicketsSection>
     );
   }
 
   if (!canViewTickets) {
     return (
-      <section
-        aria-labelledby="electronic-tickets-heading"
-        className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-          <h2 id="electronic-tickets-heading">Electronic tickets</h2>
-        </div>
+      <TicketsSection>
         <Alert variant="warning">
           <LockIcon aria-hidden="true" />
           <AlertTitle>Ticket codes are not available to view</AlertTitle>
@@ -314,20 +306,13 @@ export function ElectronicTicketsPanel({
             onSessionExpired={onSessionExpired}
           />
         )}
-      </section>
+      </TicketsSection>
     );
   }
 
   if (visibleTickets.length === 0 || !activeTicket) {
     return (
-      <section
-        aria-labelledby="electronic-tickets-heading"
-        className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-          <h2 id="electronic-tickets-heading">Electronic tickets</h2>
-        </div>
+      <TicketsSection>
         <Alert variant="info">
           <InfoIcon aria-hidden="true" />
           <AlertTitle>No ticket details available</AlertTitle>
@@ -363,7 +348,7 @@ export function ElectronicTicketsPanel({
             onSessionExpired={onSessionExpired}
           />
         )}
-      </section>
+      </TicketsSection>
     );
   }
 
@@ -377,10 +362,7 @@ export function ElectronicTicketsPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-            <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-            <h2 id="electronic-tickets-heading">Electronic tickets</h2>
-          </div>
+          <TicketsHeading />
           <p className="text-xs text-muted-foreground">
             {visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}
             {totalSeatsCovered > visibleTickets.length
@@ -548,7 +530,7 @@ export function ElectronicTicketsPanel({
                     size="sm"
                     className="h-7 px-2 text-xs"
                     aria-label={`Copy ticket code for seat ${activeTicket.seatLabel}`}
-                    onClick={() => handleCopyCode(activeTicket)}
+                    onClick={() => void handleCopyCode(activeTicket)}
                   >
                     {copiedTicketId === activeTicket.ticketId ? (
                       <>

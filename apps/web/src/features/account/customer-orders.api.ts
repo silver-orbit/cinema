@@ -1,21 +1,14 @@
-import {
-  getMyOrder,
-  listMyOrders,
-  useGetMyOrder,
-  useListMyOrders,
-} from '@/api/generated/endpoints/me/me';
+import { useGetMyOrder, useListMyOrders } from '@/api/generated/endpoints/me/me';
 import type { BookingDetailResponse, BookingSummaryPage } from '@/api/generated/model';
 import { CUSTOMER_ORDERS_PAGE_SIZE } from './customer-orders.helpers';
 
 export type { BookingDetailResponse, BookingSummaryPage };
-export { getMyOrder, listMyOrders };
 
 /**
  * User-scoped query keys so switching accounts or signing out can never display
  * another customer's cached order list, details, or electronic tickets.
  */
 export const customerOrdersKeys = {
-  all: ['/me/orders'] as const,
   byUser: (userId: string) => ['/me/orders', userId] as const,
   list: (userId: string, page: number, limit = CUSTOMER_ORDERS_PAGE_SIZE) =>
     ['/me/orders', userId, 'list', { page, limit }] as const,

@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAccountOrdersPath,
   canContinueCheckout,
-  isValidOrderId,
-  parseOrdersPageParam,
 } from '@/features/account/customer-orders.helpers';
+import { parsePageParam } from '@/features/bookings';
+import { isValidOrderId } from '@/features/checkout/checkout.navigation';
 
 describe('customer-orders.helpers', () => {
   it('parses valid positive integer page params and defaults invalid values to 1', () => {
-    expect(parseOrdersPageParam(null)).toBe(1);
-    expect(parseOrdersPageParam('')).toBe(1);
-    expect(parseOrdersPageParam('0')).toBe(1);
-    expect(parseOrdersPageParam('-2')).toBe(1);
-    expect(parseOrdersPageParam('abc')).toBe(1);
-    expect(parseOrdersPageParam('3')).toBe(3);
+    expect(parsePageParam(null)).toBe(1);
+    expect(parsePageParam('')).toBe(1);
+    expect(parsePageParam('0')).toBe(1);
+    expect(parsePageParam('-2')).toBe(1);
+    expect(parsePageParam('abc')).toBe(1);
+    expect(parsePageParam('3')).toBe(3);
   });
 
   it('builds clean account orders paths omitting page=1', () => {

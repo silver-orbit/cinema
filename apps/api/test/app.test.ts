@@ -172,6 +172,7 @@ describe('app', () => {
       '/orders',
       '/orders/guest-session',
       '/orders/lookup',
+      '/orders/lookup/logout',
       '/orders/lookup/results',
       '/orders/lookup/results/{id}',
       '/orders/lookup/verify',

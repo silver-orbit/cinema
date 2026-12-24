@@ -16588,6 +16588,74 @@
         }
       }
     },
+    "/orders/lookup/logout": {
+      "post": {
+        "operationId": "endBookingLookup",
+        "summary": "End the guest lookup before its 10 minutes are over",
+        "description": "Requires an allowed Origin. Revokes the booking_lookup grant and clears its cookie, for shared computers. Always 204, even without a live lookup.",
+        "tags": [
+          "Orders"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/orders/lookup/results": {
       "get": {
         "operationId": "listLookedUpBookings",

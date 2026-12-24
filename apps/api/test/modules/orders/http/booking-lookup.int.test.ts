@@ -377,3 +377,31 @@ describe('GET /orders/lookup/results/:id', () => {
       .expect(404);
   });
 });
+
+describe('POST /orders/lookup/logout', () => {
+  const logout = (cookie?: string, origin = ORIGIN) => {
+    const req = request(app).post(`${BASE}/logout`).set('origin', origin);
+    return cookie ? req.set('cookie', cookie) : req;
+  };
+
+  it('revokes the grant itself, not only the cookie of this browser', async () => {
+    const email = newEmail();
+    await h.placeOrder(guestOwner(), 'paid', { email });
+    const cookie = await verified(email);
+    await results(cookie).expect(200);
+
+    await logout(cookie, 'https://evil.example').expect(403);
+    await results(cookie).expect(200);
+
+    const res = await logout(cookie).expect(204);
+    expect(String(res.headers['set-cookie'])).toMatch(
+      /^booking_lookup=;.*Path=\/api\/v1\/orders;.*Expires=Thu, 01 Jan 1970/,
+    );
+    await results(cookie).expect(401);
+  });
+
+  it('answers 204 without a live lookup', async () => {
+    await logout().expect(204);
+    await logout(`${BOOKING_LOOKUP_COOKIE}=${'a'.repeat(43)}`).expect(204);
+  });
+});

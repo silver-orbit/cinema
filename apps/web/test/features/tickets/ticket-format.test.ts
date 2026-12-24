@@ -3,7 +3,6 @@ import { ApiError } from '@/api/client';
 import {
   formatTicketCode,
   generateIdempotencyKey,
-  getOrderTickets,
   getTicketResendErrorMessage,
   resendOrderTickets,
 } from '@/features/tickets';
@@ -74,31 +73,5 @@ describe('ticket-format & tickets.api', () => {
     expect(init.method).toBe('POST');
     expect(init.body).toBeUndefined();
     expect((init.headers as Headers).get('Idempotency-Key')).toBe(key.toLowerCase());
-  });
-
-  it('calls GET /orders/:id/tickets for post-checkout ticket reading', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      json({
-        success: true,
-        data: {
-          screening: {
-            showtimeId: 'a20435f4-eb07-46b5-9a62-1e792a45eb3e',
-            cinemaName: 'Cinema A',
-            roomName: 'Room 1',
-            movieTitle: 'Example Movie',
-            startAt: '2026-12-21T13:00:00.000Z',
-          },
-          ticketsIssuedAt: null,
-          tickets: [],
-        },
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const res = await getOrderTickets('e9a25399-ca49-4b36-aebd-74aebcb21181');
-    expect(res.data.ticketsIssuedAt).toBeNull();
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      '/api/v1/orders/e9a25399-ca49-4b36-aebd-74aebcb21181/tickets',
-    );
   });
 });

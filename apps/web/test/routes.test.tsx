@@ -394,6 +394,29 @@ describe('routes', () => {
     expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
   });
 
+  it('lazy loads the guest booking lookup page at /tickets without login redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            code: 'UNAUTHORIZED',
+            message: 'Lookup session required',
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    renderAt('/tickets');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Find your guest bookings' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /My Tickets/i })).toHaveAttribute('href', '/tickets');
+  });
+
   it('lazy loads the movies page at /movies', async () => {
     renderAt('/movies');
 

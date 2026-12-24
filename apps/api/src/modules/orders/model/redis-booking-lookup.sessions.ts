@@ -33,6 +33,14 @@ export class RedisBookingLookupSessions implements BookingLookupSessions {
     return { token, expiresAt };
   }
 
+  async end(token: string) {
+    try {
+      await this.redis.del(keyOf(token));
+    } catch (cause) {
+      throw new ServiceUnavailableException({ cause });
+    }
+  }
+
   async find(token: string) {
     let raw: string | null;
     try {

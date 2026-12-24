@@ -59,6 +59,10 @@ export class BookingLookupService {
     return this.sessions.create({ email, bookingCode: bookingCode || null });
   }
 
+  async end(token: string | undefined) {
+    if (token) await this.sessions.end(token);
+  }
+
   /** Undefined when the cookie is missing, expired or unknown. */
   grant(token: string | undefined) {
     return token ? this.sessions.find(token) : Promise.resolve(undefined);
