@@ -45,6 +45,29 @@ export const orderTicketsResponseSchema = successResponseSchema(
 );
 export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
 
+export function toBillItems({ seats, concessions }: Pick<CheckoutBill, 'seats' | 'concessions'>) {
+  return [
+    ...seats.map(({ seatId, seatLabel, seatTypeCode, maxOccupancy, unitAmount }) => ({
+      kind: 'seat' as const,
+      seatId,
+      label: seatLabel,
+      seatTypeCode,
+      maxOccupancy,
+      unitAmount,
+      quantity: 1 as const,
+      lineAmount: unitAmount,
+    })),
+    ...concessions.map(({ concessionId, concessionName, quantity, unitAmount }) => ({
+      kind: 'concession' as const,
+      concessionId,
+      label: concessionName,
+      quantity,
+      unitAmount,
+      lineAmount: quantity * unitAmount,
+    })),
+  ];
+}
+
 /** Expose only checkout data, never owner credentials, contact details or retry hashes. */
 export function toCheckout(order: CheckoutBill): Checkout {
   const { showtimeId, cinemaName, roomName, movieTitle, startAt } = order;
@@ -58,26 +81,7 @@ export function toCheckout(order: CheckoutBill): Checkout {
     currency: 'VND',
     totalAmount: order.totalAmount,
     screening: { showtimeId, cinemaName, roomName, movieTitle, startAt: startAt.toISOString() },
-    items: [
-      ...order.seats.map(({ seatId, seatLabel, seatTypeCode, maxOccupancy, unitAmount }) => ({
-        kind: 'seat' as const,
-        seatId,
-        label: seatLabel,
-        seatTypeCode,
-        maxOccupancy,
-        unitAmount,
-        quantity: 1 as const,
-        lineAmount: unitAmount,
-      })),
-      ...order.concessions.map(({ concessionId, concessionName, quantity, unitAmount }) => ({
-        kind: 'concession' as const,
-        concessionId,
-        label: concessionName,
-        quantity,
-        unitAmount,
-        lineAmount: quantity * unitAmount,
-      })),
-    ],
+    items: toBillItems(order),
   };
 }
 

@@ -17,6 +17,7 @@ export type {
   LatePaymentRefunds,
   OrderRefund,
   OrderRefunds,
+  ProcessedRefund,
   OrderTickets,
   OrderTicketDelivery,
   TicketEmailRequest,

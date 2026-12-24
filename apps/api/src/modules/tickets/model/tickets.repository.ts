@@ -10,6 +10,7 @@ const seatColumns = [
   'ticket_code as ticketCode',
   'issued_at as issuedAt',
   'checked_in_at as checkedInAt',
+  'checked_in_by as checkedInBy',
 ];
 const columns = [...seatColumns, 'order_id as orderId'];
 

@@ -1,3 +1,5 @@
+import { foldText } from '@/common/search-text';
+
 export const ATTENDANCE_STATUSES = ['checked_in', 'not_checked_in'] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
@@ -26,19 +28,14 @@ export function summarizeAttendance(attendees: readonly Attendee[]) {
   };
 }
 
-/** Lets staff type a Vietnamese name without accents: "nguyen an" finds "Nguyễn Ân". */
-function searchable(value: string) {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
-}
-
 export function filterAttendees(attendees: readonly Attendee[], { status, q }: AttendanceFilter) {
-  const text = q && searchable(q);
+  const text = q && foldText(q);
   return attendees.filter(
     (attendee) =>
       (!status || attendanceStatus(attendee) === status) &&
       (!text ||
-        searchable(attendee.customerName).includes(text) ||
-        searchable(attendee.seatLabel).includes(text)),
+        foldText(attendee.customerName).includes(text) ||
+        foldText(attendee.seatLabel).includes(text)),
   );
 }
 

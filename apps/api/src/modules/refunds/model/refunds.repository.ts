@@ -21,6 +21,7 @@ const columns = [
   'account_issue as accountIssue',
   'created_at as createdAt',
   'completed_at as completedAt',
+  'processed_by as processedBy',
 ];
 
 export class RefundsRepository {

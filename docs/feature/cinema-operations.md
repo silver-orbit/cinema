@@ -1,6 +1,6 @@
 # Vận hành tại rạp
 
-Đã có API [soát vé](#soát-vé) (#276), [danh sách khán giả](#danh-sách-khán-giả) (#277) và [quầy](#quầy) (#278). Phần còn lại là contract để làm #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
+Đã có API [soát vé](#soát-vé) (#276), [danh sách khán giả](#danh-sách-khán-giả) (#277), [quầy](#quầy) (#278) và [quản lý đơn](#quản-lý-đơn) (#280). Dữ liệu và quyền có từ #267.
 
 **Ví dụ.** Khách mua A1 và ghế đôi D5 cho suất 20:00. Khách đưa hai QR ở cửa phòng, nhân viên quét hai lần, ba người vào. Nếu muốn, khách ghé quầy lấy bắp nước hoặc in vé giấy trước đó.
 
@@ -181,7 +181,11 @@ Manager xem đơn rạp mình, admin xem tất cả. Màn chỉ đọc. Lọc th
 
 #### `GET /admin/orders` · `orders:read`
 
-Query: `from`, `to` theo **ngày đặt** (tối đa 31 ngày, mặc định 7 ngày gần nhất), `cinemaId` (chỉ admin), `status`, `q` (mã đặt chỗ hoặc tên khách), `page`, `limit`, `sort` (`createdAt`, `totalAmount`).
+Query: `from`, `to` theo **ngày đặt** (tối đa 31 ngày, mặc định 7 ngày gần nhất), `cinemaId` (chỉ admin), `status`, `q` (mã đặt chỗ hoặc tên khách), `page`, `limit`, `sort` (`createdAt`, `totalAmount`, kèm chiều như `totalAmount:desc`, mặc định `createdAt:desc`).
+
+- `from` và `to` là ngày lịch giờ Việt Nam, tính cả hai đầu và phải gửi cùng nhau. Đơn đặt lúc 01:00 thuộc ngày đó, khác với ngày chiếu bắt đầu lúc 05:00.
+- `q` tìm theo một phần, không phân biệt hoa thường và dấu. Log HTTP che giá trị `q` vì có thể chứa tên khách hoặc mã đặt chỗ.
+- Manager gửi `cinemaId` rạp khác thì nhận danh sách trống.
 
 ```json
 [
@@ -189,7 +193,7 @@ Query: `from`, `to` theo **ngày đặt** (tối đa 31 ngày, mặc định 7 n
 ]
 ```
 
-`status` tính theo giờ DB, đơn quá hạn mà job chưa dọn vẫn hiện `expired`. Lọc rạp bằng `orders.cinema_id`.
+`status` tính theo giờ DB, đơn quá hạn mà job chưa dọn vẫn hiện và lọc được là `expired`. Lọc rạp bằng `orders.cinema_id`. `concessionCount` đếm số dòng bắp nước, không phải số lượng.
 
 #### `GET /admin/orders/{id}` · `orders:read`
 
@@ -216,3 +220,9 @@ Các trường của `GET /admin/orders`, thêm:
 ```
 
 `timeline.type`: `created`, `confirmed`, `paid`, `cancelled`, `concessions_collected`, `ticket_checked_in`, `refund_requested`, `refund_completed`. Dựng từ các cột thời gian, không thêm bảng.
+
+- Đơn không có hoặc của rạp khác trả 404 `ORDER.NOT_FOUND`.
+- `by`, `checkedInBy` và `concessionsCollectedBy` là tên nhân viên, `null` khi khách hoặc hệ thống làm.
+- Mỗi vé đã quét có một mốc `ticket_checked_in`. Đơn hết hạn không có mốc riêng.
+- `refunds` xếp mới nhất trước. `refund_requested` là lúc mở yêu cầu hoàn, kể cả khi còn chờ khách nhập tài khoản. `refunds.status` theo [contract hoàn tiền](../../packages/contracts/src/refunds.ts), không trả số tài khoản.
+- Vé của đơn đã hủy hiện `cancelled`, vẫn giữ `checkedInAt` nếu từng quét.
