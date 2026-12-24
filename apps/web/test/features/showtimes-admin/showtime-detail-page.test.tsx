@@ -4,10 +4,6 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShowtimeSchedule } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
-import {
-  resetCancellationImpactOverrides,
-  setCancellationImpactOverride,
-} from '@/features/showtimes-admin/cancellation-impact.fixture';
 import { ShowtimeDetailPage } from '@/features/showtimes-admin/showtime-detail-page';
 import { createTestQueryClient } from '../../render';
 import {
@@ -80,21 +76,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  resetCancellationImpactOverrides();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-
-const NO_BOOKINGS = {
-  showtimeId: SHOWTIME_ID,
-  paidOrders: 0,
-  pendingOrders: 0,
-  activeHolds: 0,
-  ticketsSold: 0,
-  seatsHeld: 0,
-  concessionItems: 0,
-  paidAmount: 0,
-};
 
 describe('ShowtimeDetailPage', () => {
   it('renders a draft screening on a direct URL with the price preview', async () => {
@@ -225,7 +209,6 @@ describe('ShowtimeDetailPage', () => {
   });
 
   it('cancels a published screening with a reason, one request on double click', async () => {
-    setCancellationImpactOverride(SHOWTIME_ID, NO_BOOKINGS);
     const published = makeSchedule({ status: 'published', phase: 'scheduled' });
     vi.stubGlobal(
       'fetch',
@@ -260,7 +243,6 @@ describe('ShowtimeDetailPage', () => {
   });
 
   it('keeps the dialog and shows HAS_BOOKINGS', async () => {
-    setCancellationImpactOverride(SHOWTIME_ID, NO_BOOKINGS);
     const published = makeSchedule({ status: 'published', phase: 'scheduled' });
     vi.stubGlobal(
       'fetch',

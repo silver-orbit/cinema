@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
   getGetShowtimeQueryKey,
@@ -13,7 +12,6 @@ import {
 import type { ShowtimeAdmin } from '@/api/generated/model';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogClose,
@@ -32,11 +30,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
-import { formatCurrency, formatDateTime } from '@/lib/format';
-
-import { hasBookings, type CancellationImpact } from './cancellation-impact.fixture';
-import { useCancellationImpact } from './cancellation-impact.queries';
 
 const REASONS = [
   'Projector failure',
@@ -46,7 +39,6 @@ const REASONS = [
   'Other',
 ] as const;
 const OTHER = 'Other';
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export function CancelShowtimeDialog({
   open,
@@ -76,13 +68,7 @@ function Content({
   const [customReason, setCustomReason] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [reviewed, setReviewed] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
   const inFlight = useRef(false);
-
-  const impactQuery = useCancellationImpact(showtime.id);
-  const impact: CancellationImpact | null = impactQuery.data ?? null;
-  const booked = impact ? hasBookings(impact) : false;
 
   const reason = preset === OTHER ? customReason.trim() : preset;
   const reasonError =
@@ -106,11 +92,6 @@ function Content({
   const pending = mutation.isPending;
 
   const submit = async () => {
-    if (booked) {
-      // Cancelling a booked screening is not supported by the API yet (#214).
-      setUnavailable(true);
-      return;
-    }
     if (!reason || reasonError || inFlight.current) return;
     inFlight.current = true;
     setError(null);
@@ -120,7 +101,7 @@ function Content({
         data: { reason, note: note.trim() ? note.trim() : null },
       });
     } catch (e) {
-      setError(e instanceof ApiError ? getErrorMessage(e) : getErrorMessage(e));
+      setError(getErrorMessage(e));
     } finally {
       inFlight.current = false;
     }
@@ -134,68 +115,13 @@ function Content({
       onInteractOutside={(e) => pending && e.preventDefault()}
     >
       <DialogHeader>
-        <DialogTitle>
-          {booked ? 'Cancel a screening with bookings?' : 'Cancel this screening?'}
-        </DialogTitle>
+        <DialogTitle>Cancel this screening?</DialogTitle>
         <DialogDescription>
-          {booked
-            ? 'This screening already has customer bookings.'
-            : 'The screening is kept in history and the room slot is freed. Sold or held seats are refunded by the booking flow, not here.'}
+          The screening is kept in history and the room slot is freed. Screenings with sold or held
+          seats cannot be cancelled.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
-        {impactQuery.isPending && (
-          <div className="space-y-2" role="status" aria-label="Checking bookings">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-16 w-full" />
-          </div>
-        )}
-        {impactQuery.isError && (
-          <Alert variant="error">
-            <OctagonXIcon aria-hidden="true" />
-            <AlertDescription className="flex items-center justify-between gap-3 text-error">
-              Could not load the affected bookings.
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void impactQuery.refetch()}
-              >
-                Try again
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
-        {booked && impact && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-medium text-amber-900">
-                Screening starts {formatDateTime(showtime.startAt)}
-              </p>
-              <span className="rounded-full border border-amber-300 px-2 py-0.5 text-xs text-amber-800">
-                Sample data
-              </span>
-            </div>
-            <ul className="mt-2 space-y-1 text-amber-900">
-              <li>{count(impact.paidOrders, 'paid order')}</li>
-              <li>{count(impact.pendingOrders, 'order')} awaiting payment</li>
-              <li>{count(impact.ticketsSold, 'ticket')} sold</li>
-              <li>{count(impact.seatsHeld, 'seat')} held</li>
-              <li>{count(impact.concessionItems, 'concession item')}</li>
-              <li>{formatCurrency(impact.paidAmount)} paid</li>
-            </ul>
-            <p className="mt-2 text-amber-800">
-              Customers would need refunds and notifications, which the booking flow handles.
-            </p>
-          </div>
-        )}
-        {unavailable && (
-          <Alert>
-            <AlertDescription>
-              Cancelling screenings with bookings is not available yet. Nothing was changed.
-            </AlertDescription>
-          </Alert>
-        )}
         {error && (
           <Alert variant="error">
             <OctagonXIcon aria-hidden="true" />
@@ -234,18 +160,6 @@ function Content({
             {reasonError && <p className="text-xs text-error">{reasonError}</p>}
           </div>
         )}
-        {booked && (
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="cancel-reviewed"
-              checked={reviewed}
-              onCheckedChange={(c) => setReviewed(c === true)}
-            />
-            <Label htmlFor="cancel-reviewed" className="font-normal">
-              I have reviewed the affected bookings
-            </Label>
-          </div>
-        )}
         <div className="grid gap-1.5">
           <Label htmlFor="cancel-note">Note (optional)</Label>
           <Input
@@ -267,13 +181,7 @@ function Content({
         <Button
           type="button"
           variant="destructive"
-          disabled={
-            pending ||
-            !!reasonError ||
-            impactQuery.isPending ||
-            impactQuery.isError ||
-            (booked && !reviewed)
-          }
+          disabled={pending || !!reasonError}
           onClick={() => void submit()}
         >
           {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}

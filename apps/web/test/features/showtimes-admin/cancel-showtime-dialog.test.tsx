@@ -3,55 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShowtimeAdmin } from '@/api/generated/model';
 import { CancelShowtimeDialog } from '@/features/showtimes-admin/cancel-showtime-dialog';
-import type { CancellationImpact } from '@/features/showtimes-admin/cancellation-impact.fixture';
-import { fetchCancellationImpact } from '@/features/showtimes-admin/cancellation-impact.fixture';
 import { createTestQueryClient } from '../../render';
 import { calls, jsonResponse, makeSchedule, SHOWTIME_ID, stubFetch } from './showtimes-admin.mocks';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-vi.mock('@/features/showtimes-admin/cancellation-impact.fixture', () => ({
-  fetchCancellationImpact: vi.fn(),
-  // mirror the real predicate so the dialog branches as in production
-  hasBookings: (i: CancellationImpact) => i.paidOrders + i.pendingOrders + i.activeHolds > 0,
-}));
-
-const fetchImpact = vi.mocked(fetchCancellationImpact);
-
 const ST_URL = `/api/v1/admin/showtimes/${SHOWTIME_ID}`;
 const showtime = makeSchedule({ status: 'published', phase: 'scheduled' }) as ShowtimeAdmin;
-
-const ZERO: CancellationImpact = {
-  showtimeId: SHOWTIME_ID,
-  paidOrders: 0,
-  pendingOrders: 0,
-  activeHolds: 0,
-  ticketsSold: 0,
-  seatsHeld: 0,
-  concessionItems: 0,
-  paidAmount: 0,
-};
-
-const BOOKED: CancellationImpact = {
-  showtimeId: SHOWTIME_ID,
-  paidOrders: 4,
-  pendingOrders: 2,
-  activeHolds: 1,
-  ticketsSold: 11,
-  seatsHeld: 3,
-  concessionItems: 6,
-  paidAmount: 1350000,
-};
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
 
 function renderDialog(onOpenChange = vi.fn()) {
   render(
@@ -74,23 +32,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('CancelShowtimeDialog impact preview', () => {
-  it('disables confirm while the impact is loading', async () => {
-    const gate = deferred<CancellationImpact>();
-    fetchImpact.mockReturnValue(gate.promise);
+describe('CancelShowtimeDialog', () => {
+  it('explains that screenings with sold or held seats cannot be cancelled', async () => {
     renderDialog();
     expect(
-      within(await screen.findByRole('dialog')).getByRole('status', {
-        name: 'Checking bookings',
-      }),
+      await screen.findByText(/Screenings with sold or held seats cannot be cancelled\./),
     ).toBeInTheDocument();
-    expect(confirm()).toBeDisabled();
-    gate.resolve(ZERO);
-    await waitFor(() => expect(confirm()).toBeEnabled());
+    expect(screen.queryByText(/refund/i)).not.toBeInTheDocument();
   });
 
-  it('zero impact: confirm sends the real cancel request', async () => {
-    fetchImpact.mockResolvedValue(ZERO);
+  it('sends the cancel request and closes on success', async () => {
     vi.stubGlobal(
       'fetch',
       stubFetch({
@@ -98,52 +49,50 @@ describe('CancelShowtimeDialog impact preview', () => {
           jsonResponse({ success: true, data: { ...showtime, status: 'cancelled' } }),
       }),
     );
-    renderDialog();
-    await waitFor(() => expect(confirm()).toBeEnabled());
+    const onOpenChange = renderDialog();
     fireEvent.click(confirm());
     await waitFor(() =>
       expect(calls.filter((c) => c.method === 'POST' && c.url === `${ST_URL}/cancel`)).toHaveLength(
         1,
       ),
     );
-  });
-
-  it('with bookings: shows counts, needs the checkbox, never calls cancel', async () => {
-    fetchImpact.mockResolvedValue(BOOKED);
-    vi.stubGlobal('fetch', stubFetch({}));
-    const onOpenChange = renderDialog();
-    await screen.findByText('Cancel a screening with bookings?');
-    expect(screen.getByText('4 paid orders')).toBeInTheDocument();
-    expect(screen.getByText('11 tickets sold')).toBeInTheDocument();
-    expect(screen.getByText('Sample data')).toBeInTheDocument();
-    expect(confirm()).toBeDisabled();
-
-    fireEvent.click(screen.getByLabelText('I have reviewed the affected bookings'));
-    await waitFor(() => expect(confirm()).toBeEnabled());
-    fireEvent.click(confirm());
-    await screen.findByText(/not available yet\. Nothing was changed/);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(calls.filter((c) => c.url.endsWith('/cancel'))).toHaveLength(0);
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it('Keep screening closes without a request', async () => {
-    fetchImpact.mockResolvedValue(BOOKED);
     vi.stubGlobal('fetch', stubFetch({}));
     const onOpenChange = renderDialog();
-    await screen.findByText('Cancel a screening with bookings?');
-    fireEvent.click(screen.getByRole('button', { name: 'Keep screening' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep screening' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(calls.filter((c) => c.url.endsWith('/cancel'))).toHaveLength(0);
   });
 
-  it('impact error: shows an alert, Try again refetches, confirm stays disabled', async () => {
-    fetchImpact.mockRejectedValueOnce(new Error('boom')).mockResolvedValue(BOOKED);
-    renderDialog();
-    await screen.findByText(/Could not load the affected bookings/);
-    expect(confirm()).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByText('Cancel a screening with bookings?');
-    expect(fetchImpact).toHaveBeenCalledTimes(2);
+  it.each([
+    ['SHOWTIME.HAS_BOOKINGS', 'This screening has sold or held seats and cannot be cancelled.'],
+    [
+      'SHOWTIME.ALREADY_STARTED',
+      'The screening has already started and can no longer be cancelled.',
+    ],
+    ['SHOWTIME.INVALID_STATUS', 'That action is not allowed while the screening has this status.'],
+  ])('on %s: keeps the dialog open and preserves the entered reason', async (code, message) => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        [`POST ${ST_URL}/cancel`]: () =>
+          jsonResponse({ success: false, code, message: 'server error' }, 409),
+      }),
+    );
+    const onOpenChange = renderDialog();
+
+    fireEvent.change(screen.getByLabelText('Note (optional)'), {
+      target: { value: 'Bulb burned out' },
+    });
+    fireEvent.click(confirm());
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('Bulb burned out');
+    expect(screen.getByRole('combobox', { name: 'Reason' })).toHaveTextContent('Projector failure');
   });
 });
