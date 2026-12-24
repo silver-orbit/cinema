@@ -1,8 +1,7 @@
+import { emailRateLimit } from '@/common/middlewares';
 import { AppException, createRateLimit, type RateLimitStore } from '@repo/backend';
 import type { Request } from 'express';
-import { createHash } from 'node:crypto';
 import type { ClientInfo } from '../model/auth.model';
-import { loginEmailSchema } from './auth.dto';
 
 export function clientInfo(req: Request): ClientInfo {
   return {
@@ -38,14 +37,6 @@ export const RATE_LIMIT = {
   PASSWORD_RESET_EMAIL: 'password-reset-email',
 } as const;
 
-/** The body is not validated yet. */
-export function emailKey(body: unknown): string {
-  const email = loginEmailSchema.safeParse((body as { email?: unknown } | undefined)?.email);
-  return createHash('sha256')
-    .update(email.success ? email.data : '')
-    .digest('hex');
-}
-
 type CounterName = (typeof RATE_LIMIT)[keyof typeof RATE_LIMIT];
 
 export function ipLimit(name: CounterName, limit: number, store?: RateLimitStore) {
@@ -53,11 +44,5 @@ export function ipLimit(name: CounterName, limit: number, store?: RateLimitStore
 }
 
 export function emailLimit(name: CounterName, limit: number, store?: RateLimitStore) {
-  return createRateLimit({
-    name,
-    limit,
-    windowMs: FIFTEEN_MINUTES,
-    key: (req) => emailKey(req.body),
-    store,
-  });
+  return emailRateLimit({ name, limit, windowMs: FIFTEEN_MINUTES, store });
 }

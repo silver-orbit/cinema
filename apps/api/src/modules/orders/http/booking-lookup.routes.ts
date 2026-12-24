@@ -1,9 +1,7 @@
 import { defineRoutes, route } from '@/common/http';
-import { noStore, requireAllowedOrigin } from '@/common/middlewares';
-import { clientIpKey, createRateLimit, type RateLimitStore } from '@repo/backend';
+import { emailRateLimit, noStore, requireAllowedOrigin } from '@/common/middlewares';
+import { createRateLimit, type RateLimitStore } from '@repo/backend';
 import { bookingLookupSchema, verifyBookingLookupSchema } from '@repo/contracts';
-import type { Request } from 'express';
-import { lookupSubject } from '../services/booking-lookup.service';
 import {
   bookingDetailResponseSchema,
   bookingHistoryQuerySchema,
@@ -19,14 +17,6 @@ import { orderParamsSchema } from './checkout.dto';
 
 const TEN_MINUTES = 10 * 60_000;
 
-/** Rate limits key on the SHA-256 of the normalized email, never the address. */
-function emailKey(req: Request) {
-  const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
-  return typeof email === 'string' && email.trim()
-    ? 'email:' + lookupSubject(email)
-    : clientIpKey(req);
-}
-
 export function bookingLookupRoutes(
   controller: BookingLookupController,
   origins: readonly string[],
@@ -35,13 +25,7 @@ export function bookingLookupRoutes(
   const writeMiddleware = [noStore, requireAllowedOrigin(origins)];
   const limits = (name: string, ip: number, email: number) => [
     createRateLimit({ name: `${name}-ip`, limit: ip, windowMs: TEN_MINUTES, store }),
-    createRateLimit({
-      name: `${name}-email`,
-      limit: email,
-      windowMs: TEN_MINUTES,
-      store,
-      key: emailKey,
-    }),
+    emailRateLimit({ name: `${name}-email`, limit: email, windowMs: TEN_MINUTES, store }),
   ];
   const readLimit = createRateLimit({
     name: 'orders-lookup-read',
