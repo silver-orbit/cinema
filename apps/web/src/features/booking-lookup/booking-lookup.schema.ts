@@ -1,4 +1,4 @@
-import { bookingLookupSchema, verifyBookingLookupSchema, type OrderStatus } from '@repo/contracts';
+import { bookingLookupSchema, verifyBookingLookupSchema } from '@repo/contracts';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
 
@@ -9,7 +9,6 @@ export const LOOKUP_SESSION_MINUTES = 10;
 export const LOOKUP_MAX_OTP_ATTEMPTS = 5;
 
 const BOOKING_CODE_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Removes spaces and hyphens and uppercases a manually entered booking code. */
 export function normalizeBookingCode(raw: string): string {
@@ -62,26 +61,13 @@ export function toBookingLookupPayload(values: LookupRequestFormValues) {
   );
 }
 
-export function isValidOrderId(orderId: string | undefined): orderId is string {
-  return typeof orderId === 'string' && UUID_PATTERN.test(orderId);
-}
-
 export function isLookupSessionExpiredError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
 
-export function isLookupOrderNotFoundError(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 404 || error.code === 'ORDER.NOT_FOUND');
-}
-
 export function isLookupOtpFieldError(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  return (
-    error.status === 422 ||
-    error.code === 'AUTH.OTP_INVALID' ||
-    error.code === 'AUTH.OTP_ATTEMPTS_EXCEEDED' ||
-    error.code.includes('OTP')
-  );
+  return error.status === 422 || error.code === 'AUTH.OTP_INVALID' || error.code.includes('OTP');
 }
 
 export function isRateLimitError(error: unknown): error is ApiError {
@@ -95,45 +81,9 @@ export function isRateLimitError(error: unknown): error is ApiError {
 
 export function getLookupOtpErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    if (error.code === 'AUTH.OTP_ATTEMPTS_EXCEEDED') {
-      return 'Too many incorrect attempts. Request a new verification code to continue.';
-    }
     if (error.status === 422 || error.code === 'AUTH.OTP_INVALID') {
       return 'The verification code is invalid or expired. Check your email or request a new code.';
     }
   }
   return fallback;
-}
-
-export function getOrderStatusBadge(status: OrderStatus): {
-  label: string;
-  className: string;
-} {
-  switch (status) {
-    case 'paid':
-      return {
-        label: 'Paid',
-        className: 'border-success/35 bg-success/15 text-success',
-      };
-    case 'pending_payment':
-      return {
-        label: 'Awaiting payment',
-        className: 'border-warning/35 bg-warning/15 text-warning',
-      };
-    case 'pending':
-      return {
-        label: 'Pending',
-        className: 'border-white/15 bg-surface-2 text-soft-foreground',
-      };
-    case 'expired':
-      return {
-        label: 'Expired',
-        className: 'border-white/15 bg-surface-2 text-muted-foreground',
-      };
-    case 'cancelled':
-      return {
-        label: 'Cancelled',
-        className: 'border-error/35 bg-destructive/15 text-error',
-      };
-  }
 }

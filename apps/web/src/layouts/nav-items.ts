@@ -10,7 +10,7 @@ export const navItems: NavItem[] = [
   { label: 'Coming Soon', to: '/movies?status=coming_soon' },
   { label: 'Showtimes', to: '/showtimes' },
   { label: 'Cinemas', to: '/cinemas' },
-  { label: 'My Tickets', to: '/tickets', badge: 'TICKET' },
+  { label: 'My Tickets', to: '/tickets' },
 ];
 
 /** Active only when both the pathname and the search string match exactly. */

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import QRCode from 'qrcode';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAccessToken } from '@/api/client';
 import { useSession } from '@/features/auth/session';
 import { BookingLookupDetailPage } from '@/features/booking-lookup/booking-lookup-detail-page';
 import { BookingLookupPage } from '@/features/booking-lookup/booking-lookup-page';
@@ -638,5 +639,99 @@ describe('Guest booking lookup flow (#232)', () => {
     renderLookupApp(`/tickets/${ORDER_ID_2}`);
     expect(await screen.findByRole('heading', { name: 'Booking not found' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /Entry QR code/i })).not.toBeInTheDocument();
+  });
+
+  /** Answers by path, so background session checks do not disturb the order of calls. */
+  function stubLookupApi(overrides: Record<string, () => Response> = {}) {
+    const calls: { path: string; headers: Headers }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init: RequestInit) => {
+        const path = url.replace('/api/v1', '').split('?')[0];
+        calls.push({ path, headers: init.headers as Headers });
+        const answer = overrides[path];
+        if (answer) return Promise.resolve(answer());
+        if (path === `/orders/lookup/results/${ORDER_ID_1}`)
+          return Promise.resolve(jsonResponse({ success: true, data: detail1 }));
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }),
+    );
+    return calls;
+  }
+
+  it('resends guest tickets with the lookup session even while a customer is signed in', async () => {
+    setAccessToken('customer-token');
+    try {
+      const path = `/orders/${ORDER_ID_1}/tickets/resend`;
+      const calls = stubLookupApi({
+        [path]: () => jsonResponse({ success: true, data: { requestId: ORDER_ID_2 } }, 202),
+      });
+      renderLookupApp(`/tickets/${ORDER_ID_1}`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Resend tickets' }));
+      expect(await screen.findByText(/Ticket resend request accepted/)).toBeInTheDocument();
+      const resend = calls.find((call) => call.path === path);
+      expect(resend?.headers.has('Authorization')).toBe(false);
+      expect(resend?.headers.has('Idempotency-Key')).toBe(true);
+    } finally {
+      setAccessToken(undefined);
+    }
+  });
+
+  it('hides tickets left on screen once the lookup ends, but survives a network error', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let answer: () => Response = () => jsonResponse({ success: true, data: detail1 });
+    stubLookupApi({ [`/orders/lookup/results/${ORDER_ID_1}`]: () => answer() });
+    renderLookupApp(`/tickets/${ORDER_ID_1}`);
+    expect(await screen.findByTestId('ticket-manual-code')).toBeInTheDocument();
+
+    answer = () => {
+      throw new TypeError('offline');
+    };
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(screen.getByTestId('ticket-manual-code')).toBeInTheDocument();
+
+    answer = () => jsonResponse({ success: false, code: 'UNAUTHORIZED', message: 'x' }, 401);
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(await screen.findByText('Verification session expired')).toBeInTheDocument();
+    expect(screen.queryByTestId('ticket-manual-code')).not.toBeInTheDocument();
+  });
+
+  it('forgets the expiry notice, so coming Back checks the session again', async () => {
+    stubLookupApi({
+      [`/orders/lookup/results/${ORDER_ID_1}`]: () =>
+        jsonResponse({ success: false, code: 'UNAUTHORIZED', message: 'x' }, 401),
+    });
+    const { router } = renderLookupApp(`/tickets/${ORDER_ID_1}`);
+    expect(await screen.findByText('Verification session expired')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/tickets');
+    expect(router.state.location.state).toBeNull();
+  });
+
+  it('ends the lookup on the server when starting over', async () => {
+    const calls = stubLookupApi();
+    renderLookupApp(`/tickets/${ORDER_ID_1}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change email / Start over' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Find your guest bookings' }),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.path === '/orders/lookup/logout')).toHaveLength(1);
+  });
+
+  it('counts down before another code can be requested after a 429', async () => {
+    stubLookupApi({
+      '/orders/lookup/results': () => jsonResponse({ success: false, code: 'UNAUTHORIZED' }, 401),
+      '/orders/lookup': () =>
+        jsonResponse({ success: false, code: 'AUTH.OTP_RESEND_TOO_SOON', message: 'Wait' }, 429, {
+          'Retry-After': '42',
+        }),
+    });
+    renderLookupApp();
+    fireEvent.change(await screen.findByLabelText(/Booking email/i), {
+      target: { value: 'guest@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+    expect(
+      await screen.findByRole('button', { name: /Send verification code \(42s\)/ }),
+    ).toBeDisabled();
   });
 });

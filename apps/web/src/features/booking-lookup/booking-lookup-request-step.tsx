@@ -25,8 +25,10 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useSession } from '@/features/auth/session';
+import { useCountdown } from '@/hooks/use-countdown';
 import { useRequestGuestBookingLookup } from './booking-lookup.api';
 import {
+  isRateLimitError,
   lookupRequestFormSchema,
   toBookingLookupPayload,
   type LookupRequestFormInput,
@@ -47,6 +49,7 @@ export function BookingLookupRequestStep({
   const { user, status } = useSession();
   const [formError, setFormError] = useState<string | null>(null);
   const requestMutation = useRequestGuestBookingLookup();
+  const { remaining, isRunning, start: startCountdown } = useCountdown();
 
   const form = useForm<LookupRequestFormInput, unknown, LookupRequestFormValues>({
     resolver: zodResolver(lookupRequestFormSchema),
@@ -73,6 +76,9 @@ export function BookingLookupRequestStep({
       }
       if (!appliedFieldError) {
         setFormError(getErrorMessage(error));
+        if (isRateLimitError(error) && error.retryAfterSeconds) {
+          startCountdown(error.retryAfterSeconds);
+        }
       }
     }
   };
@@ -107,7 +113,10 @@ export function BookingLookupRequestStep({
           <AlertDescription>
             This form only looks up guest bookings made without signing in. Bookings placed with
             your customer account are managed separately under{' '}
-            <Link to="/account" className="font-semibold text-primary underline underline-offset-4">
+            <Link
+              to="/account/orders"
+              className="font-semibold text-primary underline underline-offset-4"
+            >
               your account
             </Link>
             .
@@ -184,13 +193,17 @@ export function BookingLookupRequestStep({
           <Button
             type="submit"
             className="w-full tracking-[0.5px] uppercase"
-            disabled={requestMutation.isPending}
+            disabled={requestMutation.isPending || isRunning}
             aria-busy={requestMutation.isPending || undefined}
           >
             {requestMutation.isPending && (
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             )}
-            {requestMutation.isPending ? 'Sending verification code...' : 'Send verification code'}
+            {requestMutation.isPending
+              ? 'Sending verification code...'
+              : isRunning
+                ? `Send verification code (${remaining}s)`
+                : 'Send verification code'}
           </Button>
         </form>
       </Form>

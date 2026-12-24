@@ -1,6 +1,7 @@
 import type { BookingLookup, VerifyBookingLookup } from '@repo/contracts';
 import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
 import {
+  endBookingLookup,
   getGetLookedUpBookingQueryKey,
   getListLookedUpBookingsQueryKey,
   listLookedUpBookings,
@@ -17,8 +18,10 @@ import { LOOKUP_RESULTS_PAGE_SIZE } from './booking-lookup.schema';
 
 export type { BookingDetailResponse, BookingLookupSessionResponse, BookingSummaryPage };
 
+/** How soon a screen left open notices that the lookup ended, and hides bookings and QR codes. */
+const SESSION_CHECK_INTERVAL_MS = 30_000;
+
 export const bookingLookupKeys = {
-  all: ['/orders/lookup/results'] as const,
   list: (page: number, limit = LOOKUP_RESULTS_PAGE_SIZE) =>
     getListLookedUpBookingsQueryKey({ page, limit }),
   detail: (orderId: string) => getGetLookedUpBookingQueryKey(orderId),
@@ -31,6 +34,11 @@ export function clearBookingLookupCache(queryClient: QueryClient) {
       typeof path === 'string' &&
       (path === '/orders/lookup/results' || path.startsWith('/orders/lookup/results/')),
   });
+}
+
+/** Best effort: the lookup also ends by itself after 10 minutes. */
+export function endGuestBookingLookup() {
+  void endBookingLookup().catch(() => undefined);
 }
 
 export function useRequestGuestBookingLookup() {
@@ -74,7 +82,7 @@ export function useGuestBookingLookupResults(
     },
     enabled: options.enabled,
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchInterval: SESSION_CHECK_INTERVAL_MS,
     staleTime: 0,
     gcTime: 0,
   });
@@ -88,7 +96,7 @@ export function useGuestBookingLookupDetail(
     query: {
       enabled: options.enabled && Boolean(orderId),
       retry: false,
-      refetchOnWindowFocus: false,
+      refetchInterval: SESSION_CHECK_INTERVAL_MS,
       staleTime: 0,
       gcTime: 0,
     },

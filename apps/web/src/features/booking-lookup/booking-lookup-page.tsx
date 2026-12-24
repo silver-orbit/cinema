@@ -8,9 +8,14 @@ import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { parsePageParam } from '@/features/bookings';
 import { useCountdown } from '@/hooks/use-countdown';
 import { cn } from '@/lib/cn';
-import { clearBookingLookupCache, useGuestBookingLookupResults } from './booking-lookup.api';
+import {
+  clearBookingLookupCache,
+  endGuestBookingLookup,
+  useGuestBookingLookupResults,
+} from './booking-lookup.api';
 import { BookingLookupRequestStep } from './booking-lookup-request-step';
 import { BookingLookupResultsView } from './booking-lookup-results-view';
 import {
@@ -29,12 +34,6 @@ type LookupLocationState = {
 
 const SESSION_EXPIRED_MESSAGE =
   'Your 10-minute verification session has expired. Verify your email again to view your guest bookings.';
-
-function parsePageParam(raw: string | null): number {
-  if (!raw || !/^\d+$/.test(raw)) return 1;
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
 
 export function BookingLookupPage() {
   const queryClient = useQueryClient();
@@ -58,6 +57,13 @@ export function BookingLookupPage() {
     initialState?.sessionExpired ? SESSION_EXPIRED_MESSAGE : null,
   );
 
+  // The notice belongs to this visit only: coming Back or reloading must check the session again.
+  useEffect(() => {
+    if (location.state) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true });
+    }
+  }, [location, navigate]);
+
   const modeRef = useRef<LookupMode>(mode);
   const autoOpenPendingRef = useRef(false);
 
@@ -72,7 +78,8 @@ export function BookingLookupPage() {
   }, [queryClient]);
 
   const handleStartOver = useCallback(
-    (options?: { keepEmailOnly?: boolean; expired?: boolean }) => {
+    (options?: { keepEmailOnly?: boolean; expired?: boolean; sessionGone?: boolean }) => {
+      if (!options?.sessionGone) endGuestBookingLookup();
       resetCountdown();
       autoOpenPendingRef.current = false;
       setSessionExpiresAt(null);
@@ -107,7 +114,7 @@ export function BookingLookupPage() {
       },
       onUnauthorized: () => {
         const wasViewingResults = modeRef.current === 'results';
-        handleStartOver({ expired: wasViewingResults });
+        handleStartOver({ expired: wasViewingResults, sessionGone: true });
       },
     },
   );
@@ -121,10 +128,10 @@ export function BookingLookupPage() {
     const items = resultsQuery.data.data;
     if (items.length === 1) {
       navigate(`/tickets/${encodeURIComponent(items[0].orderId)}`, {
-        state: { fromPage: 1, sessionExpiresAt },
+        state: { fromPage: 1 },
       });
     }
-  }, [mode, resultsQuery.isSuccess, resultsQuery.data, page, navigate, sessionExpiresAt]);
+  }, [mode, resultsQuery.isSuccess, resultsQuery.data, page, navigate]);
 
   const handleCodeRequested = (payload: BookingLookup) => {
     // Always wipe any previously cached lookup orders/QR before starting a new verification.
@@ -223,7 +230,7 @@ export function BookingLookupPage() {
   }
 
   if (mode === 'results' && !isSessionExpired) {
-    const nonAuthError = resultsQuery.isError ? resultsQuery.error : null;
+    const nonAuthError = resultsQuery.isError && !resultsQuery.data ? resultsQuery.error : null;
 
     return (
       <Container className={cn(headerOffset, 'pb-12 lg:pb-16')}>

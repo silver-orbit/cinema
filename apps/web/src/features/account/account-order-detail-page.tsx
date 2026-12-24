@@ -15,19 +15,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
+import { BookingDetailHeader, isOrderNotFoundError } from '@/features/bookings';
 import { CheckoutBillCard } from '@/features/checkout/checkout-bill-card';
-import { buildCheckoutPath } from '@/features/checkout/checkout.navigation';
+import { buildCheckoutPath, isValidOrderId } from '@/features/checkout/checkout.navigation';
 import { ElectronicTicketsPanel, useResendOrderTickets } from '@/features/tickets';
-import { cn } from '@/lib/cn';
-import { formatCurrency, formatDateTime } from '@/lib/format';
 import { customerOrdersKeys, useCustomerOrder } from './customer-orders.api';
-import {
-  buildAccountOrdersPath,
-  canContinueCheckout,
-  getCustomerOrderStatusBadge,
-  isOrderNotFoundError,
-  isValidOrderId,
-} from './customer-orders.helpers';
+import { buildAccountOrdersPath, canContinueCheckout } from './customer-orders.helpers';
 
 type OrderDetailLocationState = {
   fromPage?: number;
@@ -171,40 +164,7 @@ export function AccountOrderDetailPage() {
         )
       ) : detail ? (
         <div className="space-y-6">
-          {/* Booking summary header */}
-          <header className="rounded-2xl border border-white/10 bg-surface p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={cn(
-                      'inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold',
-                      getCustomerOrderStatusBadge(detail.status).className,
-                    )}
-                  >
-                    {getCustomerOrderStatusBadge(detail.status).label}
-                  </span>
-                  <span className="rounded-md border border-white/10 bg-panel px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
-                    {detail.bookingCode}
-                  </span>
-                </div>
-                <h2 className="text-xl font-extrabold tracking-tight break-words text-foreground sm:text-2xl">
-                  {detail.screening.movieTitle}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Placed {formatDateTime(detail.createdAt)}
-                  {detail.paidAt ? ` · Paid ${formatDateTime(detail.paidAt)}` : ''}
-                </p>
-              </div>
-
-              <div className="text-left sm:text-right">
-                <p className="text-xs text-muted-foreground">Total ({detail.currency})</p>
-                <p className="text-2xl font-extrabold text-primary tabular-nums">
-                  {formatCurrency(detail.totalAmount)}
-                </p>
-              </div>
-            </div>
-          </header>
+          <BookingDetailHeader booking={detail} heading="h2" />
 
           {/* Checkout continuation for still-active pending / pending_payment orders */}
           {showCheckoutContinuation && (

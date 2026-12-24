@@ -39,12 +39,17 @@ export const bookingLookupSessionResponseSchema = successResponseSchema(
 );
 export type BookingLookupSessionResponse = z.infer<typeof bookingLookupSessionResponseSchema>;
 
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+  path: API_PREFIX + '/orders',
+} as const;
+
 export function setBookingLookupCookie(res: Response, token: string, ttlSeconds: number) {
-  res.cookie(BOOKING_LOOKUP_COOKIE, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'strict',
-    path: API_PREFIX + '/orders',
-    maxAge: ttlSeconds * 1000,
-  });
+  res.cookie(BOOKING_LOOKUP_COOKIE, token, { ...cookieOptions, maxAge: ttlSeconds * 1000 });
+}
+
+export function clearBookingLookupCookie(res: Response) {
+  res.clearCookie(BOOKING_LOOKUP_COOKIE, cookieOptions);
 }

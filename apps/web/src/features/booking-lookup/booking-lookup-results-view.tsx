@@ -1,25 +1,21 @@
 import type { BookingSummary } from '@repo/contracts';
 import {
-  CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ClockIcon,
   Loader2Icon,
-  MapPinIcon,
   OctagonXIcon,
   RotateCwIcon,
   ShieldCheckIcon,
   TicketIcon,
 } from 'lucide-react';
-import { Link } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import type { PaginationMeta } from '@/api/generated/model';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/cn';
-import { formatCurrency, formatDate, formatDateTime, formatTime } from '@/lib/format';
-import { getOrderStatusBadge, LOOKUP_SESSION_MINUTES } from './booking-lookup.schema';
+import { formatTime } from '@/lib/format';
+import { BookingSummaryCard } from '@/features/bookings';
+import { LOOKUP_SESSION_MINUTES } from './booking-lookup.schema';
 
 type BookingLookupResultsViewProps = {
   bookings: BookingSummary[];
@@ -58,97 +54,6 @@ function ResultsSkeleton() {
         </div>
       ))}
     </div>
-  );
-}
-
-function BookingSummaryCard({
-  booking,
-  fromPage,
-  sessionExpiresAt,
-}: {
-  booking: BookingSummary;
-  fromPage: number;
-  sessionExpiresAt: string | null;
-}) {
-  const statusBadge = getOrderStatusBadge(booking.status);
-
-  return (
-    <article className="rounded-2xl border border-white/10 bg-surface transition-colors hover:border-primary/40">
-      <Link
-        to={`/tickets/${encodeURIComponent(booking.orderId)}`}
-        state={{ fromPage, sessionExpiresAt }}
-        className="group block p-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:p-6"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h2 className="text-lg font-extrabold tracking-tight break-words text-foreground transition-colors group-hover:text-primary sm:text-xl">
-              {booking.screening.movieTitle}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Booking code:{' '}
-              <span className="font-mono font-semibold text-foreground">{booking.bookingCode}</span>
-              {' · '}Placed {formatDateTime(booking.createdAt)}
-            </p>
-          </div>
-
-          <span
-            className={cn(
-              'inline-flex shrink-0 items-center rounded-md border px-2.5 py-1 text-xs font-semibold',
-              statusBadge.className,
-            )}
-          >
-            {statusBadge.label}
-          </span>
-        </div>
-
-        <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-          <div className="flex items-start gap-2">
-            <MapPinIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Cinema &amp; room</dt>
-              <dd className="font-semibold break-words text-foreground">
-                {booking.screening.cinemaName} · {booking.screening.roomName}
-              </dd>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2">
-            <CalendarDaysIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Showtime</dt>
-              <dd className="flex flex-wrap items-center gap-x-2 font-semibold text-foreground">
-                <span>{formatDate(booking.screening.startAt)}</span>
-                <span className="inline-flex items-center gap-1 text-primary tabular-nums">
-                  <ClockIcon className="size-3.5" aria-hidden="true" />
-                  {formatTime(booking.screening.startAt)}
-                </span>
-              </dd>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2 sm:justify-end">
-            <div className="sm:text-right">
-              <dt className="text-xs text-muted-foreground">Total ({booking.currency})</dt>
-              <dd className="text-base font-extrabold text-primary tabular-nums">
-                {formatCurrency(booking.totalAmount)}
-              </dd>
-            </div>
-          </div>
-        </dl>
-
-        <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3.5 text-xs font-semibold text-primary">
-          <span>
-            {booking.status === 'paid'
-              ? 'View booking & electronic tickets'
-              : 'View booking details'}
-          </span>
-          <ChevronRightIcon
-            className="size-4 transition-transform group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        </div>
-      </Link>
-    </article>
   );
 }
 
@@ -287,8 +192,8 @@ export function BookingLookupResultsView({
               <BookingSummaryCard
                 key={booking.orderId}
                 booking={booking}
+                to={`/tickets/${encodeURIComponent(booking.orderId)}`}
                 fromPage={page}
-                sessionExpiresAt={sessionExpiresAt}
               />
             ))}
           </div>

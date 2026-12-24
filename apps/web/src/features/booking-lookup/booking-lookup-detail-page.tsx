@@ -7,21 +7,20 @@ import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { BookingDetailHeader, isOrderNotFoundError } from '@/features/bookings';
 import { CheckoutBillCard } from '@/features/checkout/checkout-bill-card';
+import { isValidOrderId } from '@/features/checkout/checkout.navigation';
 import { ElectronicTicketsPanel, useResendOrderTickets } from '@/features/tickets';
 import { cn } from '@/lib/cn';
-import { formatCurrency, formatDateTime } from '@/lib/format';
-import { clearBookingLookupCache, useGuestBookingLookupDetail } from './booking-lookup.api';
 import {
-  getOrderStatusBadge,
-  isLookupOrderNotFoundError,
-  isLookupSessionExpiredError,
-  isValidOrderId,
-} from './booking-lookup.schema';
+  clearBookingLookupCache,
+  endGuestBookingLookup,
+  useGuestBookingLookupDetail,
+} from './booking-lookup.api';
+import { isLookupSessionExpiredError } from './booking-lookup.schema';
 
 type DetailLocationState = {
   fromPage?: number;
-  sessionExpiresAt?: string | null;
 } | null;
 
 function DetailSkeleton() {
@@ -54,7 +53,7 @@ export function BookingLookupDetailPage() {
   const detailQuery = useGuestBookingLookupDetail(validId ? orderId : undefined, {
     enabled: validId,
   });
-  const resendMutation = useResendOrderTickets();
+  const resendMutation = useResendOrderTickets({ asGuest: true });
 
   const clearLookupCache = useCallback(() => {
     clearBookingLookupCache(queryClient);
@@ -66,6 +65,7 @@ export function BookingLookupDetailPage() {
   }, [clearLookupCache, navigate]);
 
   const handleStartOver = useCallback(() => {
+    endGuestBookingLookup();
     clearLookupCache();
     navigate('/tickets', { replace: true, state: { startOver: true } });
   }, [clearLookupCache, navigate]);
@@ -123,8 +123,8 @@ export function BookingLookupDetailPage() {
 
         {detailQuery.isPending ? (
           <DetailSkeleton />
-        ) : detailQuery.isError ? (
-          isLookupOrderNotFoundError(detailQuery.error) ? (
+        ) : detailQuery.isError && !detail ? (
+          isOrderNotFoundError(detailQuery.error) ? (
             <section
               aria-label="Booking not found"
               className="flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-surface px-6 py-12 text-center"
@@ -184,40 +184,7 @@ export function BookingLookupDetailPage() {
           )
         ) : detail ? (
           <div className="space-y-6">
-            {/* Booking summary header */}
-            <header className="rounded-2xl border border-white/10 bg-surface p-5 sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold',
-                        getOrderStatusBadge(detail.status).className,
-                      )}
-                    >
-                      {getOrderStatusBadge(detail.status).label}
-                    </span>
-                    <span className="rounded-md border border-white/10 bg-panel px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
-                      {detail.bookingCode}
-                    </span>
-                  </div>
-                  <h1 className="text-2xl font-extrabold tracking-tight break-words text-foreground sm:text-3xl">
-                    {detail.screening.movieTitle}
-                  </h1>
-                  <p className="text-xs text-muted-foreground">
-                    Placed {formatDateTime(detail.createdAt)}
-                    {detail.paidAt ? ` · Paid ${formatDateTime(detail.paidAt)}` : ''}
-                  </p>
-                </div>
-
-                <div className="text-left sm:text-right">
-                  <p className="text-xs text-muted-foreground">Total ({detail.currency})</p>
-                  <p className="text-2xl font-extrabold text-primary tabular-nums">
-                    {formatCurrency(detail.totalAmount)}
-                  </p>
-                </div>
-              </div>
-            </header>
+            <BookingDetailHeader booking={detail} heading="h1" />
 
             {/* Shared electronic ticket viewer & resend control (#233 / #254) */}
             <ElectronicTicketsPanel

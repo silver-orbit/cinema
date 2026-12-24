@@ -11,11 +11,7 @@ export {
   getTicketStatusMeta,
 } from './ticket-format';
 export {
-  getOrderTickets,
-  orderTicketsKeys,
   resendOrderTickets,
-  useOrderTickets,
   useResendOrderTickets,
-  type OrderTicketsResponse,
   type TicketEmailReceiptResponse,
 } from './tickets.api';

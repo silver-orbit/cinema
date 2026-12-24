@@ -65,8 +65,14 @@ function isNoRetryPath(path: string): boolean {
   );
 }
 
+/** `anonymous` leaves the signed-in account out, for guest actions that rely on their own cookie. */
+export type ApiRequestInit = RequestInit & { anonymous?: boolean };
+
 /** Fetch wrapper used by the generated client (orval mutator). Returns the parsed body. */
-export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(
+  url: string,
+  { anonymous = false, ...options }: ApiRequestInit = {},
+): Promise<T> {
   const send = async (token: string | undefined): Promise<T> => {
     const headers = new Headers(options.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -95,7 +101,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     return body as T;
   };
 
-  const sentToken = accessToken;
+  const sentToken = anonymous ? undefined : accessToken;
   const onUnauthorized = sentToken !== undefined ? unauthorizedHandler?.() : undefined;
   try {
     return await send(sentToken);

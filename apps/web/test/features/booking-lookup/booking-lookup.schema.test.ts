@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isValidOrderId,
   lookupRequestFormSchema,
   lookupVerifyFormSchema,
   normalizeBookingCode,
@@ -56,11 +55,5 @@ describe('booking-lookup.schema', () => {
     expect(lookupVerifyFormSchema.safeParse({ code: '123456' }).success).toBe(true);
     expect(lookupVerifyFormSchema.safeParse({ code: '12345' }).success).toBe(false);
     expect(lookupVerifyFormSchema.safeParse({ code: '12345a' }).success).toBe(false);
-  });
-
-  it('validates order UUIDs', () => {
-    expect(isValidOrderId('e9a25399-ca49-4b36-aebd-74aebcb21181')).toBe(true);
-    expect(isValidOrderId('not-a-uuid')).toBe(false);
-    expect(isValidOrderId(undefined)).toBe(false);
   });
 });

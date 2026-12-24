@@ -72,6 +72,21 @@ export function bookingLookupRoutes(
       handler: ({ body, res }) => controller.verify(body, res),
     }),
     route({
+      method: 'post',
+      path: '/logout',
+      operationId: 'endBookingLookup',
+      summary: 'End the guest lookup before its 10 minutes are over',
+      description:
+        'Requires an allowed Origin. Revokes the booking_lookup grant and clears its cookie, for shared computers. Always 204, even without a live lookup.',
+      access: 'public',
+      before: writeMiddleware,
+      status: 204,
+      errors: [403],
+      rateLimit: [readLimit],
+      request: { cookies: bookingLookupCookiesSchema },
+      handler: ({ cookies, res }) => controller.end(cookies, res),
+    }),
+    route({
       method: 'get',
       path: '/results',
       operationId: 'listLookedUpBookings',
