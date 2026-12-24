@@ -151,7 +151,7 @@ Với đơn online mới, `paymentExpiresAt` là hạn mở checkout. Trong hai 
 
 ### Hủy vé và hoàn tiền
 
-[Schema hoàn tiền](src/refunds.ts) dùng cho luồng hủy vé và hoàn tiền.
+[Schema hoàn tiền](src/refunds.ts) dùng cho [luồng hủy vé và hoàn tiền](../../docs/feature/cancellation-refund.md).
 
 - `BANKS` là danh sách ngân hàng nhận chuyển khoản, mỗi dòng có `bin` và `name`. Dùng cho ô chọn ngân hàng trên Web. Danh sách có cả ví MoMo, khi đó số tài khoản là số điện thoại của ví.
 - `bankAccountSchema` bỏ khoảng trắng trong số tài khoản, đổi số và tên sang chữ hoa. `requestRefundSchema` gồm `version` và `account`, không nhận số tiền.

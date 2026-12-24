@@ -4,7 +4,7 @@
 
 | Dịch vụ | Module |
 | --- | --- |
-| `api` | `auth`, `users`, `cinemas` (rạp, phòng, sơ đồ và loại ghế), `movies` (phim, thể loại và phiên bản), `showtimes`, `pricing` (bảng giá), `concessions`, `orders` (đơn và giữ ghế), `tickets` (vé), `checkin`, `reports` |
+| `api` | `auth`, `users`, `cinemas` (rạp, phòng, sơ đồ và loại ghế), `movies` (phim, thể loại và phiên bản), `showtimes`, `pricing` (bảng giá), `concessions`, `orders` (đơn và giữ ghế), `tickets` (vé và soát vé), `refunds` (hoàn tiền), `delivery` (hàng đợi email), `reports` |
 | `payment` | `payments`, `providers` (payOS và bản giả lập) |
 | `notification` | `outbox`, `emails` (mẫu email, vé điện tử có QR) |
 
@@ -17,6 +17,9 @@ Bảng trên mô tả phạm vi dự án, gồm cả module dự kiến. Xem [ra
 - [Thanh toán PayOS](payment.md) và [gửi email](notification.md)
 - [Đơn hàng, giữ ghế và thanh toán](orders.md)
 - [Contract nhận tiền, phát vé và tra cứu](ticket-delivery.md)
+- [Hủy vé và hoàn tiền](cancellation-refund.md)
+- [Vận hành tại rạp](cinema-operations.md): soát vé, quầy, khán giả, quản lý đơn
+- [Báo cáo](reports.md)
 - [Rạp, phòng, sơ đồ ghế và sản phẩm](cinemas.md)
 
 ## Trạng thái dự kiến

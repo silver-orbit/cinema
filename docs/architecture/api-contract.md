@@ -21,12 +21,11 @@ Các path trong bảng tính từ `/api/v1`. Ví dụ, Web gọi `GET /api/v1/ad
 | `/catalog` | Tra cứu công khai | `GET /catalog/movies` |
 | `/me` | Dữ liệu của tài khoản đang đăng nhập | `GET /me/sessions` |
 | `/orders` | Đặt vé cho guest và customer | `POST /orders/:id/payment` |
-| `/staff` | Dành cho nghiệp vụ tại rạp khi có API soát vé và giao đơn | Chưa có endpoint |
-| `/admin` | Quản trị và đọc dữ liệu vận hành theo quyền | `GET /admin/showtimes/:id/prices` |
+| `/admin` | Quản trị và vận hành rạp theo quyền, gồm soát vé, quầy và hoàn tiền | `GET /admin/showtimes/:id/prices` |
 | `/internal` | Giao tiếp giữa các dịch vụ | Core gọi Payment qua `POST /internal/payments` và Notification qua `POST /internal/emails` |
 | `/mock` | Giả lập thanh toán ở development và test | `GET /mock/payments/:id` |
 
-Mỗi endpoint vẫn kiểm tra quyền và phạm vi dữ liệu riêng. Staff và manager đọc lịch của rạp được gán qua `/admin/showtimes`. Manager còn có quyền quản lý suất. Các dịch vụ xác thực bên gọi ngay cả khi URL có `/internal`. Web chỉ gọi Core cho nghiệp vụ và mở link thanh toán do Core trả về.
+Không dùng prefix `/staff` cho API. Trang web `/staff` gọi các API `/admin` mà vai trò được phép. Mỗi endpoint vẫn kiểm tra quyền và phạm vi dữ liệu riêng. Staff và manager đọc lịch của rạp được gán qua `/admin/showtimes`. Manager còn có quyền quản lý suất. Các dịch vụ xác thực bên gọi ngay cả khi URL có `/internal`. Web chỉ gọi Core cho nghiệp vụ và mở link thanh toán do Core trả về.
 
 Webhook của nhà cung cấp dùng `/webhooks` tại root của dịch vụ nhận. Ví dụ, URL dự kiến của PayOS là `POST /webhooks/payos` trên Payment, ngoài `/api/v1`. Payment sẽ gửi callback tới `POST /api/v1/internal/payment-events` của Core. Theo chiều ngược lại, Core sẽ đọc lịch sử qua `GET /api/v1/internal/payments` và `GET /api/v1/internal/payment-events` của Payment. Chỉ công bố trong OpenAPI khi đã có handler.
 
@@ -142,7 +141,7 @@ Với origin được phép, CORS công bố `x-request-id` trong `Access-Contro
 
 | Luồng | Xác thực |
 | --- | --- |
-| `api → payment` | Token Ed25519, `aud=payment`, `payments:create` cho link, dự kiến `payments:read` cho lịch sử |
+| `api → payment` | Token Ed25519, `aud=payment`, `payments:create` cho link, `payments:read` cho lịch sử, `payments:cancel` để hủy link, `reconciliations:close` để đóng hồ sơ |
 | `payment → api` | [Callback dự kiến](../feature/ticket-delivery.md) dùng API key và HMAC-SHA256. Từ chối nếu lệch quá 5 phút. Sự kiện trùng cùng nội dung trả lại ACK đã lưu |
 | `api → notification` | `Authorization: Bearer <token Ed25519>` có `aud=notification`, `scope`, hạn 60 giây |
 

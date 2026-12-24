@@ -68,6 +68,84 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 - Ví dụ đơn 230.000đ chỉ nhận 200.000đ. Hồ sơ pending có expected_amount 230000 và received_amount 200000. Nếu chưa tìm được payment thì giữ expected_amount null. Gọi lại cùng event_id trả ID hồ sơ cũ, kể cả sau khi đóng.
 - #214 cung cấp bảng, hàm mở hồ sơ và schema nội bộ. Webhook và worker callback dùng chung hàm này. Nếu bổ sung được bằng chứng từ tra cứu, hồ sơ cũ vẫn giữ nguyên cho người phụ trách đối chiếu với kết quả callback trước khi kết luận. Quyền admin, thao tác đóng hồ sơ và hoàn tiền thuộc Sprint 4. Đóng hồ sơ không tự chuyển paid hay tạo giao dịch hoàn.
 
+### Admin xem và đóng hồ sơ
+
+Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền.
+
+#### Giao dịch và đối soát · `payments:reconcile`
+
+**`GET /admin/orders/{id}/payments`** · các lần thanh toán, mới nhất trước
+
+```json
+[{ "paymentId": "5d7e0b1a-1f55-4b1c-9f58-4f0a5e9f1b22", "orderId": "2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21", "amount": 230000, "status": "succeeded", "provider": "payos", "providerRefSuffix": "a1b2c3", "createdAt": "2026-12-24T02:52:00.000Z", "expiresAt": "2026-12-24T02:57:00.000Z" }]
+```
+
+Dùng lại `paymentAttemptSchema`. 503 khi Payment không trả lời.
+
+**`GET /admin/reconciliations`** · query `status` (mặc định `pending`), `orderId`, `page`, `limit`. Mới nhất trước.
+
+```json
+[{ "reconciliationId": "3e1b7d40-9c0f-4b9e-8a55-7f0e2d4c6b10", "status": "pending", "reason": "partial_amount", "expectedAmount": 230000, "receivedAmount": 200000, "orderId": "2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21", "bookingCode": "K7M2P9XQ4T", "cinemaName": "Cinema Q1", "createdAt": "2026-12-24T02:58:00.000Z" }]
+```
+
+Core lấy trang từ Payment rồi ghép `bookingCode`, `cinemaName` theo lô. Khoản chưa khớp đơn thì `orderId`, `bookingCode`, `cinemaName` là `null`.
+
+**`GET /admin/reconciliations/{id}`** · các trường trên, thêm:
+
+```json
+{ "occurredAt": "2026-12-24T02:57:30.000Z", "providerRefSuffix": "a1b2c3", "customerName": "Nguyen Van An", "customerEmail": "an@example.com", "resolution": null, "note": null, "resolvedBy": null, "resolvedAt": null }
+```
+
+Trả email đầy đủ vì admin phải liên hệ khách. Không trả chữ ký hay payload gốc.
+
+**`POST /admin/reconciliations/{id}/close`**
+
+```json
+{ "status": "resolved", "resolution": "refunded", "note": "Customer called, transferred 200,000 VND back, ref FT26358999" }
+```
+
+- `status`: `resolved` (đã xử lý) hoặc `dismissed` (không phải lỗi).
+- `resolution`: `refunded`, `customer_contacted`, `no_action`.
+- `note`: 1 đến 1000 ký tự, bắt buộc.
+
+**200** trả như API chi tiết. 404 `RECONCILIATION.NOT_FOUND`, 409 `RECONCILIATION.ALREADY_CLOSED`. Đóng hồ sơ không tự đổi đơn, không tự hoàn tiền. Người xử lý lấy từ phiên đăng nhập. Core ghi audit sau khi Payment xác nhận.
+
+**Ca test:** hai admin cùng đóng; khoản không có đơn vẫn mở được; Payment lỗi thì không ghi audit; response không chứa payload.
+
+#### Hồ sơ đối soát
+
+| API | Scope | Ghi chú |
+| --- | --- | --- |
+| `GET /internal/reconciliations` | `payments:read` | Query `status`, `orderId`, `page`, `limit` |
+| `GET /internal/reconciliations/{id}` | `payments:read` | Không có thông tin khách, Core tự ghép |
+| `POST /internal/reconciliations/{id}/close` | `reconciliations:close` | Body như `POST /admin/reconciliations/{id}/close`, thêm `resolvedBy` là ID admin |
+
+## Hủy link thanh toán
+
+Chưa có, thuộc #270. Core gọi trước khi [hủy đơn đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán).
+
+### `POST /internal/payments/cancel` · scope `payments:cancel`
+
+```json
+{ "orderId": "2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21" }
+```
+
+**200**:
+
+```json
+{ "outcome": "cancelled" }
+```
+
+| `outcome` | Nghĩa |
+| --- | --- |
+| `cancelled` | Link đã hủy và xác nhận nhận 0 đồng, hoặc chưa từng có link |
+| `paid` | Đã nhận tiền |
+| `unknown` | Cổng lỗi, timeout, hoặc có dấu hiệu tiền chưa rõ |
+
+Khóa theo đơn. Gọi payOS hủy link rồi tra lại trước khi trả lời. Gọi lặp cho cùng kết quả. Lần thanh toán đã hủy lưu `expired`. Mock làm theo cùng quy tắc.
+
+Một lần hủy gọi payOS ít nhất hai lượt, mỗi lượt tối đa 5 giây, nên Core đặt timeout riêng cho lời gọi này là 15 giây thay vì 5 giây mặc định. Core timeout thì xử lý như `unknown`.
+
 ## Thử tích hợp
 
 Với `PAYMENT_PROVIDER=mock`, tạo đơn qua Core hoặc tạo giao dịch riêng bằng Postman. Token nội bộ có hạn 60 giây. Từ thư mục gốc, dùng khóa **local** của API để tạo token trong biến môi trường của shell. Khi chạy bằng Compose, dùng khóa tương ứng trong `docker/.env` thay cho `apps/api/.env` và đọc biến `API_SERVICE_PRIVATE_KEY`.

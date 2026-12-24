@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Retail banks by NAPAS BIN, and MoMo, which banks can transfer to by the wallet's phone number. */
+/** Retail banks by NAPAS BIN, plus MoMo: banks send money to a wallet by its phone number. */
 export const BANKS = [
   { bin: '970436', name: 'Vietcombank' },
   { bin: '970415', name: 'VietinBank' },
