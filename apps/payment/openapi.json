@@ -554,6 +554,13 @@
                             ],
                             "maxLength": 6
                           },
+                          "transferNote": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -570,6 +577,7 @@
                           "status",
                           "provider",
                           "providerRefSuffix",
+                          "transferNote",
                           "createdAt",
                           "expiresAt"
                         ],
@@ -1140,13 +1148,20 @@
                         "expiresAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "transferNote": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "amount",
                         "status",
-                        "expiresAt"
+                        "expiresAt",
+                        "transferNote"
                       ]
                     },
                     "message": {
@@ -1343,13 +1358,20 @@
                         "expiresAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "transferNote": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "amount",
                         "status",
-                        "expiresAt"
+                        "expiresAt",
+                        "transferNote"
                       ]
                     },
                     "message": {

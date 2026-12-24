@@ -2,6 +2,14 @@ import { z } from 'zod';
 import { MAX_PAYMENT_AMOUNT_VND, PAYMENT_STATUSES } from './payments';
 
 export const PAYMENT_EVENT_OUTCOMES = ['applied', 'ignored', 'review', 'refund_pending'] as const;
+/** Why Core returns a whole receipt instead of applying it. The refund mail explains each one. */
+export const LATE_PAYMENT_REASONS = [
+  'order_expired',
+  'order_cancelled',
+  'seats_released',
+  'additional_payment',
+] as const;
+export type LatePaymentReason = (typeof LATE_PAYMENT_REASONS)[number];
 export const RECONCILIATION_STATUSES = [
   'verified',
   'missing_data',
@@ -50,6 +58,8 @@ export const paymentAttemptSchema = z.strictObject({
   status: z.enum(PAYMENT_STATUSES),
   provider: z.string().min(1),
   providerRefSuffix: z.string().max(6).nullable(),
+  // What the bank printed on the receipt. Staff check it to know that a caller is the payer.
+  transferNote: z.string().min(1).nullable(),
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
 });
