@@ -32,6 +32,16 @@ export class PaymentEventsRepository {
     );
   }
 
+  /** Whether this payment already paid for the order or is already being returned. */
+  async settledPayment(event: PaymentEvent) {
+    return Boolean(
+      await this.trx('payment_events')
+        .where({ payment_id: event.paymentId })
+        .whereIn('outcome', ['applied', 'refund_pending'])
+        .first('event_id'),
+    );
+  }
+
   async record(
     event: PaymentEvent,
     fingerprint: string,

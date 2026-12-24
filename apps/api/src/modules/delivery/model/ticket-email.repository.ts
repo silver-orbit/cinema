@@ -5,14 +5,15 @@ import type {
   TicketEmailRequest,
   TicketEmailRequestKind,
 } from '@/modules/orders';
+import type { RefundMail, RefundMailQueue } from '@/modules/refunds';
 
 export type EmailClaim = { id: string; orderId: string; key: string; attempts: number };
 
 /** The ticket worker sends only these; any other kind in the table needs its own template. */
 const TICKET_KINDS: TicketEmailRequestKind[] = ['initial', 'resend'];
 
-/** Initial and resend ticket emails, sent by the same worker with the key saved here. */
-export class TicketEmailRepository implements OrderTicketDelivery {
+/** Ticket emails, sent by one worker with the key saved here, and refund mail waiting for its own. */
+export class TicketEmailRepository implements OrderTicketDelivery, RefundMailQueue {
   constructor(private readonly db: Db) {}
   async enqueueInitial(trx: Knex.Transaction, orderId: string) {
     await trx('ticket_email_requests')
@@ -20,6 +21,17 @@ export class TicketEmailRepository implements OrderTicketDelivery {
       .onConflict(trx.raw("(order_id) WHERE kind='initial'"))
       .ignore();
   }
+
+  async enqueueRefund(trx: Knex.Transaction, { orderId, refundId, kind, data }: RefundMail) {
+    await trx('ticket_email_requests').insert({
+      order_id: orderId,
+      refund_id: refundId,
+      kind,
+      data,
+      idempotency_key: trx.raw('gen_random_uuid()'),
+    });
+  }
+
   findRequest(trx: Knex.Transaction, key: string) {
     return trx('ticket_email_requests')
       .where({ idempotency_key: key })
