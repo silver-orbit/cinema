@@ -209,6 +209,17 @@ FK từ user và audit tới rạp đều dùng RESTRICT. Index `users(cinema_id
 | `manager`, `staff` | Rạp được gán cho tài khoản và ghi trong claim `cid` |
 | `customer` | Dữ liệu của chính mình. Service kiểm chủ sở hữu |
 
+| Quyền | Staff | Manager | Admin |
+| --- | --- | --- | --- |
+| `tickets:check-in` | Có | Có | Có |
+| `counter:serve` | Có | Có | Có |
+| `refunds:process` | Có | Có | Có |
+| `orders:read` | | Có | Có |
+| `reports:read` | | Có | Có |
+| `payments:reconcile` | | | Có |
+
+Bảng trên chỉ gồm quyền vận hành thêm từ #267.
+
 - `authenticate` kiểm JWT và gắn `req.auth = { userId, sessionId, role, cinemaId? }`. `authorize` trả 403 nếu vai trò thiếu quyền. Đọc danh sách và chi tiết người dùng cần `users:read`. Các thao tác quản trị dùng `users:create`, `users:update` (gồm đặt lại mật khẩu), `users:update-role`, `users:update-cinema`, `users:ban` (gồm gỡ ban) và `audit-logs:read` cho nhật ký.
 - Với tài nguyên theo rạp, service dùng `scopeToCinema(auth)` để lọc danh sách (`undefined` là mọi rạp). Khi đọc một tài nguyên, nếu `inCinemaScope(auth, cinemaId)` trả `false` thì trả lỗi 404 của tài nguyên đó để không lộ dữ liệu rạp khác.
 - Web dùng `can(session.role, permission)` để ẩn menu, nút và chặn route. API luôn kiểm quyền. Khi đổi vai trò hoặc rạp của nhân viên, thu hồi mọi phiên vì token mang vai trò và rạp.
@@ -218,7 +229,7 @@ FK từ user và audit tới rạp đều dùng RESTRICT. Index `users(cinema_id
 
 `checkAccess` thực hiện hai truy vấn song song trên mỗi request có permission, một cho phiên và một cho tài khoản cùng rạp. Nếu số liệu thực tế cho thấy đây là điểm nghẽn, cân nhắc tối ưu truy vấn và kiểm thử lại khả năng từ chối ngay sau khi thu hồi phiên hoặc đổi rạp.
 
-- Staff và manager đọc dữ liệu vận hành theo [danh sách quyền dùng chung](../../packages/contracts/src/auth/permissions.ts). Manager có thêm `showtimes:manage`. Admin quản lý danh mục, bảng giá và phân công nhân viên. Route catalog công khai dùng `public` để mọi người xem được tất cả rạp đang hoạt động.
+- Staff và manager đọc dữ liệu vận hành theo [danh sách quyền dùng chung](../../packages/contracts/src/auth/permissions.ts). Staff và manager cùng soát vé, phục vụ quầy và hoàn tiền. Manager có thêm `showtimes:manage`, `orders:read`, `reports:read`. Admin quản lý danh mục, bảng giá và phân công nhân viên. Route catalog công khai dùng `public` để mọi người xem được tất cả rạp đang hoạt động.
 - Sau khi kiểm quyền, middleware đối chiếu phiên còn hạn, user active, role và rạp hiện hành. Nếu sai, trả 401. Token cũ của staff/manager thiếu `cid` cũng trả 401. Client có thể thử refresh một lần để nhận token mới. Phiên bị thu hồi phải đăng nhập lại.
 - Lọc danh sách theo rạp trước phân trang và đếm. Không để `cinemaId` do client gửi ghi đè phạm vi. Với chi tiết và thao tác ghi, kiểm tra rạp từ tài nguyên trong DB, trả cùng lỗi 404 cho ngoài phạm vi và không tồn tại. Xem [test route vận hành](../../apps/api/test/modules/users/http/admin-users.routes.cinema.int.test.ts).
 - Khi tạo nhân viên hoặc chuyển từ admin/customer sang staff/manager, gửi `cinemaId`. Khi đổi giữa hai vai trò rạp, bỏ qua trường này để giữ rạp hiện tại. Chuyển ra khỏi nhóm này tự xóa rạp. Chỉ đổi rạp dùng `PUT /admin/users/:id/cinema`. Có thể phân công trước khi rạp hoạt động, trừ rạp đã đóng.

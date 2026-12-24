@@ -342,5 +342,8 @@ Trong thư mục package: `npm run lint`, `npm run typecheck`, `npm test` (Vites
 
 - `reconciliationCaseSchema` mô tả hồ sơ đối soát nội bộ. `RECONCILIATION_CASE_STATUSES` gồm pending, resolved và dismissed. Trạng thái này độc lập với kết quả xác minh giao dịch và ACK của Core.
 - [Payment events](src/payment-events.ts) xuất `paymentEventHeadersSchema`, `paymentEventSchema`, `paymentEventAckSchema`. Schema chỉ kiểm tra hình dạng. Bên nhận vẫn phải xác thực chữ ký trên raw body và kiểm tra thời gian, ID, quyền ghế.
+- `outcome` của ACK thuộc `PAYMENT_EVENT_OUTCOMES`. `refund_pending` nghĩa là Core đã ghi nhận khoản tiền và sẽ hoàn đủ 100%, không cần đối soát.
+- `cancelPaymentBodySchema` và `cancelPaymentDtoSchema` mô tả `POST /internal/payments/cancel` với scope `payments:cancel`. `outcome` thuộc `PAYMENT_CANCEL_OUTCOMES`, `unknown` nghĩa là không được hủy đơn.
+- `reconciliationCasesQuerySchema`, `closeReconciliationSchema` và `closeReconciliationBodySchema` dành cho `/internal/reconciliations`. Đọc bằng `payments:read`, đóng hồ sơ bằng `reconciliations:close`. Core tự thêm `resolvedBy` từ phiên đăng nhập.
 - `paymentAttemptsQuerySchema` và `paymentEventsQuerySchema` dành cho truy vấn nội bộ với scope `payments:read`. Bọc `paymentAttemptSchema` và `paymentEventHistorySchema` trong envelope phân trang.
 - [Booking emails](src/booking-emails.ts) xuất `bookingTicketEmailSchema` và `bookingLookupOtpEmailSchema` cho trường data. Mỗi ghế xuất hiện một lần trên email, tối đa 8 vé và không trùng mã. Cả hai template đã được đăng ký trong `sendEmailBodySchema`.

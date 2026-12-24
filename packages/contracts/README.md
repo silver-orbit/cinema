@@ -149,6 +149,15 @@ Với đơn online mới, `paymentExpiresAt` là hạn mở checkout. Trong hai 
 
 [Schema checkout](src/orders.ts) dùng chung cho web và API. `createOrderSchema` nhận suất, danh sách ghế, bắp nước và liên hệ. `editOrderSchema` nhận phiên bản và toàn bộ lựa chọn hiện tại, có thể bỏ qua liên hệ để giữ thông tin đã lưu. Danh sách ghế tối đa `MAX_ORDER_SEATS` đơn vị, không lặp ID. Cả tạo và sửa đơn dùng `countPortions(concessions)` để kiểm tra tổng số phần không vượt `MAX_ORDER_PORTIONS` (20), độc lập với số ghế. Mỗi combo tính một phần. `orderReceiptSchema` và kiểu `OrderReceipt` mô tả kết quả tạo đơn. Email được trim và chuyển thành chữ thường. `checkoutSchema` mô tả phần data của hóa đơn, trạng thái thuộc `ORDER_STATUSES`. Dùng `CreateOrder`, `EditOrder`, `Checkout` và `OrderStatus` để kiểm kiểu. Xem [vòng đời và ví dụ](../../docs/feature/orders.md) trước khi nối endpoint.
 
+### Hủy vé và hoàn tiền
+
+[Schema hoàn tiền](src/refunds.ts) dùng cho luồng hủy vé và hoàn tiền.
+
+- `BANKS` là danh sách ngân hàng nhận chuyển khoản, mỗi dòng có `bin` và `name`. Dùng cho ô chọn ngân hàng trên Web.
+- `bankAccountSchema` bỏ khoảng trắng trong số tài khoản, đổi số và tên sang chữ hoa. `requestRefundSchema` gồm `version` và `account`, không nhận số tiền.
+- `cancellationPolicySchema` nằm trên hóa đơn trước khi trả tiền. `cancellationSchema` nằm trong chi tiết đơn, `reason` thuộc `CANCELLATION_BLOCKS`. Web hiển thị số server trả, không tự tính hạn hay số tiền.
+- `refundViewSchema` là yêu cầu hoàn mà khách được xem, số tài khoản đã che bằng `maskAccountNumber`. Trạng thái thuộc `REFUND_STATUSES`, nguồn thuộc `REFUND_SOURCES`.
+
 ### Vé và tra cứu đơn
 
 [Schema vé](src/tickets.ts) dùng cho [contract nhận vé](../../docs/feature/ticket-delivery.md). GET checkout trả thêm `ticketAccessSchema`. Chỉ hiển thị vé tại `#tickets` khi có `view_tickets`.
