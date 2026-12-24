@@ -383,7 +383,7 @@ describe('PasswordService options, forgotPassword and resetPassword', () => {
     await service.forgotPassword({ email: user.email, requestId: 'req-1' });
 
     expect(otp.issueCode).toHaveBeenCalledWith({
-      userId: user.id,
+      subject: user.id,
       purpose: 'password_reset',
       target: user.email,
     });
@@ -443,7 +443,7 @@ describe('PasswordService options, forgotPassword and resetPassword', () => {
     });
 
     expect(otp.verifyCode).toHaveBeenCalledWith({
-      userId: user.id,
+      subject: user.id,
       purpose: 'password_reset',
       code: '654321',
     });
@@ -573,7 +573,7 @@ describe('password options, forgot, and reset routes without a database', () => 
   it('POST /api/v1/auth/password/forgot validates body and rate-limits per normalized email', async () => {
     const app = createTestApp({ env: { TRUST_PROXY: '1' } });
 
-    // Invalid email triggers 400 after rateLimit without touching Postgres; emailKey hashes '' consistently.
+    // Invalid email triggers 400 after rateLimit without touching Postgres; the typed text is the key.
     for (let i = 0; i < 5; i++) {
       const res = await request(app)
         .post('/api/v1/auth/password/forgot')

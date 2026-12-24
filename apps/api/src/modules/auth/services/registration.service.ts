@@ -129,7 +129,7 @@ export class RegistrationService {
     if (!user || user.emailVerifiedAt !== null) throw new OtpInvalidException();
 
     const otpVersion = await this.otp.verifyCode({
-      userId: user.id,
+      subject: user.id,
       purpose: 'email_verification',
       code,
     });
@@ -180,7 +180,7 @@ export class RegistrationService {
 
   private issueVerificationCode(userId: string, secretHash: string): Promise<string> {
     return this.otp.issueCode({
-      userId,
+      subject: userId,
       purpose: 'email_verification',
       target: passwordVersion(secretHash),
     });

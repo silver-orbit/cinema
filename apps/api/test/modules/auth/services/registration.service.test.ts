@@ -339,7 +339,7 @@ describe('RegistrationService', () => {
       emailVerifiedAt: new Date('2026-12-01T00:00:00.000Z'),
     });
     const { otp, createSession, service } = setup([unverified, verified]);
-    const code = await otp.issueCode({ userId: unverified.id, purpose: 'email_verification' });
+    const code = await otp.issueCode({ subject: unverified.id, purpose: 'email_verification' });
     const wrong = code === '000000' ? '999999' : '000000';
     const client: ClientInfo = { userAgent: null, ipAddress: null };
 
@@ -367,7 +367,7 @@ describe('RegistrationService', () => {
       status: 'banned',
     });
     const { otp, service } = setup([unverified, banned]);
-    const actual = await otp.issueCode({ userId: unverified.id, purpose: 'email_verification' });
+    const actual = await otp.issueCode({ subject: unverified.id, purpose: 'email_verification' });
     const wrong = actual === '000000' ? '999999' : '000000';
     const client: ClientInfo = { userAgent: null, ipAddress: null };
 
@@ -380,7 +380,7 @@ describe('RegistrationService', () => {
       service.verifyEmail({ email: 'attempts@example.com', code: wrong, client }),
     ).rejects.toBeInstanceOf(OtpAttemptsExceededException);
 
-    const bannedCode = await otp.issueCode({ userId: banned.id, purpose: 'email_verification' });
+    const bannedCode = await otp.issueCode({ subject: banned.id, purpose: 'email_verification' });
     await expect(
       service.verifyEmail({ email: 'banned@example.com', code: bannedCode, client }),
     ).rejects.toBeInstanceOf(AccountBannedException);

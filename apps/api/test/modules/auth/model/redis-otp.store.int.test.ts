@@ -53,7 +53,7 @@ describe('OTP store in Redis', () => {
 
   it('stores only the HMAC hash, attempts, target and TTLs in Redis and consumes on valid verify', async () => {
     const code = await service.issueCode({
-      userId,
+      subject: userId,
       purpose: 'email_change',
       target: 'new@cinema.local',
     });
@@ -76,21 +76,25 @@ describe('OTP store in Redis', () => {
     expect(cooldownTtl).toBeGreaterThan(0);
     expect(cooldownTtl).toBeLessThanOrEqual(OTP_COOLDOWN_SECONDS);
 
-    await expect(service.verifyCode({ userId, purpose: 'email_change', code })).resolves.toBe(
-      'new@cinema.local',
-    );
+    await expect(
+      service.verifyCode({ subject: userId, purpose: 'email_change', code }),
+    ).resolves.toBe('new@cinema.local');
     expect(await redis.exists(otpKey)).toBe(0);
   });
 
   it('enforces cooldown with retryAfterSeconds from TTL and cleanly overwrites old code on reissue', async () => {
     const firstCode = await service.issueCode({
-      userId,
+      subject: userId,
       purpose: 'email_change',
       target: 'first@cinema.local',
     });
 
     await expect(
-      service.issueCode({ userId, purpose: 'email_change', target: 'second@cinema.local' }),
+      service.issueCode({
+        subject: userId,
+        purpose: 'email_change',
+        target: 'second@cinema.local',
+      }),
     ).rejects.toSatisfy((err: unknown) => {
       return (
         err instanceof OtpResendTooSoonException &&
@@ -104,12 +108,12 @@ describe('OTP store in Redis', () => {
     // Simulate cooldown expiry by removing the cooldown key, then reissue without target.
     await redis.del(`api:otp:cooldown:email_change:${userId}`);
     let secondCode = await service.issueCode({
-      userId,
+      subject: userId,
       purpose: 'email_change',
     });
     while (secondCode === firstCode) {
       await redis.del(`api:otp:cooldown:email_change:${userId}`);
-      secondCode = await service.issueCode({ userId, purpose: 'email_change' });
+      secondCode = await service.issueCode({ subject: userId, purpose: 'email_change' });
     }
 
     const hash = await redis.hGetAll(`api:otp:email_change:${userId}`);
@@ -119,31 +123,33 @@ describe('OTP store in Redis', () => {
     });
 
     await expect(
-      service.verifyCode({ userId, purpose: 'email_change', code: firstCode }),
+      service.verifyCode({ subject: userId, purpose: 'email_change', code: firstCode }),
     ).rejects.toBeInstanceOf(OtpInvalidException);
 
     await expect(
-      service.verifyCode({ userId, purpose: 'email_change', code: secondCode }),
+      service.verifyCode({ subject: userId, purpose: 'email_change', code: secondCode }),
     ).resolves.toBeUndefined();
   });
 
   it('holds the cooldown without replacing a code that is still valid', async () => {
-    const code = await service.issueCode({ userId, purpose: 'booking_lookup' });
+    const code = await service.issueCode({ subject: userId, purpose: 'booking_lookup' });
     await redis.del(`api:otp:cooldown:booking_lookup:${userId}`);
 
-    await service.holdCooldown({ userId, purpose: 'booking_lookup' });
-    await expect(service.holdCooldown({ userId, purpose: 'booking_lookup' })).rejects.toThrow(
+    await service.holdCooldown({ subject: userId, purpose: 'booking_lookup' });
+    await expect(
+      service.holdCooldown({ subject: userId, purpose: 'booking_lookup' }),
+    ).rejects.toThrow(OtpResendTooSoonException);
+    await expect(service.issueCode({ subject: userId, purpose: 'booking_lookup' })).rejects.toThrow(
       OtpResendTooSoonException,
     );
-    await expect(service.issueCode({ userId, purpose: 'booking_lookup' })).rejects.toThrow(
-      OtpResendTooSoonException,
-    );
-    expect(await service.verifyCode({ userId, purpose: 'booking_lookup', code })).toBeUndefined();
+    expect(
+      await service.verifyCode({ subject: userId, purpose: 'booking_lookup', code }),
+    ).toBeUndefined();
   });
 
   it('increments attempts atomically and deletes the key on the 5th wrong attempt', async () => {
     const code = await service.issueCode({
-      userId,
+      subject: userId,
       purpose: 'email_verification',
     });
     const bad = wrongCode(code);
@@ -151,30 +157,30 @@ describe('OTP store in Redis', () => {
 
     for (let attempt = 1; attempt <= 4; attempt++) {
       await expect(
-        service.verifyCode({ userId, purpose: 'email_verification', code: bad }),
+        service.verifyCode({ subject: userId, purpose: 'email_verification', code: bad }),
       ).rejects.toBeInstanceOf(OtpInvalidException);
       expect(await redis.hGet(otpKey, 'attempts')).toBe(String(attempt));
     }
 
     await expect(
-      service.verifyCode({ userId, purpose: 'email_verification', code: bad }),
+      service.verifyCode({ subject: userId, purpose: 'email_verification', code: bad }),
     ).rejects.toBeInstanceOf(OtpAttemptsExceededException);
     expect(await redis.exists(otpKey)).toBe(0);
 
     await expect(
-      service.verifyCode({ userId, purpose: 'email_verification', code }),
+      service.verifyCode({ subject: userId, purpose: 'email_verification', code }),
     ).rejects.toBeInstanceOf(OtpInvalidException);
   });
 
   it('allows only one of two concurrent verifications with the valid code to succeed', async () => {
     const code = await service.issueCode({
-      userId,
+      subject: userId,
       purpose: 'password_reset',
     });
 
     const results = await Promise.allSettled([
-      service.verifyCode({ userId, purpose: 'password_reset', code }),
-      service.verifyCode({ userId, purpose: 'password_reset', code }),
+      service.verifyCode({ subject: userId, purpose: 'password_reset', code }),
+      service.verifyCode({ subject: userId, purpose: 'password_reset', code }),
     ]);
 
     const fulfilled = results.filter((r) => r.status === 'fulfilled');
@@ -192,11 +198,11 @@ describe('OTP store in Redis', () => {
     });
 
     await expect(
-      offlineService.issueCode({ userId, purpose: 'email_verification' }),
+      offlineService.issueCode({ subject: userId, purpose: 'email_verification' }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
     await expect(
-      offlineService.verifyCode({ userId, purpose: 'email_verification', code: '123456' }),
+      offlineService.verifyCode({ subject: userId, purpose: 'email_verification', code: '123456' }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

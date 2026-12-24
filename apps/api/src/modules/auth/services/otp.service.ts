@@ -15,14 +15,14 @@ export const OTP_COOLDOWN_SECONDS = 60;
 export const OTP_MAX_ATTEMPTS = 5;
 
 export type IssueOtpInput = {
-  userId: string;
+  subject: string;
   purpose: OtpPurpose;
   /** Recipient email for email change or password reset, or password version for email verification. */
   target?: string;
 };
 
 export type VerifyOtpInput = {
-  userId: string;
+  subject: string;
   purpose: OtpPurpose;
   code: string;
   /**
@@ -43,10 +43,10 @@ export class OtpService {
   ) {}
 
   /** Stores only the HMAC-SHA256 digest and returns the raw 6-digit code to email. */
-  async issueCode({ userId, purpose, target }: IssueOtpInput): Promise<string> {
+  async issueCode({ subject, purpose, target }: IssueOtpInput): Promise<string> {
     const code = newOtpCode();
     const result = await this.store.save({
-      userId,
+      subject,
       purpose,
       codeHash: hashOtpCode(code, this.config.secret),
       target,
@@ -64,9 +64,9 @@ export class OtpService {
    * Starts the resend cooldown as if a code were issued, but keeps the current code valid.
    * Lets a caller answer the same way without replacing a code the user may still type.
    */
-  async holdCooldown({ userId, purpose }: Omit<IssueOtpInput, 'target'>): Promise<void> {
+  async holdCooldown({ subject, purpose }: Omit<IssueOtpInput, 'target'>): Promise<void> {
     const result = await this.store.holdCooldown({
-      userId,
+      subject,
       purpose,
       cooldownSeconds: OTP_COOLDOWN_SECONDS,
     });
@@ -77,13 +77,13 @@ export class OtpService {
 
   /** Consumes a valid code once and returns `target` (if stored, e.g. for `email_change`). */
   async verifyCode({
-    userId,
+    subject,
     purpose,
     code,
     uniformErrors = false,
   }: VerifyOtpInput): Promise<string | undefined> {
     const result = await this.store.verify({
-      userId,
+      subject,
       purpose,
       codeHash: hashOtpCode(code, this.config.secret),
       maxAttempts: OTP_MAX_ATTEMPTS,
