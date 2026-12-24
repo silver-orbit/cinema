@@ -309,6 +309,8 @@ await runDatabaseCommand(DB_SCHEMA, import.meta.dirname, () => createDb(DB_SCHEM
 | `rollback` | Lùi lô migration gần nhất |
 | `seed` | Chạy file trong `seeds/` (nếu có thư mục) |
 | `setup` | `migrate` rồi `seed` |
+| `reset` | Xóa schema của service rồi chạy như `setup`. Chỉ chạy với database trên máy và ngoài production |
+| `reset-check` | Chỉ kiểm tra có được phép `reset` không. `npm run db:reset` ở gốc kiểm tra cả ba service trước khi xóa |
 
 - Migration và seed đọc từ `<thư mục cli>/migrations` và `/seeds`, chấp nhận `.ts` (dev) và `.js` (image). Tên lưu trong bảng lịch sử bỏ đuôi file, nên chạy bằng `tsx` và bằng image dùng chung một lịch sử.
 - Đặt tên migration `YYYYMMDDHHMMSS_<việc>.ts`, ví dụ `20261129000000_create_users.ts`. Bảng lịch sử nằm trong schema của dịch vụ.

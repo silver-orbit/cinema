@@ -5400,6 +5400,150 @@
                   "additionalProperties": false
                 },
                 "maxItems": 8
+              },
+              "cancellation": {
+                "type": "object",
+                "properties": {
+                  "allowed": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "not_paid",
+                      "deadline_passed",
+                      "concessions_collected",
+                      "ticket_checked_in",
+                      "amount_too_small",
+                      null
+                    ]
+                  },
+                  "deadline": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "refundPercent": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "refundAmount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "allowed",
+                  "reason",
+                  "deadline",
+                  "refundPercent",
+                  "refundAmount"
+                ]
+              },
+              "refunds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "refundId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "cancellation",
+                        "late_payment"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "awaiting_account",
+                        "requested",
+                        "processing",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "percent": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "account": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "bankBin": {
+                          "type": "string"
+                        },
+                        "accountNumberMasked": {
+                          "type": "string",
+                          "pattern": "^\\*{6}[A-Z0-9]{4}$"
+                        },
+                        "accountName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "bankBin",
+                        "accountNumberMasked",
+                        "accountName"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "accountIssue": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "completedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "refundId",
+                    "source",
+                    "status",
+                    "amount",
+                    "percent",
+                    "account",
+                    "accountIssue",
+                    "createdAt",
+                    "completedAt"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -5417,7 +5561,9 @@
               "items",
               "paymentExpiresAt",
               "paidAt",
-              "tickets"
+              "tickets",
+              "cancellation",
+              "refunds"
             ]
           },
           "message": {
@@ -5495,6 +5641,119 @@
             },
             "required": [
               "requestId"
+            ],
+            "additionalProperties": false
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message",
+          "timestamp"
+        ]
+      },
+      "RefundResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "refundId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "cancellation",
+                  "late_payment"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "awaiting_account",
+                  "requested",
+                  "processing",
+                  "succeeded",
+                  "failed"
+                ]
+              },
+              "amount": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "percent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "account": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "bankBin": {
+                    "type": "string"
+                  },
+                  "accountNumberMasked": {
+                    "type": "string",
+                    "pattern": "^\\*{6}[A-Z0-9]{4}$"
+                  },
+                  "accountName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "bankBin",
+                  "accountNumberMasked",
+                  "accountName"
+                ],
+                "additionalProperties": false
+              },
+              "accountIssue": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "completedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "refundId",
+              "source",
+              "status",
+              "amount",
+              "percent",
+              "account",
+              "accountIssue",
+              "createdAt",
+              "completedAt"
             ],
             "additionalProperties": false
           },
@@ -16670,7 +16929,7 @@
       "post": {
         "operationId": "verifyBookingLookup",
         "summary": "Verify the emailed code and open a 10-minute lookup",
-        "description": "Requires an allowed Origin. A code works once. A wrong, expired or discarded code always returns the same 422 AUTH.OTP_INVALID, whether or not the email has bookings. After 5 wrong codes the code is discarded without saying so; request a new one. On success sets the booking_lookup cookie, which only reads guest bookings of this email for 10 minutes. It never edits or pays for an order.",
+        "description": "Requires an allowed Origin. A code works once. A wrong, expired or discarded code always returns the same 422 AUTH.OTP_INVALID, whether or not the email has bookings. After 5 wrong codes the code is discarded without saying so; request a new one. On success sets the booking_lookup cookie, valid for 10 minutes. It opens guest bookings of this email: read them, resend tickets, cancel a paid booking and send a bank account for its refund. It never edits or pays for an order.",
         "tags": [
           "Orders"
         ],
@@ -17140,6 +17399,355 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/refunds": {
+      "post": {
+        "operationId": "requestOrderRefund",
+        "summary": "Cancel my paid order and request a refund",
+        "description": "Requires an allowed Origin and either a live customer session (Bearer token) or the booking_lookup cookie from POST /orders/lookup/verify; otherwise 401. Staff and admin accounts get 403. The checkout cookie is not enough. Another owner’s order and an unknown id return the same 404. Cancels the whole order, releases its seats and voids its tickets. The server computes the amount from the terms saved on the order. The deadline itself still counts; later returns 422 ORDER.CANCELLATION_CLOSED. Collected concessions or a scanned ticket return 422 ORDER.ALREADY_USED. Repeating the request returns the first refund and ignores the new account.",
+        "tags": [
+          "Refunds"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "account": {
+                    "type": "object",
+                    "properties": {
+                      "bankBin": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$"
+                      },
+                      "accountNumber": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "accountName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "bankBin",
+                      "accountNumber",
+                      "accountName"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "version",
+                  "account"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/refunds/{refundId}/account": {
+      "put": {
+        "operationId": "submitRefundAccount",
+        "summary": "Send the bank account for a refund that waits for one",
+        "description": "Requires an allowed Origin and either a live customer session (Bearer token) or the booking_lookup cookie from POST /orders/lookup/verify; otherwise 401. Staff and admin accounts get 403. The checkout cookie is not enough. Another owner’s order and an unknown id return the same 404. For money that arrived after the order closed, or after the cinema reported a wrong account (accountIssue). Any other status returns 409 REFUND.INVALID_STATUS.",
+        "tags": [
+          "Refunds"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "refundId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Lookup grant set by POST /orders/lookup/verify"
+            },
+            "required": false,
+            "description": "Lookup grant set by POST /orders/lookup/verify",
+            "name": "booking_lookup",
+            "in": "cookie"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bankBin": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "accountName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "bankBin",
+                  "accountNumber",
+                  "accountName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
             "content": {
               "application/json": {
                 "schema": {

@@ -1,0 +1,422 @@
+[
+  {
+    "tmdb_id": 27205,
+    "title": "Inception",
+    "original_title": "Inception",
+    "synopsis": "Cobb, a skilled thief who commits corporate espionage by infiltrating the subconscious of his targets is offered a chance to regain his old life as payment for a task considered to be impossible: \"inception\", the implantation of another person's idea into a target's subconscious.",
+    "duration_minutes": 148,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=cdx31ak4KbQ",
+    "genres": ["Action", "Science Fiction", "Crime"],
+    "director_names": ["Christopher Nolan"],
+    "cast_names": [
+      "Leonardo DiCaprio",
+      "Joseph Gordon-Levitt",
+      "Ken Watanabe",
+      "Tom Hardy",
+      "Elliot Page",
+      "Dileep Rao"
+    ]
+  },
+  {
+    "tmdb_id": 157336,
+    "title": "Interstellar",
+    "original_title": "Interstellar",
+    "synopsis": "The adventures of a group of explorers who make use of a newly discovered wormhole to surpass the limitations on human space travel and conquer the vast distances involved in an interstellar voyage.",
+    "duration_minutes": 169,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=LY19rHKAaAg",
+    "genres": ["Adventure", "Drama", "Science Fiction"],
+    "director_names": ["Christopher Nolan"],
+    "cast_names": [
+      "Matthew McConaughey",
+      "Anne Hathaway",
+      "Michael Caine",
+      "Jessica Chastain",
+      "Casey Affleck",
+      "Wes Bentley"
+    ]
+  },
+  {
+    "tmdb_id": 155,
+    "title": "The Dark Knight",
+    "original_title": "The Dark Knight",
+    "synopsis": "Batman raises the stakes in his war on crime. With the help of Lt. Jim Gordon and District Attorney Harvey Dent, Batman sets out to dismantle the remaining criminal organizations that plague the streets. The partnership proves to be effective, but they soon find themselves prey to a reign of chaos unleashed by a rising criminal mastermind known to the terrified citizens of Gotham as the Joker.",
+    "duration_minutes": 152,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/cfT29Im5VDvjE0RpyKOSdCKZal7.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=_PZpmTj1Q8Q",
+    "genres": ["Action", "Thriller", "Crime"],
+    "director_names": ["Christopher Nolan"],
+    "cast_names": [
+      "Christian Bale",
+      "Heath Ledger",
+      "Aaron Eckhart",
+      "Michael Caine",
+      "Maggie Gyllenhaal",
+      "Gary Oldman"
+    ]
+  },
+  {
+    "tmdb_id": 603,
+    "title": "The Matrix",
+    "original_title": "The Matrix",
+    "synopsis": "The Matrix tells the story of a computer hacker who joins a group of underground insurgents fighting the vast and powerful computers who now rule the earth.",
+    "duration_minutes": 136,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/tlm8UkiQsitc8rSuIAscQDCnP8d.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=FVI84Dfx2-I",
+    "genres": ["Action", "Science Fiction"],
+    "director_names": ["Lana Wachowski", "Lilly Wachowski"],
+    "cast_names": [
+      "Keanu Reeves",
+      "Laurence Fishburne",
+      "Carrie-Anne Moss",
+      "Hugo Weaving",
+      "Gloria Foster",
+      "Joe Pantoliano"
+    ]
+  },
+  {
+    "tmdb_id": 19995,
+    "title": "Avatar",
+    "original_title": "Avatar",
+    "synopsis": "In the 22nd century, a paraplegic Marine is dispatched to the moon Pandora on a unique mission, but becomes torn between following orders and protecting an alien civilization.",
+    "duration_minutes": 162,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/gKY6q7SjCkAU6FqvqWybDYgUKIF.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/vL5LR6WdxWPjLPFRLe133jXWsh5.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=jm2sNLIPPvA",
+    "genres": ["Science Fiction", "Action", "Adventure"],
+    "director_names": ["James Cameron"],
+    "cast_names": [
+      "Sam Worthington",
+      "Zoe Saldaña",
+      "Sigourney Weaver",
+      "Stephen Lang",
+      "Michelle Rodriguez",
+      "Giovanni Ribisi"
+    ]
+  },
+  {
+    "tmdb_id": 299536,
+    "title": "Avengers: Infinity War",
+    "original_title": "Avengers: Infinity War",
+    "synopsis": "As the Avengers and their allies have continued to protect the world from threats too large for any one hero to handle, a new danger has emerged from the cosmic shadows: Thanos. A despot of intergalactic infamy, his goal is to collect all six Infinity Stones, artifacts of unimaginable power, and use them to inflict his twisted will on all of reality. Everything the Avengers have fought for has led up to this moment - the fate of Earth and existence itself has never been more uncertain.",
+    "duration_minutes": 149,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/7WsyChQLEftFiDOVTGkv3hFpyyt.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/mDfJG3LC3Dqb67AZ52x3Z0jU0uB.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=QwievZ1Tx-8",
+    "genres": ["Adventure", "Action", "Science Fiction"],
+    "director_names": ["Joe Russo", "Anthony Russo"],
+    "cast_names": [
+      "Robert Downey Jr.",
+      "Chris Evans",
+      "Chris Hemsworth",
+      "Josh Brolin",
+      "Mark Ruffalo",
+      "Scarlett Johansson"
+    ]
+  },
+  {
+    "tmdb_id": 299534,
+    "title": "Avengers: Endgame",
+    "original_title": "Avengers: Endgame",
+    "synopsis": "After the devastating events of Avengers: Infinity War, the universe is in ruins due to the efforts of the Mad Titan, Thanos. With the help of remaining allies, the Avengers must assemble once more in order to undo Thanos' actions and restore order to the universe once and for all, no matter what consequences may be in store.",
+    "duration_minutes": 181,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/jtDv3lCnST0fZRvdYFwR5CVwK2x.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/7RyHsO4yDXtBv1zUU3mTpHeQ0d5.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=L2NAh3CIdig",
+    "genres": ["Adventure", "Science Fiction", "Action"],
+    "director_names": ["Joe Russo", "Anthony Russo"],
+    "cast_names": [
+      "Robert Downey Jr.",
+      "Chris Evans",
+      "Mark Ruffalo",
+      "Chris Hemsworth",
+      "Scarlett Johansson",
+      "Jeremy Renner"
+    ]
+  },
+  {
+    "tmdb_id": 634649,
+    "title": "Spider-Man: No Way Home",
+    "original_title": "Spider-Man: No Way Home",
+    "synopsis": "Peter Parker is unmasked and no longer able to separate his normal life from the high-stakes of being a super-hero. When he asks for help from Doctor Strange the stakes become even more dangerous, forcing him to discover what it truly means to be Spider-Man.",
+    "duration_minutes": 148,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/1g0dhYtq4irTY1GPXvft6k4YLjm.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/iQFcwSGbZXMkeyKrxbPnwnRo5fl.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=1mTjfMFyPi8",
+    "genres": ["Action", "Adventure", "Science Fiction"],
+    "director_names": ["Jon Watts"],
+    "cast_names": [
+      "Tom Holland",
+      "Zendaya",
+      "Benedict Cumberbatch",
+      "Jacob Batalon",
+      "Jon Favreau",
+      "Jamie Foxx"
+    ]
+  },
+  {
+    "tmdb_id": 361743,
+    "title": "Top Gun: Maverick",
+    "original_title": "Top Gun: Maverick",
+    "synopsis": "After more than thirty years of service as one of the Navy’s top aviators, and dodging the advancement in rank that would ground him, Pete “Maverick” Mitchell finds himself training a detachment of TOP GUN graduates for a specialized mission the likes of which no living pilot has ever seen.",
+    "duration_minutes": 131,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/n0YuM4f5lvGAP6MAW2kBIzugXnc.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/AaV1YIdWKnjAIAOe8UUKBFm327v.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=Klc__shdj88",
+    "genres": ["Action", "Drama"],
+    "director_names": ["Joseph Kosinski"],
+    "cast_names": [
+      "Tom Cruise",
+      "Miles Teller",
+      "Jennifer Connelly",
+      "Bashir Salahuddin",
+      "Jon Hamm",
+      "Charles Parnell"
+    ]
+  },
+  {
+    "tmdb_id": 438631,
+    "title": "Dune",
+    "original_title": "Dune",
+    "synopsis": "Paul Atreides, a brilliant and gifted young man born into a great destiny beyond his understanding, must travel to the most dangerous planet in the universe to ensure the future of his family and his people. As malevolent forces explode into conflict over the planet's exclusive supply of the most precious resource in existence - a commodity capable of unlocking humanity's greatest potential - only those who can conquer their fear will survive.",
+    "duration_minutes": 155,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/fAccm71iLrz8MTZ5ite2hgWV7I4.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=w0HgHet0sxg",
+    "genres": ["Science Fiction", "Adventure"],
+    "director_names": ["Denis Villeneuve"],
+    "cast_names": [
+      "Timothée Chalamet",
+      "Rebecca Ferguson",
+      "Oscar Isaac",
+      "Jason Momoa",
+      "Stellan Skarsgård",
+      "Stephen McKinley Henderson"
+    ]
+  },
+  {
+    "tmdb_id": 693134,
+    "title": "Dune: Part Two",
+    "original_title": "Dune: Part Two",
+    "synopsis": "Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family. Facing a choice between the love of his life and the fate of the known universe, Paul endeavors to prevent a terrible future only he can foresee.",
+    "duration_minutes": 167,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/24Ov8wnusgnzXwjV1eDm0Lzo5da.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=U2Qp5pL3ovA",
+    "genres": ["Science Fiction", "Adventure"],
+    "director_names": ["Denis Villeneuve"],
+    "cast_names": [
+      "Timothée Chalamet",
+      "Zendaya",
+      "Rebecca Ferguson",
+      "Javier Bardem",
+      "Josh Brolin",
+      "Austin Butler"
+    ]
+  },
+  {
+    "tmdb_id": 508947,
+    "title": "Turning Red",
+    "original_title": "Turning Red",
+    "synopsis": "Thirteen-year-old Mei is experiencing the awkwardness of being a teenager with a twist – when she gets too excited, she transforms into a giant red panda.",
+    "duration_minutes": 100,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/qsdjk9oAKSQMWs0Vt5Pyfh6O4GZ.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/fOy2Jurz9k6RnJnMUMRDAgBwru2.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=XdKzUbAiswE",
+    "genres": ["Animation", "Family", "Comedy", "Fantasy"],
+    "director_names": ["Domee Shi"],
+    "cast_names": [
+      "Rosalie Chiang",
+      "Sandra Oh",
+      "Ava Morse",
+      "Hyein Park",
+      "Maitreyi Ramakrishnan",
+      "Orion Lee"
+    ]
+  },
+  {
+    "tmdb_id": 862,
+    "title": "Toy Story",
+    "original_title": "Toy Story",
+    "synopsis": "Led by Woody, Andy's toys live happily in his room until Andy's birthday brings Buzz Lightyear onto the scene. Afraid of losing his place in Andy's heart, Woody plots against Buzz. But when circumstances separate Buzz and Woody from their owner, the duo eventually learns to put aside their differences.",
+    "duration_minutes": 81,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/uXDfjJbdP4ijW5hWSBrPrlKpxab.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/8AqWECiUHnz1Crj69uB9vhiK9Le.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=CxwTLktovTU",
+    "genres": ["Family", "Comedy", "Animation", "Adventure"],
+    "director_names": ["John Lasseter"],
+    "cast_names": [
+      "Tom Hanks",
+      "Tim Allen",
+      "Don Rickles",
+      "Jim Varney",
+      "Wallace Shawn",
+      "John Ratzenberger"
+    ]
+  },
+  {
+    "tmdb_id": 354912,
+    "title": "Coco",
+    "original_title": "Coco",
+    "synopsis": "Despite his family’s baffling generations-old ban on music, Miguel dreams of becoming an accomplished musician like his idol, Ernesto de la Cruz. Desperate to prove his talent, Miguel finds himself in the stunning and colorful Land of the Dead following a mysterious chain of events. Along the way, he meets charming trickster Hector, and together, they set off on an extraordinary journey to unlock the real story behind Miguel's family history.",
+    "duration_minutes": 105,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/6Ryitt95xrO8KXuqRGm1fUuNwqF.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/g7CHF8gTLGooTbP4GznIGwaqAGL.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=Rvr68u6k5sI",
+    "genres": ["Family", "Animation", "Music", "Adventure"],
+    "director_names": ["Lee Unkrich"],
+    "cast_names": [
+      "Anthony Gonzalez",
+      "Gael García Bernal",
+      "Benjamin Bratt",
+      "Alanna Ubach",
+      "Renée Victor",
+      "Jaime Camil"
+    ]
+  },
+  {
+    "tmdb_id": 150540,
+    "title": "Inside Out",
+    "original_title": "Inside Out",
+    "synopsis": "When 11-year-old Riley moves to a new city, her Emotions team up to help her through the transition. Joy, Fear, Anger, Disgust and Sadness work together, but when Joy and Sadness get lost, they must journey through unfamiliar places to get back home.",
+    "duration_minutes": 95,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/2H1TmgdfNtsKlU9jKdeNyYL5y8T.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/jJKZaTBNenlFclQyjrnvzkRmvWE.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=1HFv47QHWJU",
+    "genres": ["Animation", "Family", "Adventure", "Drama", "Comedy"],
+    "director_names": ["Pete Docter"],
+    "cast_names": [
+      "Amy Poehler",
+      "Phyllis Smith",
+      "Richard Kind",
+      "Bill Hader",
+      "Lewis Black",
+      "Mindy Kaling"
+    ]
+  },
+  {
+    "tmdb_id": 1022789,
+    "title": "Inside Out 2",
+    "original_title": "Inside Out 2",
+    "synopsis": "Teenager Riley's mind headquarters is undergoing a sudden demolition to make room for something entirely unexpected: new Emotions! Joy, Sadness, Anger, Fear and Disgust, who’ve long been running a successful operation by all accounts, aren’t sure how to feel when Anxiety shows up. And it looks like she’s not alone.",
+    "duration_minutes": 97,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/vpnVM9B6NMmQpWeZvzLvDESb2QY.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/xg27NrXi7VXCGUr7MG75UqLl6Vg.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=u69y5Ie519M",
+    "genres": ["Animation", "Adventure", "Comedy", "Family"],
+    "director_names": ["Kelsey Mann"],
+    "cast_names": [
+      "Amy Poehler",
+      "Maya Hawke",
+      "Kensington Tallman",
+      "Liza Lapira",
+      "Tony Hale",
+      "Lewis Black"
+    ]
+  },
+  {
+    "tmdb_id": 324857,
+    "title": "Spider-Man: Into the Spider-Verse",
+    "original_title": "Spider-Man: Into the Spider-Verse",
+    "synopsis": "Struggling to find his place in the world while juggling school and family, Brooklyn teenager Miles Morales is unexpectedly bitten by a radioactive spider and develops unfathomable powers just like the one and only Spider-Man. While wrestling with the implications of his new abilities, Miles discovers a super collider created by the madman Wilson \"Kingpin\" Fisk, causing others from across the Spider-Verse to be inadvertently transported to his dimension.",
+    "duration_minutes": 117,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/iiZZdoQBEYBv6id8su7ImL0oCbD.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/1ntePsIqeklfmrQJqZPncCydsqY.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=tg52up16eq0",
+    "genres": ["Animation", "Action", "Adventure", "Science Fiction"],
+    "director_names": ["Bob Persichetti", "Peter Ramsey", "Rodney Rothman"],
+    "cast_names": [
+      "Shameik Moore",
+      "Jake Johnson",
+      "Hailee Steinfeld",
+      "Mahershala Ali",
+      "Brian Tyree Henry",
+      "Lily Tomlin"
+    ]
+  },
+  {
+    "tmdb_id": 569094,
+    "title": "Spider-Man: Across the Spider-Verse",
+    "original_title": "Spider-Man: Across the Spider-Verse",
+    "synopsis": "After reuniting with Gwen Stacy, Brooklyn’s full-time, friendly neighborhood Spider-Man is catapulted across the Multiverse, where he encounters the Spider Society, a team of Spider-People charged with protecting the Multiverse's very existence. But when the heroes clash on how to handle a new threat, Miles finds himself pitted against the other Spiders and must set out on his own to save those he loves most.",
+    "duration_minutes": 140,
+    "language": "en",
+    "poster_url": "https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/kVd3a9YeLGkoeR50jGEXM6EqseS.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=yFrxzaBLDQM",
+    "genres": ["Animation", "Action", "Adventure", "Science Fiction"],
+    "director_names": ["Kemp Powers", "Justin K. Thompson", "Joaquim Dos Santos"],
+    "cast_names": [
+      "Shameik Moore",
+      "Hailee Steinfeld",
+      "Oscar Isaac",
+      "Brian Tyree Henry",
+      "Luna Lauren Vélez",
+      "Jake Johnson"
+    ]
+  },
+  {
+    "tmdb_id": 129,
+    "title": "Spirited Away",
+    "original_title": "千と千尋の神隠し",
+    "synopsis": "A young girl, Chihiro, becomes trapped in a strange new world of spirits. When her parents undergo a mysterious transformation, she must call upon the courage she never knew she had to free her family.",
+    "duration_minutes": 125,
+    "language": "ja",
+    "poster_url": "https://image.tmdb.org/t/p/w500/jUo8cNmU400WtZiJss45HNXlQ2e.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=GAp2_0JJskk",
+    "genres": ["Animation", "Family", "Fantasy", "Adventure"],
+    "director_names": ["Hayao Miyazaki"],
+    "cast_names": [
+      "Rumi Hiiragi",
+      "Miyu Irino",
+      "Mari Natsuki",
+      "Takashi Naito",
+      "Yasuko Sawaguchi",
+      "Tatsuya Gashuin"
+    ]
+  },
+  {
+    "tmdb_id": 372058,
+    "title": "Your Name.",
+    "original_title": "君の名は。",
+    "synopsis": "High schoolers Mitsuha and Taki are complete strangers living separate lives. But one night, they suddenly switch places. Mitsuha wakes up in Taki’s body, and he in hers. This bizarre occurrence continues to happen randomly, and the two must adjust their lives around each other.",
+    "duration_minutes": 106,
+    "language": "ja",
+    "poster_url": "https://image.tmdb.org/t/p/w500/vfJFJPepRKapMd5G2ro7klIRysq.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/w1280/mMtUybQ6hL24FXo0F3Z4j2KG7kZ.jpg",
+    "trailer_url": "https://www.youtube.com/watch?v=TYku4P7MHdo",
+    "genres": ["Animation", "Romance", "Drama"],
+    "director_names": ["Makoto Shinkai"],
+    "cast_names": [
+      "Ryunosuke Kamiki",
+      "Mone Kamishiraishi",
+      "Ryo Narita",
+      "Aoi Yuki",
+      "Nobunaga Shimazaki",
+      "Kaito Ishikawa"
+    ]
+  }
+]

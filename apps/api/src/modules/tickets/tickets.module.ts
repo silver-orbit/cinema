@@ -1,4 +1,5 @@
 import type { RouteGroup } from '@/common/http';
+import type { OrderTickets } from '@/modules/orders';
 import type { RateLimitStore } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import { AdminTicketsController } from './http/admin-tickets.controller';
@@ -15,10 +16,15 @@ export type TicketsModuleDeps = {
 };
 export type TicketsModule = { routes: RouteGroup[] };
 
-export function createTicketsModule(db: Db, holders: TicketHolders) {
+export type TicketsModuleFactory = {
+  /** Implements the Orders port that issues and reads tickets. */
+  issuance: OrderTickets;
+  wire(deps: TicketsModuleDeps): TicketsModule;
+};
+
+export function createTicketsModule(db: Db, holders: TicketHolders): TicketsModuleFactory {
   const tickets = new TicketsRepository();
   return {
-    /** Implements the Orders port that issues and reads tickets. */
     issuance: new TicketsService(tickets, holders),
     wire({ screenings, staff, rateLimitStore }: TicketsModuleDeps): TicketsModule {
       const verification = new TicketVerificationService(db, tickets, holders, screenings, staff);

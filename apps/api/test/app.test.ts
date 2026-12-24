@@ -180,6 +180,8 @@ describe('app', () => {
       '/orders/lookup/verify',
       '/orders/{id}',
       '/orders/{id}/payment',
+      '/orders/{id}/refunds',
+      '/orders/{id}/refunds/{refundId}/account',
       '/orders/{id}/tickets',
       '/orders/{id}/tickets/resend',
     ]);

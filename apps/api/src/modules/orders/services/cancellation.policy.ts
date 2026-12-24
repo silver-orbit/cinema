@@ -54,6 +54,18 @@ export function decideCancellation(facts: CancellationFacts, now: Date): Cancell
   return { allowed: true, reason: null, ...quote };
 }
 
+/** Shown on a finished order. Only for display: cancelling decides again under lock. */
+export function cancellationStatus(facts: CancellationFacts, now: Date) {
+  const decision = decideCancellation(facts, now);
+  return {
+    allowed: decision.allowed,
+    reason: decision.reason,
+    deadline: decision.allowed ? decision.deadline : lastCancellationDeadline(facts),
+    refundPercent: decision.allowed ? decision.percent : null,
+    refundAmount: decision.allowed ? decision.amount : null,
+  };
+}
+
 /** The last moment any refund is possible, so the UI can explain a refusal. */
 export function lastCancellationDeadline({
   startAt,

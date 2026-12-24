@@ -114,7 +114,7 @@ export function composeApi({
     audit,
   });
   const delivery = createDeliveryModule(db);
-  const refunds = createRefundsModule(delivery.requests);
+  const refunds = createRefundsModule(db, delivery.requests);
   const tickets = createTicketsModule(db, orders.ticketHolders);
   const ticketsModule = tickets.wire({
     screenings: showtimes.screenings,
@@ -125,6 +125,7 @@ export function composeApi({
     tickets: tickets.issuance,
     delivery: delivery.requests,
     refunds: refunds.latePayments,
+    orderRefunds: refunds.orderRefunds,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,
@@ -151,12 +152,18 @@ export function composeApi({
       sessions: lookupSessions,
     },
   });
+  const refundsModule = refunds.wire({
+    orders: ordersModule.cancellations,
+    access: ordersModule.access,
+    ...http,
+  });
   const routeGroups = [
     cinemasModule,
     concessionsModule,
     moviesModule,
     showtimesModule,
     ordersModule,
+    refundsModule,
     ticketsModule,
     pricingModule,
     usersModule,
