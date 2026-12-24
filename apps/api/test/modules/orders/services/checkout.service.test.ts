@@ -34,7 +34,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     paymentExpiresAt: null,
     paidAt: null,
     cancelledAt: null,
-    cinemaId: null,
+    cinemaId: '1b1f7a52-6a0e-4c3f-9d53-2f6f0c1f7a01',
     concessionsCollectedAt: null,
     concessionsCollectedBy: null,
     createdAt: new Date('2026-12-20T03:00:00Z'),

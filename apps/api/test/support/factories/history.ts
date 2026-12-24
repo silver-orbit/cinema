@@ -96,6 +96,7 @@ export async function createHistoryFixture(db: Db) {
       id,
       booking_code: bookingCode,
       showtime_id: fixture.order.showtimeId,
+      cinema_id: fixture.order.cinemaId,
       user_id: 'userId' in owner ? owner.userId : null,
       guest_session_hash: 'guestSessionHash' in owner ? owner.guestSessionHash : null,
       contact_name: 'Test Customer',

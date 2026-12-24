@@ -33,8 +33,7 @@ export type NewOrder = OrderOwner &
   OrderSnapshot &
   PricedBill & {
     showtimeId: string;
-    /** Null only on orders written by a release older than #267. */
-    cinemaId: string | null;
+    cinemaId: string;
     bookingCode: string;
     idempotencyKey: string;
     requestHash: string;

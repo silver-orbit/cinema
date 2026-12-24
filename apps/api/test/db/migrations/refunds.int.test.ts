@@ -1,9 +1,10 @@
 import * as refunds from '@/db/migrations/20261224000000_create_refunds';
-import * as checkIn from '@/db/migrations/20261224000100_add_check_in_and_order_cinema';
-import * as audit from '@/db/migrations/20261224000200_add_refund_audit_actions';
+import * as checkIn from '@/db/migrations/20261224000100_replace_ticket_collection_with_check_in';
+import * as audit from '@/db/migrations/20261224000400_add_refund_audit_actions';
 import { useTestDb } from '@test/support/database';
 import { seedPaidOrder } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
+import { redoRefundMigrations, undoRefundMigrations } from '@test/support/refund-migrations';
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 
@@ -40,14 +41,17 @@ async function paymentEvent(order_id: string) {
 
 it('goes down and up again with existing orders and restores their cinema', async () => {
   const { orderId, cinemaId } = await seedPaidOrder(db);
-  await db.transaction(audit.down);
-  await db.transaction(checkIn.down);
-  await db.transaction(refunds.down);
+  await undoRefundMigrations(db);
   expect(await db.schema.hasTable('refunds')).toBe(false);
-  await db.transaction(refunds.up);
-  await db.transaction(checkIn.up);
-  await db.transaction(audit.up);
+  expect(await db.schema.hasColumn('orders', 'tickets_collected_at')).toBe(true);
+  await redoRefundMigrations(db);
+  expect(await db.schema.hasColumn('orders', 'tickets_collected_at')).toBe(false);
   expect(await db('orders').where({ id: orderId }).pluck('cinema_id')).toEqual([cinemaId]);
+});
+
+it('requires a cinema on every order', async () => {
+  await seedPaidOrder(db);
+  await expect(db('orders').update({ cinema_id: null })).rejects.toMatchObject({ code: '23502' });
 });
 
 it('keeps one cancellation per order and one late refund per receipt', async () => {
