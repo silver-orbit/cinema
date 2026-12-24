@@ -16,7 +16,7 @@ const SECURITY: Record<AuthMode, Security> = {
   authenticated: BEARER,
 };
 
-/** `/users` + `/:id` → `/users/{id}`; `/users` + `/` → `/users`. */
+/** `/admin/users` + `/:id` → `/admin/users/{id}`; `/admin/users` + `/` → `/admin/users`. */
 export function toOpenApiPath(prefix: string, path: string): string {
   const joined = `${prefix}${path}`.replace(/\/+$/, '') || '/';
   return joined.replace(/:(\w+)/g, '{$1}');
@@ -69,6 +69,7 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
 }
 
 function securityOf(route: Route): Security {
+  if (route.paymentCallback) return [{ [SECURITY_SCHEME.CALLBACK]: [] }];
   if (route.cookieAuth === 'required') return REFRESH_COOKIE_SECURITY;
   if (route.cookieAuth === 'optional') return [{}, ...REFRESH_COOKIE_SECURITY];
   return SECURITY[route.access.mode];

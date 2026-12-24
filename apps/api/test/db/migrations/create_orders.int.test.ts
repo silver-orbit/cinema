@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
 import * as catalog from '@/db/migrations/20261218000000_rename_concessions';
 import * as orders from '@/db/migrations/20261218000100_create_orders';
+import * as delivery from '@/db/migrations/20261222000100_booking_delivery';
 import { useTestDb } from '@test/support/database';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
@@ -9,6 +10,7 @@ import { makeUserRow } from '@test/support/factories/users';
 const { db } = useTestDb();
 
 it('round-trips the old catalog, including cinema overrides and historical audit events', async () => {
+  await db.transaction(delivery.down);
   await db.transaction(orders.down);
   await db.transaction(catalog.down);
   const cinema = makeCinemaRow(),
@@ -37,4 +39,5 @@ it('round-trips the old catalog, including cinema overrides and historical audit
   await expect(db.transaction(orders.up)).rejects.toThrow('Order tables already exist');
   await db.transaction(orders.down);
   await db.transaction(orders.up);
+  await db.transaction(delivery.up);
 });

@@ -7,6 +7,7 @@ import {
   fixtureNoDataRange,
   fixtureZeroRange,
   getReport,
+  type ReportFixtureOptions,
   type ReportQuery,
 } from '@/features/reports/reports.fixture';
 import { ReportsPage } from '@/features/reports/reports-page';
@@ -20,11 +21,16 @@ vi.mock('@/features/auth/session', () => ({
   signOut: vi.fn(),
 }));
 
-const reportSpy = vi.hoisted(() => vi.fn<(q: ReportQuery) => unknown>());
+const reportSpy = vi.hoisted(() =>
+  vi.fn<(q: ReportQuery, opts?: ReportFixtureOptions) => unknown>(),
+);
 vi.mock('@/features/reports/reports.fixture', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/reports/reports.fixture')>();
   reportSpy.mockImplementation(actual.getReport);
-  return { ...actual, getReport: (q: ReportQuery) => reportSpy(q) };
+  return {
+    ...actual,
+    getReport: (q: ReportQuery, opts?: ReportFixtureOptions) => reportSpy(q, opts),
+  };
 });
 
 const useSessionMock = vi.mocked(useSession);
@@ -69,8 +75,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     stubFetch({
-      'GET /api/v1/cinemas': () => cinemasPayload(),
-      'GET /api/v1/movies': () => moviesPayload(),
+      'GET /api/v1/admin/cinemas': () => cinemasPayload(),
+      'GET /api/v1/admin/movies': () => moviesPayload(),
     }),
   );
 });
@@ -91,7 +97,7 @@ describe('ReportsPage', () => {
     const vnd = new RegExp(
       expected.summary!.revenue.toLocaleString('vi-VN').replaceAll('.', '\\.') + '\\s*₫',
     );
-    expect(await screen.findByText(vnd)).toBeInTheDocument();
+    expect((await screen.findAllByText(vnd)).length).toBeGreaterThan(0);
     expect(
       screen.getByText(
         `${expected.summary!.ordersCancelled} / ${expected.summary!.ordersRefunded}`,
@@ -118,11 +124,14 @@ describe('ReportsPage', () => {
     expect(screen.queryByText('No data')).not.toBeInTheDocument();
   });
 
-  it('rejects an invalid range inline and does not query', async () => {
+  it('rejects an invalid range inline, hides KPI skeletons, and does not query', async () => {
     renderPage('/admin/reports?from=2026-12-20&to=2026-12-01');
     expect(
       await screen.findByText('The end date must not be before the start date.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Invalid date range')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Revenue by day' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
     expect(reportSpy).not.toHaveBeenCalled();
   });
 
@@ -160,5 +169,62 @@ describe('ReportsPage', () => {
     await waitFor(() =>
       expect(lastReportQuery().movieId).toBe('aa000000-0000-4000-8000-000000000001'),
     );
+  });
+
+  it('shows the real cinema name for a manager with a cinema outside FIXTURE_CINEMAS', async () => {
+    const realCinema = {
+      id: 'f1111111-1111-4111-8111-111111111111',
+      name: 'Rap Demo Real',
+      slug: 'rap-demo-real',
+      status: 'active',
+    };
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        'GET /api/v1/admin/cinemas': () => page([realCinema]),
+        'GET /api/v1/admin/movies': () => moviesPayload(),
+      }),
+    );
+    useSessionMock.mockReturnValue({
+      user: { ...managerUser, cinemaId: realCinema.id },
+      status: 'authenticated',
+    });
+
+    renderPage('/admin/reports');
+    const cinemaSelect = await screen.findByRole('combobox', { name: 'Cinema' });
+    expect(cinemaSelect).toBeDisabled();
+    await waitFor(() => expect(cinemaSelect).toHaveTextContent(realCinema.name));
+    await waitFor(() => expect(lastReportQuery().cinemaId).toBe(realCinema.id));
+  });
+
+  it('disables Refresh when a manager has no cinema assigned and never queries reports', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...manager, cinemaId: null },
+      status: 'authenticated',
+    });
+    renderPage();
+    expect(await screen.findByText('No cinema assigned')).toBeInTheDocument();
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(refresh).toBeDisabled();
+    fireEvent.click(refresh);
+    expect(reportSpy).not.toHaveBeenCalled();
+  });
+
+  it('filters strictly by a real movie ID and returns null summary for unknown refs', async () => {
+    const realMovie = { id: 'b1111111-1111-4111-8111-111111111111', title: 'Real Movie A' };
+    const otherMovie = { id: 'b2222222-2222-4222-8222-222222222222', title: 'Real Movie B' };
+    const filtered = await getReport(
+      { ...range(), movieId: realMovie.id },
+      { movies: [realMovie, otherMovie] },
+    );
+    expect(filtered.byMovie.map((m) => m.movieId)).toEqual([realMovie.id]);
+
+    const unknown = await getReport(
+      { ...range(), cinemaId: '99999999-9999-4999-8999-999999999999' },
+      { cinemas: [{ id: 'f1111111-1111-4111-8111-111111111111', name: 'Real Cinema' }] },
+    );
+    expect(unknown.summary).toBeNull();
+    expect(unknown.byDay).toEqual([]);
+    expect(unknown.byMovie).toEqual([]);
   });
 });

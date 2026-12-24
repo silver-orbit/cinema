@@ -136,7 +136,7 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
         return Promise.resolve(jsonResponse({ success: true, data: staffUser }));
@@ -171,7 +171,7 @@ describe('UserDetailPage', () => {
     );
   });
 
-  it('shows Not assigned when user has no cinemaId, hides Reset password for customers, and does not fetch /cinemas', async () => {
+  it('shows Not assigned when user has no cinemaId, hides Reset password for customers, and does not fetch /admin/cinemas', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         success: true,
@@ -227,7 +227,7 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string) => {
-        if (url.includes('/cinemas/')) {
+        if (url.includes('/api/v1/admin/cinemas/')) {
           return Promise.resolve(jsonResponse({ success: false, code: 'CINEMA.NOT_FOUND' }, 404));
         }
         attempt += 1;
@@ -255,13 +255,13 @@ describe('UserDetailPage', () => {
     expect(screen.getByText(CINEMA_ID)).toBeInTheDocument();
   });
 
-  it('updates profile via PATCH /users/:id (changed fields only, clearing phone sends null), updates detail and invalidates list cache', async () => {
+  it('updates profile via PATCH /admin/users/:id (changed fields only, clearing phone sends null), updates detail and invalidates list cache', async () => {
     const patchBodies: unknown[] = [];
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+      if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
         return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
       }
-      if (init?.method === 'PATCH' && url.endsWith(`/users/${USER_ID}`)) {
+      if (init?.method === 'PATCH' && url.endsWith(`/api/v1/admin/users/${USER_ID}`)) {
         patchBodies.push(JSON.parse(String(init.body)));
         return Promise.resolve(
           jsonResponse({
@@ -325,10 +325,10 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (init?.method === 'PATCH' && url.endsWith(`/users/${USER_ID}`)) {
+        if (init?.method === 'PATCH' && url.endsWith(`/api/v1/admin/users/${USER_ID}`)) {
           return Promise.resolve(
             jsonResponse(
               { success: false, code: 'USER.EMAIL_TAKEN', message: 'Email already exists' },
@@ -367,10 +367,10 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (url.includes('/cinemas?')) {
+        if (url.includes('/api/v1/admin/cinemas?')) {
           return Promise.resolve(
             jsonResponse({
               success: true,
@@ -379,7 +379,7 @@ describe('UserDetailPage', () => {
             }),
           );
         }
-        if (init?.method === 'PATCH' && url.endsWith(`/users/${USER_ID}/role`)) {
+        if (init?.method === 'PATCH' && url.endsWith(`/api/v1/admin/users/${USER_ID}/role`)) {
           const parsed = JSON.parse(String(init.body)) as {
             role: UserAdmin['role'];
             cinemaId?: string;
@@ -470,7 +470,7 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (init?.method === 'PATCH' && url.endsWith(`/users/${ADMIN_ID}/role`)) {
+        if (init?.method === 'PATCH' && url.endsWith(`/api/v1/admin/users/${ADMIN_ID}/role`)) {
           return Promise.resolve(
             jsonResponse({ success: false, code: rejectCode, message: 'raw error' }, 422),
           );
@@ -504,15 +504,15 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (init?.method === 'POST' && url.endsWith(`/users/${USER_ID}/ban`)) {
+        if (init?.method === 'POST' && url.endsWith(`/api/v1/admin/users/${USER_ID}/ban`)) {
           banBodies.push(JSON.parse(String(init.body)));
           currentUserRecord = { ...currentUserRecord, status: 'banned' };
           return Promise.resolve(jsonResponse({ success: true, data: currentUserRecord }));
         }
-        if (init?.method === 'POST' && url.endsWith(`/users/${USER_ID}/unban`)) {
+        if (init?.method === 'POST' && url.endsWith(`/api/v1/admin/users/${USER_ID}/unban`)) {
           unbanCalls += 1;
           expect(init.body).toBeUndefined();
           currentUserRecord = { ...currentUserRecord, status: 'active' };
@@ -562,10 +562,10 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (init?.method === 'POST' && url.endsWith(`/users/${USER_ID}/ban`)) {
+        if (init?.method === 'POST' && url.endsWith(`/api/v1/admin/users/${USER_ID}/ban`)) {
           return Promise.resolve(
             jsonResponse({ success: false, code: rejectCode, message: 'raw error' }, 422),
           );
@@ -601,10 +601,10 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (init?.method === 'POST' && url.endsWith(`/users/${USER_ID}/password`)) {
+        if (init?.method === 'POST' && url.endsWith(`/api/v1/admin/users/${USER_ID}/password`)) {
           resetBodies.push(JSON.parse(String(init.body)));
           return new Promise<Response>((resolve) => {
             resolveReset = resolve;
@@ -661,7 +661,7 @@ describe('UserDetailPage', () => {
     });
     expect(resetBodies).toHaveLength(0);
 
-    // Confirming submits POST /users/:id/password and locks button while pending.
+    // Confirming submits POST /admin/users/:id/password and locks button while pending.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }));
     const confirmDialog2 = await screen.findByRole('dialog', {
       name: 'Reset password for Linh Nguyen?',
@@ -704,10 +704,10 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (init?.method === 'POST' && url.endsWith(`/users/${USER_ID}/password`)) {
+        if (init?.method === 'POST' && url.endsWith(`/api/v1/admin/users/${USER_ID}/password`)) {
           return Promise.resolve(
             jsonResponse(
               {
@@ -753,13 +753,13 @@ describe('UserDetailPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (url.includes(`/cinemas/${CINEMA_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema }));
         }
-        if (url.includes(`/cinemas/${CINEMA_2_ID}`)) {
+        if (url.includes(`/api/v1/admin/cinemas/${CINEMA_2_ID}`)) {
           return Promise.resolve(jsonResponse({ success: true, data: openCinema2 }));
         }
-        if (url.includes('/cinemas?')) {
+        if (url.includes('/api/v1/admin/cinemas?')) {
           return Promise.resolve(
             jsonResponse({
               success: true,
@@ -775,7 +775,7 @@ describe('UserDetailPage', () => {
             }),
           );
         }
-        if (init?.method === 'PUT' && url.endsWith(`/users/${USER_ID}/cinema`)) {
+        if (init?.method === 'PUT' && url.endsWith(`/api/v1/admin/users/${USER_ID}/cinema`)) {
           const parsed = JSON.parse(String(init.body)) as { cinemaId: string };
           putBodies.push(parsed);
           if (failFirstPut) {

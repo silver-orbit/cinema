@@ -5,11 +5,18 @@ import { z } from 'zod';
 import { signPayosPaymentRequest, verifyPayosResponseSignature } from './payos.signature';
 import {
   GatewayError,
-  type PaymentGateway,
   type CreateLink,
+  type PaymentGateway,
+  type PaymentWebhookVerifier,
   type PrepareAttempt,
+  type VerifiedWebhook,
 } from '@/services/payments.ports';
-import { derivePayosOrderCode, formatPayosDescription, mapLink } from './payos.mapper';
+import {
+  derivePayosOrderCode,
+  formatPayosDescription,
+  mapLink,
+  verifyAndMapPayosWebhook,
+} from './payos.mapper';
 
 const INT32_MAX = 2_147_483_647;
 const PAYOS_SUCCESS_CODE = '00';
@@ -43,7 +50,7 @@ const payosEnvelopeSchema = z.object({
   signature: z.string().optional(),
 });
 
-export class PayosAdapter implements PaymentGateway {
+export class PayosAdapter implements PaymentGateway, PaymentWebhookVerifier {
   readonly provider = 'payos';
   private readonly http: AxiosInstance;
   constructor(private readonly config: PayosConfig) {
@@ -52,6 +59,14 @@ export class PayosAdapter implements PaymentGateway {
       timeout: config.timeoutMs,
       headers: { 'x-client-id': config.clientId, 'x-api-key': config.apiKey },
     });
+  }
+
+  verifyWebhook(body: unknown): VerifiedWebhook {
+    return verifyAndMapPayosWebhook(body, this.config.checksumKey);
+  }
+
+  checkoutDeadline(expiresAt: Date) {
+    return new Date(Math.floor(expiresAt.getTime() / 1000) * 1000);
   }
 
   prepareAttempt({ orderId, attempt, expiresAt, now }: PrepareAttempt) {

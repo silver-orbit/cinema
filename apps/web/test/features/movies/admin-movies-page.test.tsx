@@ -135,7 +135,7 @@ describe('MoviesPage', () => {
 
     expect(await screen.findByText('Stellar Odyssey')).toBeInTheDocument();
     const firstUrl = String(fetchMock.mock.calls[0]?.[0]);
-    expect(firstUrl).toContain('/movies?');
+    expect(new URL(firstUrl, 'http://localhost').pathname).toBe('/api/v1/admin/movies');
     expect(firstUrl).toContain('q=Stellar');
     expect(firstUrl).toContain('status=published');
     expect(firstUrl).toContain('genre=Sci-Fi');
@@ -171,7 +171,7 @@ describe('MoviesPage', () => {
   it('shows specific missing requirements when quick publish fails with MOVIE.INCOMPLETE', async () => {
     const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
       const method = (init?.method ?? 'GET').toUpperCase();
-      if (input.endsWith('/publish') && method === 'POST') {
+      if (input === `/api/v1/admin/movies/${sampleMovies[1].id}/publish` && method === 'POST') {
         return Promise.resolve(
           jsonResponse(
             {
@@ -211,7 +211,7 @@ describe('MoviesPage', () => {
   it('rejects archiving a scheduled movie with a clear MOVIE.SCHEDULED message', async () => {
     const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
       const method = (init?.method ?? 'GET').toUpperCase();
-      if (input.endsWith('/archive') && method === 'POST') {
+      if (input === `/api/v1/admin/movies/${sampleMovies[0].id}/archive` && method === 'POST') {
         return Promise.resolve(
           jsonResponse(
             {

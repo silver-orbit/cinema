@@ -4,6 +4,7 @@ import { errorResponseSchema } from '@/common/responses';
 import { REFRESH_COOKIE } from '@/modules/auth';
 
 export const SECURITY_SCHEME = {
+  CALLBACK: 'paymentCallback',
   BEARER: 'bearerAuth',
   REFRESH_COOKIE: 'refreshCookie',
 } as const;
@@ -20,6 +21,11 @@ export function createRegistry() {
     type: 'apiKey',
     in: 'cookie',
     name: REFRESH_COOKIE,
+  });
+  registry.registerComponent('securitySchemes', SECURITY_SCHEME.CALLBACK, {
+    type: 'apiKey',
+    in: 'header',
+    name: 'x-api-key',
   });
   return registry;
 }

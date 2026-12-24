@@ -18,7 +18,11 @@ import { renderWithProviders } from '../../render';
 const NOW = new Date('2026-06-15T03:00:00Z');
 const TODAY = '2026-06-15';
 
-function showtimePage(data: ShowtimePublic[], meta?: { page?: number; totalPages?: number }) {
+function showtimePage(
+  data: ShowtimePublic[],
+  meta?: { page?: number; totalPages?: number },
+  serverNow = new Date(),
+) {
   return new Response(
     JSON.stringify({
       success: true,
@@ -30,7 +34,7 @@ function showtimePage(data: ShowtimePublic[], meta?: { page?: number; totalPages
         totalPages: meta?.totalPages ?? 1,
       },
       message: 'OK',
-      timestamp: '2026-06-15T00:00:00Z',
+      timestamp: serverNow.toISOString(),
     }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
@@ -43,7 +47,7 @@ const cinemasPage = () =>
       data: [CINEMA_A, CINEMA_B],
       meta: { page: 1, limit: 100, total: 2, totalPages: 1 },
       message: 'OK',
-      timestamp: '2026-06-15T00:00:00Z',
+      timestamp: new Date().toISOString(),
     }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
@@ -243,7 +247,8 @@ describe('ScreeningSelector — sale window refresh', () => {
     id: 'st-close',
     isOnSale: true,
     salesOpenAt: '2026-06-01T00:00:00Z',
-    salesCloseAt: '2026-06-15T03:02:00Z', // NOW + 120s
+    salesCloseAt: '2026-06-15T03:12:00Z',
+    orderCreationDeadline: '2026-06-15T03:02:00Z', // NOW + 120s
     startAt: '2026-06-15T20:30:00+07:00',
   });
 
@@ -561,3 +566,21 @@ describe('ScreeningSelector — chain-wide context', () => {
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
   });
 });
+
+it.each([-10, 10])(
+  'uses the server cutoff in the selector with %i minutes of clock skew',
+  async (skew) => {
+    vi.setSystemTime(NOW.getTime() + skew * 60_000);
+    const show = makeShowtime({
+      id: 'clock',
+      orderCreationDeadline: new Date(NOW.getTime() + 60_000).toISOString(),
+    });
+    stubFetch(() => showtimePage([show], {}, new Date(Date.now() - skew * 60_000)));
+    renderSelector(<ScreeningSelector movieId="m-1" />);
+    expect(await screen.findByRole('link', { name: /^Book / })).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(61_000);
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: /^Book / })).not.toBeInTheDocument(),
+    );
+  },
+);

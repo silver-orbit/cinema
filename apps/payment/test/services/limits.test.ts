@@ -33,18 +33,11 @@ it('tries exactly five references on collisions without calling the provider', a
 
 it('recovers a lost attach only up to the existing depth boundary', async () => {
   const { repository, service } = setup();
-  const read = vi.spyOn(repository, 'findById').mockImplementation(async (id) => ({
-    ...repository.payments.find((row) => row.id === id)!,
-    status: 'failed',
-  }));
+  const read = vi.spyOn(repository, 'findById');
   const attach = vi.spyOn(repository, 'attachProviderLink').mockResolvedValue(null);
-  vi.spyOn(repository, 'findActiveByOrderId').mockImplementation(async () => {
-    for (const p of repository.payments) p.status = 'failed';
-    return null;
-  });
   await expect(service.createCheckout(input)).rejects.toThrow('Unable to settle');
-  expect(attach).toHaveBeenCalledTimes(2);
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(attach).toHaveBeenCalledTimes(4);
+  expect(read).toHaveBeenCalledTimes(4);
 });
 
 it('looks up a duplicate with the original reference and persists the winner once', async () => {

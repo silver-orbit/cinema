@@ -1,3 +1,4 @@
+import { serverTime } from '@/lib/server-time';
 import { checkoutSchema } from '@repo/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutResponseData } from '@/api/generated/model';
@@ -11,7 +12,9 @@ import {
   redirectToExternalCheckoutUrl,
 } from '@/features/checkout/checkout.navigation';
 import {
+  orderEditable,
   deriveCheckoutPhase,
+  deriveTicketState,
   formatRemainingDuration,
   getActiveDeadline,
   getCrossedBoundaryMs,
@@ -22,6 +25,8 @@ const baseNow = Date.parse('2026-12-20T03:00:00.000Z');
 
 function makeCheckout(overrides: Partial<CheckoutResponseData> = {}): CheckoutResponseData {
   const value: CheckoutResponseData = {
+    ticketsIssuedAt: null,
+    availableActions: [],
     orderId: '4aade7a2-d45b-4a36-83df-f060bf1dbd5e',
     bookingCode: 'C8A3B4J5X2',
     status: 'pending',
@@ -68,6 +73,18 @@ afterEach(() => {
 });
 
 describe('checkout.state', () => {
+  it.each([-300000, 300000])('allows editing until the server deadline at offset %i ms', (skew) => {
+    const order = makeCheckout({ expiresAt: new Date(baseNow + 1000).toISOString() });
+    const sample = {
+      data: { timestamp: new Date(baseNow).toISOString() },
+      dataUpdatedAt: baseNow + skew,
+    };
+    const now = (elapsed: number) => serverTime(sample, sample.dataUpdatedAt + elapsed);
+    expect(orderEditable(order, order.screening.showtimeId, now(999))).toBe(true);
+    expect(orderEditable(order, order.screening.showtimeId, now(1000))).toBe(false);
+    expect(deriveCheckoutPhase(order, now(1000))).toBe('expired');
+  });
+
   it('derives every phase directly from server timestamps without adding extra minutes', () => {
     const pending = makeCheckout({
       status: 'pending',
@@ -120,7 +137,7 @@ describe('checkout.state', () => {
     });
     expect(getActiveDeadline(pay, 'pending_payment_active')).toMatchObject({
       targetIso: '2026-12-20T03:04:00.000Z',
-      label: 'Payment link expires in',
+      label: 'Checkout closes in',
     });
     expect(getActiveDeadline(pay, 'pending_payment_reconciling')).toMatchObject({
       targetIso: '2026-12-20T03:05:00.000Z',
@@ -193,5 +210,40 @@ describe('checkout.navigation', () => {
     expect(redirectToExternalCheckoutUrl('javascript:alert(1)')).toBe(false);
     expect(redirectToExternalCheckoutUrl('not a url')).toBe(false);
     expect(assignSpy).not.toHaveBeenCalled();
+  });
+});
+
+it('keeps checkout closed during both grace and reconciliation until expiry', () => {
+  const order = makeCheckout({
+    status: 'pending_payment',
+    paymentExpiresAt: new Date(baseNow + 5 * 60_000).toISOString(),
+    expiresAt: new Date(baseNow + 7 * 60_000).toISOString(),
+  });
+  expect(deriveCheckoutPhase(order, baseNow + 299_999)).toBe('pending_payment_active');
+  for (const ms of [300_000, 359_999, 360_000, 419_999]) {
+    expect(deriveCheckoutPhase(order, baseNow + ms)).toBe('pending_payment_reconciling');
+  }
+  expect(deriveCheckoutPhase(order, baseNow + 420_000)).toBe('expired');
+});
+
+describe('deriveTicketState', () => {
+  it.each(['', 'invalid-date'])(
+    'withholds the ticket link for an invalid issue time %j',
+    (ticketsIssuedAt) => {
+      const order = makeCheckout({
+        status: 'paid',
+        ticketsIssuedAt,
+        availableActions: ['view_tickets'],
+      });
+      expect(deriveTicketState(order)).toBe('unknown');
+    },
+  );
+
+  it('requires server permission before showing issued tickets', () => {
+    const paid = makeCheckout({ status: 'paid' });
+    expect(deriveTicketState(paid)).toBe('preparing');
+    const issued = { ...paid, ticketsIssuedAt: new Date().toISOString() };
+    expect(deriveTicketState(issued)).toBe('unknown');
+    expect(deriveTicketState({ ...issued, availableActions: ['view_tickets'] })).toBe('ready');
   });
 });

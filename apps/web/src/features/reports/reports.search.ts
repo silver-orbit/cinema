@@ -1,10 +1,13 @@
-import { isCalendarDate } from '@/lib/calendar-date';
+import {
+  addCalendarDays,
+  defaultDateRange,
+  MAX_RANGE_DAYS,
+  UUID_RE,
+  validCalendarDate,
+} from '@/features/admin/filters/date-range';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 
-/** Reports allow at most 31 days between `from` and `to`, inclusive. */
-export const MAX_RANGE_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { MAX_RANGE_DAYS };
 
 export type ReportsQuery = {
   from: string;
@@ -15,15 +18,7 @@ export type ReportsQuery = {
   invalid: false | 'date' | 'order' | 'range';
 };
 
-const addDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-
-const validDate = (value: string | null) => (value && isCalendarDate(value) ? value : undefined);
-
-/** Default window: the last 7 business days. */
-export function defaultRange(today = businessToday()) {
-  return { from: addDays(today, -6), to: today };
-}
+export const defaultRange = defaultDateRange;
 
 export function parseReportsParams(
   params: URLSearchParams,
@@ -33,15 +28,15 @@ export function parseReportsParams(
   const defaults = defaultRange(today);
   const rawFrom = params.get('from');
   const rawTo = params.get('to');
-  const from = validDate(rawFrom) ?? defaults.from;
-  const to = validDate(rawTo) ?? defaults.to;
+  const from = validCalendarDate(rawFrom) ?? defaults.from;
+  const to = validCalendarDate(rawTo) ?? defaults.to;
 
   let invalid: ReportsQuery['invalid'] = false;
-  if ((rawFrom && !validDate(rawFrom)) || (rawTo && !validDate(rawTo))) {
+  if ((rawFrom && !validCalendarDate(rawFrom)) || (rawTo && !validCalendarDate(rawTo))) {
     invalid = 'date';
   } else if (to < from) {
     invalid = 'order';
-  } else if (to > addDays(from, MAX_RANGE_DAYS)) {
+  } else if (to > addCalendarDays(from, MAX_RANGE_DAYS)) {
     invalid = 'range';
   }
 

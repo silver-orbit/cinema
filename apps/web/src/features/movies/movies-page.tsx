@@ -116,7 +116,7 @@ export function MoviesPage() {
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Movies</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Browse movies now showing and coming soon at CTS Cinema.
+            Browse movies now showing and coming soon at CVA.
           </p>
         </div>
 
