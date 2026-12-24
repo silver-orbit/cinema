@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import type { TicketHolder, TicketHolders } from '@/modules/tickets';
+import type { TicketGuest, TicketHolder, TicketHolders } from '@/modules/tickets';
 
 type OrderRow = Omit<TicketHolder, 'seats'>;
 type SeatRow = {
@@ -15,6 +15,23 @@ type SeatRow = {
 export class TicketHoldersReader implements TicketHolders {
   async lock(trx: Knex.Transaction, orderId: string) {
     await trx('orders').where({ id: orderId }).forShare().first('id');
+  }
+
+  /** Same rule as `ticketStatus`: the order is paid and the seat was not released. */
+  async guests(trx: Knex.Transaction, showtimeId: string) {
+    return trx('order_seats as s')
+      .join('orders as o', 'o.id', 's.order_id')
+      .where({ 'o.showtime_id': showtimeId, 'o.status': 'paid' })
+      .whereNotNull('o.paid_at')
+      .whereNull('s.released_at')
+      .select<TicketGuest[]>(
+        's.order_id as orderId',
+        's.seat_id as seatId',
+        's.seat_label as seatLabel',
+        's.seat_type_code as seatTypeCode',
+        'o.contact_name as customerName',
+        'o.booking_code as bookingCode',
+      );
   }
 
   async describe(

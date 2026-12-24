@@ -22,6 +22,10 @@ export class TicketsRepository {
       .select<IssuedSeat[]>(seatColumns);
   }
 
+  forOrders(trx: Knex.Transaction, orderIds: readonly string[]): Promise<StoredTicket[]> {
+    return trx('tickets').whereIn('order_id', orderIds).select<StoredTicket[]>(columns);
+  }
+
   findByCode(trx: Knex.Transaction, code: string): Promise<StoredTicket | undefined> {
     return trx('tickets').where({ ticket_code: code }).first<StoredTicket | undefined>(columns);
   }

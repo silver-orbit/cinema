@@ -128,6 +128,7 @@ describe('app', () => {
       '/admin/showtimes/bulk/delete',
       '/admin/showtimes/bulk/publish',
       '/admin/showtimes/{id}',
+      '/admin/showtimes/{id}/attendance',
       '/admin/showtimes/{id}/cancel',
       '/admin/showtimes/{id}/prices',
       '/admin/showtimes/{id}/publish',

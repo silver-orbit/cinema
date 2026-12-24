@@ -1,6 +1,6 @@
 # Vận hành tại rạp
 
-Đã có API [soát vé](#soát-vé) (#276). Phần còn lại là contract để làm #277 (khán giả), #278 (quầy) và #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
+Đã có API [soát vé](#soát-vé) (#276) và [danh sách khán giả](#danh-sách-khán-giả) (#277). Phần còn lại là contract để làm #278 (quầy) và #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
 
 **Ví dụ.** Khách mua A1 và ghế đôi D5 cho suất 20:00. Khách đưa hai QR ở cửa phòng, nhân viên quét hai lần, ba người vào. Nếu muốn, khách ghé quầy lấy bắp nước hoặc in vé giấy trước đó.
 
@@ -161,7 +161,7 @@ Nhân viên chọn suất, xem ai đã vào và ai chưa. Mỗi dòng là một 
 
 #### `GET /admin/showtimes/{id}/attendance` · `tickets:check-in`
 
-Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế, tối đa 100 ký tự), `page`, `limit`. Sắp theo hàng rồi số ghế.
+Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế, tối đa 100 ký tự), `page`, `limit`. Tìm theo một phần tên hoặc nhãn ghế, không phân biệt hoa thường và dấu, ví dụ `nguyen an` ra `Nguyễn Ân`. Sắp theo hàng rồi số ghế, A2 đứng trước A10. Suất không có hoặc của rạp khác trả 404 `SHOWTIME.NOT_FOUND`.
 
 ```json
 {
@@ -173,7 +173,7 @@ Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế,
 }
 ```
 
-`summary` tính cả suất, không đổi khi lọc. Không gồm vé đã hủy. Không trả email, mã vé hay mã đặt chỗ đầy đủ. Đây là danh sách duy nhất có thêm `summary` cạnh `meta`, cần mở rộng schema response.
+`summary` tính cả suất, không đổi khi lọc. Không gồm vé đã hủy. Không trả email, mã vé hay mã đặt chỗ đầy đủ. Đây là danh sách duy nhất có thêm `summary` cạnh `meta`. `meta.total` đếm theo bộ lọc.
 
 ## Quản lý đơn
 
