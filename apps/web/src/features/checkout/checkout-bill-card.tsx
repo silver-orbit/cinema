@@ -4,7 +4,7 @@ import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { splitCheckoutItems } from './checkout.state';
 
 type CheckoutBillCardProps = {
-  checkout: CheckoutResponseData;
+  checkout: Pick<CheckoutResponseData, 'screening' | 'currency' | 'items' | 'totalAmount'>;
 };
 
 export function CheckoutBillCard({ checkout }: CheckoutBillCardProps) {
