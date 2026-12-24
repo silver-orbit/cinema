@@ -76,6 +76,24 @@ async function rollback(ctx: Context) {
   report(await ctx.db.migrate.rollback(config), 'Rolled back', 'Nothing to roll back');
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/** Reads settings only, never the database, so a refusal changes nothing. */
+function checkReset({ db }: Context): void {
+  if (process.env.NODE_ENV === 'production')
+    throw new Error('db reset is not available in production');
+  // The parsed settings, not the URL: `?host=` in the query wins over the host in front.
+  const { host } = (db.client as { connectionSettings: { host?: string } }).connectionSettings;
+  if (!host || !LOCAL_HOSTS.has(host.toLowerCase()))
+    throw new Error('db reset only works on a database on this machine. Check DATABASE_URL.');
+}
+
+/** Deletes everything the service stored. */
+async function drop({ db, schema }: Context) {
+  await db.raw('DROP SCHEMA IF EXISTS ?? CASCADE', [schema]);
+  console.log(`Dropped: ${schema}`);
+}
+
 async function seed(ctx: Context) {
   const directory = join(ctx.directory, 'seeds');
   if (!existsSync(directory)) return;
@@ -83,11 +101,14 @@ async function seed(ctx: Context) {
   console.log(`Seeded: ${files.length} file(s)`);
 }
 
-const commands: Record<string, ((ctx: Context) => Promise<void>)[]> = {
+const commands: Record<string, ((ctx: Context) => void | Promise<void>)[]> = {
   migrate: [migrate],
   rollback: [rollback],
   seed: [seed],
   setup: [migrate, seed],
+  // `npm run db:reset` checks every service with this before it drops the first one.
+  'reset-check': [checkReset],
+  reset: [checkReset, drop, migrate, seed],
 };
 
 /** Runs `db <command>` for an app: migrations and seeds live in `<directory>/migrations|seeds`. */

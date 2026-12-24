@@ -41,7 +41,8 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 | `test:int` | Chạy test tích hợp sau khi khởi động Postgres và Redis |
 | `test:coverage` | Chạy unit test và tạo báo cáo coverage |
 | `docker:infra` | Khởi động Postgres, Redis và Mailpit, tạo user Postgres cho từng service |
-| `db:setup` | Migrate và seed database của cả ba backend |
+| `db:setup` | Migrate và seed database của cả ba backend, chạy lại được nhiều lần |
+| `db:reset` | **Xóa hết** dữ liệu local của cả ba backend rồi làm lại như `db:setup` |
 | `docker:local` | Chạy dev trong container có hot reload |
 | `docker:up` | Build image và chạy cả hệ thống bằng Docker |
 | `docker:down`, `docker:logs` | Dừng hệ thống hoặc xem log |

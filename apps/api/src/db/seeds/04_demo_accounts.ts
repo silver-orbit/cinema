@@ -1,3 +1,4 @@
+import { DEMO_CINEMA_ID } from '@/db/demo-catalog/venues';
 import { AuthRepository } from '@/modules/auth/model/auth.repository';
 import { hashPassword } from '@/modules/auth/services/password';
 import { UsersRepository } from '@/modules/users/model/users.repository';
@@ -28,27 +29,18 @@ export async function seed(knex: Knex) {
   const secretHash = await hashPassword(password.data);
 
   const created = await knex.transaction(async (trx) => {
-    await trx('cinemas')
-      .insert({
-        name: 'Rạp Demo',
-        slug: 'cinema-demo',
-        street_address: '1 Đường Demo',
-        ward: 'Phường Demo',
-        province: 'TP Hồ Chí Minh',
-        status: 'active',
-      })
-      .onConflict('slug')
-      .ignore();
-    const cinema = await trx<{ id: string; slug: string; status: string }>('cinemas')
-      .where({ slug: 'cinema-demo' })
+    const cinema = await trx<{ id: string; status: string }>('cinemas')
+      .where({ id: DEMO_CINEMA_ID })
       .whereNot('status', 'closed')
       .first('id');
-    if (!cinema) throw new Error('Demo cinema is closed');
+    if (!cinema) console.log('Demo staff and manager skipped: their cinema is missing or closed');
     let count = 0;
     for (const account of DEMO_ACCOUNTS) {
+      const needsCinema = isCinemaRole(account.role);
+      if (needsCinema && !cinema) continue;
       const user = await new UsersRepository(trx).createIfEmailFree({
         ...account,
-        cinemaId: isCinemaRole(account.role) ? cinema.id : null,
+        cinemaId: needsCinema ? cinema?.id : null,
         emailVerifiedAt: new Date(),
       });
       if (!user) continue;
