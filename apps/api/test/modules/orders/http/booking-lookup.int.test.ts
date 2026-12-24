@@ -210,16 +210,40 @@ describe('POST /orders/lookup/verify', () => {
     expect((await confirm(email, code).expect(422)).body.code).toBe('AUTH.OTP_INVALID');
   });
 
-  it('discards the code after 5 wrong attempts', async () => {
+  it('discards the code after 5 wrong attempts without saying so', async () => {
     const email = newEmail();
     await h.placeOrder(guestOwner(), 'paid', { email });
     await ask({ email }).expect(202);
     const code = await codeFor(email);
     const wrong = code === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 4; i++) await confirm(email, wrong).expect(422);
-    const last = await confirm(email, wrong).expect(422);
-    expect(last.body.code).toBe('AUTH.OTP_ATTEMPTS_EXCEEDED');
+    for (let i = 0; i < 5; i++) {
+      expect((await confirm(email, wrong).expect(422)).body.code).toBe('AUTH.OTP_INVALID');
+    }
     await confirm(email, code).expect(422);
+  });
+
+  it('answers wrong codes the same for an email with bookings and one without', async () => {
+    const known = newEmail();
+    const unknown = newEmail();
+    await h.placeOrder(guestOwner(), 'paid', { email: known });
+    await ask({ email: known }).expect(202);
+    await ask({ email: unknown }).expect(202);
+    const code = await codeFor(known);
+    const wrong = code === '000000' ? '111111' : '000000';
+
+    const replies = async (email: string) => {
+      const seen: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const res = await confirm(email, wrong);
+        seen.push(`${res.status} ${res.body.code} ${res.body.message}`);
+      }
+      return seen;
+    };
+    const forKnown = await replies(known);
+    expect(forKnown).toEqual(await replies(unknown));
+    expect(new Set(forKnown)).toEqual(
+      new Set(['422 AUTH.OTP_INVALID Invalid or expired verification code']),
+    );
   });
 
   it('does not accept a code issued for another email', async () => {

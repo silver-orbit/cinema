@@ -107,7 +107,10 @@ export interface BookingLookupOtp {
   issue(subject: string, bookingCode?: string): Promise<string>;
   /** Same cooldown and 429 as `issue`, but keeps the current code valid. */
   holdCooldown(subject: string): Promise<void>;
-  /** Consumes the code once and returns the booking code filter it was issued with. */
+  /**
+   * Consumes the code once and returns the booking code filter it was issued with. A wrong,
+   * expired or discarded code all throw the same 422, whether or not a code was ever issued.
+   */
   verify(subject: string, code: string): Promise<string | undefined>;
 }
 

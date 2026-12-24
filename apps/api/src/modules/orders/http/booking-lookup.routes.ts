@@ -76,7 +76,7 @@ export function bookingLookupRoutes(
       operationId: 'verifyBookingLookup',
       summary: 'Verify the emailed code and open a 10-minute lookup',
       description:
-        'Requires an allowed Origin. A code works once. A wrong or expired code returns 422 AUTH.OTP_INVALID; after 5 wrong codes it is discarded (422 AUTH.OTP_ATTEMPTS_EXCEEDED) and a new one must be requested. ' +
+        'Requires an allowed Origin. A code works once. A wrong, expired or discarded code always returns the same 422 AUTH.OTP_INVALID, whether or not the email has bookings. After 5 wrong codes the code is discarded without saying so; request a new one. ' +
         'On success sets the booking_lookup cookie, which only reads guest bookings of this email for 10 minutes. It never edits or pays for an order.',
       access: 'public',
       before: writeMiddleware,

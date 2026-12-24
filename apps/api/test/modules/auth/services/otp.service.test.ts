@@ -131,6 +131,24 @@ describe('OtpService', () => {
     ).rejects.toBeInstanceOf(OtpInvalidException);
   });
 
+  it('with uniformErrors answers the 5th wrong attempt like any wrong code, and still discards it', async () => {
+    const code = await service.issueCode({ userId: TEST_USER_ID, purpose: 'booking_lookup' });
+    const bad = wrongCode(code);
+    const verify = (value: string) =>
+      service.verifyCode({
+        userId: TEST_USER_ID,
+        purpose: 'booking_lookup',
+        code: value,
+        uniformErrors: true,
+      });
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await expect(verify(bad)).rejects.toBeInstanceOf(OtpInvalidException);
+    }
+    expect(store.peek('booking_lookup', TEST_USER_ID)).toBeUndefined();
+    await expect(verify(code)).rejects.toBeInstanceOf(OtpInvalidException);
+  });
+
   it('still accepts the right code on the 5th attempt after 4 wrong tries', async () => {
     const code = await service.issueCode({
       userId: TEST_USER_ID,

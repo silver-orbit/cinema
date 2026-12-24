@@ -25,6 +25,11 @@ export type VerifyOtpInput = {
   userId: string;
   purpose: OtpPurpose;
   code: string;
+  /**
+   * Answer a wrong, expired and discarded code alike with OTP_INVALID, so the reply never shows
+   * whether a code existed. The code is still discarded after the last attempt.
+   */
+  uniformErrors?: boolean;
 };
 
 /** Issues and verifies 6-digit one-time codes in Redis. */
@@ -71,7 +76,12 @@ export class OtpService {
   }
 
   /** Consumes a valid code once and returns `target` (if stored, e.g. for `email_change`). */
-  async verifyCode({ userId, purpose, code }: VerifyOtpInput): Promise<string | undefined> {
+  async verifyCode({
+    userId,
+    purpose,
+    code,
+    uniformErrors = false,
+  }: VerifyOtpInput): Promise<string | undefined> {
     const result = await this.store.verify({
       userId,
       purpose,
@@ -79,8 +89,9 @@ export class OtpService {
       maxAttempts: OTP_MAX_ATTEMPTS,
     });
 
-    if (result.status === 'attempts_exceeded') throw new OtpAttemptsExceededException();
-    if (result.status === 'invalid') throw new OtpInvalidException();
+    if (result.status === 'attempts_exceeded' && !uniformErrors)
+      throw new OtpAttemptsExceededException();
+    if (result.status !== 'valid') throw new OtpInvalidException();
     return result.target;
   }
 }

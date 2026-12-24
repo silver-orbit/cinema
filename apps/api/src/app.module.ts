@@ -138,7 +138,8 @@ export function composeApi({
           otp.issueCode({ userId: subject, purpose: 'booking_lookup', target: bookingCode }),
         holdCooldown: (subject) => otp.holdCooldown({ userId: subject, purpose: 'booking_lookup' }),
         verify: (subject, code) =>
-          otp.verifyCode({ userId: subject, purpose: 'booking_lookup', code }),
+          // One answer for wrong, expired and discarded codes: no hint that the email has orders.
+          otp.verifyCode({ userId: subject, purpose: 'booking_lookup', code, uniformErrors: true }),
       },
       mailer,
       sessions: lookupSessions,
