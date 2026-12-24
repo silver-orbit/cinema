@@ -16,6 +16,7 @@ export type {
   OrderTickets,
   OrderTicketDelivery,
   TicketEmailRequest,
+  TicketEmailRequestKind,
   OrderPaymentLink,
   OrderPaymentRequest,
   OrderPayments,

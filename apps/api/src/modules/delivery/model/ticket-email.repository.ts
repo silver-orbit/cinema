@@ -1,8 +1,15 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
-import type { OrderTicketDelivery, TicketEmailRequest } from '@/modules/orders';
+import type {
+  OrderTicketDelivery,
+  TicketEmailRequest,
+  TicketEmailRequestKind,
+} from '@/modules/orders';
 
 export type EmailClaim = { id: string; orderId: string; key: string; attempts: number };
+
+/** The ticket worker sends only these; any other kind in the table needs its own template. */
+const TICKET_KINDS: TicketEmailRequestKind[] = ['initial', 'resend'];
 
 /** Initial and resend ticket emails, sent by the same worker with the key saved here. */
 export class TicketEmailRepository implements OrderTicketDelivery {
@@ -43,6 +50,7 @@ export class TicketEmailRepository implements OrderTicketDelivery {
     return this.db.transaction(async (trx) => {
       const due = await trx('ticket_email_requests')
         .where({ status: 'pending' })
+        .whereIn('kind', TICKET_KINDS)
         .whereRaw('next_attempt_at <= now() AND (lease_until IS NULL OR lease_until <= now())')
         .orderBy('next_attempt_at')
         .forUpdate()
