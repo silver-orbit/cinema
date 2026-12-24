@@ -196,7 +196,7 @@ it.each([
   ]);
   expect(await reasons()).toEqual([reason]);
   const { cinema_id } = await db('orders').first<{ cinema_id: string }>('cinema_id');
-  const [refund, ...others] = await db('refunds').select();
+  const [refund, ...others] = await db('refunds').select<{ id: string }[]>();
   expect(others).toEqual([]);
   expect(refund).toMatchObject({
     order_id: event.orderId,
@@ -212,7 +212,7 @@ it.each([
   expect(await db('ticket_email_requests').select('kind', 'refund_id', 'data')).toEqual([
     {
       kind: 'refund-account-needed',
-      refund_id: refund.id,
+      refund_id: refund?.id,
       data: {
         amount: 210000,
         percent: 100,
