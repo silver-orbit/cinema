@@ -1,11 +1,19 @@
 import { toOffset, type PageQuery } from '@/common/requests';
 import type { Db } from '@repo/backend/database';
-import type { OrderTickets as IssuedTickets, Page, TicketAction } from '@repo/contracts';
+import type {
+  Cancellation,
+  OrderTickets as IssuedTickets,
+  Page,
+  RefundView,
+  TicketAction,
+} from '@repo/contracts';
 import type { HistoryScope, Order } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderNotFoundException } from '../orders.errors';
+import { decideCancellation, lastCancellationDeadline } from './cancellation.policy';
 import { checkoutBill, effectiveStatus } from './order.policy';
 import type { OrderTicketsService } from './order-tickets.service';
+import type { OrderRefunds } from './orders.ports';
 
 const READ_ONLY = { isolationLevel: 'repeatable read', readOnly: true } as const;
 
@@ -31,6 +39,8 @@ export type BookingDetailResult = ReturnType<typeof checkoutBill> & {
   paidAt: Date | null;
   tickets: IssuedTickets;
   availableActions: TicketAction[];
+  cancellation: Cancellation;
+  refunds: RefundView[];
 };
 
 /**
@@ -44,6 +54,27 @@ export function ticketActions(tickets: IssuedTickets): TicketAction[] {
     : ['view_tickets'];
 }
 
+/** Whether the owner can cancel now. Cancelling checks everything again under lock. */
+function cancellationOf(order: Order, { tickets }: IssuedTickets, now: Date): Cancellation {
+  const decision = decideCancellation(
+    {
+      ...order,
+      paid: order.status === 'paid',
+      concessionsCollected: order.concessionsCollectedAt !== null,
+      ticketCheckedIn: tickets.some((ticket) => ticket.status === 'checked_in'),
+    },
+    now,
+  );
+  const deadline = decision.allowed ? decision.deadline : lastCancellationDeadline(order);
+  return {
+    allowed: decision.allowed,
+    reason: decision.reason,
+    deadline: deadline?.toISOString() ?? null,
+    refundPercent: decision.allowed ? decision.percent : null,
+    refundAmount: decision.allowed ? decision.amount : null,
+  };
+}
+
 /**
  * Order history for a signed-in customer (#225) or a guest email verified by OTP (#224).
  * The scope decides which rows are visible, so a customer never sees guest orders with the same
@@ -54,6 +85,7 @@ export class BookingHistoryService {
     private readonly db: Db,
     private readonly orders: OrdersRepository,
     private readonly tickets: OrderTicketsService,
+    private readonly refunds: OrderRefunds,
   ) {}
 
   list(scope: HistoryScope, query: PageQuery): Promise<BookingPageResult> {
@@ -84,6 +116,8 @@ export class BookingHistoryService {
         paidAt: order.paidAt,
         tickets,
         availableActions: ticketActions(tickets),
+        cancellation: cancellationOf(order, tickets, now),
+        refunds: await this.refunds.forOrder(trx, id),
       };
     }, READ_ONLY);
   }

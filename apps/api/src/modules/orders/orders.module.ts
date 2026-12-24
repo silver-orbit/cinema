@@ -1,5 +1,7 @@
 import { MeOrdersController } from './http/me-orders.controller';
 import { meOrdersRoutes } from './http/me-orders.routes';
+import { BookingAccessService } from './services/booking-access.service';
+import { OrderCancellationService } from './services/order-cancellation.service';
 import { BookingHistoryService } from './services/booking-history.service';
 import { BookingLookupController } from './http/booking-lookup.controller';
 import { bookingLookupRoutes } from './http/booking-lookup.routes';
@@ -14,6 +16,7 @@ import type {
   BookingLookupMailer,
   BookingLookupOtp,
   LatePaymentRefunds,
+  OrderRefunds,
   OrderTickets,
   OrderTicketDelivery,
 } from './services/orders.ports';
@@ -46,6 +49,7 @@ export type OrdersModuleDeps = {
   tickets: OrderTickets;
   delivery: OrderTicketDelivery;
   refunds: LatePaymentRefunds;
+  refundViews: OrderRefunds;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
@@ -56,6 +60,8 @@ export type OrdersModule = {
   routes: RouteGroup[];
   expiration: OrderExpirationService;
   ticketReader: OrderTicketsService;
+  cancellations: OrderCancellationService;
+  access: BookingAccessService;
 };
 
 export type OrdersModuleFactory = {
@@ -77,6 +83,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       tickets,
       delivery,
       refunds,
+      refundViews,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -100,7 +107,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         new EditOrderService(db, orders, selection, catalog.screenings),
         payment,
       );
-      const history = new BookingHistoryService(db, orders, ticketReader);
+      const history = new BookingHistoryService(db, orders, ticketReader, refundViews);
       const lookupService = new BookingLookupService(
         db,
         orders,
@@ -109,9 +116,12 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         lookup.sessions,
       );
       const resends = new TicketResendService(db, orders, ticketReader, delivery);
+      const access = new BookingAccessService(lookupService);
       return {
         expiration: new OrderExpirationService(db, orders, screenings),
         ticketReader,
+        cancellations: new OrderCancellationService(orders, catalog.screenings, tickets),
+        access,
         routes: [
           ordersRoutes(controller, allowedOrigins, rateLimitStore),
           paymentEventsRoutes(events),
@@ -122,7 +132,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
             rateLimitStore,
           ),
           ticketResendRoutes(
-            new TicketResendController(resends, lookupService),
+            new TicketResendController(resends, access),
             allowedOrigins,
             rateLimitStore,
           ),

@@ -15,6 +15,7 @@ export type {
   IssuedSeat,
   LatePaymentReceipt,
   LatePaymentRefunds,
+  OrderRefunds,
   OrderTickets,
   OrderTicketDelivery,
   TicketEmailRequest,
@@ -29,4 +30,7 @@ export type {
   SelectedSeat,
   VenueKeys,
 } from './services/orders.ports';
+export type { HistoryScope } from './model/orders.model';
+export type { CancelledOrder } from './services/order-cancellation.service';
+export { BOOKING_LOOKUP_COOKIE, bookingLookupCookiesSchema } from './http/booking-lookup.dto';
 export { verifyCallback } from './http/payment-events.routes';

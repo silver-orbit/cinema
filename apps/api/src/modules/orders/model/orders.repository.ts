@@ -232,7 +232,7 @@ export class OrdersRepository<T extends Db = Db> {
     return readDetail(this.db, inScope(this.db, scope).where({ id }));
   }
 
-  /** Locks the order row, so resend requests of one order are counted one at a time. */
+  /** Locks the order row: resends of one order run one at a time, and never beside a cancellation. */
   async lockInScope(
     this: OrdersRepository<Knex.Transaction>,
     scope: HistoryScope,
@@ -377,6 +377,21 @@ export class OrdersRepository<T extends Db = Db> {
     });
     if (changed) await this.releaseSeats([order.id]);
     return changed;
+  }
+
+  /** The caller holds the screening and order locks and has checked the cancellation policy. */
+  async cancelPaid(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const { query, now } = timedWrite(this.db, 'orders');
+    const changed = await query
+      .where({ id: order.id, status: 'paid', version: order.version })
+      .update({
+        status: 'cancelled',
+        cancelled_at: now,
+        updated_at: now,
+        version: order.version + 1,
+      });
+    if (changed !== 1) throw new Error('Paid order changed while it was locked');
+    await this.releaseSeats([order.id]);
   }
 
   private async releaseSeats(this: OrdersRepository<Knex.Transaction>, ids: readonly string[]) {

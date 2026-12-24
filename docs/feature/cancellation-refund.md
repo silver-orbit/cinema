@@ -7,7 +7,7 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Phần | Trạng thái |
 | --- | --- |
 | Dữ liệu, quyền, mã lỗi, contract, chính sách hủy trên hóa đơn | Đã có (#267) |
-| Khách hủy vé, nhập lại tài khoản | Chưa có, #272 |
+| Khách hủy vé, nhập lại tài khoản | API đã có (#272). Màn hình chưa có, #283 |
 | Tiền về muộn | Core đã có (#271). Payment chưa gửi khoản về sau hạn cổng, #268 |
 | Hủy khi đang thanh toán | Chưa có, #270 |
 | Staff hoàn tiền, nhập hộ tài khoản | Chưa có, #279 |
@@ -34,7 +34,9 @@ Quy tắc:
 - Customer dùng phiên đăng nhập. Guest phải xác minh email bằng OTP. Cookie checkout và mã đặt chỗ không đủ quyền, vì người nhặt được mã có thể hủy vé rồi nhận tiền.
 - Staff không hủy thay khách. Không hủy lẻ từng ghế, không hoàn tiền mặt.
 
-Trong một transaction, Core khóa suất → đơn, đọc giờ DB, kiểm lại điều kiện, đổi đơn sang `cancelled`, nhả ghế, tạo yêu cầu và xếp email. Lỗi ở bước nào thì đơn vẫn `paid` và ghế vẫn giữ.
+Trong một transaction, Core khóa suất → đơn, đọc vé đã quét và giờ DB, kiểm lại điều kiện, đổi đơn sang `cancelled`, nhả ghế, tạo yêu cầu và xếp email. Lỗi ở bước nào thì đơn vẫn `paid` và ghế vẫn giữ. Soát vé cũng khóa dòng đơn, nên hủy và quét cùng lúc thì chỉ một bên thành công.
+
+[RefundRequestsService](../../apps/api/src/modules/refunds/services/refund-requests.service.ts) mở transaction. Phần đơn nằm ở [OrderCancellationService](../../apps/api/src/modules/orders/services/order-cancellation.service.ts), gọi qua port `RefundableOrders`.
 
 ### Dữ liệu dùng chung
 
@@ -79,7 +81,7 @@ Suất còn dưới 24 giờ: `refundable` là `false`, ba trường còn lại 
 
 #### `GET /me/orders/{id}` và `GET /orders/lookup/results/{id}`
 
-Chưa có, #272 thêm hai trường và giữ nguyên các trường cũ.
+Hai trường về hủy vé trong chi tiết đơn:
 
 ```json
 {
@@ -88,12 +90,13 @@ Chưa có, #272 thêm hai trường và giữ nguyên các trường cũ.
 }
 ```
 
-- `reason` khi `allowed` là `false`: `not_paid`, `deadline_passed`, `concessions_collected`, `ticket_checked_in`, `amount_too_small` (80% làm tròn thành 0đ). Khi đó `refundPercent` và `refundAmount` là `null`.
+- `reason` khi `allowed` là `false`: `not_paid`, `deadline_passed`, `concessions_collected`, `ticket_checked_in`, `amount_too_small` (80% làm tròn thành 0đ). Khi đó `refundPercent` và `refundAmount` là `null`, `deadline` là mốc cuối cùng còn hoàn được tiền.
+- Hai trường này chỉ để hiển thị. Lúc hủy, server kiểm lại toàn bộ.
 - `refunds` là danh sách `RefundView`, mới nhất trước. Đơn hết hạn hoặc đã hủy vẫn trả, để khách nhập tài khoản cho tiền về muộn.
 
 #### `POST /orders/{id}/refunds`
 
-Hủy đơn đã trả tiền. Customer đúng chủ, hoặc guest có cookie tra cứu còn hạn đúng email của đơn.
+Hủy đơn đã trả tiền. Customer đúng chủ, hoặc guest có cookie tra cứu còn hạn đúng email của đơn. Đang đăng nhập thì chỉ xét tài khoản, không dùng cookie tra cứu. Cần `Origin` hợp lệ.
 
 ```json
 {
@@ -106,6 +109,7 @@ Hủy đơn đã trả tiền. Customer đúng chủ, hoặc guest có cookie tr
 
 | Lỗi | Khi nào |
 | --- | --- |
+| 401, 403 | Chưa đăng nhập và không có phiên tra cứu; hoặc là staff, admin |
 | 404 `ORDER.NOT_FOUND` | Sai chủ hoặc không có |
 | 409 `ORDER.VERSION_CONFLICT` | `version` cũ |
 | 409 `ORDER.INVALID_STATUS` | Đơn chưa trả tiền hoặc đã hết hạn |

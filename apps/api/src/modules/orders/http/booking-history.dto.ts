@@ -59,6 +59,8 @@ export function toBookingDetail(order: BookingDetailResult): BookingDetail {
     ticketsIssuedAt: order.tickets.ticketsIssuedAt,
     availableActions: order.availableActions,
     tickets: order.tickets.tickets,
+    cancellation: order.cancellation,
+    refunds: order.refunds,
   };
 }
 

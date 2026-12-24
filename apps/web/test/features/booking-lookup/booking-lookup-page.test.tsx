@@ -69,6 +69,14 @@ const detail1: BookingDetail = {
   paidAt: '2026-12-21T12:06:30.000Z',
   ticketsIssuedAt: '2026-12-21T12:06:31.000Z',
   availableActions: ['view_tickets', 'resend_tickets'],
+  cancellation: {
+    allowed: false,
+    reason: 'deadline_passed',
+    deadline: null,
+    refundPercent: null,
+    refundAmount: null,
+  },
+  refunds: [],
   items: [
     {
       kind: 'seat',

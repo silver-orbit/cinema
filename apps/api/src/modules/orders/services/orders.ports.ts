@@ -1,6 +1,6 @@
 import type { Showtime } from '@/modules/showtimes';
 import type { LatePaymentReason } from '@repo/backend';
-import type { Dimension, Experience, PaymentQr } from '@repo/contracts';
+import type { Dimension, Experience, PaymentQr, RefundView } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
 
@@ -129,6 +129,11 @@ export type LatePaymentReceipt = {
 /** Returns such a payment in full. Implemented by Refunds. */
 export interface LatePaymentRefunds {
   createForReceipt(trx: Knex.Transaction, receipt: LatePaymentReceipt): Promise<void>;
+}
+
+/** Refunds of an order as its owner may see them, newest first. Implemented by Refunds. */
+export interface OrderRefunds {
+  forOrder(trx: Knex.Transaction, orderId: string): Promise<RefundView[]>;
 }
 
 /**

@@ -5,7 +5,8 @@ import type { Response } from 'express';
 
 /**
  * HttpOnly cookie holding a verified lookup grant (32 random bytes, base64url). Separate from
- * `guest_session`: it only reads guest orders of the verified email and never edits or pays.
+ * `guest_session`: it reads guest orders of the verified email, resends their
+ * tickets and asks for refunds, but never edits or pays.
  */
 export const BOOKING_LOOKUP_COOKIE = 'booking_lookup';
 
