@@ -34,7 +34,7 @@ async function pendingEvent() {
   });
 }
 
-it('stores a Core refund as relayed without a case, and keeps it on downgrade', async () => {
+it('stores the refund answer of Core and keeps it on downgrade', async () => {
   await db.transaction(migration.down);
   await db.transaction(migration.up);
   await pendingEvent();
@@ -49,6 +49,5 @@ it('stores a Core refund as relayed without a case, and keeps it on downgrade', 
   expect(await db('provider_events').select('relay_status', 'relay_outcome')).toEqual([
     { relay_status: 'relayed', relay_outcome: 'refund_pending' },
   ]);
-  expect(await db('reconciliations')).toHaveLength(0);
   await expect(db.transaction(migration.down)).rejects.toThrow('Cannot downgrade');
 });

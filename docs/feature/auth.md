@@ -104,7 +104,7 @@ sequenceDiagram
 
 ### Gửi email (đề xuất)
 
-Outbox nằm ở notification. API gửi yêu cầu có timeout và token Ed25519 đến `notification`, kèm `idempotencyKey` để thử lại mà không gửi trùng. OTP nằm trong payload gửi đi. `notification` lưu yêu cầu vào outbox, gửi ngay và xóa mã khỏi payload khi gửi xong. Nếu SMTP lỗi, [job nền](../architecture/backend.md#job-nền-đề-xuất) thử lại. Nếu `notification` đang ngủ hoặc timeout, API vẫn báo đăng ký thành công, ghi log lỗi và người dùng có thể bấm gửi lại mã.
+Outbox nằm ở notification. API gửi yêu cầu có timeout và token Ed25519 đến `notification`, kèm `idempotencyKey` để thử lại mà không gửi trùng. OTP nằm trong payload gửi đi. `notification` lưu yêu cầu vào outbox, gửi ngay và xóa mã khỏi payload khi gửi xong. Nếu SMTP lỗi, [job nền](../architecture/backend.md#job-nền) thử lại. Nếu `notification` đang ngủ hoặc timeout, API vẫn báo đăng ký thành công, ghi log lỗi và người dùng có thể bấm gửi lại mã.
 
 ```mermaid
 sequenceDiagram
@@ -241,7 +241,7 @@ Khách chưa có tài khoản có thể xem phim, xem lịch chiếu, tìm kiế
 
 | `access` | Điều kiện | `auth` trong handler | Ví dụ |
 | --- | --- | --- | --- |
-| `public` | Mọi người. Token gửi kèm bị bỏ qua | `undefined` | Phim, suất chiếu, tìm kiếm, tra cứu và hủy vé theo mã |
+| `public` | Mọi người. Token gửi kèm bị bỏ qua | `undefined` | Phim, suất chiếu, tìm kiếm, gửi và xác minh OTP để tra cứu đơn |
 | `optional` | Khách hoặc người đăng nhập. Token gửi kèm phải hợp lệ | `AuthContext \| undefined` | Giữ ghế, tạo đơn, thanh toán |
 | `authenticated` | Đã đăng nhập | `AuthContext` | Hồ sơ, lịch sử đặt vé |
 | Một quyền | Vai trò có quyền đó | `AuthContext` | Quản trị |

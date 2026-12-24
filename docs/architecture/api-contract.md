@@ -141,7 +141,7 @@ Với origin được phép, CORS công bố `x-request-id` trong `Access-Contro
 
 | Luồng | Xác thực |
 | --- | --- |
-| `api → payment` | Token Ed25519, `aud=payment`, `payments:create` cho link, `payments:read` cho lịch sử, `payments:cancel` để hủy link, `reconciliations:close` để đóng hồ sơ |
+| `api → payment` | Token Ed25519, `aud=payment`, `payments:create` cho link, `payments:read` cho lịch sử. `payments:cancel` để hủy link (#270) và `reconciliations:close` để đóng hồ sơ (#275) chưa có endpoint |
 | `payment → api` | [Callback dự kiến](../feature/ticket-delivery.md) dùng API key và HMAC-SHA256. Từ chối nếu lệch quá 5 phút. Sự kiện trùng cùng nội dung trả lại ACK đã lưu |
 | `api → notification` | `Authorization: Bearer <token Ed25519>` có `aud=notification`, `scope`, hạn 60 giây |
 

@@ -8,10 +8,11 @@ import { expect, it } from 'vitest';
 const { db } = useTestDb();
 
 it('leaves refund mail in the queue for its own templates', async () => {
-  const { orderId } = await seedPaidOrder(db);
+  const { orderId, cinemaId } = await seedPaidOrder(db);
   const [refund] = await db('refunds')
     .insert({
       order_id: orderId,
+      cinema_id: cinemaId,
       source: 'cancellation',
       status: 'requested',
       amount: 168_000,
@@ -41,5 +42,21 @@ it('leaves refund mail in the queue for its own templates', async () => {
   expect(await new TicketEmailRepository(db).claim()).toBeUndefined();
   expect(await db('ticket_email_requests').select('status', 'attempts')).toEqual(
     REFUND_MAIL_KINDS.map(() => ({ status: 'pending', attempts: 0 })),
+  );
+});
+
+it('ties refund mail, and only refund mail, to a refund and its data', async () => {
+  const { orderId } = await seedPaidOrder(db);
+  const insert = (row: object) =>
+    db('ticket_email_requests').insert({
+      order_id: orderId,
+      idempotency_key: randomUUID(),
+      ...row,
+    });
+  await expect(insert({ kind: 'refund-requested', data: {} })).rejects.toThrow(
+    'ticket_email_requests_refund_check',
+  );
+  await expect(insert({ kind: 'resend', data: {} })).rejects.toThrow(
+    'ticket_email_requests_refund_check',
   );
 });

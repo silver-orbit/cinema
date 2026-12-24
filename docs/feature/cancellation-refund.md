@@ -30,7 +30,7 @@ Quy tắc:
 - Hủy cả đơn, còn từ 24 giờ tới giờ chiếu. Đếm đúng số giờ, không theo ngày lịch. Vé vừa mua mà còn dưới 24 giờ cũng không hủy được.
 - Đã nhận bắp nước hoặc đã quét một vé thì không hủy được. Đã in vé giấy vẫn hủy được.
 - Mỗi đơn lưu mức hoàn lúc tạo vào `orders.cancellation_tiers`. Hạn hủy và số tiền hoàn luôn tính theo mức của đơn, làm tròn xuống đồng.
-- Đổi chính sách bằng cách sửa `CANCELLATION_TIERS`, có thể khai báo nhiều mốc. Mức mới chỉ áp dụng cho đơn tạo sau đó. Ví dụ giảm còn 50% thì đơn đã đặt vẫn được hoàn 80%.
+- Đổi chính sách bằng cách sửa `CANCELLATION_TIERS`. Có thể khai báo nhiều mốc, xếp từ nhiều giờ xuống ít giờ vì mốc khớp đầu tiên được dùng. Mức mới chỉ áp dụng cho đơn tạo sau đó. Ví dụ giảm còn 50% thì đơn đã đặt vẫn được hoàn 80%.
 - Customer dùng phiên đăng nhập. Guest phải xác minh email bằng OTP. Cookie checkout và mã đặt chỗ không đủ quyền, vì người nhặt được mã có thể hủy vé rồi nhận tiền.
 - Staff không hủy thay khách. Không hủy lẻ từng ghế, không hoàn tiền mặt.
 
@@ -199,7 +199,7 @@ Chưa có, thuộc #279. Dùng tiếp bảng `refunds` và quyền `refunds:proc
 | `succeeded` | Đã hoàn, có mã giao dịch và người xử lý |
 | `processing`, `failed` | Để dành cho hoàn tự động qua payOS |
 
-DB chỉ cho một yêu cầu `cancellation` mỗi đơn và một yêu cầu `late_payment` mỗi sự kiện tiền.
+DB chỉ cho một yêu cầu `cancellation` mỗi đơn và một yêu cầu `late_payment` mỗi sự kiện tiền. Yêu cầu lưu sẵn rạp của đơn ở `refunds.cinema_id`, dùng để lọc danh sách theo rạp.
 
 #### `GET /admin/refunds`
 

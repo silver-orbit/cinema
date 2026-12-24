@@ -70,7 +70,7 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 
 ### Admin xem và đóng hồ sơ
 
-Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền.
+Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền. Nếu lần thanh toán đó đã có khoản được Core xử lý (`applied` hoặc `refund_pending`) thì phải cảnh báo, để admin không hoàn lần hai.
 
 #### Giao dịch và đối soát · `payments:reconcile`
 

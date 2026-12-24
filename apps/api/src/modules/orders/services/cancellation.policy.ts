@@ -3,10 +3,7 @@ import type { CancellationTier, Order } from '../model/orders.model';
 
 const HOUR = 3_600_000;
 
-/**
- * Refund tiers for new orders, from the most notice to the least. An order keeps the tiers it was
- * created with, so changing this list never changes what an earlier customer was promised.
- */
+/** Tiers for new orders, most notice first. Each order keeps the tiers it was created with. */
 export const CANCELLATION_TIERS: readonly CancellationTier[] = [{ hours: 24, percent: 80 }];
 
 export type CancellationTerms = Pick<Order, 'startAt' | 'totalAmount' | 'cancellationTiers'>;

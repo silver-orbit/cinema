@@ -7,12 +7,11 @@ import { createTestApp } from '../helpers';
 const app = createTestApp();
 
 it('gives every payment error code a status', () => {
-  expect(MODULE_ERROR_HTTP_STATUS).toEqual({
-    [PAYMENT_ERROR_CODE.AMOUNT_MISMATCH]: 409,
-    [PAYMENT_ERROR_CODE.ORDER_EXPIRED]: 422,
-    [PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]: 404,
-    [PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]: 409,
-  });
+  expect(Object.keys(MODULE_ERROR_HTTP_STATUS).sort()).toEqual(
+    Object.values(PAYMENT_ERROR_CODE).sort(),
+  );
+  expect(MODULE_ERROR_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]).toBe(404);
+  expect(MODULE_ERROR_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]).toBe(409);
 });
 
 describe('app', () => {

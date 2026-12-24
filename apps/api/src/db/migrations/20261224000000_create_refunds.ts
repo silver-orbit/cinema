@@ -10,6 +10,8 @@ export async function up(db: Knex) {
     CREATE TABLE refunds (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       order_id uuid NOT NULL REFERENCES orders ON DELETE RESTRICT,
+      -- Copied from the order, so staff lists filter by cinema without reading the orders table.
+      cinema_id uuid NOT NULL REFERENCES cinemas ON DELETE RESTRICT,
       source text NOT NULL CHECK (source IN ('cancellation','late_payment')),
       -- The receipt being returned. A cancellation returns the order, not one receipt.
       payment_event_id uuid UNIQUE REFERENCES payment_events ON DELETE RESTRICT,
@@ -44,7 +46,7 @@ export async function up(db: Knex) {
     );
     CREATE UNIQUE INDEX refunds_cancellation_key ON refunds (order_id) WHERE source = 'cancellation';
     CREATE INDEX refunds_order_idx ON refunds (order_id, created_at DESC);
-    CREATE INDEX refunds_queue_idx ON refunds (status, created_at, id);
+    CREATE INDEX refunds_queue_idx ON refunds (cinema_id, status, created_at, id);
 
     ALTER TABLE payment_events
       DROP CONSTRAINT payment_events_outcome_check,

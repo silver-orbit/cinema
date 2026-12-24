@@ -12,9 +12,9 @@ import { CONCESSION_ERROR_HTTP_STATUS } from '@/modules/concessions/concessions.
 import { MOVIE_ERROR_HTTP_STATUS } from '@/modules/movies/movies.errors';
 import { ORDER_ERROR_HTTP_STATUS } from '@/modules/orders/orders.errors';
 import { PRICING_ERROR_HTTP_STATUS } from '@/modules/pricing/pricing.errors';
+import { REFUND_ERROR_HTTP_STATUS } from '@/modules/refunds/refunds.errors';
 import { SHOWTIME_ERROR_HTTP_STATUS } from '@/modules/showtimes/showtimes.errors';
 import { TICKET_ERROR_HTTP_STATUS } from '@/modules/tickets/tickets.errors';
-import { REFUND_ERROR_HTTP_STATUS } from '@/modules/refunds/refunds.errors';
 import { USER_ERROR_HTTP_STATUS } from '@/modules/users/users.errors';
 
 export const MODULE_ERROR_HTTP_STATUS = {
