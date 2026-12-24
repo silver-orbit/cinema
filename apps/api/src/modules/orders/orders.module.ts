@@ -1,3 +1,6 @@
+import { AdminCounterController } from './http/admin-counter.controller';
+import { adminCounterRoutes } from './http/admin-counter.routes';
+import { CounterService } from './services/counter.service';
 import { MeOrdersController } from './http/me-orders.controller';
 import { meOrdersRoutes } from './http/me-orders.routes';
 import { BookingAccessService } from './services/booking-access.service';
@@ -17,6 +20,7 @@ import type {
   BookingLookupOtp,
   LatePaymentRefunds,
   OrderRefunds,
+  OrderStaff,
   OrderTickets,
   OrderTicketDelivery,
 } from './services/orders.ports';
@@ -50,6 +54,7 @@ export type OrdersModuleDeps = {
   delivery: OrderTicketDelivery;
   refunds: LatePaymentRefunds;
   orderRefunds: OrderRefunds;
+  staff: OrderStaff;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
@@ -84,6 +89,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       delivery,
       refunds,
       orderRefunds,
+      staff,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -115,6 +121,14 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         lookup.mailer,
         lookup.sessions,
       );
+      const counter = new CounterService(
+        db,
+        orders,
+        catalog.screenings,
+        tickets,
+        ticketReader,
+        staff,
+      );
       const resends = new TicketResendService(db, orders, ticketReader, delivery);
       const access = new BookingAccessService(lookupService);
       return {
@@ -131,6 +145,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
             allowedOrigins,
             rateLimitStore,
           ),
+          adminCounterRoutes(new AdminCounterController(counter), rateLimitStore),
           ticketResendRoutes(
             new TicketResendController(resends, access),
             allowedOrigins,

@@ -69,5 +69,8 @@ export type ConfirmOrderPaymentWindow = {
   expiresAt: Date;
 };
 
+/** Where the counter staff work. `cinemaId: null` is a chain-wide admin. */
+export type CounterScope = { cinemaId: string | null };
+
 /** Whose orders a history read may return: a signed-in customer, or a guest email verified by OTP. */
 export type HistoryScope = { userId: string } | { guestEmail: string; bookingCode: string | null };

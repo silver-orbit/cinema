@@ -8,6 +8,7 @@ import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
+  CounterScope,
   HistoryScope,
   NewOrder,
   Order,
@@ -230,6 +231,35 @@ export class OrdersRepository<T extends Db = Db> {
     id: string,
   ): Promise<OrderDetail | undefined> {
     return readDetail(this.db, inScope(this.db, scope).where({ id }));
+  }
+
+  /** `lock` holds the order row until the transaction ends. */
+  async findAtCinema(
+    this: OrdersRepository<Knex.Transaction>,
+    { cinemaId }: CounterScope,
+    by: { id: string } | { bookingCode: string },
+    { lock = false } = {},
+  ): Promise<OrderDetail | undefined> {
+    const query = this.db('orders').where(
+      'id' in by ? { id: by.id } : { booking_code: by.bookingCode },
+    );
+    if (cinemaId !== null) query.where({ cinema_id: cinemaId });
+    return readDetail(this.db, lock ? query.forUpdate() : query);
+  }
+
+  /** Undefined when the concessions were already handed over or the order is not paid. */
+  async collectConcessions(
+    this: OrdersRepository<Knex.Transaction>,
+    id: string,
+    staffId: string,
+  ): Promise<Date | undefined> {
+    const { query, now } = timedWrite(this.db, 'orders');
+    const [row] = await query
+      .where({ id, status: 'paid' })
+      .whereNull('concessions_collected_at')
+      .update({ concessions_collected_at: now, concessions_collected_by: staffId, updated_at: now })
+      .returning<{ collectedAt: Date }[]>('concessions_collected_at as collectedAt');
+    return row?.collectedAt;
   }
 
   /** Locks the order row: resends of one order run one at a time, and never beside a cancellation. */
