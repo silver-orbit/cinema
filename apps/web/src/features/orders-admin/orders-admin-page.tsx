@@ -22,17 +22,20 @@ import { businessToday } from '@/features/showtimes/screening-selector/screening
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
 import type { AdminOrderRow, AdminOrderStatus } from './orders.fixture';
+import { useAdminOrders } from './orders.queries';
 import {
+  DEFAULT_ORDER_SORT,
   defaultRange,
   ORDERS_PAGE_SIZE,
   parseOrdersParams,
   serializeOrdersParams,
+  type OrderSort,
   type OrdersListQuery,
 } from './orders.search';
-import { useAdminOrders } from './orders.queries';
 
 const ALL = '__all__';
-const STATUS_OPTIONS: { value: AdminOrderStatus; label: string }[] = [
+
+const STATUS_OPTIONS: readonly { value: AdminOrderStatus; label: string }[] = [
   { value: 'pending', label: 'Pending' },
   { value: 'pending_payment', label: 'Awaiting payment' },
   { value: 'paid', label: 'Paid' },
@@ -40,15 +43,22 @@ const STATUS_OPTIONS: { value: AdminOrderStatus; label: string }[] = [
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
-const CLAMP_HINTS = {
-  order: 'End date was before the start date — adjusted to a single day.',
-  range: 'Date range is limited to 31 days — the end date was adjusted.',
+const SORT_LABELS: Record<OrderSort, string> = {
+  createdAt: 'Newest first',
+  totalAmount: 'Highest total',
+};
+
+const INVALID_HINTS = {
+  date: 'Enter both dates as YYYY-MM-DD.',
+  order: 'The end date must not be before the start date.',
+  range: 'Date range is limited to 31 days.',
 } as const;
 
 export function OrdersAdminPage() {
   const { user } = useSession();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isAdmin = user?.role === 'admin';
   const lockedCinemaId = user?.role === 'manager' ? (user.cinemaId ?? undefined) : undefined;
   const missingCinema = user?.role === 'manager' && !user.cinemaId;
 
@@ -58,24 +68,43 @@ export function OrdersAdminPage() {
   );
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
 
-  const cinemasQuery = useAllCinemas({}, !missingCinema);
+  // Search keyword may contain customer names (PII), so keep it in state — never in the URL.
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedQ) return;
+    const timer = setTimeout(() => {
+      setDebouncedQ(trimmed);
+      setSearchParams((prev) => {
+        const current = parseOrdersParams(prev, businessToday(), lockedCinemaId);
+        if (current.page === 1) return prev;
+        return serializeOrdersParams({ ...current, page: 1 });
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, debouncedQ, lockedCinemaId, setSearchParams]);
+
+  const cinemasQuery = useAllCinemas({}, isAdmin && !missingCinema);
   const cinemas = useMemo(() => cinemasQuery.data ?? [], [cinemasQuery.data]);
   const fixtureCinemas = useMemo(
-    () => (cinemas.length > 0 ? cinemas.map((c) => ({ id: c.id, name: c.name })) : undefined),
-    [cinemas],
+    () =>
+      isAdmin && cinemas.length > 0 ? cinemas.map((c) => ({ id: c.id, name: c.name })) : undefined,
+    [isAdmin, cinemas],
   );
 
-  // Wait for cinema refs on initial load so orders match the API cinema IDs (including managers).
-  const ordersReady = !missingCinema && !cinemasQuery.isLoading;
+  const ordersReady = !missingCinema && (!isAdmin || !cinemasQuery.isLoading) && !query.invalid;
   const ordersQuery = useAdminOrders(
     {
       cinemaId: effectiveCinemaId,
       status: query.status,
       from: query.from,
       to: query.to,
-      q: query.q,
+      q: debouncedQ || undefined,
+      sort: query.sort,
       page: query.page,
-      pageSize: ORDERS_PAGE_SIZE,
+      limit: ORDERS_PAGE_SIZE,
     },
     ordersReady,
     fixtureCinemas,
@@ -91,32 +120,25 @@ export function OrdersAdminPage() {
     [setSearchParams, lockedCinemaId],
   );
 
-  const [searchInput, setSearchInput] = useState(query.q ?? '');
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = searchInput.trim();
-      setSearchParams((prev) => {
-        const current = parseOrdersParams(prev, businessToday(), lockedCinemaId);
-        if (next === (current.q ?? '')) return prev;
-        return serializeOrdersParams({ ...current, q: next || undefined, page: 1 });
-      });
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchInput, lockedCinemaId, setSearchParams]);
-
-  const [lastQ, setLastQ] = useState(query.q ?? '');
-  if ((query.q ?? '') !== lastQ) {
-    setLastQ(query.q ?? '');
-    if (searchInput.trim() !== (query.q ?? '')) setSearchInput(query.q ?? '');
-  }
-
   const defaults = defaultRange(businessToday());
   const hasDateFilter = query.from !== defaults.from || query.to !== defaults.to;
-  const hasNonDateFilters = !!(query.status || query.q || query.cinemaId);
+  const hasNonDateFilters = !!(
+    query.status ||
+    debouncedQ ||
+    query.cinemaId ||
+    query.sort !== DEFAULT_ORDER_SORT
+  );
   const hasFilters = hasNonDateFilters || hasDateFilter;
   const clearFilters = () => {
     setSearchInput('');
-    update({ ...defaults, status: undefined, q: undefined, cinemaId: undefined, page: 1 });
+    setDebouncedQ('');
+    update({
+      ...defaults,
+      status: undefined,
+      cinemaId: undefined,
+      sort: DEFAULT_ORDER_SORT,
+      page: 1,
+    });
   };
 
   const columns = useMemo<ColumnDef<AdminOrderRow>[]>(
@@ -168,7 +190,7 @@ export function OrdersAdminPage() {
         header: 'Showtime',
         cell: ({ row }) => (
           <span className="text-xs whitespace-nowrap text-muted-foreground">
-            {formatDate(row.original.showtimeStartAt)} · {formatTime(row.original.showtimeStartAt)}
+            {formatDate(row.original.startAt)} · {formatTime(row.original.startAt)}
           </span>
         ),
       },
@@ -193,7 +215,7 @@ export function OrdersAdminPage() {
       },
       {
         id: 'created',
-        header: 'Created',
+        header: 'Booked',
         cell: ({ row }) => (
           <span className="text-xs whitespace-nowrap text-muted-foreground">
             {formatDate(row.original.createdAt)} · {formatTime(row.original.createdAt)}
@@ -210,7 +232,7 @@ export function OrdersAdminPage() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Orders</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Browse bookings, payment status and collection state.
+            Browse bookings by booking date, payment status, check-ins and refunds.
           </p>
         </div>
         <Button
@@ -240,15 +262,16 @@ export function OrdersAdminPage() {
               from={query.from}
               to={query.to}
               onChange={(next) => update({ ...next, page: 1 })}
-              clampedHint={query.clamped ? CLAMP_HINTS[query.clamped] : null}
+              invalidHint={query.invalid ? INVALID_HINTS[query.invalid] : null}
             />
-            <CinemaFilter
-              id="orders-cinema"
-              value={effectiveCinemaId}
-              cinemas={cinemas}
-              locked={!!lockedCinemaId}
-              onChange={(cinemaId) => update({ cinemaId, page: 1 })}
-            />
+            {isAdmin ? (
+              <CinemaFilter
+                id="orders-cinema"
+                value={effectiveCinemaId}
+                cinemas={cinemas}
+                onChange={(cinemaId) => update({ cinemaId, page: 1 })}
+              />
+            ) : null}
             <div className="grid gap-1.5">
               <Label htmlFor="orders-status" className="text-xs">
                 Status
@@ -273,8 +296,28 @@ export function OrdersAdminPage() {
               </Select>
             </div>
             <div className="grid gap-1.5">
+              <Label htmlFor="orders-sort" className="text-xs">
+                Sort by
+              </Label>
+              <Select
+                value={query.sort}
+                onValueChange={(v) => update({ sort: v as OrderSort, page: 1 })}
+              >
+                <SelectTrigger id="orders-sort" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(SORT_LABELS) as OrderSort[]).map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {SORT_LABELS[key]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
               <Label htmlFor="orders-q" className="text-xs">
-                Booking code
+                Booking code or customer
               </Label>
               <div className="relative">
                 <SearchIcon
@@ -283,10 +326,11 @@ export function OrdersAdminPage() {
                 />
                 <Input
                   id="orders-q"
+                  type="search"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search booking code"
-                  className="w-56 pl-9"
+                  placeholder="Search booking code or customer"
+                  className="w-60 pl-9"
                 />
               </div>
             </div>
@@ -297,22 +341,31 @@ export function OrdersAdminPage() {
             )}
           </div>
 
-          <DataTable
-            label="Orders"
-            columns={columns}
-            data={ordersQuery.data?.data}
-            isLoading={ordersQuery.isPending}
-            error={ordersQuery.isError && ordersQuery.error}
-            onRetry={() => void ordersQuery.refetch()}
-            emptyMessage={
-              hasNonDateFilters ? 'No orders match the current filters' : 'No orders in this period'
-            }
-            pageSize={ORDERS_PAGE_SIZE}
-            rowCount={ordersQuery.data?.meta.total}
-            pagination={{ pageIndex: query.page - 1, pageSize: ORDERS_PAGE_SIZE }}
-            onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
-            getRowId={(row) => row.orderId}
-          />
+          {query.invalid ? (
+            <Alert variant="warning">
+              <AlertTitle>Invalid date range</AlertTitle>
+              <AlertDescription>Adjust the start and end dates to view orders.</AlertDescription>
+            </Alert>
+          ) : (
+            <DataTable
+              label="Orders"
+              columns={columns}
+              data={ordersQuery.data?.data}
+              isLoading={ordersQuery.isPending}
+              error={ordersQuery.isError && ordersQuery.error}
+              onRetry={() => void ordersQuery.refetch()}
+              emptyMessage={
+                hasNonDateFilters
+                  ? 'No orders match the current filters'
+                  : 'No orders in this period'
+              }
+              pageSize={ORDERS_PAGE_SIZE}
+              rowCount={ordersQuery.data?.meta.total}
+              pagination={{ pageIndex: query.page - 1, pageSize: ORDERS_PAGE_SIZE }}
+              onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
+              getRowId={(row) => row.orderId}
+            />
+          )}
         </>
       )}
     </div>

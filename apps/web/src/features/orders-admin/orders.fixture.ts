@@ -1,8 +1,35 @@
 import { ApiError } from '@/api/client';
 import type { CheckoutResponseDataItemsItem } from '@/api/generated/model';
 
-// Provisional shapes until #214 publishes the admin orders API contract.
-export type AdminOrderStatus = 'pending' | 'pending_payment' | 'paid' | 'expired' | 'cancelled';
+// Shapes mirror #280 (GET /admin/orders and GET /admin/orders/{id}, docs/feature/cinema-operations.md)
+// until backend endpoints merge to OpenAPI.
+
+export const ADMIN_ORDER_STATUSES = [
+  'pending',
+  'pending_payment',
+  'paid',
+  'expired',
+  'cancelled',
+] as const;
+export type AdminOrderStatus = (typeof ADMIN_ORDER_STATUSES)[number];
+
+export const ORDER_TICKET_STATUSES = ['issued', 'checked_in', 'cancelled'] as const;
+export type OrderTicketStatus = (typeof ORDER_TICKET_STATUSES)[number];
+
+export const ORDER_TIMELINE_TYPES = [
+  'created',
+  'confirmed',
+  'paid',
+  'cancelled',
+  'concessions_collected',
+  'ticket_checked_in',
+  'refund_requested',
+  'refund_completed',
+] as const;
+export type KnownTimelineType = (typeof ORDER_TIMELINE_TYPES)[number];
+
+export const REFUND_SOURCES = ['cancellation', 'late_payment'] as const;
+export const REFUND_STATUSES = ['requested', 'completed', 'failed'] as const;
 
 export type AdminOrderRow = {
   orderId: string;
@@ -14,7 +41,7 @@ export type AdminOrderRow = {
   cinemaId: string;
   cinemaName: string;
   movieTitle: string;
-  showtimeStartAt: string;
+  startAt: string;
   seatCount: number;
   concessionCount: number;
   totalAmount: number;
@@ -24,64 +51,53 @@ export type AdminOrderRow = {
 
 export type AdminOrderList = {
   data: AdminOrderRow[];
-  meta: { page: number; pageSize: number; total: number };
+  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 
-/** Who handed over a group at the counter — staff display name from the server. */
-export type OrderCollectionEntry = { collectedAt: string; collectedBy: string } | null;
-
-export type OrderTicket = {
+export type AdminOrderTicket = {
+  ticketId: string;
   ticketCodeSuffix: string;
   seatLabel: string;
-  seatType: string;
-  /** Counter hand-over — independent of QR check-in. */
-  handedOverAt: string | null;
+  status: OrderTicketStatus;
   checkedInAt: string | null;
+  checkedInBy: string | null;
 };
 
-export type OrderActivity = {
+export type AdminOrderRefund = {
+  refundId: string;
+  source: string;
+  status: string;
+  amount: number;
+};
+
+export type AdminOrderTimelineEvent = {
+  /** Server-defined event type; UI gracefully handles unknown future types. */
+  type: string;
   at: string;
-  type:
-    | 'created'
-    | 'payment_started'
-    | 'paid'
-    | 'expired'
-    | 'cancelled'
-    | 'tickets_collected'
-    | 'concessions_collected'
-    | 'ticket_checked_in';
-  /** 'Customer' | 'System' | staff display name */
-  actor: string;
-  summary: string;
+  by: string | null;
 };
 
 export type AdminOrderDetail = AdminOrderRow & {
   roomName: string;
   items: CheckoutResponseDataItemsItem[];
-  payment: {
-    status: 'none' | 'pending' | 'succeeded' | 'failed';
-    provider: 'PAYOS' | 'MOCK' | null;
-    paidAt: string | null;
-  };
-  collection: {
-    tickets: OrderCollectionEntry;
-    concessions: OrderCollectionEntry;
-  };
-  tickets: OrderTicket[];
-  /** Ascending by time, derived from the same fixture data. */
-  activity: OrderActivity[];
+  tickets: AdminOrderTicket[];
+  concessionsCollectedAt: string | null;
+  concessionsCollectedBy: string | null;
   cancelledAt: string | null;
+  refunds: AdminOrderRefund[];
+  timeline: AdminOrderTimelineEvent[];
 };
 
 export type AdminOrdersQuery = {
   cinemaId?: string;
   status?: AdminOrderStatus;
-  /** Business dates (YYYY-MM-DD), inclusive. */
+  /** Booking dates (YYYY-MM-DD), inclusive. */
   from: string;
   to: string;
   q?: string;
+  sort?: 'createdAt' | 'totalAmount';
   page: number;
-  pageSize?: number;
+  limit?: number;
 };
 
 export type FixtureCinema = { id: string; name: string };
@@ -94,8 +110,7 @@ export const FIXTURE_CINEMAS: readonly FixtureCinema[] = [
 
 const MOVIES = ['Stellar Odyssey', 'Midnight Circuit', 'Paper Lanterns', 'The Last Reel'];
 const CUSTOMERS = ['An Nguyen', 'Binh Tran', 'Chi Le', 'Dung Pham', 'Hao Vo', 'Linh Do'];
-const COUNTER_STAFF = ['Mai Tran', 'Huy Dang', 'Lan Vo'];
-const STATUSES: AdminOrderStatus[] = ['pending', 'pending_payment', 'paid', 'expired', 'cancelled'];
+const STAFF_NAMES = ['Le Thi Hoa', 'Mai Tran', 'Huy Dang'];
 const SEAT_TYPES = ['STANDARD', 'VIP', 'COUPLE'] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
@@ -126,17 +141,36 @@ function businessDateOf(iso: string): string {
 function makeDetail(index: number, cinemas: readonly FixtureCinema[]): AdminOrderDetail {
   const rng = mulberry32(202612 + index * 97);
   const cinema = cinemas[index % cinemas.length];
-  const createdMs = Date.now() - (index * 26 + rng() * 8) * 60 * 60 * 1000;
+  const createdMs = Date.now() - (index * 18 + rng() * 6) * 60 * 60 * 1000;
   const createdAt = new Date(createdMs).toISOString();
-  const status = STATUSES[index % STATUSES.length];
-  const isGuest = index % 5 === 0;
+
+  // Deterministic special scenarios on early indices for tests and demo inspection:
+  // index 0: paid, partially checked-in tickets, concessions collected
+  // index 1: cancelled paid order with TWO refund requests and NO concessions
+  // index 2: paid order with NO concessions and no tickets checked in yet
+  const status: AdminOrderStatus =
+    index === 0 || index === 2
+      ? 'paid'
+      : index === 1
+        ? 'cancelled'
+        : ADMIN_ORDER_STATUSES[index % ADMIN_ORDER_STATUSES.length];
+
+  const isGuest = index % 4 === 0;
   const name = CUSTOMERS[index % CUSTOMERS.length];
-  const seatCount = 1 + Math.floor(rng() * 4);
-  const concessionLines = index % 4 === 0 ? 0 : 1 + Math.floor(rng() * 2);
+  const seatCount = index === 0 ? 3 : index === 1 ? 2 : 1 + Math.floor(rng() * 3);
+  const concessionLines =
+    index === 1 || index === 2
+      ? 0
+      : index === 0
+        ? 1
+        : index % 4 === 0
+          ? 0
+          : 1 + Math.floor(rng() * 2);
 
   const items: CheckoutResponseDataItemsItem[] = [];
   for (let s = 0; s < seatCount; s += 1) {
-    const seatType = SEAT_TYPES[Math.floor(rng() * SEAT_TYPES.length)];
+    const seatType =
+      s === 0 && index === 0 ? 'COUPLE' : SEAT_TYPES[Math.floor(rng() * SEAT_TYPES.length)];
     const unitAmount = seatType === 'COUPLE' ? 160000 : seatType === 'VIP' ? 120000 : 90000;
     items.push({
       kind: 'seat',
@@ -162,111 +196,132 @@ function makeDetail(index: number, cinemas: readonly FixtureCinema[]): AdminOrde
     });
   }
 
-  const paid = status === 'paid';
-  const paidAt = paid ? new Date(createdMs + 8 * 60 * 1000).toISOString() : null;
+  const totalAmount = items.reduce((sum, item) => sum + item.lineAmount, 0);
+  const wasPaid = status === 'paid' || index === 1;
+  const paidAt = wasPaid ? new Date(createdMs + 6 * 60 * 1000).toISOString() : null;
   const cancelledAt =
-    status === 'cancelled' ? new Date(createdMs + 30 * 60 * 1000).toISOString() : null;
+    status === 'cancelled' ? new Date(createdMs + 35 * 60 * 1000).toISOString() : null;
 
-  // Collection only happens on paid orders, always after paidAt.
-  const collector = COUNTER_STAFF[index % COUNTER_STAFF.length];
-  const ticketsAt = createdMs + 2 * DAY_MS;
-  const ticketsCollected = paid && index % 3 === 0;
-  const concessionsCollected = paid && concessionLines > 0 && index % 6 === 0;
-  const collection: AdminOrderDetail['collection'] = {
-    tickets: ticketsCollected
-      ? { collectedAt: new Date(ticketsAt).toISOString(), collectedBy: collector }
-      : null,
-    concessions: concessionsCollected
-      ? { collectedAt: new Date(ticketsAt + 15 * 60 * 1000).toISOString(), collectedBy: collector }
-      : null,
-  };
+  const staffName = STAFF_NAMES[index % STAFF_NAMES.length];
+  const startMs = createdMs + 2 * DAY_MS;
+  const concessionsCollectedAt =
+    status === 'paid' && concessionLines > 0 && (index === 0 || index % 5 === 0)
+      ? new Date(startMs - 30 * 60 * 1000).toISOString()
+      : null;
+  const concessionsCollectedBy = concessionsCollectedAt ? staffName : null;
 
-  const tickets: AdminOrderDetail['tickets'] = items
-    .filter((item) => item.kind === 'seat')
-    .map((item, s) => ({
-      ticketCodeSuffix: Math.floor(rng() * 36 ** 4)
-        .toString(36)
-        .toUpperCase()
-        .padStart(4, '0'),
-      seatLabel: item.label ?? '',
-      seatType: item.seatTypeCode ?? 'STANDARD',
-      handedOverAt: ticketsCollected ? new Date(ticketsAt).toISOString() : null,
-      // check-in is independent of hand-over: either can exist without the other
-      checkedInAt:
-        paid && (index + s) % 2 === 1
-          ? new Date(ticketsAt + (s + 1) * 25 * 60 * 1000).toISOString()
-          : null,
-    }));
+  const tickets: AdminOrderTicket[] =
+    wasPaid || status === 'cancelled'
+      ? items
+          .filter((item) => item.kind === 'seat')
+          .map((item, s) => {
+            const suffix = Math.floor(rng() * 36 ** 4)
+              .toString(36)
+              .toUpperCase()
+              .padStart(4, '0');
+            if (status === 'cancelled') {
+              return {
+                ticketId: `70000000-0000-4000-8000-${String(index * 10 + s).padStart(12, '0')}`,
+                ticketCodeSuffix: suffix,
+                seatLabel: item.label ?? '',
+                status: 'cancelled',
+                checkedInAt: null,
+                checkedInBy: null,
+              };
+            }
+            const checkedIn = index === 0 ? s === 0 : index === 2 ? false : (index + s) % 2 === 1;
+            return {
+              ticketId: `70000000-0000-4000-8000-${String(index * 10 + s).padStart(12, '0')}`,
+              ticketCodeSuffix: suffix,
+              seatLabel: item.label ?? '',
+              status: checkedIn ? 'checked_in' : 'issued',
+              checkedInAt: checkedIn
+                ? new Date(startMs - (20 - s * 3) * 60 * 1000).toISOString()
+                : null,
+              checkedInBy: checkedIn ? staffName : null,
+            };
+          })
+      : [];
 
-  const activity: AdminOrderDetail['activity'] = [
-    {
-      at: createdAt,
-      type: 'created',
-      actor: isGuest ? 'Guest' : 'Customer',
-      summary: `Order placed for ${seatCount} ticket${seatCount > 1 ? 's' : ''}`,
-    },
-  ];
-  if (paid || status === 'pending_payment' || status === 'expired') {
-    activity.push({
-      at: new Date(createdMs + 60 * 1000).toISOString(),
-      type: 'payment_started',
-      actor: 'Customer',
-      summary: 'Payment attempt started (PAYOS)',
+  const refunds: AdminOrderRefund[] =
+    index === 1
+      ? [
+          {
+            refundId: `6b000000-0000-4000-8000-${String(index * 10 + 1).padStart(12, '0')}`,
+            source: 'cancellation',
+            status: 'completed',
+            amount: Math.round(totalAmount * 0.8),
+          },
+          {
+            refundId: `6b000000-0000-4000-8000-${String(index * 10 + 2).padStart(12, '0')}`,
+            source: 'late_payment',
+            status: 'requested',
+            amount: 50000,
+          },
+        ]
+      : status === 'cancelled' && index % 2 === 0
+        ? [
+            {
+              refundId: `6b000000-0000-4000-8000-${String(index * 10 + 1).padStart(12, '0')}`,
+              source: 'cancellation',
+              status: 'requested',
+              amount: Math.round(totalAmount * 0.8),
+            },
+          ]
+        : [];
+
+  const timeline: AdminOrderTimelineEvent[] = [{ type: 'created', at: createdAt, by: null }];
+  if (wasPaid || status === 'pending_payment' || status === 'expired') {
+    timeline.push({
+      type: 'confirmed',
+      at: new Date(createdMs + 90 * 1000).toISOString(),
+      by: null,
     });
   }
   if (paidAt) {
-    activity.push({ at: paidAt, type: 'paid', actor: 'System', summary: 'Payment confirmed' });
-  }
-  if (status === 'expired') {
-    activity.push({
-      at: new Date(createdMs + 30 * 60 * 1000).toISOString(),
-      type: 'expired',
-      actor: 'System',
-      summary: 'Payment window expired — order expired',
-    });
+    timeline.push({ type: 'paid', at: paidAt, by: null });
   }
   if (cancelledAt) {
-    activity.push({
-      at: cancelledAt,
-      type: 'cancelled',
-      actor: 'Customer',
-      summary: 'Order cancelled',
-    });
+    timeline.push({ type: 'cancelled', at: cancelledAt, by: null });
   }
-  if (collection.tickets) {
-    activity.push({
-      at: collection.tickets.collectedAt,
-      type: 'tickets_collected',
-      actor: collection.tickets.collectedBy,
-      summary: `${tickets.length} ticket${tickets.length > 1 ? 's' : ''} handed over at the counter`,
-    });
-  }
-  if (collection.concessions) {
-    activity.push({
-      at: collection.concessions.collectedAt,
+  if (concessionsCollectedAt) {
+    timeline.push({
       type: 'concessions_collected',
-      actor: collection.concessions.collectedBy,
-      summary: `${concessionLines} concession item${concessionLines > 1 ? 's' : ''} handed over`,
+      at: concessionsCollectedAt,
+      by: concessionsCollectedBy,
     });
   }
-  tickets.forEach((t) => {
+  for (const t of tickets) {
     if (t.checkedInAt) {
-      activity.push({
-        at: t.checkedInAt,
+      timeline.push({
         type: 'ticket_checked_in',
-        actor: 'System',
-        summary: `Ticket …${t.ticketCodeSuffix} checked in`,
+        at: t.checkedInAt,
+        by: t.checkedInBy,
+      });
+    }
+  }
+  refunds.forEach((r, idx) => {
+    timeline.push({
+      type: 'refund_requested',
+      at: new Date(createdMs + (40 + idx * 10) * 60 * 1000).toISOString(),
+      by: null,
+    });
+    if (r.status === 'completed') {
+      timeline.push({
+        type: 'refund_completed',
+        at: new Date(createdMs + (90 + idx * 10) * 60 * 1000).toISOString(),
+        by: 'System',
       });
     }
   });
-  activity.sort((a, b) => (a.at < b.at ? -1 : 1));
+  timeline.sort((a, b) => (a.at < b.at ? -1 : 1));
 
   return {
     orderId: `0d000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-    bookingCode: `BK${Math.floor(rng() * 36 ** 6)
+    bookingCode: `BK${Math.floor(rng() * 36 ** 8)
       .toString(36)
       .toUpperCase()
-      .padStart(6, '0')}`,
+      .padStart(8, '0')}`,
     status,
     customerName: name,
     customerEmailMasked: `${name.split(' ')[0].toLowerCase()}***@example.com`,
@@ -274,33 +329,23 @@ function makeDetail(index: number, cinemas: readonly FixtureCinema[]): AdminOrde
     cinemaId: cinema.id,
     cinemaName: cinema.name,
     movieTitle: MOVIES[index % MOVIES.length],
-    showtimeStartAt: new Date(createdMs + 2 * DAY_MS).toISOString(),
+    startAt: new Date(startMs).toISOString(),
     seatCount,
     concessionCount: concessionLines,
-    totalAmount: items.reduce((sum, item) => sum + item.lineAmount, 0),
+    totalAmount,
     createdAt,
     paidAt,
     roomName: `Room ${(index % 4) + 1}`,
     items,
-    payment: paid
-      ? {
-          status: 'succeeded',
-          provider: 'PAYOS',
-          paidAt,
-        }
-      : status === 'pending_payment'
-        ? { status: 'pending', provider: 'PAYOS', paidAt: null }
-        : status === 'expired'
-          ? { status: 'failed', provider: 'PAYOS', paidAt: null }
-          : { status: 'none', provider: null, paidAt: null },
-    collection,
     tickets,
-    activity,
+    concessionsCollectedAt,
+    concessionsCollectedBy,
     cancelledAt,
+    refunds,
+    timeline,
   };
 }
 
-// 60 orders: every status, guests + customers, some without concessions, ~6 pages.
 const DEFAULT_DETAILS: AdminOrderDetail[] = Array.from({ length: 60 }, (_, i) =>
   makeDetail(i, FIXTURE_CINEMAS),
 );
@@ -310,57 +355,65 @@ function resolveDetails(cinemas?: readonly FixtureCinema[]): AdminOrderDetail[] 
   return Array.from({ length: 60 }, (_, i) => makeDetail(i, cinemas));
 }
 
-/** First fixture order — stable id for detail-page tests. */
+/** Stable fixture IDs for detail-page tests and demos. */
 export const KNOWN_ORDER_ID = DEFAULT_DETAILS[0].orderId;
+export const DEMO_ORDER_IDS = {
+  /** Paid, partially checked-in tickets, concessions collected. */
+  partialCheckIn: DEFAULT_DETAILS[0].orderId,
+  /** Cancelled paid order with two refund requests and no concessions. */
+  twoRefundsNoConcessions: DEFAULT_DETAILS[1].orderId,
+  /** Paid order with no concessions and no tickets checked in yet. */
+  noConcessions: DEFAULT_DETAILS[2].orderId,
+} as const;
 
 export type AdminOrdersFixtureOptions = {
   cinemas?: readonly FixtureCinema[];
 };
 
-/** Demo orders for collection states — paid orders picked deterministically. */
-export const DEMO_ORDER_IDS = {
-  /** Paid, nothing collected yet. */
-  notCollected: DETAILS[2].orderId,
-  /** Tickets handed over, concessions still pending. */
-  partial: DETAILS[57].orderId,
-  /** Tickets + concessions both handed over. */
-  full: DETAILS[42].orderId,
-  /** Paid order with no concession items. */
-  noConcessions: DETAILS[12].orderId,
-} as const;
-
-const delay = () => new Promise((resolve) => setTimeout(resolve, 120));
+const delay = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 function notFound(): never {
   throw new ApiError(404, 'ORDER.NOT_FOUND', 'Order not found');
 }
 
-/** Server-style list: filter, sort newest first, paginate — with simulated latency. */
+/** Server-style list: filter by booking date/status/cinema/q (bookingCode or customerName), sort, paginate. */
 export async function listAdminOrders(
   query: AdminOrdersQuery,
   options?: AdminOrdersFixtureOptions,
 ): Promise<AdminOrderList> {
   await delay();
   const details = resolveDetails(options?.cinemas);
-  const pageSize = query.pageSize ?? 10;
-  const needle = query.q?.trim().toUpperCase();
+  const limit = query.limit ?? 20;
+  const needle = query.q?.trim().toLowerCase();
   const filtered = details
     .filter((o) => {
       if (query.cinemaId && o.cinemaId !== query.cinemaId) return false;
       if (query.status && o.status !== query.status) return false;
       const day = businessDateOf(o.createdAt);
       if (day < query.from || day > query.to) return false;
-      if (needle && !o.bookingCode.toUpperCase().includes(needle)) return false;
+      if (
+        needle &&
+        !o.bookingCode.toLowerCase().includes(needle) &&
+        !o.customerName.toLowerCase().includes(needle)
+      ) {
+        return false;
+      }
       return true;
     })
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    .sort((a, b) => {
+      if (query.sort === 'totalAmount') {
+        return b.totalAmount - a.totalAmount;
+      }
+      return a.createdAt < b.createdAt ? 1 : -1;
+    });
 
   const total = filtered.length;
-  const page = Math.min(query.page, Math.max(1, Math.ceil(total / pageSize) || 1));
-  const start = (page - 1) * pageSize;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  const page = Math.min(query.page, Math.max(1, totalPages || 1));
+  const start = (page - 1) * limit;
   return {
     data: filtered
-      .slice(start, start + pageSize)
+      .slice(start, start + limit)
       .map(
         ({
           orderId,
@@ -372,7 +425,7 @@ export async function listAdminOrders(
           cinemaId,
           cinemaName,
           movieTitle,
-          showtimeStartAt,
+          startAt,
           seatCount,
           concessionCount,
           totalAmount,
@@ -388,7 +441,7 @@ export async function listAdminOrders(
           cinemaId,
           cinemaName,
           movieTitle,
-          showtimeStartAt,
+          startAt,
           seatCount,
           concessionCount,
           totalAmount,
@@ -396,7 +449,7 @@ export async function listAdminOrders(
           paidAt,
         }),
       ),
-    meta: { page, pageSize, total },
+    meta: { page, limit, total, totalPages },
   };
 }
 
