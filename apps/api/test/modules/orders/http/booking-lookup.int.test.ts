@@ -6,6 +6,7 @@ import { createRedis } from '@repo/backend/redis';
 import { bookingDetailSchema, bookingSummarySchema, SuccessResponse } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createHistoryFixture, type HistoryFixture } from '@test/support/factories/history';
+import { lookupGrantKey } from '@test/support/factories/lookup';
 import { guestCookie } from '@test/support/factories/orders';
 import { createTestApp, serve, TEST_REDIS_URL, testEnv } from '@test/support/helpers';
 import express from 'express';
@@ -24,6 +25,7 @@ const logger = createLogger(testEnv(), 'test');
 const redis = createRedis({ REDIS_URL: TEST_REDIS_URL }, logger);
 const sent: LookupEmail[] = [];
 const emails: string[] = [];
+const grants: string[] = [];
 let notificationUrl: string;
 let h: HistoryFixture;
 let app: ReturnType<typeof createTestApp>;
@@ -56,9 +58,10 @@ afterEach(async () => {
     const subject = lookupSubject(email);
     return [`api:otp:booking_lookup:${subject}`, `api:otp:cooldown:booking_lookup:${subject}`];
   });
-  keys.push(...(await redis.keys('api:orders:lookup:*')));
+  keys.push(...grants);
   if (keys.length) await redis.del(keys);
   emails.length = 0;
+  grants.length = 0;
 });
 
 afterAll(async () => {
@@ -94,7 +97,9 @@ async function codeFor(email: string) {
 
 function lookupCookieOf(res: request.Response) {
   const header = [res.headers['set-cookie'] ?? []].flat() as string[];
-  return header.find((c) => c.startsWith(`${BOOKING_LOOKUP_COOKIE}=`));
+  const cookie = header.find((c) => c.startsWith(`${BOOKING_LOOKUP_COOKIE}=`));
+  if (cookie) grants.push(lookupGrantKey(cookie));
+  return cookie;
 }
 
 /** Runs the whole flow and returns the cookie header to send back. */
@@ -304,7 +309,7 @@ describe('GET /orders/lookup/results', () => {
     await results(`${BOOKING_LOOKUP_COOKIE}=${'A'.repeat(43)}`).expect(401);
     await results(guestCookie(h.fixture.token)).expect(401);
 
-    await redis.del(await redis.keys('api:orders:lookup:*'));
+    await redis.del(lookupGrantKey(cookie));
     await results(cookie).expect(401);
     await results(cookie, `/${id}`).expect(401);
   });

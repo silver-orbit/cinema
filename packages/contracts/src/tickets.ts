@@ -113,7 +113,10 @@ export const bookingDetailSchema = bookingSummarySchema
     { path: ['tickets'] },
   );
 export const resendTicketsHeadersSchema = z.object({
-  'idempotency-key': z.uuid().toLowerCase(),
+  'idempotency-key': z
+    .uuid()
+    .toLowerCase()
+    .describe('A new UUID for each resend; reuse it only to retry the same resend.'),
 });
 export const ticketEmailReceiptSchema = z.strictObject({ requestId: z.uuid() });
 export type BookingSummary = z.infer<typeof bookingSummarySchema>;

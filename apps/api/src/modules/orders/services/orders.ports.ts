@@ -93,8 +93,22 @@ export interface OrderTickets {
   ): Promise<IssuedSeat[]>;
   forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]>;
 }
+export type TicketEmailRequestKind = 'initial' | 'resend';
+export type TicketEmailRequest = { id: string; orderId: string; kind: TicketEmailRequestKind };
+
+/** Durable ticket emails. Implemented by Delivery, which sends them after commit. */
 export interface OrderTicketDelivery {
   enqueueInitial(trx: Knex.Transaction, orderId: string): Promise<void>;
+  /** The request saved under this idempotency key, for any order. */
+  findRequest(trx: Knex.Transaction, key: string): Promise<TicketEmailRequest | undefined>;
+  /** Resend requests of the order created in the last `windowSeconds`, and when the oldest was. */
+  recentResends(
+    trx: Knex.Transaction,
+    orderId: string,
+    windowSeconds: number,
+  ): Promise<{ count: number; oldestAt: Date | null }>;
+  /** Saves a resend request; undefined when another request took the key first. */
+  enqueueResend(trx: Knex.Transaction, orderId: string, key: string): Promise<string | undefined>;
 }
 
 /**

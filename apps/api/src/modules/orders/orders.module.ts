@@ -5,6 +5,9 @@ import { BookingLookupController } from './http/booking-lookup.controller';
 import { bookingLookupRoutes } from './http/booking-lookup.routes';
 import { BookingLookupService } from './services/booking-lookup.service';
 import { PaymentEventsService } from './services/payment-events.service';
+import { TicketResendService } from './services/ticket-resend.service';
+import { TicketResendController } from './http/ticket-resend.controller';
+import { ticketResendRoutes } from './http/ticket-resend.routes';
 import { paymentEventsRoutes } from './http/payment-events.routes';
 import { OrderTicketsService } from './services/order-tickets.service';
 import type {
@@ -95,6 +98,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         lookup.mailer,
         lookup.sessions,
       );
+      const resends = new TicketResendService(db, orders, ticketReader, delivery);
       return {
         expiration: new OrderExpirationService(db, orders, screenings),
         ticketReader,
@@ -104,6 +108,11 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
           meOrdersRoutes(new MeOrdersController(history), rateLimitStore),
           bookingLookupRoutes(
             new BookingLookupController(lookupService, history, lookup.sessions.ttlSeconds),
+            allowedOrigins,
+            rateLimitStore,
+          ),
+          ticketResendRoutes(
+            new TicketResendController(resends, lookupService),
             allowedOrigins,
             rateLimitStore,
           ),
