@@ -72,6 +72,8 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 
 Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền. Nếu lần thanh toán đó đã có khoản được Core xử lý (`applied` hoặc `refund_pending`) thì phải cảnh báo, để admin không hoàn lần hai.
 
+**Sai số tiền** thì khách không có vé, nên trả lại đúng số khách đã chuyển, không trừ phí. Ví dụ đơn 230.000đ mà khách chuyển 200.000đ thì trả 200.000đ, chuyển 250.000đ thì trả 250.000đ. Mức 80% chỉ áp dụng khi khách [tự hủy vé](cancellation-refund.md#khách-hủy-vé).
+
 #### Giao dịch và đối soát · `payments:reconcile`
 
 **`GET /admin/orders/{id}/payments`** · các lần thanh toán, mới nhất trước
