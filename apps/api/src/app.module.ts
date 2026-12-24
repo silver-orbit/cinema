@@ -18,6 +18,7 @@ import {
   type OrderPayments,
 } from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
+import { createRefundsModule } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
 import type { RateLimitStore } from '@repo/backend';
@@ -113,12 +114,14 @@ export function composeApi({
     audit,
   });
   const delivery = createDeliveryModule(db);
+  const refunds = createRefundsModule(delivery.requests);
   const ordersModule = orders.wire({
     tickets: createTicketsModule({
       holders: orders.ticketHolders,
       screenings: showtimes.screenings,
     }).issuance,
     delivery: delivery.requests,
+    refunds: refunds.latePayments,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,

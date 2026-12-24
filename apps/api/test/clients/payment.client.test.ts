@@ -6,7 +6,7 @@ import {
   requireServiceToken,
 } from '@repo/backend';
 import express from 'express';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -217,6 +217,67 @@ describe('PaymentClient', () => {
     });
     if (status === null) await expect(result).rejects.toBeInstanceOf(ServiceCallException);
     else await expect(result).resolves.toEqual({ status });
+  });
+
+  it('reads the transfer notes of every attempt of an order', async () => {
+    const keys = createKeys();
+    const orderId = '0195f1b2-0000-7000-8000-000000000001';
+    let received: { query: unknown; requestId: string | undefined } | undefined;
+    const app = express();
+    app.get(
+      '/api/v1/internal/payments',
+      requireServiceToken({
+        audience: 'payment',
+        scope: 'payments:read',
+        trustedKeys: { api: importServicePublicKey(keys.publicBase64) },
+      }),
+      (req, res) => {
+        received = { query: req.query, requestId: req.header('x-request-id') };
+        const data = ['DH7890123', null, 'DH0000042'].map((transferNote) => ({
+          paymentId: randomUUID(),
+          orderId,
+          amount: 120_000,
+          status: 'expired',
+          provider: 'payos',
+          providerRefSuffix: null,
+          transferNote,
+          createdAt: '2026-12-19T10:00:00.000Z',
+          expiresAt: '2026-12-19T10:05:00.000Z',
+        }));
+        res.json({
+          success: true,
+          data,
+          meta: {
+            page: 1,
+            limit: 100,
+            total: 3,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+          message: 'OK',
+          timestamp: '2026-12-19T10:00:00.000Z',
+        });
+      },
+    );
+    const server = createServer(app);
+    servers.push(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+
+    const client = new PaymentClient({
+      baseUrl: `http://127.0.0.1:${port}/api/v1`,
+      timeoutMs: 2000,
+      qrEnabled: false,
+      servicePrivateKey: keys.privateBase64,
+    });
+
+    await expect(client.transferNotes(orderId, 'req-456')).resolves.toEqual([
+      'DH7890123',
+      'DH0000042',
+    ]);
+    expect(received).toEqual({ query: { orderId, limit: '100' }, requestId: 'req-456' });
   });
 
   it('throws GatewayTimeoutException when the payment service times out', async () => {

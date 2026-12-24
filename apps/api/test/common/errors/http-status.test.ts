@@ -31,6 +31,10 @@ describe('error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]).toBe(409);
   });
 
+  it('maps a wrong bank transfer note to 422', () => {
+    expect(ERROR_CODE_HTTP_STATUS['REFUND.TRANSFER_NOTE_MISMATCH']).toBe(422);
+  });
+
   it('maps login error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.INVALID_CREDENTIALS]).toBe(401);
     expect(ERROR_CODE_HTTP_STATUS[AUTH_ERROR_CODE.EMAIL_NOT_VERIFIED]).toBe(403);

@@ -18,7 +18,7 @@ Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổn
 | Ticket issued | Tickets | Mỗi cặp (order_id, seat_id) có đúng một vé khi phát hành thành công. Thiếu vé thì rollback. Gửi lại không phát mã mới |
 | Email pending → accepted hoặc failed | Core | Chỉ gọi Notification sau commit. Khách xem được vé dù thư đến chậm |
 
-Xác nhận lúc 19:02, Web ngừng mở link lúc 19:07. Tiền về 19:07:59 và Core ghi lúc 19:08:59 vẫn hợp lệ. Tiền về từ 19:08 hoặc Core ghi lần đầu từ 19:09 chuyển đối soát. Payment kiểm hạn thực tế của cổng. Core kiểm `confirmedAt ≤ occurredAt < providerExpiresAt` và giờ DB lúc ghi nhỏ hơn `expiresAt`. Hạn thu danh nghĩa của đơn standard là `expiresAt − 1 phút`, đơn legacy dùng `paymentExpiresAt`. Không tính lại giá hoặc lấy lại ghế đã nhả.
+Xác nhận lúc 19:02, Web ngừng mở link lúc 19:07. Core nhận tiền vào đơn khi giờ DB lúc ghi còn trước `expiresAt`, tức 19:09, và giờ giao dịch không lệch quá 60 giây so với khoảng từ `confirmedAt` tới giờ DB. Core ghi từ 19:09 thì [hoàn 100%](cancellation-refund.md#tiền-về-muộn). Payment kiểm hạn thực tế của cổng, khoản về từ 19:08 vẫn nằm ở đối soát cho tới khi xong #268. Đơn legacy chỉ nhận tiền trước `paymentExpiresAt`. Không tính lại giá hoặc lấy lại ghế đã nhả.
 
 ## 2. Payment → Core
 
@@ -30,7 +30,7 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 | Payment `POST /webhooks/payos` (#218) | Chữ ký provider | Tách probe, xác minh trước khi ghi. Giao dịch thật chỉ trả 200 sau commit |
 | Payment `POST /mock/payments/:id/result` đã có, local/test | Token payments:create | succeeded hoặc failed → 200. #220 đưa mock vào cùng luồng sự kiện |
 | Core `POST /internal/payment-events` (#253) | API key và HMAC | paymentEventSchema → 200 paymentEventAckSchema sau commit |
-| Payment `GET /internal/payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema |
+| Payment `GET /internal/payments` (#220) | Token payments:read | orderId bắt buộc → 200 danh sách paymentAttemptSchema, gồm `transferNote` là nội dung chuyển khoản của từng lần |
 | Payment `GET /internal/payment-events` (#220) | Token payments:read | eventId?, paymentId?, reconciliationStatus?, relayStatus? → 200 danh sách paymentEventHistorySchema |
 
 **Cùng path, khác dịch vụ.** Payment gửi kết quả bằng `POST /api/v1/internal/payment-events` tới Core. Khi cần tra lịch sử, Core gọi `GET /api/v1/internal/payment-events` trên Payment. Dùng `eventId` để tra lại quyết định sau khi mất ACK.
@@ -55,10 +55,10 @@ Các path dưới đây tính từ `/api/v1`, ngoại trừ `POST /webhooks/payo
 
 | Kết quả | Xử lý |
 |---|---|
-| 200 với data gồm eventId khớp, outcome và duplicate | Dừng gửi. applied đã ghi paid, ignored không đổi đơn, review cần đối soát. refund_pending (chưa có, #271) nghĩa là Core đã tạo yêu cầu [hoàn 100%](cancellation-refund.md#tiền-về-muộn). Khi mất ACK, cùng ID và nội dung trả kết quả cũ với duplicate true kể cả sau hạn |
+| 200 với data gồm eventId khớp, outcome và duplicate | Dừng gửi. applied đã ghi paid, ignored không đổi đơn, review cần đối soát. refund_pending nghĩa là Core đã tạo yêu cầu [hoàn 100%](cancellation-refund.md#tiền-về-muộn). Khi mất ACK, cùng ID và nội dung trả kết quả cũ với duplicate true kể cả sau hạn |
 | 400 VALIDATION, 401 UNAUTHORIZED, 409 PAYMENT.EVENT_CONFLICT | Dừng tự gửi. Cùng ID khác fingerprint giữ bản gốc, ghi nhận xung đột |
 | Timeout, 408, 429, 5xx hoặc ACK sai | Timeout 5 giây, chờ lần lượt 2, 5, 10, 20, 60 giây rồi 5 và 15 phút. Tôn trọng Retry-After. Ký lại mỗi lần, giữ nguyên bytes body |
-| Sai tiền, tiền muộn, đơn đã nhả ghế | Giữ lý do review tại service phát hiện. Không tự cấp vé. Khoản chưa khớp có thể thiếu paymentId và orderId |
+| Sai tiền, sai đơn | Giữ lý do review tại service phát hiện. Không tự cấp vé. Khoản chưa khớp có thể thiếu paymentId và orderId |
 
 Payment lưu kết quả và trạng thái chờ trong cùng transaction. Callback được dựng cố định từ id, payment_id, order_id, next_payment_status, amount, currency, occurred_at của sự kiện đã xác minh. Chuẩn hóa thời gian UTC và giữ nguyên thứ tự như ví dụ. Khi đã xếp gửi, chỉ cập nhật trạng thái chuyển tiếp và dấu vết xung đột. Worker nhận việc có lease, không giữ transaction khi gọi mạng. Hết lượt thử chuyển failed. Khi mất webhook, #218 tra cứu chủ động, kể cả succeeded chưa có sự kiện.
 

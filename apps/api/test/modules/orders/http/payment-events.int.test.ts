@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { signPaymentEvent, type PaymentEvent } from '@repo/backend';
+import { signPaymentEvent, type PaymentEvent, type PaymentEventAck } from '@repo/backend';
 import { orderTicketsSchema } from '@repo/contracts';
 import { createTestApp } from '@test/support/helpers';
 import { useTestDb } from '@test/support/database';
@@ -102,10 +102,6 @@ it('issues once for concurrent callbacks and makes the saved tickets readable to
   await db('orders').update({ expires_at: at(-1) });
   expect((await send().expect(200)).body.data.duplicate).toBe(true);
   await send({ ...event, amount: 1 } as PaymentEvent).expect(409);
-  expect(
-    (await send({ ...event, eventId: randomUUID(), paymentId: randomUUID() }).expect(200)).body.data
-      .outcome,
-  ).toBe('review');
   expect(await db('tickets')).toHaveLength(1);
 });
 it('keeps the original email key through an uncertain acceptance and restart', async () => {
@@ -148,19 +144,185 @@ it('does not release seats on a failed attempt', async () => {
   expect(await db('orders').pluck('status')).toEqual(['pending_payment']);
   expect(await db('order_seats').pluck('released_at')).toEqual([null]);
 });
-it.each(['legacy', 'exact cutoff', 'expired', 'wrong amount', 'released'])(
-  'reviews %s with no tickets',
-  async (reason) => {
-    if (reason === 'legacy') await db('orders').update({ timing_policy: 'legacy' });
-    if (reason === 'exact cutoff')
-      await db('orders').update({ expires_at: new Date(Date.parse(event.occurredAt) + 60000) });
-    if (reason === 'expired') await db('orders').update({ expires_at: at(-1) });
-    if (reason === 'wrong amount') await db('orders').update({ total_amount: 205000 });
-    if (reason === 'released') await db('order_seats').update({ released_at: at(-1) });
-    expect((await send().expect(200)).body.data.outcome).toBe('review');
-    expect(await db('tickets')).toHaveLength(0);
+
+const outcomeOf = async (input = event) =>
+  (await send(input).expect(200)).body.data.outcome as PaymentEventAck['outcome'];
+const reasons = () => db('payment_events').orderBy('processed_at').pluck<string[]>('reason');
+
+it.each([
+  ['outside_payment_window', () => db('orders').update({ timing_policy: 'legacy' })],
+  ['amount_mismatch', () => db('orders').update({ total_amount: 205000 })],
+  ['unknown_order', () => (event = { ...event, orderId: randomUUID() })],
+])('leaves %s to an admin, with no ticket or refund', async (reason, change) => {
+  await change();
+  expect(await outcomeOf()).toBe('review');
+  expect(await reasons()).toEqual([reason]);
+  for (const table of ['tickets', 'refunds', 'ticket_email_requests'])
+    expect(await db(table)).toHaveLength(0);
+});
+
+it('accepts money sent in the last minute of the hold', async () => {
+  await db('orders').update({ expires_at: at(30) });
+  expect(await outcomeOf({ ...event, occurredAt: at(-1).toISOString() })).toBe('applied');
+  expect(await db('tickets')).toHaveLength(1);
+});
+
+it.each([
+  ['ahead of', 30],
+  ['behind', -390],
+])('accepts a provider clock %s the database and keeps valid times', async (_, seconds) => {
+  const input = { ...event, occurredAt: at(seconds).toISOString() };
+  expect(await outcomeOf(input)).toBe('applied');
+  const order = await db('orders').first<{ paid_at: Date; confirmed_at: Date; updated_at: Date }>();
+  expect(order!.paid_at.getTime()).toBeGreaterThanOrEqual(order!.confirmed_at.getTime());
+  expect(order!.paid_at.getTime()).toBeLessThanOrEqual(order!.updated_at.getTime());
+  const saved = await db('payment_events').first<{ occurred_at: Date }>('occurred_at');
+  expect(saved!.occurred_at.toISOString()).toBe(input.occurredAt);
+});
+
+const cancelOrder = () =>
+  db('orders').update({ status: 'cancelled', cancelled_at: db.raw('clock_timestamp()') });
+
+it.each([
+  ['order_expired', () => db('orders').update({ expires_at: at(-1) })],
+  ['order_cancelled', cancelOrder],
+  ['seats_released', () => db('order_seats').update({ released_at: at(-1) })],
+] as const)('returns the whole payment once when %s', async (reason, change) => {
+  await change();
+  const results = await Promise.all([send(), send()]);
+  expect(results.map((r) => String(r.body.data.outcome))).toEqual([
+    'refund_pending',
+    'refund_pending',
+  ]);
+  expect(await reasons()).toEqual([reason]);
+  const { cinema_id } = await db('orders').first<{ cinema_id: string }>('cinema_id');
+  const [refund, ...others] = await db('refunds').select<{ id: string }[]>();
+  expect(others).toEqual([]);
+  expect(refund).toMatchObject({
+    order_id: event.orderId,
+    cinema_id,
+    source: 'late_payment',
+    payment_event_id: event.eventId,
+    status: 'awaiting_account',
+    amount: 210000,
+    percent: 100,
+    bank_bin: null,
+  });
+  expect(await db('tickets')).toHaveLength(0);
+  expect(await db('ticket_email_requests').select('kind', 'refund_id', 'data')).toEqual([
+    {
+      kind: 'refund-account-needed',
+      refund_id: refund?.id,
+      data: {
+        amount: 210000,
+        percent: 100,
+        accountNumberMasked: null,
+        reason: null,
+        latePaymentReason: reason,
+        transactionRef: null,
+      },
+    },
+  ]);
+});
+
+it('refunds money that is still being applied when the hold ends', async () => {
+  await db('orders').update({ expires_at: at(-1) });
+  vi.spyOn(OrdersRepository.prototype, 'now').mockResolvedValue(at(-30));
+  expect(await outcomeOf()).toBe('refund_pending');
+  expect(await reasons()).toEqual(['order_expired']);
+  expect(await db('orders').pluck('paid_at')).toEqual([null]);
+  expect(await db('tickets')).toHaveLength(0);
+});
+
+it('decides with the time after its locks, not when the callback arrived', async () => {
+  await db('orders').update({ expires_at: at(1) });
+  const markPaid = vi.spyOn(OrdersRepository.prototype, 'markPaid');
+  const trx = await db.transaction();
+  let pending: Promise<PaymentEventAck['outcome']>;
+  try {
+    await trx('showtimes').forUpdate().first();
+    pending = outcomeOf();
+    await trx.raw('SELECT pg_sleep_until(expires_at) FROM orders');
+  } finally {
+    await trx.rollback();
+  }
+  expect(await pending).toBe('refund_pending');
+  expect(markPaid).not.toHaveBeenCalled();
+});
+
+it('still refunds after the screening was cancelled', async () => {
+  await db('orders').update({ status: 'expired', expires_at: at(-1) });
+  await db('showtimes').update({
+    status: 'cancelled',
+    cancelled_at: db.fn.now(),
+    cancel_reason: 'other',
+  });
+  expect(await outcomeOf()).toBe('refund_pending');
+});
+
+it('keeps the tickets of the first link and refunds the second one', async () => {
+  const second = { ...event, eventId: randomUUID(), paymentId: randomUUID() };
+  const outcomes = await Promise.all([outcomeOf(), outcomeOf(second)]);
+  expect(outcomes.sort()).toEqual(['applied', 'refund_pending']);
+  expect(await db('orders').pluck('status')).toEqual(['paid']);
+  expect(await db('tickets')).toHaveLength(1);
+  expect(await db('refunds').pluck('amount')).toEqual([210000]);
+  const mail = db('ticket_email_requests').where({ kind: 'refund-account-needed' });
+  expect(await mail.pluck('data')).toEqual([
+    expect.objectContaining({ latePaymentReason: 'additional_payment' }),
+  ]);
+});
+
+it.each(['applied', 'refund_pending'])(
+  'never settles one link twice after it was %s',
+  async (first) => {
+    if (first === 'refund_pending') await db('orders').update({ expires_at: at(-1) });
+    expect(await outcomeOf()).toBe(first);
+    expect(await outcomeOf({ ...event, eventId: randomUUID() })).toBe('review');
+    expect(await reasons()).toContain('duplicate_settlement');
+    expect(await db('refunds')).toHaveLength(first === 'applied' ? 0 : 1);
   },
 );
+
+it('refunds a second link in full after the customer cancelled the paid order', async () => {
+  expect(await outcomeOf()).toBe('applied');
+  await cancelOrder();
+  await db('order_seats').update({ released_at: db.raw('clock_timestamp()') });
+  const { cinema_id } = await db('orders').first<{ cinema_id: string }>('cinema_id');
+  await db('refunds').insert({
+    order_id: event.orderId,
+    cinema_id,
+    source: 'cancellation',
+    status: 'requested',
+    amount: 168000,
+    percent: 80,
+    bank_bin: '970436',
+    account_number: '0123456789',
+    account_name: 'NGUYEN VAN AN',
+  });
+  // A late replay of the first link changes nothing.
+  expect((await send().expect(200)).body.data).toMatchObject({
+    outcome: 'applied',
+    duplicate: true,
+  });
+  const second = { ...event, eventId: randomUUID(), paymentId: randomUUID() };
+  expect(await outcomeOf(second)).toBe('refund_pending');
+  expect(await db('refunds').orderBy('created_at').select('source', 'amount')).toEqual([
+    { source: 'cancellation', amount: 168000 },
+    { source: 'late_payment', amount: 210000 },
+  ]);
+});
+
+it('writes neither the event nor the refund when queueing its mail fails', async () => {
+  await db('orders').update({ expires_at: at(-1) });
+  vi.spyOn(TicketEmailRepository.prototype, 'enqueueRefund').mockRejectedValueOnce(
+    new Error('write failed'),
+  );
+  await send().expect(500);
+  for (const table of ['payment_events', 'refunds', 'ticket_email_requests'])
+    expect(await db(table)).toHaveLength(0);
+  expect(await outcomeOf()).toBe('refund_pending');
+});
 
 it('does not grant a second order the same payment, even for different screenings', async () => {
   const original = await db('orders')
@@ -198,7 +360,7 @@ it('rechecks expiration after a cleanup worker wins the screening lock', async (
     const row = await trx('orders').first<{ showtime_id: string }>('showtime_id');
     await new OrdersRepository(db).with(trx).expireForShowtime(row!.showtime_id);
     await trx.commit();
-    expect((await pending).body.data.outcome).toBe('review');
+    expect((await pending).body.data.outcome).toBe('refund_pending');
     expect(await db('tickets')).toHaveLength(0);
   } finally {
     if (!trx.isCompleted()) await trx.rollback();

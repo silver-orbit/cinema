@@ -1,18 +1,21 @@
 import { SERVICE_NAME, type PaymentConfig } from '@/config';
 import type { OrderPaymentLink, OrderPaymentRequest, OrderPayments } from '@/modules/orders';
+import type { OrderTransferNotes } from '@/modules/refunds';
 import {
   createPaymentDtoSchema,
   createServiceClient,
   createServiceTokenSigner,
   importServicePrivateKey,
   PAYMENT_ERROR_CODE,
+  paymentAttemptSchema,
   ServiceCallException,
   type CreatePaymentBody,
   type ServiceClient,
 } from '@repo/backend';
+import { z } from 'zod';
 
 /** Client for the internal `payment` service. */
-export class PaymentClient implements OrderPayments {
+export class PaymentClient implements OrderPayments, OrderTransferNotes {
   private readonly signToken: ReturnType<typeof createServiceTokenSigner>;
   private readonly call: ServiceClient;
   private readonly qrEnabled: boolean;
@@ -70,5 +73,17 @@ export class PaymentClient implements OrderPayments {
       }
       throw error;
     }
+  }
+
+  async transferNotes(orderId: string, requestId?: string): Promise<string[]> {
+    const token = await this.signToken('payment', 'payments:read');
+    const attempts = await this.call(z.array(paymentAttemptSchema), {
+      method: 'GET',
+      url: '/internal/payments',
+      params: { orderId, limit: 100 },
+      headers: { Authorization: `Bearer ${token}` },
+      requestId,
+    });
+    return attempts.flatMap(({ transferNote }) => transferNote ?? []);
   }
 }

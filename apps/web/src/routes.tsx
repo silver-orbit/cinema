@@ -87,6 +87,20 @@ export const routes: RouteObject[] = [
                         Component: m.AccountSecurityPage,
                       })),
                   },
+                  {
+                    path: 'orders',
+                    lazy: () =>
+                      import('@/features/account/account-orders-page').then((m) => ({
+                        Component: m.AccountOrdersPage,
+                      })),
+                  },
+                  {
+                    path: 'orders/:orderId',
+                    lazy: () =>
+                      import('@/features/account/account-order-detail-page').then((m) => ({
+                        Component: m.AccountOrderDetailPage,
+                      })),
+                  },
                 ],
               },
             ],

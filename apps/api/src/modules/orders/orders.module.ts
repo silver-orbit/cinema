@@ -13,6 +13,7 @@ import { OrderTicketsService } from './services/order-tickets.service';
 import type {
   BookingLookupMailer,
   BookingLookupOtp,
+  LatePaymentRefunds,
   OrderTickets,
   OrderTicketDelivery,
 } from './services/orders.ports';
@@ -44,6 +45,7 @@ export type OrdersModuleDeps = {
   payments: OrderPayments;
   tickets: OrderTickets;
   delivery: OrderTicketDelivery;
+  refunds: LatePaymentRefunds;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
@@ -74,6 +76,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       payments,
       tickets,
       delivery,
+      refunds,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -83,7 +86,14 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       const create = new CreateOrderService(db, orders, selection);
       const payment = new OrderPaymentService(db, orders, selection, payments);
       const ticketReader = new OrderTicketsService(orders, tickets);
-      const events = new PaymentEventsService(db, orders, catalog.screenings, tickets, delivery);
+      const events = new PaymentEventsService(
+        db,
+        orders,
+        catalog.screenings,
+        tickets,
+        delivery,
+        refunds,
+      );
       const controller = new OrdersController(
         create,
         new CheckoutService(db, orders, ticketReader),
