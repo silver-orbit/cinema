@@ -8,9 +8,9 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | --- | --- |
 | Dữ liệu, quyền, mã lỗi, contract, chính sách hủy trên hóa đơn | Đã có (#267) |
 | Khách hủy vé, nhập lại tài khoản | Chưa có, #272 |
-| Tiền về muộn | Chưa có, #268 ở Payment và #271 ở Core |
+| Tiền về muộn | Core đã có (#271). Payment chưa gửi khoản về sau hạn cổng, #268 |
 | Hủy khi đang thanh toán | Chưa có, #270 |
-| Staff hoàn tiền | Chưa có, #279 |
+| Staff hoàn tiền, nhập hộ tài khoản | Chưa có, #279 |
 | Email hoàn tiền | Chưa có, #269 |
 
 ## Khách hủy vé
@@ -165,7 +165,9 @@ API nội bộ của Payment nằm ở [Hủy link thanh toán](payment.md#hủy
 
 ## Tiền về muộn
 
-Chưa có, thuộc #268 và #271. Hiện Payment giữ khoản về muộn và mở [hồ sơ đối soát](payment.md#hồ-sơ-đối-soát). Dưới đây là cách xử lý khi hai việc này xong.
+Core quyết định mọi khoản tiền được nhận vào đơn hay phải hoàn. Quy tắc nằm ở [payment-outcome.policy.ts](../../apps/api/src/modules/orders/services/payment-outcome.policy.ts), luồng ghi ở [payment-events.service.ts](../../apps/api/src/modules/orders/services/payment-events.service.ts).
+
+Payment chưa gửi khoản về sau hạn cổng mà vẫn mở [hồ sơ đối soát](payment.md#hồ-sơ-đối-soát), chờ #268. Vì vậy hiện Core chỉ hoàn những khoản trả đúng hạn cổng nhưng tới Core khi đơn đã đóng.
 
 **Ví dụ.** Khách xác nhận lúc 19:02, Web ngừng mở link lúc 19:07, cổng nhận tiền tới 19:08, Core giữ ghế tới 19:09. Tiền về lúc 19:08:30 vẫn được nhận vào đơn. Tiền về lúc 19:12 thì đơn đã hết hạn, khách được hoàn đủ 100%.
 
@@ -176,12 +178,23 @@ Chưa có, thuộc #268 và #271. Hiện Payment giữ khoản về muộn và m
 | Khách đã hủy đơn | Hoàn 100% | `order_cancelled` |
 | Ghế đã nhả | Hoàn 100% | `seats_released` |
 | Đơn đã trả bằng link khác | Hoàn 100% khoản thừa | `additional_payment` |
-| Sai số tiền, sai đơn, giờ giao dịch lệch quá 60 giây | Admin [đối soát](payment.md#hồ-sơ-đối-soát) | |
-| Trả hai lần trên cùng một link | Admin đối soát | |
+| Sai số tiền | Admin [đối soát](payment.md#hồ-sơ-đối-soát) | `amount_mismatch` |
+| Không tìm thấy đơn, hoặc lần thanh toán thuộc đơn khác | Admin đối soát | `unknown_order`, `payment_order_mismatch` |
+| Đơn còn giữ ghế nhưng giờ giao dịch lệch quá 60 giây | Admin đối soát | `outside_payment_window` |
+| Hóa đơn chưa từng xác nhận nên không có link | Admin đối soát | `order_not_payable` |
+| Trả hai lần trên cùng một link | Admin đối soát | `duplicate_settlement` |
 
-Payment gửi mọi khoản đủ tiền sang Core, kể cả muộn. Core quyết định dưới khóa suất và đơn. Khi phải hoàn, Core tạo yêu cầu `awaiting_account`, xếp email và trả ACK `refund_pending` trong cùng transaction. Payment lưu kết quả này và không mở hồ sơ đối soát.
+1. Core khóa sự kiện và lần thanh toán, rồi khóa suất → đơn → ghế. Sau đó mới đọc giờ DB và quyết định, nên đơn quá hạn mà job chưa dọn vẫn tính là hết hạn.
+2. Nhận vào đơn thì phát vé như bình thường. `orders.paid_at` lấy giờ của payOS nhưng không sớm hơn `confirmed_at` và không muộn hơn giờ DB. Giờ gốc giữ ở `payment_events.occurred_at`.
+3. Phải hoàn thì tạo yêu cầu 100% ở `awaiting_account`, xếp thư `refund-account-needed` kèm lý do và trả ACK `refund_pending`, tất cả trong cùng transaction. Payment lưu kết quả này và không mở hồ sơ đối soát.
+4. Gửi lặp cùng sự kiện thì trả kết quả cũ. Một link đã nhận vào đơn hoặc đang hoàn thì không được nhận hay hoàn thêm lần nữa.
 
-- Link đã đóng mà vẫn có tiền về thì Payment không cấp thêm link cho đơn đó, để khách không trả hai lần.
+Khách nhập tài khoản ở `PUT /orders/{id}/refunds/{refundId}/account` (#272), hoặc nhờ staff [nhập hộ](#put-adminrefundsidaccount) (#279).
+
+Phần còn lại của Payment (#268):
+
+- Gửi mọi khoản đủ tiền sang Core, kể cả khi về sau hạn cổng.
+- Link đã đóng mà vẫn có tiền về thì không cấp thêm link cho đơn đó, để khách không trả hai lần.
 - Khi tra cứu lại payOS, link đã đóng nhưng nhận đủ tiền cũng được gửi sang Core.
 
 ## Staff hoàn tiền
@@ -252,21 +265,63 @@ Chỉ API này trả số tài khoản đầy đủ.
 
 Lỗi chung của `complete` và `fail`: 404 `REFUND.NOT_FOUND`, 409 `REFUND.INVALID_STATUS` khi không ở `requested`.
 
+#### `PUT /admin/refunds/{id}/account`
+
+Staff nhập hộ khi khách gọi tới hoặc ra quầy, ví dụ guest gõ sai email nên không nhận được OTP.
+
+```json
+{ "transferNote": "DH7890123", "bankBin": "970436", "accountNumber": "0123456789", "accountName": "Nguyen Van An" }
+```
+
+1. Khách đọc nội dung chuyển khoản trên biên lai, dạng `DH` kèm 7 số. Mỗi lần thanh toán có một nội dung riêng.
+2. Staff gõ nội dung đó cùng tài khoản nhận tiền của khách.
+3. Core so với các nội dung của đơn. Khớp thì lưu tài khoản và chuyển yêu cầu sang `requested`.
+
+Người nhặt được mã đặt chỗ không biết nội dung chuyển khoản, nên không thể nhờ staff chuyển tiền cho mình. Vì vậy màn hình **không hiện** nội dung đúng cho staff, kể cả khi gõ sai.
+
+- Chỉ nhập khi yêu cầu ở `awaiting_account`. Không đổi số tiền, không hủy vé thay khách.
+- Ngân hàng có thể thêm chữ quanh nội dung, nên khi so chỉ lấy đoạn `DH` kèm 7 số, không phân biệt hoa thường.
+- Lấy nội dung đúng bằng `transferNotes(orderId)` của [PaymentClient](../../apps/api/src/clients/payment.client.ts), gọi trước khi mở transaction. Sau đó khóa yêu cầu và kiểm lại trạng thái.
+- Ghi audit `refund.account_change` với số tài khoản đã che. Xếp thư `refund-requested` tới email trên đơn, để khách thật biết nếu có người mạo danh.
+- Tối đa 10 lần trong 5 phút cho mỗi staff trên một yêu cầu, để không dò được mã.
+
+**200** trả như `GET /admin/refunds/{id}` với `status: "requested"`.
+
+| Lỗi | Khi nào |
+| --- | --- |
+| 404 `REFUND.NOT_FOUND` | Không có, hoặc thuộc rạp khác |
+| 409 `REFUND.INVALID_STATUS` | Không ở `awaiting_account` |
+| 422 `REFUND.TRANSFER_NOTE_MISMATCH` | Nội dung chuyển khoản không khớp đơn |
+| 429 | Quá lượt |
+| 503, 504 | Payment không trả lời |
+
+Đã có sẵn từ #271: nội dung chuyển khoản trong `GET /internal/payments` của Payment, hàm đọc ở Core, loại nhật ký và mã lỗi. Mock cũng có nội dung chuyển khoản, xem ở `GET /mock/payments/{id}`.
+
 **Ca test:** hai staff cùng bấm xong chỉ một bên 200; rạp khác nhận 404; số tiền không nhận từ client; số tài khoản không có trong log và danh sách.
 
 ## Email hoàn tiền
 
-Chưa có, thuộc #269. Hàng chờ `ticket_email_requests` đã nhận ba loại thư dưới đây, job gửi vé hiện tại bỏ qua chúng.
+Chưa gửi, thuộc #269. Hàng chờ `ticket_email_requests` đã nhận ba loại thư dưới đây, job gửi vé hiện tại bỏ qua chúng. Tiền về muộn đã xếp thư `refund-account-needed` vào hàng chờ (#271).
 
 1. Khách hủy vé, tiền về muộn hoặc staff xử lý xong thì yêu cầu hoàn đổi trạng thái. Thư được xếp vào hàng chờ trong cùng transaction (#271, #272, #279).
-2. Cột `data` lưu [RefundMailData](../../apps/api/src/modules/refunds/services/refund-mail.ts) tại thời điểm đó, vì yêu cầu có thể đổi tiếp trước khi thư được gửi. Trường không dùng để `null`.
+2. Cột `data` lưu [RefundMailData](../../apps/api/src/modules/refunds/services/refund-mail.ts) tại thời điểm đó, vì yêu cầu có thể đổi tiếp trước khi thư được gửi. Trường không dùng để `null`. Tạo bằng `refundMail()`, hàm này tự che số tài khoản.
 3. Job đọc thêm mã đặt chỗ và thông tin suất từ đơn, rồi gọi Notification với `template` cùng tên loại thư (#269).
 
 | Thư | Khi nào | Lưu trong hàng chờ | Gửi sang Notification |
 | --- | --- | --- | --- |
-| `refund-requested` | Khách hủy vé xong | `amount`, `percent`, `accountNumberMasked` | `bookingCode`, `screening` (dùng lại dạng của `booking-ticket`), `amount`, `percent`, `accountNumberMasked` |
+| `refund-requested` | Khách hủy vé xong, hoặc staff nhập hộ tài khoản | `amount`, `percent`, `accountNumberMasked` | `bookingCode`, `screening` (dùng lại dạng của `booking-ticket`), `amount`, `percent`, `accountNumberMasked` |
 | `refund-completed` | Staff đã chuyển | `amount`, `percent`, `accountNumberMasked`, `transactionRef` | `bookingCode`, `amount`, `transactionRef`, `accountNumberMasked` |
-| `refund-account-needed` | Tiền về muộn hoặc tài khoản sai | `amount`, `percent`, `reason` (`null` khi tiền về muộn) | `bookingCode`, `amount`, `reason` |
+| `refund-account-needed` | Tiền về muộn hoặc tài khoản sai | `amount`, `percent`, `latePaymentReason` (tiền về muộn) hoặc `reason` (tài khoản sai) | `bookingCode`, `amount`, `reason`, `latePaymentReason` |
+
+`latePaymentReason` thuộc `LATE_PAYMENT_REASONS` của `@repo/backend`. Thư phải nói đúng tình huống, vì khách trả hai lần vẫn còn vé:
+
+| `latePaymentReason` | Nội dung cần báo |
+| --- | --- |
+| `order_expired`, `seats_released` | Tiền về khi đơn đã hết hạn nên không có vé. Hoàn đủ 100% |
+| `order_cancelled` | Tiền về sau khi khách hủy đơn. Hoàn đủ 100% |
+| `additional_payment` | Khách đã trả hai lần. Vé vẫn dùng được, chỉ hoàn khoản thừa |
+
+`refund-requested` dùng cho cả hủy vé (80%) và tiền về muộn (100%), nên không viết cứng câu "bạn đã hủy vé".
 
 Trước khi gửi `refund-account-needed`, kiểm lại yêu cầu còn ở `awaiting_account`, vì khách có thể đã nhập tài khoản trong lúc thư chờ.
 
