@@ -1,13 +1,12 @@
-import { useGetShowtime } from '@/api/generated/endpoints/showtimes/showtimes';
+import { RotateCwIcon, TriangleAlertIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
-import { RotateCwIcon, TriangleAlertIcon } from 'lucide-react';
+import { useGetShowtime } from '@/api/generated/endpoints/showtimes/showtimes';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -15,7 +14,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
+import {
+  ATTENDANCE_PAGE_SIZE,
+  ATTENDANCE_STATUSES,
+  type AttendanceStatus,
+} from '@/features/staff/attendance/attendance.fixture';
 import { useShowtimeAttendance } from '@/features/staff/attendance/attendance.queries';
 import { AttendanceTable } from '@/features/staff/attendance/attendance-table';
 import { NoCinemaAssigned } from '@/features/staff/working-cinema';
@@ -26,6 +31,12 @@ const STATUS_FILTERS = [
   { value: 'checked_in', label: 'Checked in' },
   { value: 'not_checked_in', label: 'Not checked in' },
 ] as const;
+
+type StatusFilter = (typeof STATUS_FILTERS)[number]['value'];
+
+function isAttendanceStatus(value: string | null): value is AttendanceStatus {
+  return !!value && (ATTENDANCE_STATUSES as readonly string[]).includes(value);
+}
 
 function StatCard({ label, value }: { label: string; value: number | undefined }) {
   return (
@@ -46,20 +57,18 @@ export function AttendancePage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const statusParam = searchParams.get('status');
-  const status = STATUS_FILTERS.some((f) => f.value === statusParam) ? statusParam! : 'all';
-  const q = searchParams.get('q') ?? '';
+  const status: StatusFilter = isAttendanceStatus(statusParam) ? statusParam : 'all';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
-  const [searchInput, setSearchInput] = useState(q);
-  const searchParamsRef = useRef(searchParams);
-  useEffect(() => {
-    searchParamsRef.current = searchParams;
-  }, [searchParams]);
-
-  // Resync the search box with the new screening's filters on showtime switch.
-  useEffect(() => {
-    setSearchInput(searchParamsRef.current.get('q') ?? '');
-  }, [id]);
+  // Search keyword may contain guest names (PII), so keep it in component state — never in the URL.
+  // Scoping state by showtime id resets both input and active query immediately on showtime switch.
+  const [searchState, setSearchState] = useState<{ id: string; input: string; debounced: string }>({
+    id,
+    input: '',
+    debounced: '',
+  });
+  const searchInput = searchState.id === id ? searchState.input : '';
+  const debouncedQuery = searchState.id === id ? searchState.debounced : '';
 
   const updateParams = useCallback(
     (patch: Record<string, string | undefined>) => {
@@ -79,15 +88,18 @@ export function AttendancePage() {
     [setSearchParams],
   );
 
+  // Debounce search input and reset to page 1 when the active keyword changes.
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedQuery) return;
     const timer = setTimeout(() => {
-      const trimmed = searchInput.trim();
+      setSearchState((prev) =>
+        prev.id === id ? { ...prev, debounced: trimmed } : { id, input: '', debounced: '' },
+      );
       setSearchParams(
         (prev) => {
-          if (trimmed === (prev.get('q') ?? '')) return prev;
+          if (!prev.has('page')) return prev;
           const next = new URLSearchParams(prev);
-          if (trimmed === '') next.delete('q');
-          else next.set('q', trimmed);
           next.delete('page');
           return next;
         },
@@ -95,7 +107,7 @@ export function AttendancePage() {
       );
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput, id, setSearchParams]);
+  }, [id, searchInput, debouncedQuery, setSearchParams]);
 
   const showtimeQuery = useGetShowtime(id);
   const showtime = showtimeQuery.data?.data;
@@ -113,18 +125,19 @@ export function AttendancePage() {
   const attendanceQuery = useShowtimeAttendance(
     id,
     {
-      status: status === 'all' ? undefined : (status as 'checked_in' | 'not_checked_in'),
-      q: q || undefined,
+      status: status === 'all' ? undefined : status,
+      q: debouncedQuery || undefined,
       page,
+      limit: ATTENDANCE_PAGE_SIZE,
     },
     canView,
   );
   const response = attendanceQuery.data;
 
   const emptyMessage = useMemo(() => {
-    if (q || status !== 'all') return 'No tickets match the current filters.';
+    if (debouncedQuery || status !== 'all') return 'No tickets match the current filters.';
     return 'No tickets sold for this screening.';
-  }, [q, status]);
+  }, [debouncedQuery, status]);
 
   // Back links keep the admin's cinema, list page, and return to the screening's business date.
   const backHref = useMemo(() => {
@@ -145,7 +158,8 @@ export function AttendancePage() {
   }
 
   const isShowtimeNotFound =
-    showtimeQuery.error instanceof ApiError && showtimeQuery.error.status === 404;
+    (showtimeQuery.error instanceof ApiError && showtimeQuery.error.status === 404) ||
+    (attendanceQuery.error instanceof ApiError && attendanceQuery.error.status === 404);
 
   if (isShowtimeNotFound || outOfScope) {
     return (
@@ -232,8 +246,16 @@ export function AttendancePage() {
           type="search"
           aria-label="Search seat or guest"
           placeholder="Search seat or guest"
+          maxLength={100}
           value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
+          onChange={(e) => {
+            const nextInput = e.target.value;
+            setSearchState((prev) => ({
+              id,
+              input: nextInput,
+              debounced: prev.id === id ? prev.debounced : '',
+            }));
+          }}
           className="w-56"
         />
         <Button

@@ -1,13 +1,14 @@
 import type { ColumnDef } from '@tanstack/react-table';
+import { DataTable } from '@/components/data-table/data-table';
 import {
   ATTENDANCE_PAGE_SIZE,
   type AttendanceItem,
+  type AttendanceStatus,
 } from '@/features/staff/attendance/attendance.fixture';
-import { DataTable } from '@/components/data-table/data-table';
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/format';
 
-const STATUS_STYLES: Record<AttendanceItem['status'], { label: string; className: string }> = {
+const STATUS_STYLES: Record<AttendanceStatus, { label: string; className: string }> = {
   checked_in: {
     label: 'Checked in',
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
@@ -16,23 +17,16 @@ const STATUS_STYLES: Record<AttendanceItem['status'], { label: string; className
     label: 'Not checked in',
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
-  cancelled: {
-    label: 'Cancelled',
-    className: 'border-border bg-white/5 text-muted-foreground',
-  },
 };
 
 const columns: ColumnDef<AttendanceItem>[] = [
   { accessorKey: 'seatLabel', header: 'Seat' },
   {
-    accessorKey: 'seatType',
+    accessorKey: 'seatTypeCode',
     header: 'Type',
     cell: ({ row }) => (
-      <span>
-        {row.original.seatType}
-        {row.original.pairLabel && (
-          <span className="ml-1 text-xs text-muted-foreground">({row.original.pairLabel})</span>
-        )}
+      <span className="inline-flex items-center rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-xs font-medium">
+        {row.original.seatTypeCode}
       </span>
     ),
   },
@@ -105,6 +99,7 @@ export function AttendanceTable({
       rowCount={total}
       pagination={{ pageIndex, pageSize: ATTENDANCE_PAGE_SIZE }}
       onPaginationChange={(p) => onPageChange(p.pageIndex)}
+      getRowId={(row) => row.ticketId}
     />
   );
 }
