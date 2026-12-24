@@ -146,6 +146,22 @@ describe('GET /orders/:id as a guest', () => {
     }
   });
 
+  it('shows the refund terms saved on the order, not the current policy', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    await db('orders')
+      .where({ id })
+      .update({ cancellation_tiers: JSON.stringify([{ hours: 48, percent: 50 }]) });
+
+    const res = await asGuest(id).expect(200);
+
+    expect(res.body.data.cancellationPolicy).toEqual({
+      refundable: true,
+      deadline: '2098-12-30T12:00:00.000Z',
+      refundPercent: 50,
+      refundAmount: 105_000,
+    });
+  });
+
   it('keeps the saved amounts after catalog prices change', async () => {
     const id = await seedCheckout(db, order, 'pending');
     await db('concessions').update({ price: 99000 });

@@ -49,9 +49,12 @@ it('goes down and up again with existing orders and restores their cinema', asyn
   expect(await db('orders').where({ id: orderId }).pluck('cinema_id')).toEqual([cinemaId]);
 });
 
-it('requires a cinema on every order', async () => {
-  await seedPaidOrder(db);
-  await expect(db('orders').update({ cinema_id: null })).rejects.toMatchObject({ code: '23502' });
+it('never fills in the cinema or the refund terms of a new order by itself', async () => {
+  for (const column of ['cinema_id', 'cancellation_tiers'])
+    expect(await db('orders').columnInfo(column)).toMatchObject({
+      nullable: false,
+      defaultValue: null,
+    });
 });
 
 it('keeps one cancellation per order and one late refund per receipt', async () => {
@@ -83,16 +86,19 @@ it('never stores a refund without its account, reference or operator', async () 
   await expect(insert({ bank_bin: null })).rejects.toThrow('refunds_account_check');
   await expect(insert({ account_issue: 'Wrong number' })).rejects.toThrow('refunds_account_check');
   await expect(insert({ amount: 0 })).rejects.toThrow('refunds_amount_check');
-  const done = { status: 'succeeded', completed_at: db.raw('clock_timestamp()') };
-  await expect(insert({ ...done, transaction_ref: 'FT1' })).rejects.toThrow(
-    'refunds_completion_check',
-  );
+
   const operator = makeUserRow();
   await db('users').insert(operator);
-  await expect(insert({ ...done, processed_by: operator.id })).rejects.toThrow(
-    'refunds_completion_check',
-  );
-  await insert({ ...done, transaction_ref: 'FT1', processed_by: operator.id });
+  await insert({});
+  const complete = (row: object) =>
+    db('refunds').update({
+      status: 'succeeded',
+      completed_at: db.raw('clock_timestamp()'),
+      ...row,
+    });
+  await expect(complete({ transaction_ref: 'FT1' })).rejects.toThrow('refunds_completion_check');
+  await expect(complete({ processed_by: operator.id })).rejects.toThrow('refunds_completion_check');
+  await complete({ transaction_ref: 'FT1', processed_by: operator.id });
 });
 
 it('records who checked a ticket in, together with when', async () => {

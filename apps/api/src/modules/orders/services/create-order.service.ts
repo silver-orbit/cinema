@@ -5,6 +5,7 @@ import type { Order, OrderOwner } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException } from '../orders.errors';
 import { priceBill } from './bill.policy';
+import { CANCELLATION_TIERS } from './cancellation.policy';
 import { newBookingCode, orderRequestHash } from './order-identity';
 import { type OrderSelectionService, requireSales } from './order-selection.service';
 import { billDeadline, effectiveStatus } from './order.policy';
@@ -72,6 +73,7 @@ export class CreateOrderService {
           ...priceBill(lines),
           showtimeId: show.id,
           cinemaId: show.cinemaId,
+          cancellationTiers: CANCELLATION_TIERS,
           startAt: show.startAt,
           movieTitle,
           contactName: input.contact.name,

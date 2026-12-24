@@ -1,3 +1,4 @@
+import { CANCELLATION_TIERS } from '@/modules/orders/services/cancellation.policy';
 import {
   guestOwner,
   newBookingCode,
@@ -170,6 +171,7 @@ export async function insertOrderForSeat(
     start_at: new Date('2099-01-01T12:00:00Z'),
     status: options.status,
     total_amount: 100000,
+    cancellation_tiers: JSON.stringify(CANCELLATION_TIERS),
     idempotency_key: randomUUID(),
     request_hash: requestHash,
     created_at: createdAt,

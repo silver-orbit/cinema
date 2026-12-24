@@ -37,6 +37,7 @@ const columns = [
   'timing_policy as timingPolicy',
   'version',
   'total_amount as totalAmount',
+  'cancellation_tiers as cancellationTiers',
   'idempotency_key as idempotencyKey',
   'request_hash as requestHash',
   'expires_at as expiresAt',
@@ -296,15 +297,18 @@ export class OrdersRepository<T extends Db = Db> {
       `
         (timing_policy, booking_code, showtime_id, cinema_id, user_id, guest_session_hash,
          contact_name, contact_email, cinema_name, room_name, movie_title, start_at,
-         total_amount, idempotency_key, request_hash, expires_at, created_at, updated_at)
+         total_amount, cancellation_tiers, idempotency_key, request_hash,
+         expires_at, created_at, updated_at)
         SELECT :policy, :bookingCode, :showtimeId, :cinemaId, :userId, :guestSessionHash,
                :contactName, :contactEmail, :cinemaName, :roomName, :movieTitle, :startAt,
-               :totalAmount, :idempotencyKey, :requestHash,
+               :totalAmount, :cancellationTiers, :idempotencyKey, :requestHash,
                :now + make_interval(mins => :billMinutes), :now, :now
         WHERE :now < :cutoff
       `,
       {
         ...input,
+        // pg would send a plain array as a Postgres array, not as JSON.
+        cancellationTiers: JSON.stringify(input.cancellationTiers),
         policy: TIMING_POLICY.STANDARD,
         now,
         billMinutes: BILL_HOLD_MINUTES,

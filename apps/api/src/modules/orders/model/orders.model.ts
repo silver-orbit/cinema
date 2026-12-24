@@ -29,11 +29,14 @@ export type OrderSnapshot = {
   movieTitle: string;
   startAt: Date;
 };
+/** Refunds `percent` of the order while at least `hours` remain before the screening. */
+export type CancellationTier = { hours: number; percent: number };
 export type NewOrder = OrderOwner &
   OrderSnapshot &
   PricedBill & {
     showtimeId: string;
     cinemaId: string;
+    cancellationTiers: readonly CancellationTier[];
     bookingCode: string;
     idempotencyKey: string;
     requestHash: string;

@@ -90,6 +90,10 @@ it.each(['pending', 'pending_payment', 'paid', 'expired'])(
     await db.transaction(migration.down);
     await db.transaction(migration.up);
     await redoRefundMigrations(db);
+    expect(await db('orders').where({ id }).first('cinema_id', 'cancellation_tiers')).toEqual({
+      cinema_id: order.cinemaId,
+      cancellation_tiers: [{ hours: 24, percent: 80 }],
+    });
   },
 );
 

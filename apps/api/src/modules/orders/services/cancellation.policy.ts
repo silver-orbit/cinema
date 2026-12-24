@@ -1,24 +1,23 @@
 import type { CancellationBlock } from '@repo/contracts';
+import type { CancellationTier, Order } from '../model/orders.model';
 
 const HOUR = 3_600_000;
 
 /**
- * Refund tiers, from the most notice to the least. Add a row to refund a different share
- * closer to the screening. Saved refunds keep the amount they were created with.
+ * Refund tiers for new orders, from the most notice to the least. An order keeps the tiers it was
+ * created with, so changing this list never changes what an earlier customer was promised.
  */
-export const CANCELLATION_TIERS: readonly { hours: number; percent: number }[] = [
-  { hours: 24, percent: 80 },
-];
+export const CANCELLATION_TIERS: readonly CancellationTier[] = [{ hours: 24, percent: 80 }];
 
+export type CancellationTerms = Pick<Order, 'startAt' | 'totalAmount' | 'cancellationTiers'>;
 export type RefundQuote = { deadline: Date; percent: number; amount: number };
 
 /** The tier that applies at `now`. Exactly `hours` before the screening still counts. */
 export function refundQuote(
-  { startAt, totalAmount }: { startAt: Date; totalAmount: number },
+  { startAt, totalAmount, cancellationTiers }: CancellationTerms,
   now: Date,
-  tiers = CANCELLATION_TIERS,
 ): RefundQuote | null {
-  for (const { hours, percent } of tiers) {
+  for (const { hours, percent } of cancellationTiers) {
     const deadline = new Date(startAt.getTime() - hours * HOUR);
     const amount = Math.floor((totalAmount * percent) / 100);
     if (now <= deadline && amount > 0) return { deadline, percent, amount };
@@ -27,7 +26,7 @@ export function refundQuote(
 }
 
 /** Shown on the bill before payment. */
-export function cancellationPolicy(order: { startAt: Date; totalAmount: number }, now: Date) {
+export function cancellationPolicy(order: CancellationTerms, now: Date) {
   const quote = refundQuote(order, now);
   return {
     refundable: quote !== null,
@@ -37,10 +36,8 @@ export function cancellationPolicy(order: { startAt: Date; totalAmount: number }
   };
 }
 
-export type CancellationFacts = {
+export type CancellationFacts = CancellationTerms & {
   paid: boolean;
-  startAt: Date;
-  totalAmount: number;
   concessionsCollected: boolean;
   ticketCheckedIn: boolean;
 };
@@ -53,7 +50,7 @@ export function decideCancellation(facts: CancellationFacts, now: Date): Cancell
   if (facts.ticketCheckedIn) return { allowed: false, reason: 'ticket_checked_in' };
   const quote = refundQuote(facts, now);
   if (!quote) {
-    const deadline = lastCancellationDeadline(facts.startAt);
+    const deadline = lastCancellationDeadline(facts);
     const inTime = deadline !== null && now <= deadline;
     return { allowed: false, reason: inTime ? 'amount_too_small' : 'deadline_passed' };
   }
@@ -61,7 +58,10 @@ export function decideCancellation(facts: CancellationFacts, now: Date): Cancell
 }
 
 /** The last moment any refund is possible, so the UI can explain a refusal. */
-export function lastCancellationDeadline(startAt: Date, tiers = CANCELLATION_TIERS) {
-  if (!tiers.length) return null;
-  return new Date(startAt.getTime() - Math.min(...tiers.map((tier) => tier.hours)) * HOUR);
+export function lastCancellationDeadline({
+  startAt,
+  cancellationTiers,
+}: Pick<CancellationTerms, 'startAt' | 'cancellationTiers'>) {
+  if (!cancellationTiers.length) return null;
+  return new Date(startAt.getTime() - Math.min(...cancellationTiers.map((t) => t.hours)) * HOUR);
 }

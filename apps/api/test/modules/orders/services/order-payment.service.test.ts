@@ -85,6 +85,7 @@ function makeOrderDetail(
     createdAt: minutesFromNow(-1),
     updatedAt: minutesFromNow(-1),
     cinemaId: '0195f1b2-0000-7000-8000-000000000021',
+    cancellationTiers: [{ hours: 24, percent: 80 }],
     concessionsCollectedAt: null,
     concessionsCollectedBy: null,
     seats: [

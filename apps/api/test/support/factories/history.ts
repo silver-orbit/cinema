@@ -106,6 +106,7 @@ export async function createHistoryFixture(db: Db) {
       movie_title: 'Movie',
       start_at: fixture.order.startAt,
       total_amount: 80000 * seatCount,
+      cancellation_tiers: JSON.stringify(fixture.order.cancellationTiers),
       idempotency_key: randomUUID(),
       request_hash: 'a'.repeat(64),
       created_at: at(created),
