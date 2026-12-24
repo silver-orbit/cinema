@@ -79,7 +79,7 @@ describe('AttendancePage', () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
     renderAttendance(pathFor(SHOWTIME_ID));
 
-    expect(await screen.findByText(/Stellar Odyssey — Hall 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Stellar Odyssey — Room 1/)).toBeInTheDocument();
     const tickets = attendanceTickets(SHOWTIME_ID);
     expect(await screen.findByText(tickets[0].seatLabel)).toBeInTheDocument();
     expect(screen.getAllByText(/•••• \d{4}/).length).toBeGreaterThan(0);
@@ -202,7 +202,7 @@ describe('AttendancePage', () => {
   it('lets an admin open a showtime from any cinema', async () => {
     vi.stubGlobal('fetch', stubFetch(showtimeMap()));
     renderAttendance(pathFor(FOREIGN_ID), adminUser);
-    expect(await screen.findByText(/Stellar Odyssey — Hall 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Stellar Odyssey — Room 1/)).toBeInTheDocument();
   });
 
   it('distinguishes no tickets sold from no filter matches', async () => {
@@ -341,7 +341,7 @@ describe('AttendancePage', () => {
 
     expect(await screen.findByText('Could not load showtime')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/Stellar Odyssey — Hall 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Stellar Odyssey — Room 1/)).toBeInTheDocument();
   });
 
   it('preserves showtimesPage separately from attendance page in the back link', async () => {
