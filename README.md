@@ -10,7 +10,8 @@ Hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp.
 | [`apps/api`](apps/api) | API chính cho auth, quản lý phim, rạp, suất chiếu, giá vé, đặt vé và báo cáo |
 | [`apps/payment`](apps/payment) | Dịch vụ thanh toán qua payOS, có chế độ giả lập khi chạy local |
 | [`apps/notification`](apps/notification) | Dịch vụ thông báo, gửi email qua outbox |
-| [`packages/backend`](packages/backend) | HTTP middleware, exception, logger, client gọi dịch vụ khác và công cụ Knex dùng chung cho ba backend |
+| [`apps/ai`](apps/ai) | Trợ lý AI, trả lời dần bằng SSE |
+| [`packages/backend`](packages/backend) | HTTP middleware, exception, logger, client gọi dịch vụ khác và công cụ Knex dùng chung cho các backend |
 | [`packages/contracts`](packages/contracts) | Response, schema Zod và kiểu dữ liệu dùng chung giữa các backend và web |
 | `docs` | Tài liệu dự án |
 
@@ -41,8 +42,8 @@ Các script ở thư mục gốc hỗ trợ chạy và build cả hệ thống. 
 | `test:int` | Chạy test tích hợp sau khi khởi động Postgres và Redis |
 | `test:coverage` | Chạy unit test và tạo báo cáo coverage |
 | `docker:infra` | Khởi động Postgres, Redis và Mailpit, tạo user Postgres cho từng service |
-| `db:setup` | Migrate và seed database của cả ba backend, chạy lại được nhiều lần |
-| `db:reset` | **Xóa hết** dữ liệu local của cả ba backend rồi làm lại như `db:setup` |
+| `db:setup` | Migrate và seed database của mọi backend, chạy lại được nhiều lần |
+| `db:reset` | **Xóa hết** dữ liệu local của mọi backend rồi làm lại như `db:setup` |
 | `docker:local` | Chạy dev trong container có hot reload |
 | `docker:up` | Build image và chạy cả hệ thống bằng Docker |
 | `docker:down`, `docker:logs` | Dừng hệ thống hoặc xem log |
@@ -64,6 +65,7 @@ Chạy `npm run docker:local` để dev trong container có hot reload. Xem thê
 | API | `http://localhost:8080/api/v1` qua Nginx, `http://127.0.0.1:3000` khi dev trong Docker | Cả hệ thống |
 | Payment | `http://localhost:3001` | Cả hệ thống |
 | Notification | `http://localhost:3002` | Cả hệ thống |
+| AI | `http://localhost:3003` | Cả hệ thống |
 | Web (Nginx) | `http://localhost:8080` | Cả hệ thống |
 
 Xem cách cấu hình hạ tầng, thử image và reset database local trong [hướng dẫn Docker](docs/infra/docker.md).
@@ -72,7 +74,7 @@ Xem cách cấu hình hạ tầng, thử image và reset database local trong [h
 
 ```mermaid
 flowchart LR
-  web["Vercel<br/>Web"] -->|HTTPS| render["Render<br/>api · payment<br/>notification"]
+  web["Vercel<br/>Web"] -->|HTTPS| render["Render<br/>api · payment<br/>notification · ai"]
   render --> db[("Supabase<br/>PostgreSQL")]
   render -->|api| redis[("Upstash<br/>Redis")]
   db -.->|Backup| r2[("Cloudflare R2")]
