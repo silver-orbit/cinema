@@ -784,6 +784,17 @@ describe('routes', () => {
     expect(await screen.findByRole('heading', { name: 'Counter' })).toBeInTheDocument();
   });
 
+  it('renders the ticket check-in page at /staff/check-in for staff', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...staffUser, cinemaId: '11111111-1111-4111-8111-111111111111' },
+      status: 'authenticated',
+    });
+    renderAt('/staff/check-in');
+    expect(
+      await screen.findByRole('heading', { name: 'Ticket check-in' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
   it.each(['staff', 'manager'] as const)(
     'redirects %s navigating directly to /admin/movies/new to /403',
     async (role) => {

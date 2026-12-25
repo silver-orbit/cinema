@@ -1,7 +1,7 @@
 import { isOnSale, ShowtimeException, type Showtime } from '@/modules/showtimes';
-import type { CreateOrder, Dimension, Experience } from '@repo/contracts';
+import { newOrphanSeats, type CreateOrder, type Dimension, type Experience } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { Order } from '../model/orders.model';
+import type { Order, OrderDetail } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { effectiveStatus } from './order.policy';
 import { OrderNotFoundException, OrderException } from '../orders.errors';
@@ -127,6 +127,30 @@ export class OrderSelectionService {
         return { ...seat, unitAmount };
       }),
     };
+  }
+
+  /** For an edit, pass the locked order so gaps are judged against the seats it holds now. */
+  async rejectOrphanSeats(
+    trx: Knex.Transaction,
+    show: Showtime,
+    seatIds: readonly string[],
+    current?: OrderDetail,
+  ) {
+    const orders = this.orders.with(trx);
+    const layout = await this.catalog.venues.activeSeats(trx, show.layoutId);
+    const others = await orders.activeOccupiedSeats(show.id, await orders.now(), current?.id);
+    const held = current?.seats.map((seat) => seat.seatId) ?? [];
+    const orphans = newOrphanSeats(
+      layout,
+      new Set([...others, ...held]),
+      new Set([...others, ...seatIds]),
+    );
+    if (orphans.length)
+      throw new OrderException(
+        'ORDER.ORPHAN_SEAT',
+        'Selected seats leave a single seat on its own',
+        orphans.map((resourceId) => ({ field: 'seatIds', message: 'Seat left alone', resourceId })),
+      );
   }
 }
 

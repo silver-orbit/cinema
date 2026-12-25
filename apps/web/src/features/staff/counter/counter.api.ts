@@ -1,85 +1,23 @@
-import {
-  collectOrderConcessions as apiCollectOrderConcessions,
-  getPrintableTickets as apiGetPrintableTickets,
-  lookupCounterOrder as apiLookupCounterOrder,
-} from '@/api/generated/endpoints/orders/orders';
-import type {
-  ConcessionCollectionDto,
-  CounterOrderDto,
-  PrintableTicketsDto,
-  PrintableTicketsDtoTicketsItem,
-} from '@/api/generated/model';
+import { ApiError } from '@/api/client';
+import { getErrorMessage } from '@/api/errors';
+import { lookupCounterOrder } from '@/api/generated/endpoints/orders/orders';
+import { ErrorCode } from '@/api/generated/model';
+import { staffRequest } from '@/features/staff/request-timeout';
 
-export type CounterOrder = CounterOrderDto;
-export type PrintableTickets = PrintableTicketsDto;
-export type PrintableTicket = PrintableTicketsDtoTicketsItem;
-export type ConcessionCollection = ConcessionCollectionDto;
-
-/** Client-side timeout so a hung collect request does not wedge the counter. */
-export const COUNTER_CLIENT_TIMEOUT_MS = 8_000;
-
-export class CounterTimeoutError extends Error {
-  constructor() {
-    super('No response from server');
-    this.name = 'CounterTimeoutError';
-  }
+export async function findOrder(typedCode: string) {
+  const bookingCode = typedCode.replace(/[\s-]+/g, '');
+  return (await lookupCounterOrder({ bookingCode }, staffRequest())).data;
 }
 
-/** Trim, uppercase, drop spaces and dashes. */
-export function normalizeBookingCode(raw: string): string {
-  return raw
-    .trim()
-    .toUpperCase()
-    .replace(/[\s-]+/g, '');
-}
+/** Shared codes whose usual wording is written for customers at checkout. */
+const COUNTER_MESSAGES: Record<string, string> = {
+  [ErrorCode.VALIDATION]: 'Enter the 10-character booking code.',
+  [ErrorCode.ORDERNOT_FOUND]: 'No order at this cinema matches this code.',
+  [ErrorCode.ORDERINVALID_STATUS]: 'This order is not paid, or it was cancelled.',
+};
 
-function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
-  const controller = new AbortController();
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      controller.abort();
-      reject(new CounterTimeoutError());
-    }, timeoutMs);
-    run(controller.signal).then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
-export function lookupOrder(
-  input: { bookingCode: string },
-  opts: { timeoutMs?: number } = {},
-): Promise<CounterOrder> {
-  const bookingCode = normalizeBookingCode(input.bookingCode);
-  return withTimeout(
-    (signal) => apiLookupCounterOrder({ bookingCode }, { signal }).then((res) => res.data),
-    opts.timeoutMs ?? COUNTER_CLIENT_TIMEOUT_MS,
-  );
-}
-
-export function fetchPrintableTickets(
-  input: { orderId: string },
-  opts: { timeoutMs?: number } = {},
-): Promise<PrintableTickets> {
-  return withTimeout(
-    (signal) => apiGetPrintableTickets(input.orderId, { signal }).then((res) => res.data),
-    opts.timeoutMs ?? COUNTER_CLIENT_TIMEOUT_MS,
-  );
-}
-
-export function collectConcessions(
-  input: { orderId: string },
-  opts: { timeoutMs?: number } = {},
-): Promise<ConcessionCollection> {
-  return withTimeout(
-    (signal) => apiCollectOrderConcessions(input.orderId, { signal }).then((res) => res.data),
-    opts.timeoutMs ?? COUNTER_CLIENT_TIMEOUT_MS,
-  );
+export function counterErrorMessage(error: unknown) {
+  if (!(error instanceof ApiError) || error.status === 0)
+    return 'No response from server. Check the connection and try again.';
+  return COUNTER_MESSAGES[error.code] ?? getErrorMessage(error);
 }

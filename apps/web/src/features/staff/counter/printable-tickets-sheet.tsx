@@ -1,113 +1,68 @@
-import { PrinterIcon, XIcon } from 'lucide-react';
+import { PrinterIcon } from 'lucide-react';
+import type { PrintableTicketsDto } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
-import { TicketQrCode, formatTicketCode } from '@/features/tickets';
-import { formatDateTime } from '@/lib/format';
-import type { PrintableTicket, PrintableTickets } from './counter.api';
+import { formatTicketCode, TicketQrCode } from '@/features/tickets';
+import { formatDateMinute } from '@/lib/format';
 
-export type PrintableTicketsSheetProps = {
-  data: PrintableTickets;
-  onPrint: () => void;
+type PrintableTicketsSheetProps = {
+  sheet: PrintableTicketsDto;
   onClose: () => void;
 };
 
-function isPrintable(ticket: PrintableTicket): boolean {
-  return ticket.status === 'issued' && ticket.ticketCode !== null && ticket.qrPayload !== null;
-}
-
-export function PrintableTicketsSheet({ data, onPrint, onClose }: PrintableTicketsSheetProps) {
-  const printableCount = data.tickets.filter(isPrintable).length;
-  const skippedCount = data.tickets.length - printableCount;
+export function PrintableTicketsSheet({ sheet, onClose }: PrintableTicketsSheetProps) {
+  const { bookingCode, screening } = sheet;
+  const printable = sheet.tickets.filter((ticket) => ticket.ticketCode !== null);
+  const usedCount = sheet.tickets.length - printable.length;
 
   return (
     <section
-      aria-label="Printable tickets preview"
-      className="space-y-4 rounded-xl border border-border bg-panel p-4 sm:p-6 print:border-0 print:bg-white print:p-0 print:text-black"
+      aria-label="Paper tickets"
+      className="grid gap-4 rounded-xl border border-border bg-panel p-4 sm:p-6 print:border-0 print:bg-white print:p-0 print:text-black"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <div>
-          <h2 className="text-base font-semibold">
-            Paper tickets ({printableCount} ready to print)
-          </h2>
-          {skippedCount > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {skippedCount}{' '}
-              {skippedCount === 1
-                ? 'ticket is already checked in or cancelled and will not be printed.'
-                : 'tickets are already checked in or cancelled and will not be printed.'}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" onClick={onPrint} disabled={printableCount === 0}>
-            <PrinterIcon className="mr-1.5 size-4" aria-hidden="true" />
-            Print paper tickets
+      <div className="grid gap-3 print:hidden">
+        <h2 className="font-semibold">Paper tickets</h2>
+        {usedCount > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {usedCount === 1 ? '1 used ticket is' : `${usedCount} used tickets are`} left out.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={!printable.length} onClick={() => window.print()}>
+            <PrinterIcon className="size-4" aria-hidden="true" />
+            Print
           </Button>
           <Button size="sm" variant="outline" onClick={onClose}>
-            <XIcon className="mr-1.5 size-4" aria-hidden="true" />
             Close preview
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-1 print:gap-6">
-        {data.tickets.map((ticket) => {
-          const printable = isPrintable(ticket);
-          return (
-            <article
-              key={ticket.ticketId}
-              className={
-                printable
-                  ? 'break-inside-avoid rounded-xl border border-border bg-surface p-4 print:rounded-none print:border print:border-neutral-400 print:bg-white print:text-black'
-                  : 'rounded-xl border border-dashed border-border bg-surface/50 p-4 opacity-75 print:hidden'
-              }
-            >
-              <div className="flex items-start justify-between gap-2 border-b border-border pb-3 print:border-neutral-300">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground print:text-neutral-600">
-                    {data.screening.cinemaName}
-                  </p>
-                  <h3 className="truncate text-base font-semibold">{data.screening.movieTitle}</h3>
-                  <p className="text-xs text-muted-foreground print:text-neutral-700">
-                    {formatDateTime(data.screening.startAt)} · {data.screening.roomName}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-md border border-border px-2 py-1 text-xs font-semibold print:border-neutral-400">
-                  Seat {ticket.seatLabel}
-                </span>
-              </div>
-
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                <dt className="text-muted-foreground print:text-neutral-600">Booking</dt>
-                <dd className="font-mono font-medium">{data.bookingCode}</dd>
-                <dt className="text-muted-foreground print:text-neutral-600">Seat type</dt>
-                <dd>
-                  {ticket.seatTypeCode}
-                  {ticket.maxOccupancy > 1 ? ` (admits ${ticket.maxOccupancy})` : ''}
-                </dd>
-              </dl>
-
-              {printable && ticket.ticketCode ? (
-                <div className="mt-4 flex flex-col items-center gap-2">
-                  <TicketQrCode
-                    payload={ticket.qrPayload}
-                    seatLabel={ticket.seatLabel}
-                    status={ticket.status}
-                  />
-                  <p className="font-mono text-sm font-semibold tracking-wider">
-                    {formatTicketCode(ticket.ticketCode)}
-                  </p>
-                </div>
-              ) : (
-                <p className="mt-4 rounded-lg border border-border bg-panel/60 px-3 py-2 text-xs text-muted-foreground">
-                  {ticket.status === 'checked_in'
-                    ? 'Already checked in. This ticket cannot be reprinted.'
-                    : 'Ticket cancelled. Cannot be printed.'}
-                </p>
-              )}
-            </article>
-          );
-        })}
-      </div>
+      {printable.map((ticket) => (
+        <article
+          key={ticket.ticketId}
+          className="grid min-w-0 break-inside-avoid justify-items-center gap-3 rounded-lg border border-border p-4 text-center print:border-neutral-400"
+        >
+          <div className="grid gap-1">
+            <p className="text-sm">{screening.cinemaName}</p>
+            <h3 className="text-lg font-bold">{screening.movieTitle}</h3>
+            <p className="text-sm">{formatDateMinute(screening.startAt)}</p>
+            <p className="text-lg font-bold">
+              {screening.roomName}, seat {ticket.seatLabel}
+            </p>
+            <p className="text-sm">
+              {ticket.seatTypeCode}
+              {ticket.maxOccupancy > 1 && `, admits ${ticket.maxOccupancy}`}
+            </p>
+          </div>
+          <TicketQrCode
+            payload={ticket.qrPayload}
+            seatLabel={ticket.seatLabel}
+            status={ticket.status}
+          />
+          <p className="font-mono font-semibold">{formatTicketCode(ticket.ticketCode!)}</p>
+          <p className="text-xs">Booking {bookingCode}</p>
+        </article>
+      ))}
     </section>
   );
 }

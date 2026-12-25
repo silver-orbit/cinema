@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@repo/contracts';
+import { BANKS, type OrderStatus } from '@repo/contracts';
 import { ApiError } from '@/api/client';
 
 export function parsePageParam(raw: string | null): number {
@@ -42,4 +42,8 @@ export function getOrderStatusBadge(status: OrderStatus): {
         className: 'border-error/35 bg-destructive/15 text-error',
       };
   }
+}
+
+export function getBankName(bankBin: string): string {
+  return BANKS.find((b) => b.bin === bankBin)?.name ?? `Bank (${bankBin})`;
 }

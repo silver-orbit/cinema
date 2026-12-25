@@ -86,6 +86,8 @@ export interface PaymentGateway {
   createLink(input: CreateLink): Promise<GatewayLink>;
   /** Return null only when the provider has confirmed that no link exists. */
   findLink(reference: string): Promise<GatewayLink | null>;
+  /** Cancel the payment link and re-fetch its state; return null only when confirmed absent. */
+  cancelLink(reference: string, reason?: string): Promise<GatewayLink | null>;
 }
 
 type GatewayErrorKind = 'timeout' | 'duplicate' | 'config' | 'rejected' | 'unavailable' | 'expired';

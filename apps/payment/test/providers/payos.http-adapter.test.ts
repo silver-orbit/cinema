@@ -344,4 +344,99 @@ describe('PayOS adapter over HTTP', () => {
     const adapter = await local(() => {}, 100);
     await expect(adapter.createLink(input)).rejects.toMatchObject({ kind: 'timeout', meta: {} });
   });
+
+  it('cancels a PayOS link then re-fetches via GET to confirm final state and amountPaid', async () => {
+    const seen: { method?: string; url?: string; body?: unknown }[] = [];
+    const adapter = await local(async (req, res) => {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+      seen.push({
+        method: req.method,
+        url: req.url,
+        body: text ? (JSON.parse(text) as unknown) : undefined,
+      });
+      if (req.method === 'POST') {
+        res.end(
+          JSON.stringify(
+            signedSuccessEnvelope({
+              id: 'link-cancel-1',
+              orderCode: data.orderCode,
+              amount: data.amount,
+              amountPaid: 0,
+              amountRemaining: data.amount,
+              status: 'CANCELLED',
+            }),
+          ),
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify(
+          signedSuccessEnvelope({
+            id: 'link-cancel-1',
+            orderCode: data.orderCode,
+            amount: data.amount,
+            amountPaid: 0,
+            amountRemaining: data.amount,
+            status: 'CANCELLED',
+            transactions: [],
+          }),
+        ),
+      );
+    });
+
+    const cancelled = await adapter.cancelLink(input.reference, 'Order cancelled');
+    expect(seen).toEqual([
+      {
+        method: 'POST',
+        url: `/v2/payment-requests/${data.orderCode}/cancel`,
+        body: { cancellationReason: 'Order cancelled' },
+      },
+      {
+        method: 'GET',
+        url: `/v2/payment-requests/${data.orderCode}`,
+        body: undefined,
+      },
+    ]);
+    expect(cancelled).toMatchObject({
+      providerRef: 'link-cancel-1',
+      state: 'failed',
+      amountPaid: 0,
+      amountRemaining: data.amount,
+    });
+  });
+
+  it('re-fetches via GET even when PayOS rejects cancel because link was already paid or absent', async () => {
+    let step = 0;
+    const adapter = await local((req, res) => {
+      step++;
+      if (req.method === 'POST') {
+        res.end(JSON.stringify({ code: step <= 2 ? '211' : '101', desc: 'Cannot cancel' }));
+        return;
+      }
+      if (step === 2) {
+        res.end(
+          JSON.stringify(
+            signedSuccessEnvelope({
+              id: 'link-already-paid',
+              orderCode: data.orderCode,
+              amount: data.amount,
+              amountPaid: data.amount,
+              amountRemaining: 0,
+              status: 'PAID',
+              transactions: [{ amount: data.amount, reference: 'FT99' }],
+            }),
+          ),
+        );
+        return;
+      }
+      res.end(JSON.stringify({ code: '101', desc: 'Not found' }));
+    });
+
+    expect(await adapter.cancelLink(input.reference)).toMatchObject({
+      state: 'paid',
+      amountPaid: data.amount,
+    });
+    expect(await adapter.cancelLink(input.reference)).toBeNull();
+  });
 });
