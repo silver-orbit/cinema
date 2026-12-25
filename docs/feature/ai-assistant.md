@@ -1,6 +1,6 @@
 # Trợ lý AI
 
-[Dịch vụ ai](../../apps/ai/) · [Contract](../../packages/contracts/src/chat.ts) · [Migration](../../apps/ai/src/db/migrations/20261225000000_create_conversations.ts)
+[Dịch vụ ai](../../apps/ai/) · [Module ai của api](../../apps/api/src/modules/ai/) · [Contract](../../packages/contracts/src/chat.ts) · [Migration](../../apps/ai/src/db/migrations/20261225000000_create_conversations.ts)
 
 Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. Trợ lý tra dữ liệu thật rồi trả lời, kèm thẻ để bấm sang trang chọn ghế.
 
@@ -8,7 +8,7 @@ Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. T
 | --- | --- |
 | Dịch vụ `ai`, trả lời dần, bảng `conversations` và `messages` | Đã có (#266) |
 | Tra phim, rạp, suất chiếu, giá và chọn thẻ | Đã có (#298) |
-| API cho web, đăng nhập, giới hạn lượt | Chưa có, #299 |
+| API cho web, đăng nhập, giới hạn lượt | Đã có (#299) |
 | Lưu và xem lại cuộc chat | Chưa có, #304 |
 | Khung chat | Chưa có, #300 |
 | Lịch sử trong khung chat | Chưa có, #305 |
@@ -161,13 +161,21 @@ data: [DONE]
 
 ### API cho web
 
-Chưa có. Dưới đây chỉ là phạm vi, hợp đồng chi tiết viết khi làm từng issue.
+Mọi route đều cần đăng nhập. Xem [OpenAPI của api](../../apps/api/openapi.json).
 
-| Route | Việc | Issue |
-| --- | --- | --- |
-| `GET /ai/status` | Đánh thức dịch vụ `ai` | #299 |
-| `POST /ai/chat` | Gửi câu hỏi, nhận câu trả lời dần | #299 |
-| `/ai/conversations` | Xem danh sách, xem lại, đổi tên, xóa cuộc chat | #304 |
+**`POST /ai/chat`** nhận và trả đúng dạng của `POST /internal/chat` ở trên. `api` kiểm phiên, trừ lượt rồi chuyển từng đoạn về web, không nén và không gom.
+
+| Lỗi | Khi nào |
+| --- | --- |
+| 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
+| 401 | Chưa đăng nhập, phiên đã đăng xuất hoặc tài khoản bị khóa |
+| 429 | Vượt [giới hạn số câu hỏi](#giới-hạn-số-câu-hỏi). `Retry-After` là số giây phải chờ |
+| 503 | `ai` không phản hồi, hoặc Redis lỗi nên không đếm được lượt |
+| Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã mở stream |
+
+**`GET /ai/status`** trả `{ "ready": true }` khi `ai` sẵn sàng. Trên Render, `ai` ngủ sau 15 phút không có request và mất từ 20 giây tới một phút để thức dậy. Web gọi route này khi mở khung chat, và hỏi lại mỗi 3 giây tới khi sẵn sàng.
+
+**`/ai/conversations`** chưa có, làm ở #304: xem danh sách, xem lại, đổi tên, xóa cuộc chat.
 
 ## Giới hạn mỗi câu
 
@@ -178,7 +186,21 @@ Chưa có. Dưới đây chỉ là phạm vi, hợp đồng chi tiết viết kh
 | Thời gian | 10 giây chờ model phản hồi, 30 giây cho cả câu. Hết giờ thì khách nhận sự kiện `error` |
 | Thử lại | 1 lần khi OpenAI báo lỗi tạm thời |
 
-Số câu hỏi (làm ở #299): mỗi tài khoản 5 câu mỗi phút và 100 câu mỗi 24 giờ, toàn hệ thống 1.000 câu mỗi 24 giờ.
+## Giới hạn số câu hỏi
+
+`api` đếm bằng Redis, theo thứ tự trong bảng. Hết mức nào thì trả 429 ở mức đó.
+
+| Mức | Tối đa | Biến môi trường của `api` |
+| --- | --- | --- |
+| Một tài khoản trong một phút | 5 câu | |
+| Một tài khoản trong 24 giờ | 100 câu | `AI_DAILY_LIMIT_PER_USER` |
+| Cả hệ thống trong 24 giờ | 1.000 câu | `AI_DAILY_LIMIT_TOTAL` |
+
+- Mỗi mức tính từ câu đầu tiên, không theo ngày lịch.
+- Trừ lượt trước khi gọi model, nên gửi nhiều câu cùng lúc cũng không vượt được.
+- Kết thúc mà chưa có chữ nào thì trả lại lượt của hai mức 24 giờ. Mức một phút luôn tính, để không ai gửi dồn dập lúc dịch vụ đang lỗi.
+- Khách bấm dừng hoặc đóng trang thì vẫn tính, vì model đã chạy.
+- Redis lỗi thì từ chối câu hỏi, vì mỗi câu đều tốn tiền.
 
 ## Bảo mật
 

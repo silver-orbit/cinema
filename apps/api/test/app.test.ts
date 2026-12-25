@@ -152,6 +152,8 @@ describe('app', () => {
       '/admin/users/{id}/password',
       '/admin/users/{id}/role',
       '/admin/users/{id}/unban',
+      '/ai/chat',
+      '/ai/status',
       '/auth/google',
       '/auth/login',
       '/auth/logout',

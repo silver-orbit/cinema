@@ -52,6 +52,16 @@ try {
           throw new Error('Unexpected payment call during OpenAPI generation');
         },
       },
+      chats: {
+        open: async () => {
+          throw new Error('Unexpected chat during OpenAPI generation');
+        },
+        isReady: async () => false,
+      },
+      chatQuota: {
+        take: async () => undefined,
+        giveBack: async () => undefined,
+      },
       otp,
       mailer,
       lookupSessions,

@@ -21,8 +21,9 @@ Các path trong bảng tính từ `/api/v1`. Ví dụ, Web gọi `GET /api/v1/ad
 | `/catalog` | Tra cứu công khai | `GET /catalog/movies` |
 | `/me` | Dữ liệu của tài khoản đang đăng nhập | `GET /me/sessions` |
 | `/orders` | Đặt vé cho guest và customer | `POST /orders/:id/payment` |
+| `/ai` | Hỏi trợ lý AI, cần đăng nhập | `POST /ai/chat` |
 | `/admin` | Quản trị và vận hành rạp theo quyền, gồm soát vé, quầy và hoàn tiền | `GET /admin/showtimes/:id/prices` |
-| `/internal` | Giao tiếp giữa các dịch vụ | Core gọi Payment qua `POST /internal/payments` và Notification qua `POST /internal/emails` |
+| `/internal` | Giao tiếp giữa các dịch vụ | Core gọi Payment qua `POST /internal/payments`, Notification qua `POST /internal/emails` và AI qua `POST /internal/chat` |
 | `/mock` | Giả lập thanh toán ở development và test | `GET /mock/payments/:id` |
 
 Không dùng prefix `/staff` cho API. Trang web `/staff` gọi các API `/admin` mà vai trò được phép. Mỗi endpoint vẫn kiểm tra quyền và phạm vi dữ liệu riêng. Staff và manager đọc lịch của rạp được gán qua `/admin/showtimes`. Manager còn có quyền quản lý suất. Các dịch vụ xác thực bên gọi ngay cả khi URL có `/internal`. Web chỉ gọi Core cho nghiệp vụ và mở link thanh toán do Core trả về.
