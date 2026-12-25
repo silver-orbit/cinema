@@ -37,7 +37,7 @@ export function BookingSummaryCard({
             <p className="text-xs text-muted-foreground">
               Booking code:{' '}
               <span className="font-mono font-semibold text-foreground">{booking.bookingCode}</span>
-              {' · '}Placed {formatDateTime(booking.createdAt)}
+              {', '}placed {formatDateTime(booking.createdAt)}
             </p>
           </div>
 
@@ -57,7 +57,7 @@ export function BookingSummaryCard({
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Cinema &amp; room</dt>
               <dd className="font-semibold break-words text-foreground">
-                {booking.screening.cinemaName} · {booking.screening.roomName}
+                {booking.screening.cinemaName}, {booking.screening.roomName}
               </dd>
             </div>
           </div>

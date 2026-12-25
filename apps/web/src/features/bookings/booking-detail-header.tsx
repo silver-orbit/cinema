@@ -37,7 +37,7 @@ export function BookingDetailHeader({
           </Heading>
           <p className="text-xs text-muted-foreground">
             Placed {formatDateTime(booking.createdAt)}
-            {booking.paidAt ? ` · Paid ${formatDateTime(booking.paidAt)}` : ''}
+            {booking.paidAt ? `, paid ${formatDateTime(booking.paidAt)}` : ''}
           </p>
         </div>
 

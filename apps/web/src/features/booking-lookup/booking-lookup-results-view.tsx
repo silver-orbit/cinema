@@ -77,7 +77,7 @@ export function BookingLookupResultsView({
           <div className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
             <ShieldCheckIcon className="size-3.5" aria-hidden="true" />
             {sessionExpiresAt
-              ? `Verified session · active until ${formatTime(sessionExpiresAt)}`
+              ? `Verified session, active until ${formatTime(sessionExpiresAt)}`
               : `Verified guest session (${LOOKUP_SESSION_MINUTES} min)`}
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">

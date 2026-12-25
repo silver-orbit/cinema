@@ -10,4 +10,11 @@ export {
   type RefundMailData,
   type RefundMailKind,
 } from './services/refund-mail';
-export type { BookingAccess, OrderTransferNotes, RefundMailQueue } from './services/refunds.ports';
+export type {
+  BookingAccess,
+  OrderTransferNotes,
+  RefundedOrder,
+  RefundedOrders,
+  RefundMailQueue,
+  RefundStaff,
+} from './services/refunds.ports';

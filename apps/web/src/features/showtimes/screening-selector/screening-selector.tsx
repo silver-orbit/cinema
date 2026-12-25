@@ -67,8 +67,8 @@ type Group = {
 type Grouping = { by: 'cinema' } | { by: 'movie'; chain?: boolean; cinemaInLabel?: boolean };
 
 /**
- * `by:'cinema'`, movie context: one section per cinema.
- * `by:'movie'`, cinema context or chain-wide mode; in chain mode sub-rows are keyed by
+ * `by:'cinema'` is the movie context: one section per cinema.
+ * `by:'movie'` is the cinema context or chain-wide mode; in chain mode sub-rows are keyed by
  * cinema+version so cinemas never mix and labels include the cinema unless a cinema
  * filter is already applied (`cinemaInLabel` off).
  */
@@ -91,7 +91,7 @@ function groupShowtimes(items: ShowtimePublic[], grouping: Grouping): Group[] {
       const format = formatScreeningVersion(item.version);
       version = {
         id: versionId,
-        label: chain && grouping.cinemaInLabel ? `${item.cinema.name} · ${format}` : format,
+        label: chain && grouping.cinemaInLabel ? `${item.cinema.name}, ${format}` : format,
         cinema: chain ? item.cinema.name : undefined,
         times: [],
       };

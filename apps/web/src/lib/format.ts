@@ -36,6 +36,10 @@ export const formatDateTime = (value: string | Date) => {
   return `${date.format(parsed)} ${timeWithSeconds.format(parsed)}`;
 };
 
+/** Format ISO string or Date as "20/12/2026 19:30" in Vietnam time. */
+export const formatDateMinute = (value: string | Date) =>
+  `${formatDate(value)} ${formatTime(value)}`;
+
 /** Extracts the 4-digit release year from an ISO date ("2026-06-15" becomes 2026). */
 export function parseReleaseYear(releaseDate: string | null | undefined): number | null {
   if (!releaseDate) return null;

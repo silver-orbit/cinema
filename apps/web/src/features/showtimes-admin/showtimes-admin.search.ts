@@ -18,7 +18,7 @@ export type ShowtimesQuery = {
   roomId?: string;
   status?: ListShowtimesStatus;
   page: number;
-  /** why `from`/`to` were adjusted ('order': to<from, 'range': >31 days), the page shows a hint. */
+  /** why `from`/`to` were adjusted ('order': to<from, 'range': >31 days); the page shows a hint. */
   clamped: false | 'order' | 'range';
 };
 

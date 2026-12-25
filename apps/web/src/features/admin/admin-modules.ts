@@ -26,7 +26,7 @@ import {
 import { seatTypesModule } from '@/features/seat-types/seat-types.module';
 import { userNewRoute, usersModule } from '@/features/users/users.module';
 
-/** The only list a new admin page appends to, routes and nav are built from it. */
+/** The only list a new admin page appends to. Routes and nav are built from it. */
 export const adminModules: AdminModule[] = [
   seatTypesModule,
   auditLogsModule,

@@ -102,3 +102,10 @@
     display: none;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #111827;
+  }
+}

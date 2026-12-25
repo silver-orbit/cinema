@@ -1,6 +1,6 @@
 import type { Showtime } from '@/modules/showtimes';
-import type { LatePaymentReason } from '@repo/backend';
-import type { Dimension, Experience, PaymentQr, RefundView } from '@repo/contracts';
+import type { LatePaymentReason, PaymentCancelOutcome } from '@repo/backend';
+import type { Dimension, Experience, PaymentQr, RefundView, SeatPosition } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
 
@@ -24,6 +24,8 @@ export type OrderPaymentLink =
 
 export interface OrderPayments {
   createLink(input: OrderPaymentRequest): Promise<OrderPaymentLink>;
+  /** Cancels any active payment link; returns `unknown` on timeout or gateway error. */
+  cancel(orderId: string, requestId?: string): Promise<PaymentCancelOutcome>;
 }
 
 export type SelectedSeat = Omit<OrderSeat, 'unitAmount'>;
@@ -38,6 +40,7 @@ export interface OrderVenues {
     layoutId: string,
     ids: readonly string[],
   ): Promise<SelectedSeat[]>;
+  activeSeats(trx: Knex.Transaction, layoutId: string): Promise<SeatPosition[]>;
 }
 
 export interface OrderProducts {
@@ -91,6 +94,7 @@ export type IssuedSeat = {
   ticketCode: string;
   issuedAt: Date;
   checkedInAt: Date | null;
+  checkedInBy: string | null;
 };
 export interface OrderTickets {
   issueForOrder(
@@ -100,6 +104,12 @@ export interface OrderTickets {
   ): Promise<IssuedSeat[]>;
   forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]>;
 }
+
+/** Full names of the staff who worked on an order. Implemented by Users. */
+export interface OrderStaff {
+  names(trx: Knex.Transaction, userIds: readonly string[]): Promise<Map<string, string>>;
+}
+
 export type TicketEmailRequestKind = 'initial' | 'resend';
 export type TicketEmailRequest = { id: string; orderId: string; kind: TicketEmailRequestKind };
 
@@ -136,9 +146,15 @@ export type OrderRefund = Omit<RefundView, 'createdAt' | 'completedAt'> & {
   createdAt: Date;
   completedAt: Date | null;
 };
+/** A refund as managers see it on the order; `processedBy` is a staff account. */
+export type ProcessedRefund = Pick<
+  OrderRefund,
+  'refundId' | 'source' | 'status' | 'amount' | 'createdAt' | 'completedAt'
+> & { processedBy: string | null };
 /** Refunds of an order, newest first. Implemented by Refunds. */
 export interface OrderRefunds {
   forOrder(trx: Knex.Transaction, orderId: string): Promise<OrderRefund[]>;
+  processedForOrder(trx: Knex.Transaction, orderId: string): Promise<ProcessedRefund[]>;
 }
 
 /**

@@ -15,10 +15,7 @@ export const loginSchema = z.object({
   password: z
     .string()
     .min(1, 'Enter your password')
-    .refine(
-      (value) => utf8ByteLength(value) <= PASSWORD_MAX_BYTES,
-      `Password must be at most ${PASSWORD_MAX_BYTES} bytes`,
-    ),
+    .refine((value) => utf8ByteLength(value) <= PASSWORD_MAX_BYTES, 'Password is too long'),
   remember: z.boolean(),
 });
 

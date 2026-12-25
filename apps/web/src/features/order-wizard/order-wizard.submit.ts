@@ -22,7 +22,7 @@ export function buildCreatePayload(input: {
   });
 }
 
-/** Stable fingerprint of a parsed payload, identical selections hash equal. */
+/** Stable fingerprint of a parsed payload: identical selections hash equal. */
 export function payloadHash(payload: CreateOrder): string {
   return JSON.stringify({
     showtimeId: payload.showtimeId,

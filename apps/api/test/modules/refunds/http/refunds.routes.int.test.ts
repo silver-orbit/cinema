@@ -39,7 +39,16 @@ function createRefundApp(logger = createLogger(testEnv(), 'api')) {
     accessTokens,
     otp: {} as never,
     mailer: {} as never,
-    payments: { createLink: vi.fn() },
+    payments: { createLink: vi.fn(), cancel: vi.fn(), transferNotes: vi.fn() },
+    chats: {
+      open: vi.fn(),
+      isReady: vi.fn(),
+      list: vi.fn(),
+      get: vi.fn(),
+      rename: vi.fn(),
+      delete: vi.fn(),
+    },
+    chatQuota: { take: vi.fn(), giveBack: vi.fn() },
     tmdb: new TmdbClient(config.tmdb),
     http: { allowedOrigins: config.app.corsOrigins },
     lookupSessions: {

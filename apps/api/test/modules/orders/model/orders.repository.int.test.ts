@@ -182,7 +182,7 @@ it('guards a pending write by owner, version and deadline', async () => {
       expect(await orders.lockOwnedDetail(order.id, another())).toBeUndefined();
       const locked = await orders.lockOwnedDetail(order.id, data);
       expect(locked).toMatchObject({ id: order.id });
-      return orders.cancelPending({ ...locked!, version });
+      return orders.cancelUnpaid({ ...locked!, version });
     });
   expect(await cancel(2)).toBe(0);
   await past(order.id);

@@ -13,7 +13,7 @@ export function isUuid(value: string | undefined): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
-/** Matches backend `ALLOWED_CINEMA_TRANSITIONS`: draft to active ↔ inactive to closed. */
+/** Matches backend `ALLOWED_CINEMA_TRANSITIONS`: draft, then active or inactive, then closed. */
 export const ALLOWED_CINEMA_TRANSITIONS: Readonly<
   Record<CinemaAdminStatus, readonly CinemaAdminStatus[]>
 > = {

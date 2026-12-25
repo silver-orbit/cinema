@@ -1305,6 +1305,10 @@
                       "succeeded",
                       "failed"
                     ]
+                  },
+                  "occurredAt": {
+                    "type": "string",
+                    "format": "date-time"
                   }
                 },
                 "required": [

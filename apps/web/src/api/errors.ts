@@ -146,6 +146,16 @@ const MESSAGES: Record<string, string> = {
     'This order was updated elsewhere. Reloading your latest bill.',
   [ErrorCode.ORDERINVALID_STATUS]:
     'This order can no longer be changed or paid in its current status. Reloading your bill.',
+  [ErrorCode.ORDERTICKETS_NOT_ISSUED]: 'Tickets have not been issued for this order yet.',
+  [ErrorCode.ORDERCONCESSIONS_COLLECTED]:
+    'Concessions for this order have already been handed over.',
+  [ErrorCode.ORDERNO_CONCESSIONS]: 'This order does not include any concessions.',
+  [ErrorCode.ORDEROUTSIDE_COLLECTION_WINDOW]:
+    'Concessions can only be handed over within 24 hours before the screening until it ends.',
+  [ErrorCode.ORDERALREADY_PAID]:
+    'This order has already been paid, so it was not cancelled. Reloading your order status.',
+  [ErrorCode.ORDERCANCEL_UNCONFIRMED]:
+    'The payment provider has not confirmed the cancellation. Your seats are still held. Please try again in a moment.',
   [ErrorCode.ORDERPRICE_CHANGED]:
     'Prices changed since this bill was created. We reloaded your updated bill. Please review the new total before paying.',
   [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
@@ -153,6 +163,8 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
   [ErrorCode.ORDERINVALID_SEAT]:
     'One or more selected seats are no longer valid for this screening.',
+  [ErrorCode.ORDERORPHAN_SEAT]:
+    'These seats would leave a single seat empty on its own. Choose other seats.',
   [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
     'One or more selected concessions are no longer available.',
   [ErrorCode.ORDERINVALID_TOTAL]:
@@ -160,6 +172,12 @@ const MESSAGES: Record<string, string> = {
   'PAYMENT.AMOUNT_MISMATCH':
     'The order total changed before payment could start. Reloading your latest bill.',
   'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',
+  [ErrorCode.REFUNDNOT_FOUND]: 'This refund request could not be found.',
+  [ErrorCode.REFUNDINVALID_STATUS]:
+    'This refund request has already been processed or updated. Reloading your order.',
+  [ErrorCode.REFUNDACCOUNT_CHANGED]:
+    'The receiving account was updated elsewhere. Reloading the latest details.',
+  [ErrorCode.REFUNDTRANSFER_NOTE_MISMATCH]: 'The transfer note does not match the payment record.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';

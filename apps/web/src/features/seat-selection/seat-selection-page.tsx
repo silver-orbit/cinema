@@ -132,7 +132,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
       setSelection(new Set());
     } else if (!editMode) {
       const draft = readSeatDraft(id);
-      // Drafts carrying an orderId belong to an edit flow, ignore them here.
+      // Drafts carrying an orderId belong to an edit flow, so ignore them here.
       setSelection(new Set(draft && !draft.orderId ? draft.seatIds : []));
     }
   }
@@ -150,7 +150,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     seatsQuery.isSuccess && pricesQuery.isSuccess && (!editMode || orderQuery.isSuccess);
 
   // Once the full inventory is known, drop seats that became unselectable and
-  // report their codes, a seat freed again later is NOT auto-reselected.
+  // report their codes. A seat freed again later is NOT auto-reselected.
   // Render-time adjustment: after the update `lost` is empty, so it cannot loop.
   if (inventoryReady && selection !== null) {
     const lost = [...selection].filter((sid) => !effective.has(sid));
@@ -329,8 +329,8 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
             {isAgeRating(movie.ageRating) ? <AgeBadge rating={movie.ageRating} /> : null}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {showtime!.cinema.name} · {showtime!.room.name} · {formatDate(showtime!.startAt)}{' '}
-            {formatTime(showtime!.startAt)} · {formatScreeningVersion(showtime!.version)}
+            {showtime!.cinema.name}, {showtime!.room.name}, {formatDate(showtime!.startAt)}{' '}
+            {formatTime(showtime!.startAt)}, {formatScreeningVersion(showtime!.version)}
           </p>
         </div>
 
@@ -531,8 +531,8 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                       className={seatTypeClasses(code)}
                       label={
                         prices.has(code)
-                          ? `${code} · ${formatCurrency(prices.get(code)!)}`
-                          : `${code} · not for sale`
+                          ? `${code}, ${formatCurrency(prices.get(code)!)}`
+                          : `${code}, not for sale`
                       }
                     />
                   ))}
@@ -568,7 +568,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">
-              {effective.size} seat{effective.size === 1 ? '' : 's'} · {formatCurrency(total)}
+              {effective.size} seat{effective.size === 1 ? '' : 's'}, {formatCurrency(total)}
             </p>
             <p className="truncate text-xs text-subtle-foreground">
               {effective.size === 0

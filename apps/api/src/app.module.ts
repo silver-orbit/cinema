@@ -4,12 +4,19 @@ import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
 import { createOrderExpirationJob } from '@/jobs/order-expiration.job';
+import {
+  createAiModule,
+  RedisChatQuota,
+  type ChatConversations,
+  type ChatQuota,
+  type ChatStreams,
+} from '@/modules/ai';
 import { createAuditLogsModule } from '@/modules/audit-logs';
 import { createAuthModule, createAuthOtp, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import { createCinemasModule } from '@/modules/cinemas';
 import { createConcessionsModule } from '@/modules/concessions';
 import { createMoviesModule, TmdbClient } from '@/modules/movies';
-import { NotificationClient, PaymentClient } from '@/clients';
+import { AiClient, NotificationClient, PaymentClient } from '@/clients';
 import {
   createOrdersModule,
   RedisBookingLookupSessions,
@@ -18,7 +25,7 @@ import {
   type OrderPayments,
 } from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
-import { createRefundsModule } from '@/modules/refunds';
+import { createRefundsModule, type OrderTransferNotes } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
 import type { RateLimitStore } from '@repo/backend';
@@ -35,7 +42,9 @@ export type ApiDependencies = {
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
-  payments: OrderPayments;
+  payments: OrderPayments & OrderTransferNotes;
+  chats: ChatStreams & ChatConversations;
+  chatQuota: ChatQuota;
 };
 
 export function composeApi({
@@ -47,6 +56,8 @@ export function composeApi({
   googleClientId,
   tmdb,
   payments,
+  chats,
+  chatQuota,
   lookupSessions,
 }: ApiDependencies) {
   const auditLogs = createAuditLogsModule(db);
@@ -118,7 +129,7 @@ export function composeApi({
   const tickets = createTicketsModule(db, orders.ticketHolders);
   const ticketsModule = tickets.wire({
     screenings: showtimes.screenings,
-    staff: users.ticketStaff,
+    staff: users.staffNames,
     rateLimitStore: http.rateLimitStore,
   });
   const ordersModule = orders.wire({
@@ -126,6 +137,7 @@ export function composeApi({
     delivery: delivery.requests,
     refunds: refunds.latePayments,
     orderRefunds: refunds.orderRefunds,
+    staff: users.staffNames,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,
@@ -155,8 +167,13 @@ export function composeApi({
   const refundsModule = refunds.wire({
     orders: ordersModule.cancellations,
     access: ordersModule.access,
+    refundedOrders: orders.refundedOrders,
+    staff: users.staffNames,
+    transferNotes: payments,
+    audit,
     ...http,
   });
+  const aiModule = createAiModule({ chats, conversations: chats, quota: chatQuota });
   const routeGroups = [
     cinemasModule,
     concessionsModule,
@@ -169,6 +186,7 @@ export function composeApi({
     usersModule,
     authModule,
     auditModule,
+    aiModule,
   ].flatMap((module) => module.routes);
   checkRouteGroups(routeGroups);
   return {
@@ -198,6 +216,8 @@ export function createAppModule(
     otp,
     mailer: notification,
     payments,
+    chats: new AiClient(config.ai),
+    chatQuota: new RedisChatQuota(redis, config.ai.dailyLimits),
     lookupSessions: new RedisBookingLookupSessions(redis),
     http: {
       allowedOrigins: config.app.corsOrigins,

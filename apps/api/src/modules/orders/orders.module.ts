@@ -1,3 +1,9 @@
+import { AdminOrdersController } from './http/admin-orders.controller';
+import { adminOrdersRoutes } from './http/admin-orders.routes';
+import { AdminOrdersService } from './services/admin-orders.service';
+import { AdminCounterController } from './http/admin-counter.controller';
+import { adminCounterRoutes } from './http/admin-counter.routes';
+import { CounterService } from './services/counter.service';
 import { MeOrdersController } from './http/me-orders.controller';
 import { meOrdersRoutes } from './http/me-orders.routes';
 import { BookingAccessService } from './services/booking-access.service';
@@ -17,6 +23,7 @@ import type {
   BookingLookupOtp,
   LatePaymentRefunds,
   OrderRefunds,
+  OrderStaff,
   OrderTickets,
   OrderTicketDelivery,
 } from './services/orders.ports';
@@ -30,6 +37,7 @@ import { OrdersController } from './http/orders.controller';
 import { ordersRoutes } from './http/orders.routes';
 import { OrderClaimsReader } from './model/order-claims.reader';
 import { OrderSeatClaimsReader } from './model/order-seat-claims.reader';
+import { RefundedOrdersReader } from './model/refunded-orders.reader';
 import { TicketHoldersReader } from './model/ticket-holders.reader';
 import { OrdersRepository } from './model/orders.repository';
 import { CheckoutService } from './services/checkout.service';
@@ -50,6 +58,7 @@ export type OrdersModuleDeps = {
   delivery: OrderTicketDelivery;
   refunds: LatePaymentRefunds;
   orderRefunds: OrderRefunds;
+  staff: OrderStaff;
   allowedOrigins: readonly string[];
   rateLimitStore?: RateLimitStore;
   screenings: ExpirationScreenings;
@@ -68,6 +77,7 @@ export type OrdersModuleFactory = {
   bookings: ShowtimeBookings;
   seatClaims: OrderSeatClaims;
   ticketHolders: TicketHoldersReader;
+  refundedOrders: RefundedOrdersReader;
   wire(deps: OrdersModuleDeps): OrdersModule;
 };
 
@@ -77,6 +87,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
     bookings: new OrderClaimsReader(),
     seatClaims: new OrderSeatClaimsReader(),
     ticketHolders: new TicketHoldersReader(),
+    refundedOrders: new RefundedOrdersReader(),
     wire({
       catalog,
       payments,
@@ -84,6 +95,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       delivery,
       refunds,
       orderRefunds,
+      staff,
       allowedOrigins,
       rateLimitStore,
       screenings,
@@ -104,7 +116,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       const controller = new OrdersController(
         create,
         new CheckoutService(db, orders, ticketReader),
-        new EditOrderService(db, orders, selection, catalog.screenings),
+        new EditOrderService(db, orders, selection, catalog.screenings, payments),
         payment,
       );
       const history = new BookingHistoryService(db, orders, ticketReader, orderRefunds);
@@ -115,6 +127,15 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         lookup.mailer,
         lookup.sessions,
       );
+      const counter = new CounterService(
+        db,
+        orders,
+        catalog.screenings,
+        tickets,
+        ticketReader,
+        staff,
+      );
+      const adminOrders = new AdminOrdersService(db, orders, tickets, orderRefunds, staff);
       const resends = new TicketResendService(db, orders, ticketReader, delivery);
       const access = new BookingAccessService(lookupService);
       return {
@@ -131,6 +152,8 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
             allowedOrigins,
             rateLimitStore,
           ),
+          adminCounterRoutes(new AdminCounterController(counter), rateLimitStore),
+          adminOrdersRoutes(new AdminOrdersController(adminOrders)),
           ticketResendRoutes(
             new TicketResendController(resends, access),
             allowedOrigins,

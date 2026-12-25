@@ -1,6 +1,11 @@
 import type { BankAccount } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { NewCancellationRefund, NewLatePaymentRefund, Refund } from './refunds.model';
+import type {
+  NewCancellationRefund,
+  NewLatePaymentRefund,
+  Refund,
+  RefundListFilter,
+} from './refunds.model';
 
 type RefundRow = Omit<Refund, 'account'> & {
   bankBin: string | null;
@@ -10,6 +15,7 @@ type RefundRow = Omit<Refund, 'account'> & {
 const columns = [
   'id',
   'order_id as orderId',
+  'cinema_id as cinemaId',
   'source',
   'status',
   'method',
@@ -21,6 +27,9 @@ const columns = [
   'account_issue as accountIssue',
   'created_at as createdAt',
   'completed_at as completedAt',
+  'processed_by as processedBy',
+  'transaction_ref as transactionRef',
+  'note',
 ];
 
 export class RefundsRepository {
@@ -78,6 +87,72 @@ export class RefundsRepository {
       .forUpdate()
       .first<RefundRow | undefined>(columns);
     return row && toRefund(row);
+  }
+
+  /** Oldest first, so the customer who waited longest comes first. */
+  async list(
+    trx: Knex.Transaction,
+    scope: string | undefined,
+    { status, source, cinemaId, orderId }: RefundListFilter,
+    page: { limit: number; offset: number },
+  ) {
+    const query = trx('refunds').whereIn('status', status);
+    if (scope) query.where({ cinema_id: scope });
+    if (cinemaId) query.where({ cinema_id: cinemaId });
+    if (source) query.where({ source });
+    if (orderId) query.where({ order_id: orderId });
+    const rows = await query
+      .clone()
+      .orderBy(['created_at', 'id'])
+      .limit(page.limit)
+      .offset(page.offset)
+      .select<RefundRow[]>(columns);
+    const total = await query.clone().count<{ count: string }>({ count: '*' }).first();
+    return { rows: rows.map(toRefund), total: Number(total?.count ?? 0) };
+  }
+
+  /** `scope` is the cinema of the staff member; undefined for an admin. */
+  async findForStaff(
+    trx: Knex.Transaction,
+    id: string,
+    scope: string | undefined,
+    { lock = false } = {},
+  ): Promise<Refund | undefined> {
+    const query = trx('refunds').where({ id });
+    if (scope) query.where({ cinema_id: scope });
+    if (lock) query.forUpdate();
+    const row = await query.first<RefundRow | undefined>(columns);
+    return row && toRefund(row);
+  }
+
+  complete(
+    trx: Knex.Transaction,
+    id: string,
+    input: { transactionRef: string; note: string | null; processedBy: string },
+  ): Promise<Refund> {
+    const now = trx.raw('clock_timestamp()');
+    return this.updateRequested(trx, id, {
+      status: 'succeeded',
+      transaction_ref: input.transactionRef,
+      note: input.note,
+      processed_by: input.processedBy,
+      completed_at: now,
+    });
+  }
+
+  /** Keeps the wrong account until the customer sends another one. */
+  reportWrongAccount(trx: Knex.Transaction, id: string, reason: string): Promise<Refund> {
+    return this.updateRequested(trx, id, { status: 'awaiting_account', account_issue: reason });
+  }
+
+  /** The caller holds the row lock and has checked the status; the condition repeats it. */
+  private async updateRequested(trx: Knex.Transaction, id: string, change: object) {
+    const [row] = await trx('refunds')
+      .where({ id, status: 'requested' })
+      .update({ ...change, updated_at: trx.raw('clock_timestamp()') })
+      .returning<RefundRow[]>(columns);
+    if (!row) throw new Error('Refund changed while it was locked');
+    return toRefund(row);
   }
 
   /** The caller holds the row lock and has checked that the refund waits for an account. */

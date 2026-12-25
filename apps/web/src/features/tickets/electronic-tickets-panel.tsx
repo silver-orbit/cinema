@@ -366,9 +366,9 @@ export function ElectronicTicketsPanel({
           <p className="text-xs text-muted-foreground">
             {visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}
             {totalSeatsCovered > visibleTickets.length
-              ? ` · ${totalSeatsCovered} guests covered`
+              ? `, ${totalSeatsCovered} guests covered`
               : ''}
-            {' · '}Issued {formatDateTime(ticketsIssuedAt)}
+            {', '}issued {formatDateTime(ticketsIssuedAt)}
           </p>
         </div>
 
@@ -484,7 +484,7 @@ export function ElectronicTicketsPanel({
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Cinema &amp; room</dt>
                   <dd className="font-semibold break-words text-foreground">
-                    {[screening.cinemaName, screening.roomName].filter(Boolean).join(' · ') || '—'}
+                    {[screening.cinemaName, screening.roomName].filter(Boolean).join(', ') || '—'}
                   </dd>
                 </div>
               </div>
@@ -511,7 +511,7 @@ export function ElectronicTicketsPanel({
               <p className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface/80 px-3 py-1.5 text-xs text-soft-foreground">
                 <UsersIcon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span>
-                  Covers {activeTicket.maxOccupancy} guests — scan this ticket once for the whole
+                  Covers {activeTicket.maxOccupancy} guests. Scan this ticket once for the whole
                   seat.
                 </span>
               </p>

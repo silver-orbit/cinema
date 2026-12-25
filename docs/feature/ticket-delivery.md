@@ -18,7 +18,7 @@ Số vé bán là số ghế vật lý đã bán. Số chỗ đã bán là tổn
 | Ticket issued | Tickets | Mỗi cặp (order_id, seat_id) có đúng một vé khi phát hành thành công. Thiếu vé thì rollback. Gửi lại không phát mã mới |
 | Email pending → accepted hoặc failed | Core | Chỉ gọi Notification sau commit. Khách xem được vé dù thư đến chậm |
 
-Xác nhận lúc 19:02, Web ngừng mở link lúc 19:07. Core nhận tiền vào đơn khi giờ DB lúc ghi còn trước `expiresAt`, tức 19:09, và giờ giao dịch không lệch quá 60 giây so với khoảng từ `confirmedAt` tới giờ DB. Core ghi từ 19:09 thì [hoàn 100%](cancellation-refund.md#tiền-về-muộn). Payment kiểm hạn thực tế của cổng, khoản về từ 19:08 vẫn nằm ở đối soát cho tới khi xong #268. Đơn legacy chỉ nhận tiền trước `paymentExpiresAt`. Không tính lại giá hoặc lấy lại ghế đã nhả.
+Xác nhận lúc 19:02, Web ngừng mở link lúc 19:07. Core nhận tiền vào đơn khi giờ DB lúc ghi còn trước `expiresAt`, tức 19:09, và giờ giao dịch không lệch quá 60 giây so với khoảng từ `confirmedAt` tới giờ DB. Core ghi từ 19:09 thì [hoàn 100%](cancellation-refund.md#tiền-về-muộn). Khoản về từ 19:08 vẫn được Payment gửi sang Core. Đơn legacy chỉ nhận tiền trước `paymentExpiresAt`. Không tính lại giá hoặc lấy lại ghế đã nhả.
 
 ## 2. Payment → Core
 

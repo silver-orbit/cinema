@@ -100,6 +100,7 @@ services:
       SERVICE_PRIVATE_KEY: ${API_SERVICE_PRIVATE_KEY:-}
       NOTIFICATION_URL: http://notification:3002/api/v1
       PAYMENT_URL: http://payment:3001/api/v1
+      AI_URL: http://ai:3003/api/v1
       PAYMENT_CALLBACK_KEY: ${PAYMENT_CALLBACK_KEY:-}
       PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:-}
       PAYMENT_QR_ENABLED: ${PAYMENT_QR_ENABLED:-false}

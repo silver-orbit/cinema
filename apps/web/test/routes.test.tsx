@@ -775,10 +775,24 @@ describe('routes', () => {
     ).toBeInTheDocument();
   });
 
-  it('lets staff open the placeholder pages directly', async () => {
-    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+  it('lets staff open the counter page directly', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...staffUser, cinemaId: '11111111-1111-4111-8111-111111111111' },
+      status: 'authenticated',
+    });
     renderAt('/staff/counter');
     expect(await screen.findByRole('heading', { name: 'Counter' })).toBeInTheDocument();
+  });
+
+  it('renders the ticket check-in page at /staff/check-in for staff', async () => {
+    useSessionMock.mockReturnValue({
+      user: { ...staffUser, cinemaId: '11111111-1111-4111-8111-111111111111' },
+      status: 'authenticated',
+    });
+    renderAt('/staff/check-in');
+    expect(
+      await screen.findByRole('heading', { name: 'Ticket check-in' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it.each(['staff', 'manager'] as const)(

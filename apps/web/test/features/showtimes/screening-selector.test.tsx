@@ -418,10 +418,10 @@ describe('ScreeningSelector — chain-wide context', () => {
     expect(cinemaCalls(calls).length).toBeGreaterThan(0);
     // the same movie+version at two cinemas becomes two labelled sub-rows
     expect(
-      screen.getByText(/CTS Central · 2D, STANDARD, English audio, Vietnamese subtitles/),
+      screen.getByText(/CTS Central, 2D, STANDARD, English audio, Vietnamese subtitles/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/CTS Riverside · 2D, STANDARD, English audio, Vietnamese subtitles/),
+      screen.getByText(/CTS Riverside, 2D, STANDARD, English audio, Vietnamese subtitles/),
     ).toBeInTheDocument();
     // aria-label context carries movie + cinema
     expect(
@@ -436,7 +436,7 @@ describe('ScreeningSelector — chain-wide context', () => {
         : showtimePage(movieContextShowtimes),
     );
     renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
-    await screen.findByText(/CTS Central · 2D, STANDARD, English audio, Vietnamese subtitles/);
+    await screen.findByText(/CTS Central, 2D, STANDARD, English audio, Vietnamese subtitles/);
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
     fireEvent.click(await screen.findByRole('option', { name: 'CTS Riverside' }));
@@ -449,7 +449,7 @@ describe('ScreeningSelector — chain-wide context', () => {
     expect(
       await screen.findByText(/2D, STANDARD, English audio, Vietnamese subtitles/),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/CTS Riverside · 2D, STANDARD/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/CTS Riverside, 2D, STANDARD/)).not.toBeInTheDocument();
   });
 
   it('selecting Late night sends timeFrom=22:00&timeTo=05:00 and renders a 00:30 showtime', async () => {
@@ -466,7 +466,7 @@ describe('ScreeningSelector — chain-wide context', () => {
         : showtimePage(movieContextShowtimes),
     );
     renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
-    await screen.findByText(/CTS Central · 2D, STANDARD, English audio, Vietnamese subtitles/);
+    await screen.findByText(/CTS Central, 2D, STANDARD, English audio, Vietnamese subtitles/);
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Time' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Late night (after 22:00)' }));
@@ -500,7 +500,7 @@ describe('ScreeningSelector — chain-wide context', () => {
   it('restores filters on history back navigation', async () => {
     const calls = stubFetch(() => showtimePage(movieContextShowtimes));
     const { router } = renderSelector(<ScreeningSelector timeFilter />, '/showtimes');
-    await screen.findByText(/CTS Central · 2D, STANDARD, English audio, Vietnamese subtitles/);
+    await screen.findByText(/CTS Central, 2D, STANDARD, English audio, Vietnamese subtitles/);
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
     fireEvent.click(await screen.findByRole('option', { name: 'CTS Riverside' }));
