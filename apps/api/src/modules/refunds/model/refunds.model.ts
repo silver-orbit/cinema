@@ -10,6 +10,7 @@ import {
 export type Refund = {
   id: string;
   orderId: string;
+  cinemaId: string;
   source: RefundSource;
   status: RefundStatus;
   method: RefundMethod;
@@ -20,6 +21,16 @@ export type Refund = {
   createdAt: Date;
   completedAt: Date | null;
   processedBy: string | null;
+  transactionRef: string | null;
+  /** Written by staff for staff. */
+  note: string | null;
+};
+
+export type RefundListFilter = {
+  status: readonly RefundStatus[];
+  source?: RefundSource;
+  cinemaId?: string;
+  orderId?: string;
 };
 
 /** What the customer may see: never the full account number, operator or bank reference. */

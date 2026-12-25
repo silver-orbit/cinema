@@ -10,7 +10,7 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Khách hủy vé, nhập lại tài khoản | API đã có (#272). Màn hình chưa có, #283 |
 | Tiền về muộn | Core đã có (#271). Payment chưa gửi khoản về sau hạn cổng, #268 |
 | Hủy khi đang thanh toán | Chưa có, #270 |
-| Staff hoàn tiền, nhập hộ tài khoản | Chưa có, #279 |
+| Staff hoàn tiền, nhập hộ tài khoản | API đã có (#279). Màn hình chưa có, #282 |
 | Email hoàn tiền | Chưa có, #269 |
 
 ## Khách hủy vé
@@ -203,7 +203,7 @@ Phần còn lại của Payment (#268):
 
 ## Staff hoàn tiền
 
-Chưa có, thuộc #279. Dùng tiếp bảng `refunds` và quyền `refunds:process`.
+[StaffRefundsService](../../apps/api/src/modules/refunds/services/staff-refunds.service.ts) dùng tiếp bảng `refunds` và quyền `refunds:process`. Staff và manager chỉ thấy yêu cầu của rạp mình, admin thấy mọi rạp. Yêu cầu của rạp khác trả 404 như không tồn tại.
 
 1. Staff hoặc manager của rạp mở yêu cầu, thấy đúng số tiền và tài khoản khách.
 2. Chuyển khoản bằng app ngân hàng, nhập mã giao dịch, bấm đã chuyển.
@@ -220,7 +220,7 @@ DB chỉ cho một yêu cầu `cancellation` mỗi đơn và một yêu cầu `l
 
 #### `GET /admin/refunds`
 
-Query: `status` (lặp lại được, mặc định `requested`), `source`, `cinemaId` (chỉ admin), `q` (mã đặt chỗ), `page`, `limit`. Cũ nhất trước.
+Query: `status` (lặp lại được, mặc định `requested`), `source`, `cinemaId` (chỉ admin), `q` (đủ mã đặt chỗ, không phân biệt hoa thường), `page`, `limit`. Cũ nhất trước. `bankBin` và `accountNumberMasked` là `null` khi khách chưa nhập tài khoản.
 
 ```json
 [
@@ -249,7 +249,7 @@ Query: `status` (lặp lại được, mặc định `requested`), `source`, `ci
 }
 ```
 
-Chỉ API này trả số tài khoản đầy đủ.
+Trong API của staff, chỉ chi tiết và ba thao tác bên dưới trả số tài khoản đầy đủ, luôn kèm `Cache-Control: no-store`. `processedBy` là tên nhân viên đã chuyển.
 
 #### `POST /admin/refunds/{id}/complete`
 
@@ -265,7 +265,7 @@ Chỉ API này trả số tài khoản đầy đủ.
 { "reason": "Account number does not exist" }
 ```
 
-`reason` 1 đến 300 ký tự, khách sẽ đọc được. **200** trả như `GET /admin/refunds/{id}` với `status: "awaiting_account"`, `accountIssue` là lý do. Ghi audit, xếp email `refund-account-needed`.
+`reason` 1 đến 300 ký tự, khách sẽ đọc được. **200** trả như `GET /admin/refunds/{id}` với `status: "awaiting_account"`, `accountIssue` là lý do. Ghi audit, xếp email `refund-account-needed`. Nếu lý do có số tài khoản của yêu cầu thì hệ thống tự che trước khi lưu.
 
 Lỗi chung của `complete` và `fail`: 404 `REFUND.NOT_FOUND`, 409 `REFUND.INVALID_STATUS` khi không ở `requested`.
 
@@ -286,7 +286,7 @@ Người nhặt được mã đặt chỗ không biết nội dung chuyển kho�
 Bước này chặn người ngoài, **không chặn được staff cố tình gian lận**: nội dung tính ra được từ `orderId` mà staff nhìn thấy. Với staff thì dựa vào nhật ký và thư báo khách ở dưới.
 
 - Chỉ nhập khi yêu cầu ở `awaiting_account`. Không đổi số tiền, không hủy vé thay khách.
-- Ngân hàng có thể thêm chữ quanh nội dung, nên khi so chỉ lấy đoạn `DH` kèm 7 số, không phân biệt hoa thường.
+- Ngân hàng có thể thêm chữ quanh nội dung, nên khi so chỉ lấy đoạn `DH` kèm 7 số, không phân biệt hoa thường. Gõ nhiều nội dung khác nhau trong một lần thì tính là không khớp.
 - Lấy nội dung đúng bằng `transferNotes(orderId)` của [PaymentClient](../../apps/api/src/clients/payment.client.ts), gọi trước khi mở transaction. Sau đó khóa yêu cầu và kiểm lại trạng thái.
 - Ghi audit `refund.account_change` với số tài khoản đã che. Xếp thư `refund-requested` tới email trên đơn, để khách thật biết nếu có người mạo danh.
 - Tối đa 10 lần trong 5 phút cho mỗi staff trên một yêu cầu, để không dò được mã.

@@ -34,7 +34,7 @@ function build() {
     accessTokens,
     otp: {} as never,
     mailer: {} as never,
-    payments: { createLink: vi.fn() },
+    payments: { createLink: vi.fn(), transferNotes: vi.fn() },
     tmdb: new TmdbClient(config.tmdb),
     http: { allowedOrigins: config.app.corsOrigins },
     lookupSessions: {
