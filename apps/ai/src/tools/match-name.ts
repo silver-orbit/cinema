@@ -1,18 +1,18 @@
 import Fuse from 'fuse.js';
 
-const NEAR_MISS = { ignoreDiacritics: true, threshold: 0.3, keys: ['names'] };
+const NEAR_MISS = { threshold: 0.3, keys: ['names'] };
 
 /** The catalog search is accent-sensitive, so names are matched here. Falls back to near misses. */
 export function matchName<T>(items: T[], name: string, namesOf: (item: T) => string[]): T[] {
   const wanted = toWords(name);
   if (!wanted) return [];
-  const startsWithName = items.filter((item) =>
-    namesOf(item).some((candidate) => `${toWords(candidate)} `.startsWith(`${wanted} `)),
+  const entries = items.map((item) => ({ item, names: namesOf(item).map(toWords) }));
+  const startsWithName = entries.filter(({ names }) =>
+    names.some((candidate) => `${candidate} `.startsWith(`${wanted} `)),
   );
-  if (startsWithName.length > 0) return startsWithName;
+  if (startsWithName.length > 0) return startsWithName.map(({ item }) => item);
 
-  const entries = items.map((item) => ({ item, names: namesOf(item) }));
-  return new Fuse(entries, NEAR_MISS).search(name).map(({ item: entry }) => entry.item);
+  return new Fuse(entries, NEAR_MISS).search(wanted).map(({ item: entry }) => entry.item);
 }
 
 /** `TP. Đà Nẵng` becomes `tp da nang`. */

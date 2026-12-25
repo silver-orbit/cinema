@@ -5,6 +5,7 @@ import {
   type ChatShowtime,
   type ChatToolResult,
 } from '@repo/contracts';
+import { MAX_ROWS } from '@/clients/catalog.client';
 import { tool } from 'ai';
 import { z } from 'zod';
 import { describeCinemas, matchCinemas } from './find-cinemas.tool';
@@ -56,7 +57,7 @@ export function findShowtimes({ catalog, deck }: ToolContext) {
       );
       return {
         items: deck.addShowtimes(matching.slice(0, MAX_SHOWTIMES)),
-        note: noteFor(matching.length),
+        note: noteFor(matching.length, found.length >= MAX_ROWS),
       };
     },
     toModelOutput: toModel(summarizeShowtime),
@@ -80,7 +81,10 @@ function nothing(note: string): ChatToolResult<ChatShowtime> {
   return { items: [], note };
 }
 
-function noteFor(count: number): string | undefined {
+function noteFor(count: number, isPartial: boolean): string | undefined {
+  if (isPartial) {
+    return `Only part of a long day was searched and ${Math.min(count, MAX_SHOWTIMES)} screenings are listed. Ask for a cinema, a movie or a time.`;
+  }
   if (count === 0) return 'No screening matches.';
   if (count > MAX_SHOWTIMES) return `${count} screenings match, only ${MAX_SHOWTIMES} are listed.`;
   return undefined;

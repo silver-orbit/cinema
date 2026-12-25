@@ -26,12 +26,20 @@ export function getPrices({ catalog, deck }: ToolContext) {
     description: 'Get ticket prices in VND by seat type. Pass every screening in one call.',
     inputSchema,
     execute: async ({ showtimes: refs }): Promise<ChatToolResult<ChatPrices>> => {
-      const showtimes = refs.flatMap((ref) => deck.showtime(ref) ?? []);
+      const showtimes = [...new Set(refs)].flatMap((ref) => deck.showtime(ref) ?? []);
       if (showtimes.length === 0) {
         return { items: [], note: 'Unknown refs. Call findShowtimes first.' };
       }
-      const prices = await Promise.all(showtimes.map(readPrices));
-      return { items: deck.add(CARD_PREFIX.price, prices, ({ showtimeId }) => showtimeId) };
+      const results = await Promise.allSettled(showtimes.map(readPrices));
+      const prices = results.flatMap((result) =>
+        result.status === 'fulfilled' ? result.value : [],
+      );
+      const missing = results.find((result) => result.status === 'rejected');
+      if (missing && prices.length === 0) throw missing.reason;
+      return {
+        items: deck.add(CARD_PREFIX.price, prices, ({ showtimeId }) => showtimeId),
+        note: missing && 'The prices of the other screenings could not be read.',
+      };
     },
     toModelOutput: toModel(({ ref, showtime, prices }: ChatPrices & { ref: string }) => ({
       ref,

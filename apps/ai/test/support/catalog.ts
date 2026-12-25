@@ -54,12 +54,13 @@ const FULL: Required<CatalogData> = {
   prices: { showtimeId: SHOWTIME.id, prices: [{ seatTypeCode: 'STANDARD', amount: 85_000 }] },
 };
 
-/** A core API that records the requested URLs. */
+/** A core API that records the requested URLs. The prices of screening `cancelled` are gone. */
 export async function startCatalog(data: CatalogData = {}, status = 200) {
   const urls: string[] = [];
   const server = createServer((req, res) => {
     urls.push(req.url ?? '');
-    res.writeHead(status, { 'Content-Type': 'application/json' });
+    const isGone = req.url?.includes('/cancelled/');
+    res.writeHead(isGone ? 404 : status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(SuccessResponse.of(answer({ ...FULL, ...data }, req.url ?? ''))));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

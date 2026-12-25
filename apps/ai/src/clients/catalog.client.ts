@@ -7,7 +7,8 @@ import {
 } from '@repo/contracts';
 import { z } from 'zod';
 
-const MAX_ROWS = 100;
+/** The largest page the API gives. */
+export const MAX_ROWS = 100;
 
 export type MovieFilters = { genre?: string; status?: string };
 export type ShowtimeFilters = {

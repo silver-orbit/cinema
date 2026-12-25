@@ -130,6 +130,33 @@ describe('tool registry', () => {
     expect(items[0]).toMatchObject({ ref: 'p1', showtime: { id: SHOWTIME.id } });
   });
 
+  it('says when a day has more screenings than one page', async () => {
+    const showtimes = Array.from({ length: 100 }, (_, i) => ({ ...SHOWTIME, id: `show-${i}` }));
+    const { call } = await setup({ showtimes });
+    const { items, note } = await call('findShowtimes', { date: '2026-12-25' });
+    expect(items).toHaveLength(20);
+    expect(note).toMatch(/^Only part of a long day was searched/);
+  });
+
+  it('asks for each price once and keeps the others when one is gone', async () => {
+    const gone = { ...SHOWTIME, id: 'cancelled' };
+    const { call, urls } = await setup({ showtimes: [SHOWTIME, gone] });
+    await call('findShowtimes', { date: '2026-12-25' });
+    urls.length = 0;
+
+    const { items, note } = await call('getPrices', { showtimes: ['s1', 's1', 's2'] });
+
+    expect(urls).toHaveLength(2);
+    expect(items.map(({ showtimeId }) => showtimeId)).toEqual([SHOWTIME.id]);
+    expect(note).toContain('could not be read');
+  });
+
+  it('fails when no price can be read', async () => {
+    const { call } = await setup({ showtimes: [{ ...SHOWTIME, id: 'cancelled' }] });
+    await call('findShowtimes', { date: '2026-12-25' });
+    await expect(call('getPrices', { showtimes: ['s1'] })).rejects.toThrow();
+  });
+
   it.each([
     ['findMovies', { genre: 'Science Fiction' }],
     ['findShowtimes', { date: 'tonight' }],
