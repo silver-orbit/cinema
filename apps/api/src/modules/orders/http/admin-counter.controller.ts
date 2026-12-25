@@ -1,6 +1,6 @@
 import { scopeToCinema, type AuthContext } from '@/common/auth';
 import { SuccessResponse } from '@repo/contracts';
-import type { CounterScope } from '../model/orders.model';
+import type { CinemaScope } from '../model/orders.model';
 import type { CounterService } from '../services/counter.service';
 import {
   toConcessionCollectionDto,
@@ -9,7 +9,7 @@ import {
   type LookupCounterOrderBody,
 } from './counter.dto';
 
-function counterScope(auth: AuthContext): CounterScope {
+function counterScope(auth: AuthContext): CinemaScope {
   return { cinemaId: scopeToCinema(auth) ?? null };
 }
 

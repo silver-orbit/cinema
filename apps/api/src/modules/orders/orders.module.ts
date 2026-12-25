@@ -1,3 +1,6 @@
+import { AdminOrdersController } from './http/admin-orders.controller';
+import { adminOrdersRoutes } from './http/admin-orders.routes';
+import { AdminOrdersService } from './services/admin-orders.service';
 import { AdminCounterController } from './http/admin-counter.controller';
 import { adminCounterRoutes } from './http/admin-counter.routes';
 import { CounterService } from './services/counter.service';
@@ -129,6 +132,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         ticketReader,
         staff,
       );
+      const adminOrders = new AdminOrdersService(db, orders, tickets, orderRefunds, staff);
       const resends = new TicketResendService(db, orders, ticketReader, delivery);
       const access = new BookingAccessService(lookupService);
       return {
@@ -146,6 +150,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
             rateLimitStore,
           ),
           adminCounterRoutes(new AdminCounterController(counter), rateLimitStore),
+          adminOrdersRoutes(new AdminOrdersController(adminOrders)),
           ticketResendRoutes(
             new TicketResendController(resends, access),
             allowedOrigins,

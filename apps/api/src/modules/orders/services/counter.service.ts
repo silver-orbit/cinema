@@ -1,7 +1,7 @@
 import type { Db } from '@repo/backend/database';
 import type { OrderStatus, OrderTickets as IssuedTickets } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { CounterScope, OrderDetail } from '../model/orders.model';
+import type { CinemaScope, OrderDetail } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException, OrderNotFoundException, type OrderErrorCode } from '../orders.errors';
 import { collectionBlock, type CollectionBlock } from './counter.policy';
@@ -43,7 +43,7 @@ export class CounterService {
     private readonly staff: OrderStaff,
   ) {}
 
-  lookup(scope: CounterScope, bookingCode: string): Promise<CounterOrder> {
+  lookup(scope: CinemaScope, bookingCode: string): Promise<CounterOrder> {
     return this.read(async (trx) => {
       const repo = this.orders.with(trx);
       const order = await repo.findAtCinema(scope, { bookingCode });
@@ -64,7 +64,7 @@ export class CounterService {
   }
 
   /** Can be repeated: every copy carries the same code, which works once at the door. */
-  printTickets(scope: CounterScope, id: string): Promise<PrintableTickets> {
+  printTickets(scope: CinemaScope, id: string): Promise<PrintableTickets> {
     return this.read(async (trx) => {
       const order = await this.orders.with(trx).findAtCinema(scope, { id });
       if (!order) throw new OrderNotFoundException();
@@ -77,7 +77,7 @@ export class CounterService {
   }
 
   /** One hand-over for the whole order; the row lock lets only one of two counters succeed. */
-  collectConcessions(scope: CounterScope, id: string, staffId: string) {
+  collectConcessions(scope: CinemaScope, id: string, staffId: string) {
     return this.db.transaction(async (trx): Promise<CollectedConcessions> => {
       const repo = this.orders.with(trx);
       const order = await repo.findAtCinema(scope, { id }, { lock: true });

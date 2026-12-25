@@ -91,6 +91,7 @@ export type IssuedSeat = {
   ticketCode: string;
   issuedAt: Date;
   checkedInAt: Date | null;
+  checkedInBy: string | null;
 };
 export interface OrderTickets {
   issueForOrder(
@@ -101,7 +102,7 @@ export interface OrderTickets {
   forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]>;
 }
 
-/** Full names of the staff who handed over concessions. Implemented by Users. */
+/** Full names of the staff who worked on an order. Implemented by Users. */
 export interface OrderStaff {
   names(trx: Knex.Transaction, userIds: readonly string[]): Promise<Map<string, string>>;
 }
@@ -142,9 +143,15 @@ export type OrderRefund = Omit<RefundView, 'createdAt' | 'completedAt'> & {
   createdAt: Date;
   completedAt: Date | null;
 };
+/** A refund as managers see it on the order; `processedBy` is a staff account. */
+export type ProcessedRefund = Pick<
+  OrderRefund,
+  'refundId' | 'source' | 'status' | 'amount' | 'createdAt' | 'completedAt'
+> & { processedBy: string | null };
 /** Refunds of an order, newest first. Implemented by Refunds. */
 export interface OrderRefunds {
   forOrder(trx: Knex.Transaction, orderId: string): Promise<OrderRefund[]>;
+  processedForOrder(trx: Knex.Transaction, orderId: string): Promise<ProcessedRefund[]>;
 }
 
 /**

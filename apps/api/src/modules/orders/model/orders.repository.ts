@@ -1,3 +1,5 @@
+import { toOrderBy } from '@/common/requests';
+import { foldText, foldTextSql } from '@/common/search-text';
 import { databaseNow, timedWrite } from '@/db/clock';
 import {
   BILL_HOLD_MINUTES,
@@ -6,15 +8,18 @@ import {
 } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
+import type { OrderStatus } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type {
-  CounterScope,
+  CinemaScope,
   HistoryScope,
+  LineCounts,
   NewOrder,
   Order,
   OrderConcession,
   OrderDetail,
   OrderLines,
+  OrderListFilter,
   OrderOwner,
   OrderSeat,
   PricedBill,
@@ -87,6 +92,20 @@ function inScope(db: Db, scope: HistoryScope) {
     .where({ contact_email: scope.guestEmail });
   if (scope.bookingCode) query.where({ booking_code: scope.bookingCode });
   return query;
+}
+
+/** SQL twin of `effectiveStatus`: an open order past its deadline is expired before cleanup. */
+function whereEffectiveStatus(query: Knex.QueryBuilder, status: OrderStatus, now: Date) {
+  if (status === 'pending' || status === 'pending_payment')
+    return query.where({ status }).where('expires_at', '>', now);
+  if (status !== 'expired') return query.where({ status });
+  return query.where((either) =>
+    either
+      .where({ status })
+      .orWhere((stale) =>
+        stale.whereIn('status', ['pending', 'pending_payment']).where('expires_at', '<=', now),
+      ),
+  );
 }
 
 /** Reads inside the caller's transaction so the order and its lines come from one snapshot. */
@@ -236,7 +255,7 @@ export class OrdersRepository<T extends Db = Db> {
   /** `lock` holds the order row until the transaction ends. */
   async findAtCinema(
     this: OrdersRepository<Knex.Transaction>,
-    { cinemaId }: CounterScope,
+    { cinemaId }: CinemaScope,
     by: { id: string } | { bookingCode: string },
     { lock = false } = {},
   ): Promise<OrderDetail | undefined> {
@@ -245,6 +264,59 @@ export class OrdersRepository<T extends Db = Db> {
     );
     if (cinemaId !== null) query.where({ cinema_id: cinemaId });
     return readDetail(this.db, lock ? query.forUpdate() : query);
+  }
+
+  /** Orders booked in a range of dates; `id` breaks ties so pages never repeat or skip an order. */
+  async listAtCinema(
+    this: OrdersRepository<Knex.Transaction>,
+    { cinemaId }: CinemaScope,
+    filter: OrderListFilter,
+    now: Date,
+    page: { limit: number; offset: number },
+  ) {
+    const query = this.db('orders')
+      .whereRaw("created_at >= ?::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'", [filter.from])
+      .whereRaw("created_at < (?::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'", [
+        filter.to,
+      ]);
+    if (cinemaId !== null) query.where({ cinema_id: cinemaId });
+    if (filter.cinemaId) query.where({ cinema_id: filter.cinemaId });
+    if (filter.status) whereEffectiveStatus(query, filter.status, now);
+    if (filter.q)
+      query.whereRaw(
+        `(strpos(booking_code, upper(?)) > 0 OR strpos(${foldTextSql('contact_name')}, ?) > 0)`,
+        [filter.q, foldText(filter.q)],
+      );
+    const sorts = toOrderBy(filter.sort, { createdAt: 'created_at', totalAmount: 'total_amount' });
+    const rows = await query
+      .clone()
+      .orderBy([...sorts, { column: 'id', order: 'desc' }])
+      .limit(page.limit)
+      .offset(page.offset)
+      .select<Order[]>(columns);
+    const total = await query.clone().count<{ count: string }>({ count: '*' }).first();
+    return { rows, total: Number(total?.count ?? 0) };
+  }
+
+  /** Two queries for any number of orders. */
+  async countLines(this: OrdersRepository<Knex.Transaction>, ids: readonly string[]) {
+    const counts = new Map<string, LineCounts>(
+      ids.map((id) => [id, { seatCount: 0, concessionCount: 0 }]),
+    );
+    if (!ids.length) return counts;
+    const linesIn = (table: string) =>
+      this.db(table)
+        .whereIn('order_id', ids)
+        .groupBy('order_id')
+        .select<{ id: string; count: string }[]>(
+          'order_id as id',
+          this.db.raw('count(*) as count'),
+        );
+    for (const { id, count } of await linesIn('order_seats'))
+      counts.get(id)!.seatCount = Number(count);
+    for (const { id, count } of await linesIn('order_concessions'))
+      counts.get(id)!.concessionCount = Number(count);
+    return counts;
   }
 
   /** Undefined when the concessions were already handed over or the order is not paid. */

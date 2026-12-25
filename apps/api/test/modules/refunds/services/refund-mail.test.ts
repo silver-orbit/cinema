@@ -14,6 +14,7 @@ const refund: Refund = {
   accountIssue: null,
   createdAt: new Date('2026-12-24T03:00:00.000Z'),
   completedAt: null,
+  processedBy: null,
 };
 
 it('never puts the full account number in a mail', () => {
