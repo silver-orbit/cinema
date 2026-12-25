@@ -32,6 +32,7 @@ export type {
   OrderVenues,
   SelectedSeat,
   VenueKeys,
+  VenueLayoutSeat,
 } from './services/orders.ports';
 export type { HistoryScope } from './model/orders.model';
 export type { CancelPaidOrderResult } from './services/order-cancellation.service';

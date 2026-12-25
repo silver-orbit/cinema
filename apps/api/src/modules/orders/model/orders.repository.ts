@@ -210,6 +210,34 @@ export class OrdersRepository<T extends Db = Db> {
     return query.orderBy('seat_id').pluck<string[]>('seat_id');
   }
 
+  /**
+   * All seat IDs currently occupied on a screening as of DB `now` (sold tickets and
+   * unexpired holds), excluding `excludeOrderId` when editing an existing order.
+   */
+  activeOccupiedSeats(
+    this: OrdersRepository<Knex.Transaction>,
+    showtimeId: string,
+    now: Date,
+    excludeOrderId?: string,
+  ) {
+    const query = this.db('order_seats as os')
+      .join('orders as o', 'o.id', 'os.order_id')
+      .where('os.showtime_id', showtimeId)
+      .where('o.showtime_id', showtimeId)
+      .whereNull('os.released_at')
+      .where((claim) =>
+        claim
+          .where('o.status', 'paid')
+          .orWhere((open) =>
+            open
+              .whereIn('o.status', ['pending', 'pending_payment'])
+              .where('o.expires_at', '>', now),
+          ),
+      );
+    if (excludeOrderId) query.whereNot('os.order_id', excludeOrderId);
+    return query.orderBy('os.seat_id').pluck<string[]>('os.seat_id');
+  }
+
   findRetry(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, key: string) {
     return owned(this.db, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
   }

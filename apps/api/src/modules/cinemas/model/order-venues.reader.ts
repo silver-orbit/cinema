@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
-import type { OrderVenues, SelectedSeat, VenueKeys } from '@/modules/orders';
+import type { OrderVenues, SelectedSeat, VenueKeys, VenueLayoutSeat } from '@/modules/orders';
+import type { SeatStatus } from './layout.model';
 
 export class OrderVenuesReader implements OrderVenues {
   async lockVenue(trx: Knex.Transaction, { cinemaId, roomId, layoutId }: VenueKeys) {
@@ -37,5 +38,36 @@ export class OrderVenuesReader implements OrderVenues {
         't.max_occupancy as maxOccupancy',
         trx.raw('concat(s.row_label,s.column_number) AS "seatLabel"'),
       );
+  }
+
+  async listLayoutSeats(trx: Knex.Transaction, layoutId: string): Promise<VenueLayoutSeat[]> {
+    const rows = await trx('seats as s')
+      .join('seat_types as t', 's.seat_type_code', 't.code')
+      .where({ 's.layout_id': layoutId })
+      .orderBy('s.id')
+      .forShare('s')
+      .select<
+        {
+          id: string;
+          x: number;
+          y: number;
+          width: number;
+          maxOccupancy: number;
+          seatTypeCode: string;
+          status: SeatStatus;
+        }[]
+      >(
+        's.id',
+        's.x',
+        's.y',
+        't.width',
+        't.max_occupancy as maxOccupancy',
+        's.seat_type_code as seatTypeCode',
+        's.status',
+      );
+    return rows.map(({ status, ...seat }) => ({
+      ...seat,
+      active: status === 'active',
+    }));
   }
 }

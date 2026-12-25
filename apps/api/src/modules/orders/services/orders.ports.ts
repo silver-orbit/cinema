@@ -27,6 +27,15 @@ export interface OrderPayments {
 }
 
 export type SelectedSeat = Omit<OrderSeat, 'unitAmount'>;
+export type VenueLayoutSeat = {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  maxOccupancy: number;
+  seatTypeCode: string;
+  active: boolean;
+};
 export type VenueKeys = Pick<Showtime, 'cinemaId' | 'roomId' | 'layoutId'>;
 export interface OrderVenues {
   lockVenue(
@@ -38,6 +47,7 @@ export interface OrderVenues {
     layoutId: string,
     ids: readonly string[],
   ): Promise<SelectedSeat[]>;
+  listLayoutSeats(trx: Knex.Transaction, layoutId: string): Promise<VenueLayoutSeat[]>;
 }
 
 export interface OrderProducts {
