@@ -135,20 +135,39 @@ export class PaymentsRepository {
 
   async hasUnresolvedReceipt(orderId: string) {
     return Boolean(
-      await this.db('provider_events')
-        .where({ order_id: orderId })
-        .whereIn('reconciliation_status', [
-          'partial_payment',
-          'missing_data',
-          'needs_reconciliation',
-        ])
-        .where((q) =>
-          q
-            .where('amount', '>', 0)
-            .orWhere('event_state', 'paid')
-            .orWhere('event_state', 'in_progress'),
+      await this.db('provider_events as pe')
+        .leftJoin('payments as p', 'p.id', 'pe.payment_id')
+        .where('pe.order_id', orderId)
+        .where((match) =>
+          match
+            .where((unresolved) =>
+              unresolved
+                .whereIn('pe.reconciliation_status', [
+                  'partial_payment',
+                  'missing_data',
+                  'needs_reconciliation',
+                ])
+                .where((money) =>
+                  money
+                    .where('pe.amount', '>', 0)
+                    .orWhereIn('pe.event_state', ['paid', 'in_progress']),
+                ),
+            )
+            .orWhere((late) =>
+              late
+                .where('pe.reconciliation_status', 'verified')
+                .where('pe.event_state', 'paid')
+                .where((closed) =>
+                  closed
+                    .whereIn('pe.reconciliation_reason', [
+                      'paid_after_expiry',
+                      'late_payment_after_terminal',
+                    ])
+                    .orWhereIn('p.status', ['expired', 'failed']),
+                ),
+            ),
         )
-        .first('id'),
+        .first('pe.id'),
     );
   }
 
