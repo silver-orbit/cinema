@@ -208,7 +208,7 @@ function createHarness(options?: {
       },
     };
   });
-  const payments: OrderPayments = { createLink };
+  const payments: OrderPayments = { createLink, cancel: vi.fn() };
 
   const service = new OrderPaymentService(
     db,

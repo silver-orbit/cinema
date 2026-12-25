@@ -784,4 +784,121 @@ describe('PaymentsService', () => {
     expect(result.status).toBe('succeeded');
     expect(result.qr).toBeNull();
   });
+
+  describe('cancelOrderPayment', () => {
+    it('returns cancelled immediately when no payment link was ever created', async () => {
+      const repository = createFakePaymentsRepository();
+      const gateway = new FakeGateway();
+      const cancelSpy = vi.spyOn(gateway, 'cancelLink');
+      const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+
+      expect(await service.cancelOrderPayment(randomUUID())).toEqual({ outcome: 'cancelled' });
+      expect(cancelSpy).not.toHaveBeenCalled();
+    });
+
+    it('cancels an active link when confirmed unpaid (0 VND), saves expired, and repeats idempotently', async () => {
+      const repository = createFakePaymentsRepository();
+      const gateway = new FakeGateway();
+      const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+      const orderId = randomUUID();
+
+      await service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:15:00.000Z',
+      });
+
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'cancelled' });
+      expect(repository.payments[0]).toMatchObject({
+        status: 'expired',
+        checkoutUrl: null,
+        qr: null,
+      });
+
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'cancelled' });
+    });
+
+    it('returns paid when already succeeded, when gateway reports paid, or when webhook settles mid-cancel', async () => {
+      const orderId = randomUUID();
+      const repository = createFakePaymentsRepository();
+      const gateway: PaymentGateway = {
+        ...preparation,
+        createLink: async (input) => ({
+          providerRef: 'link_race',
+          reference: input.reference,
+          amount: input.amount,
+          state: 'pending',
+          checkoutUrl: 'https://example.org/link_race',
+        }),
+        findLink: async () => null,
+        cancelLink: async (reference) => {
+          // Simulate concurrent webhook settling the payment while cancelLink is in flight.
+          repository.payments[0]!.status = 'succeeded';
+          return {
+            providerRef: 'link_race',
+            reference,
+            amount: 150_000,
+            state: 'expired',
+            amountPaid: 0,
+            amountRemaining: 150_000,
+            checkoutUrl: 'https://example.org/link_race',
+          };
+        },
+      };
+      const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+
+      await service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:15:00.000Z',
+      });
+
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'paid' });
+      expect(repository.payments[0]?.status).toBe('succeeded');
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'paid' });
+    });
+
+    it('returns unknown and leaves pending payment untouched on gateway timeout or partial money', async () => {
+      const repository = createFakePaymentsRepository();
+      let mode: 'timeout' | 'partial' = 'timeout';
+      const gateway: PaymentGateway = {
+        ...preparation,
+        createLink: async (input) => ({
+          providerRef: 'link_unknown',
+          reference: input.reference,
+          amount: input.amount,
+          state: 'pending',
+          checkoutUrl: 'https://example.org/link_unknown',
+        }),
+        findLink: async () => null,
+        cancelLink: async (reference) => {
+          if (mode === 'timeout') throw new GatewayError('timeout', 'PayOS timed out');
+          return {
+            providerRef: 'link_unknown',
+            reference,
+            amount: 150_000,
+            state: 'in_progress',
+            amountPaid: 50_000,
+            amountRemaining: 100_000,
+            checkoutUrl: 'https://example.org/link_unknown',
+          };
+        },
+      };
+      const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+      const orderId = randomUUID();
+
+      await service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:15:00.000Z',
+      });
+
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'unknown' });
+      expect(repository.payments[0]?.status).toBe('pending');
+
+      mode = 'partial';
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'unknown' });
+      expect(repository.payments[0]?.status).toBe('pending');
+    });
+  });
 });

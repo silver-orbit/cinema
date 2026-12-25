@@ -1,7 +1,7 @@
 import { preparation } from '../fakes/gateway';
 import { GatewayError, type PaymentGateway } from '@/services/payments.ports';
 import { randomUUID } from 'node:crypto';
-import { createLogger, createPaymentDtoSchema } from '@repo/backend';
+import { cancelPaymentDtoSchema, createLogger, createPaymentDtoSchema } from '@repo/backend';
 import { errorResponseSchema, successResponseSchema } from '@repo/contracts';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -198,6 +198,112 @@ describe('POST /api/v1/internal/payments', () => {
       exitSpy.mockRestore();
       errorSpy.mockRestore();
     }
+  });
+});
+
+describe('POST /api/v1/internal/payments/cancel', () => {
+  const cancelEnvelopeSchema = successResponseSchema(cancelPaymentDtoSchema);
+
+  it('enforces payments:cancel scope and rejects extra body fields with 400 VALIDATION', async () => {
+    const app = createTestApp();
+    const orderId = randomUUID();
+
+    const noToken = await request(app).post('/api/v1/internal/payments/cancel').send({ orderId });
+    expect(noToken.status).toBe(401);
+
+    const createScope = await signAsApi('payment', 'payments:create');
+    const wrongScope = await request(app)
+      .post('/api/v1/internal/payments/cancel')
+      .set('authorization', `Bearer ${createScope}`)
+      .send({ orderId });
+    expect(wrongScope.status).toBe(401);
+
+    const cancelToken = await signAsApi('payment', 'payments:cancel');
+    const extraField = await request(app)
+      .post('/api/v1/internal/payments/cancel')
+      .set('authorization', `Bearer ${cancelToken}`)
+      .send({ orderId, extra: true });
+    expect(extraField.status).toBe(400);
+    expect(errorResponseSchema.parse(extraField.body).code).toBe('VALIDATION');
+  });
+
+  it('returns cancelled, paid, and unknown outcomes over HTTP and stays idempotent', async () => {
+    const repository = createFakePaymentsRepository();
+    let cancelMode: 'cancelled' | 'paid' | 'unknown' = 'unknown';
+    const gateway: PaymentGateway = {
+      ...preparation,
+      createLink: async (input) => ({
+        providerRef: 'link_cancel_http',
+        reference: input.reference,
+        amount: input.amount,
+        state: 'pending',
+        checkoutUrl: 'https://example.org/link_cancel_http',
+      }),
+      findLink: async () => null,
+      cancelLink: async (reference) => {
+        if (cancelMode === 'unknown') throw new GatewayError('timeout', 'Timed out');
+        if (cancelMode === 'paid') {
+          return {
+            providerRef: 'link_cancel_http',
+            reference,
+            amount: 150_000,
+            state: 'paid',
+            amountPaid: 150_000,
+            amountRemaining: 0,
+            checkoutUrl: 'https://example.org/link_cancel_http',
+          };
+        }
+        return {
+          providerRef: 'link_cancel_http',
+          reference,
+          amount: 150_000,
+          state: 'expired',
+          amountPaid: 0,
+          amountRemaining: 150_000,
+          checkoutUrl: 'https://example.org/link_cancel_http',
+        };
+      },
+    };
+    const app = createTestApp({}, { repository, gateway });
+    const createToken = await signAsApi('payment', 'payments:create');
+    const cancelToken = await signAsApi('payment', 'payments:cancel');
+    const orderId = randomUUID();
+
+    await request(app)
+      .post('/api/v1/internal/payments')
+      .set('authorization', `Bearer ${createToken}`)
+      .send({ orderId, amount: 150_000, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() })
+      .expect(200);
+
+    const unknownRes = await request(app)
+      .post('/api/v1/internal/payments/cancel')
+      .set('authorization', `Bearer ${cancelToken}`)
+      .send({ orderId })
+      .expect(200);
+    expect(cancelEnvelopeSchema.parse(unknownRes.body).data).toEqual({ outcome: 'unknown' });
+
+    cancelMode = 'paid';
+    const paidRes = await request(app)
+      .post('/api/v1/internal/payments/cancel')
+      .set('authorization', `Bearer ${cancelToken}`)
+      .send({ orderId })
+      .expect(200);
+    expect(cancelEnvelopeSchema.parse(paidRes.body).data).toEqual({ outcome: 'paid' });
+
+    cancelMode = 'cancelled';
+    const cancelledRes = await request(app)
+      .post('/api/v1/internal/payments/cancel')
+      .set('authorization', `Bearer ${cancelToken}`)
+      .send({ orderId })
+      .expect(200);
+    expect(cancelEnvelopeSchema.parse(cancelledRes.body).data).toEqual({ outcome: 'cancelled' });
+
+    const repeatRes = await request(app)
+      .post('/api/v1/internal/payments/cancel')
+      .set('authorization', `Bearer ${cancelToken}`)
+      .send({ orderId })
+      .expect(200);
+    expect(cancelEnvelopeSchema.parse(repeatRes.body).data).toEqual({ outcome: 'cancelled' });
   });
 });
 
