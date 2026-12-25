@@ -236,3 +236,39 @@ it('rejects money once the provider deadline passes even before seat cleanup', a
     });
   expect((await settle(id, 'succeeded')).status).toBe(409);
 });
+
+it('simulates a late payment with occurredAt on an expired mock payment and queues it for Core', async () => {
+  const body = input();
+  const { paymentId: id } = createPaymentDtoSchema.parse((await checkout(body)).body.data);
+  const expiredAt = new Date(Date.now() - 120_000);
+  const lateOccurredAt = new Date(Date.now() + 60_000).toISOString();
+  await db('payments').where({ id }).update({
+    status: 'expired',
+    expires_at: expiredAt,
+    provider_expires_at: expiredAt,
+  });
+
+  await request(app)
+    .post(path(id) + '/result')
+    .set('authorization', await token())
+    .send({ status: 'failed', occurredAt: lateOccurredAt })
+    .expect(400);
+
+  const res = await request(app)
+    .post(path(id) + '/result')
+    .set('authorization', await token())
+    .send({ status: 'succeeded', occurredAt: lateOccurredAt })
+    .expect(200);
+  expect(res.body.data.status).toBe('expired');
+
+  const events = await db('provider_events').where({ payment_id: id }).select();
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    reconciliation_status: 'verified',
+    reconciliation_reason: 'paid_after_expiry',
+    next_payment_status: 'succeeded',
+    relay_status: 'pending',
+  });
+  expect(events[0].occurred_at.toISOString()).toBe(lateOccurredAt);
+  expect(await db('reconciliations')).toHaveLength(0);
+});
