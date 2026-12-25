@@ -20,7 +20,7 @@ export class ChatController {
 
   async ask({ userId, body, req, res }: AskInput): Promise<void> {
     const signal = abortOnClose(res);
-    const stream = await this.chats.ask(userId, { body, signal, requestId: String(req.id) });
+    const stream = await this.chats.ask({ userId, body, signal, requestId: String(req.id) });
     res.set(STREAM_HEADERS);
     await relay(stream, req, res);
   }

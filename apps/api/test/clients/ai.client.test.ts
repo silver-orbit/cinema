@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const dailyLimits = { perUser: 100, total: 1000 };
-const body: ChatBody = { messages: [{ role: 'user', text: 'hi' }] };
+const body: ChatBody = { conversationId: '7f3a29a6-b4b0-4542-a0e1-d3d46bf2e93a', text: 'hi' };
 
 async function connect(handler: RequestHandler, timeoutMs = 5000) {
   const app = express();
@@ -37,7 +37,7 @@ async function connect(handler: RequestHandler, timeoutMs = 5000) {
 }
 
 const open = (client: AiClient, signal = new AbortController().signal) =>
-  client.open({ body, signal, requestId: 'req-1' });
+  client.open({ userId: 'user-1', body, signal, requestId: 'req-1' });
 
 describe('AiClient', () => {
   it('signs the call, forwards the request id and returns the stream', async () => {
@@ -49,7 +49,7 @@ describe('AiClient', () => {
     });
 
     expect(await text(await open(client))).toBe('data: 1\n\ndata: 2\n\n');
-    expect(seen).toHaveBeenCalledWith(body, 'req-1');
+    expect(seen).toHaveBeenCalledWith({ ...body, userId: 'user-1' }, 'req-1');
   });
 
   it('answers 503 when the service fails', async () => {

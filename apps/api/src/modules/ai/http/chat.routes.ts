@@ -19,12 +19,14 @@ export function chatRoutes(controller: ChatController) {
       path: '/chat',
       operationId: 'chat',
       summary: 'Ask the assistant and stream its answer',
-      description: 'Server-Sent Events in the AI SDK UI message format.',
+      description:
+        'Server-Sent Events in the AI SDK UI message format. A new `conversationId` starts a conversation. ' +
+        'Returns 404 NOT_FOUND when the conversation belongs to someone else.',
       access: 'authenticated',
       checkSessionIfPresent: true,
       stream: true,
       request: { body: chatBodySchema },
-      errors: [503],
+      errors: [404, 503],
       handler: ({ auth, body, req, res }) =>
         controller.ask({ userId: auth.userId, body, req, res }),
     }),

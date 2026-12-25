@@ -1,10 +1,9 @@
 import type { CatalogClient } from '@/clients/catalog.client';
 import { forceFinalAnswer, LOOP_BUDGET } from '@/guardrails';
-import { CardDeck } from '@/memory';
+import { CardDeck, type ChatTurn } from '@/memory';
 import { buildSystemPrompt } from '@/prompts/system.prompt';
 import { RunTrace } from '@/telemetry';
 import { createToolRegistry } from '@/tools';
-import type { ChatTurn } from '@repo/contracts';
 import { isStepCount, streamText, type LanguageModel } from 'ai';
 import type { Logger } from 'pino';
 
@@ -19,11 +18,16 @@ export type RunInput = { turns: ChatTurn[]; signal: AbortSignal; logger: Logger 
 export class CinemaAgent {
   constructor(private readonly deps: CinemaAgentDeps) {}
 
+  get modelId(): string {
+    const { model } = this.deps;
+    return typeof model === 'string' ? model : model.modelId;
+  }
+
   /** Runs the loop: the model may call tools several times before it answers. */
   run({ turns, signal, logger }: RunInput) {
     const { model, catalog, clock } = this.deps;
     const trace = new RunTrace(logger);
-    return streamText({
+    const { stream } = streamText({
       model,
       instructions: buildSystemPrompt(clock()),
       messages: turns.map(({ role, text }) => ({ role, content: text })),
@@ -42,5 +46,6 @@ export class CinemaAgent {
       onAbort: ({ reason }) => trace.aborted(reason),
       onError: ({ error }) => trace.failed(error),
     });
+    return { stream, trace };
   }
 }

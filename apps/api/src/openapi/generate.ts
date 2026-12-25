@@ -41,6 +41,10 @@ const lookupSessions: BookingLookupSessions = {
   end: async () => undefined,
 };
 
+const unexpectedChat = async () => {
+  throw new Error('Unexpected chat during OpenAPI generation');
+};
+
 try {
   const document = buildOpenApiDocument(
     composeApi({
@@ -53,10 +57,12 @@ try {
         },
       },
       chats: {
-        open: async () => {
-          throw new Error('Unexpected chat during OpenAPI generation');
-        },
+        open: unexpectedChat,
         isReady: async () => false,
+        list: unexpectedChat,
+        get: unexpectedChat,
+        rename: unexpectedChat,
+        delete: unexpectedChat,
       },
       chatQuota: {
         take: async () => undefined,

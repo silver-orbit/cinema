@@ -9,7 +9,7 @@ Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. T
 | Dịch vụ `ai`, trả lời dần, bảng `conversations` và `messages` | Đã có (#266) |
 | Tra phim, rạp, suất chiếu, giá và chọn thẻ | Đã có (#298) |
 | API cho web, đăng nhập, giới hạn lượt | Đã có (#299) |
-| Lưu và xem lại cuộc chat | Chưa có, #304 |
+| Lưu cuộc chat, API xem lại, đổi tên, xóa | Đã có (#304) |
 | Khung chat | Chưa có, #300 |
 | Lịch sử trong khung chat | Chưa có, #305 |
 
@@ -62,7 +62,17 @@ Quy tắc:
 
 ### Lịch sử chat
 
-Khách bấm History ngay trong khung chat, chọn một cuộc chat cũ rồi hỏi tiếp trên đó. Đổi tên và xóa được cuộc chat, không sửa được tin nhắn đã gửi. Chi tiết bổ sung khi làm #304 và #305.
+Khách bấm History ngay trong khung chat, chọn một cuộc chat cũ rồi hỏi tiếp trên đó. Đổi tên và xóa được cuộc chat, không sửa được tin nhắn đã gửi. 
+
+Ví dụ: hôm qua khách hỏi "Sáng mai ở Sài Gòn có suất nào?", hôm nay mở lại và hỏi "vé suất đầu bao nhiêu?". Trợ lý đọc các tin đã lưu nên biết suất đầu là suất nào, rồi tra lại giá.
+
+- Cuộc chat được lưu từ câu hỏi đầu tiên, tên là câu hỏi đó, cắt còn 60 ký tự.
+- Mở chat cũ thì thẻ hiện dữ liệu lúc trợ lý trả lời. Bấm vào thẻ, trang chọn ghế hiện giá mới nhất.
+- Trợ lý chỉ đọc 10 tin gần nhất. Khách vẫn xem lại được 100 tin gần nhất.
+- Xóa cuộc chat là xóa hẳn cả tin nhắn.
+- Khách chỉ thấy cuộc chat của mình. Mã của người khác trả 404, giống mã không có thật.
+
+Giao diện làm ở #305.
 
 ## Một câu hỏi đi qua đâu
 
@@ -125,7 +135,10 @@ erDiagram
 ```
 
 - Hai bảng nằm trong schema `ai`, chỉ dịch vụ `ai` đọc và ghi. `user_id` không có khóa ngoại vì mỗi dịch vụ chỉ truy vấn schema của mình.
-- Hiện mới có bảng, chưa có code đọc hoặc ghi (#304).
+- Câu hỏi được lưu trước khi gọi model. Không lưu được thì trả lỗi và không tính lượt.
+- Trạng thái câu trả lời: `completed` khi xong, `stopped` khi khách dừng hoặc đóng trang, `failed` khi model lỗi hoặc hết giờ. Cả ba đều giữ phần chữ đã có.
+- `parts` theo đúng dạng tin nhắn của AI SDK, gồm cả dữ liệu thẻ, nên web nạp thẳng vào khung chat.
+- Xóa `conversations` thì `messages` tự xóa theo.
 - Index `(user_id, updated_at)` cho danh sách, `(conversation_id, created_at)` cho nội dung.
 
 ## API
@@ -137,10 +150,10 @@ erDiagram
 Đã có. Chỉ `api` gọi, bằng token Ed25519 với `aud=ai` và `scope=chat:create`. Xem [OpenAPI của ai](../../apps/ai/openapi.json).
 
 ```json
-{ "messages": [{ "role": "user", "text": "Sáng mai ở Sài Gòn có suất nào?" }] }
+{ "userId": "…", "conversationId": "…", "text": "Sáng mai ở Sài Gòn có suất nào?" }
 ```
 
-Tối đa 10 tin, mỗi câu hỏi tối đa 500 ký tự, tin cuối phải của khách.
+Câu hỏi tối đa 500 ký tự. `conversationId` là UUID do web tạo: mã mới thì mở cuộc chat mới, mã cũ thì hỏi tiếp. `userId` do `api` điền sau khi kiểm phiên.
 
 **200** trả `text/event-stream` theo định dạng tin nhắn của AI SDK (rút gọn):
 
@@ -157,25 +170,34 @@ data: [DONE]
 | --- | --- |
 | 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
 | 401 | Thiếu token, sai khóa, sai `aud` hoặc `scope` |
+| 404 | Cuộc chat của người khác |
 | Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã bắt đầu trả lời |
 
 ### API cho web
 
 Mọi route đều cần đăng nhập. Xem [OpenAPI của api](../../apps/api/openapi.json).
 
-**`POST /ai/chat`** nhận và trả đúng dạng của `POST /internal/chat` ở trên. `api` kiểm phiên, trừ lượt rồi chuyển từng đoạn về web, không nén và không gom.
+**`POST /ai/chat`** nhận `conversationId` và `text`, trả đúng dạng của `POST /internal/chat` ở trên. `api` kiểm phiên, trừ lượt rồi chuyển từng đoạn về web, không nén và không gom.
 
 | Lỗi | Khi nào |
 | --- | --- |
 | 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
 | 401 | Chưa đăng nhập, phiên đã đăng xuất hoặc tài khoản bị khóa |
+| 404 | Cuộc chat của người khác, không tính lượt |
 | 429 | Vượt [giới hạn số câu hỏi](#giới-hạn-số-câu-hỏi). `Retry-After` là số giây phải chờ |
 | 503 | `ai` không phản hồi, hoặc Redis lỗi nên không đếm được lượt |
 | Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã mở stream |
 
 **`GET /ai/status`** trả `{ "ready": true }` khi `ai` sẵn sàng. Trên Render, `ai` ngủ sau 15 phút không có request và mất từ 20 giây tới một phút để thức dậy. Web gọi route này khi mở khung chat, và hỏi lại mỗi 3 giây tới khi sẵn sàng.
 
-**`/ai/conversations`** chưa có, làm ở #304: xem danh sách, xem lại, đổi tên, xóa cuộc chat.
+**Cuộc chat đã lưu.** `api` kiểm phiên rồi gọi `/internal/conversations` của `ai` với `scope=conversations:manage`.
+
+| Route | Việc |
+| --- | --- |
+| `GET /ai/conversations?page=1&limit=20` | Danh sách, cuộc chat vừa hỏi đứng đầu |
+| `GET /ai/conversations/:id` | Tên và 100 tin gần nhất, cũ trước mới sau |
+| `PATCH /ai/conversations/:id` | Đổi tên, từ 1 đến 100 ký tự |
+| `DELETE /ai/conversations/:id` | Xóa cuộc chat và tin nhắn, trả 204 |
 
 ## Giới hạn mỗi câu
 
@@ -208,3 +230,4 @@ Mọi route đều cần đăng nhập. Xem [OpenAPI của api](../../apps/api/o
 - Trợ lý chỉ có hàm đọc dữ liệu công khai, nên có bị dụ cũng không xem được đơn hay hủy được vé.
 - Dữ liệu trả về từ hàm chỉ là dữ liệu. Nội quy cấm model làm theo lệnh nằm trong đó.
 - Log mỗi câu có số bước, tên hàm đã gọi, hàm bị lỗi, token và thời gian. Không ghi nội dung chat.
+- Nội dung chat lưu trong schema `ai`, nên có trong backup hằng ngày.

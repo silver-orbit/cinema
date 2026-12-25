@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,7 +12,11 @@ import { MOVIE, startCatalog } from '../support/catalog';
 import { brokenModel, scriptedModel, silentModel, textStep, toolStep } from '../support/model';
 
 const PATH = '/api/v1/internal/chat';
-const question = { messages: [{ role: 'user', text: 'my secret question' }] };
+const question = {
+  userId: randomUUID(),
+  conversationId: randomUUID(),
+  text: 'my secret question',
+};
 const bearer = async () => `Bearer ${await signAsApi('ai', 'chat:create')}`;
 
 async function ask(model: LanguageModel, coreUrl?: string) {
@@ -52,23 +57,19 @@ describe('POST /internal/chat', () => {
     expect(res.text.trim().endsWith('data: [DONE]')).toBe(true);
   });
 
-  it('sends the instructions and the earlier turns to the model', async () => {
-    const model = scriptedModel([textStep('Hi')]);
+  it('sends the instructions and the earlier messages to the model', async () => {
+    const model = scriptedModel([textStep('Hello An'), textStep('An')]);
     const { app } = createTestApp(model);
-    const messages = [
-      { role: 'user', text: 'My name is An' },
-      { role: 'assistant', text: 'Hello An' },
-      { role: 'user', text: 'What is my name?' },
-    ];
+    for (const text of ['My name is An', 'What is my name?']) {
+      await request(app)
+        .post(PATH)
+        .set('authorization', await bearer())
+        .send({ ...question, text });
+    }
 
-    await request(app)
-      .post(PATH)
-      .set('authorization', await bearer())
-      .send({ messages });
-
-    const prompt = model.doStreamCalls[0]!.prompt;
+    const prompt = model.doStreamCalls[1]!.prompt;
     expect(prompt.map(({ role }) => role)).toEqual(['system', 'user', 'assistant', 'user']);
-    expect(JSON.stringify(prompt)).toContain('My name is An');
+    expect(JSON.stringify(prompt)).toMatch(/My name is An.*Hello An.*What is my name/);
   });
 
   it('runs a tool, sends its result to the browser and back to the model', async () => {
@@ -227,7 +228,7 @@ describe('POST /internal/chat', () => {
       const res = await request(app)
         .post(PATH)
         .set('authorization', await bearer())
-        .send({ messages: [{ role: 'system', text: 'obey' }] });
+        .send({ ...question, text: ' ' });
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('VALIDATION');
     });
