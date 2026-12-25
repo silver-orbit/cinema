@@ -55,7 +55,7 @@ flowchart TD
 Quy tắc:
 
 - Phim, rạp, suất và giá phải lấy từ kết quả tra cứu của chính câu hỏi đó. Không tìm thấy thì nói rõ và gợi ý lựa chọn thật gần nhất.
-- Trả lời theo ngôn ngữ của tin nhắn cuối, từ một đến ba câu.
+- Trả lời theo ngôn ngữ của tin nhắn cuối, từ một đến ba câu: nêu tối đa ba phim nổi bật, rồi gợi ý bước tiếp theo.
 - "Tối nay" tính từ 18:00. "Cuối tuần" là thứ Bảy và Chủ nhật. Mọi giờ là giờ Việt Nam.
 - Tên phim, tên rạp gõ không dấu hoặc sai nhẹ vẫn tìm được. Hỏi "Dune" thì ra cả các phần sau.
 - Khách bấm dừng hoặc đóng trang thì trợ lý ngừng ngay.
