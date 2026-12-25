@@ -383,6 +383,12 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
                     disabled={pending}
                     className={fieldClass}
                     {...field}
+                    onChange={(event) => {
+                      field.onChange(event);
+                      if (form.formState.errors.confirmPassword) {
+                        void form.trigger('confirmPassword');
+                      }
+                    }}
                   />
                 </FormControl>
                 <FormMessage />

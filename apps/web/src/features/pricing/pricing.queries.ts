@@ -26,7 +26,7 @@ export function invalidatePreviews(queryClient: QueryClient) {
   });
 }
 
-/** List endpoints cap at 100 rows — walk pages until a short page. */
+/** List endpoints cap at 100 rows, walk pages until a short page. */
 async function fetchAllPages<T>(
   load: (page: number, signal?: AbortSignal) => Promise<{ data: T[] }>,
   signal?: AbortSignal,

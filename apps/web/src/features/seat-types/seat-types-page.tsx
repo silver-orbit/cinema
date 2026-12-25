@@ -58,7 +58,7 @@ export function SeatTypesPage() {
   };
 
   // setSearchParams' function form still closes over the render-time params, so the
-  // debounced write merges into this ref instead — it always holds the latest URL.
+  // debounced write merges into this ref instead, it always holds the latest URL.
   const searchParamsRef = useRef(searchParams);
   useEffect(() => {
     searchParamsRef.current = searchParams;

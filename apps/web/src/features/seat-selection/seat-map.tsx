@@ -51,7 +51,7 @@ export function SeatMap({
   const refs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // One anchor cell per seat; trim empty outer columns so any layout stays centered.
-  const { rows, anchors, visibleCols } = useMemo(() => {
+  const { rows, anchors, visibleCols, minX } = useMemo(() => {
     const covered = new Map<string, SeatMapSeat>();
     let minX = seats.length > 0 ? Infinity : 0;
     let maxX = seats.length > 0 ? -Infinity : gridCols - 1;
@@ -81,7 +81,7 @@ export function SeatMap({
     const anchors = [...byRow.keys()]
       .sort((a, b) => a - b)
       .map((y) => byRow.get(y)!.sort((a, b) => a.x - b.x));
-    return { rows, anchors, visibleCols };
+    return { rows, anchors, visibleCols, minX };
   }, [seats, gridRows, gridCols]);
 
   // Exactly one tab stop: the focused seat, falling back to the first seat in
@@ -120,9 +120,6 @@ export function SeatMap({
         break;
     }
   };
-
-  // Find first occupied column offset so tail-cell skipping matches trimmed grid.
-  const minX = useMemo(() => (seats.length > 0 ? Math.min(...seats.map((s) => s.x)) : 0), [seats]);
 
   return (
     <div className="overflow-x-auto pb-2">

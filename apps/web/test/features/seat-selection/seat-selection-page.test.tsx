@@ -181,9 +181,7 @@ describe('SeatSelectionPage', () => {
     await renderLoaded();
     expect(screen.getByRole('heading', { name: 'Stellar Odyssey' })).toBeInTheDocument();
     expect(screen.getByText(/Rap Demo · Hall 1/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/2D · IMAX · English audio · Vietnamese subtitles/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/2D, IMAX, English audio, Vietnamese subtitles/)).toBeInTheDocument();
     expect(screen.getByText('Screen')).toBeInTheDocument();
     expect(screen.getByText(/COUPLE · 200.000 ₫/)).toBeInTheDocument();
     expect(screen.getByText(/Available 11 \/ 14/)).toBeInTheDocument();

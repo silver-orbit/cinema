@@ -140,7 +140,7 @@ async function fillForm() {
     target: { value: 'stel' },
   });
   fireEvent.click(await screen.findByRole('button', { name: 'Stellar Odyssey' }));
-  await selectOption(screen.getByLabelText('Version'), /2D · STANDARD/);
+  await selectOption(screen.getByLabelText('Version'), /2D, STANDARD/);
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-25' } });
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '19:30' } });
 }
@@ -190,7 +190,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       target: { value: 'stel' },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Stellar Odyssey' }));
-    await selectOption(screen.getByLabelText('Version'), /2D · STANDARD/);
+    await selectOption(screen.getByLabelText('Version'), /2D, STANDARD/);
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByLabelText('Version')).toHaveTextContent('Select a movie first');
   });

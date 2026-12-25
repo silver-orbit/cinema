@@ -207,7 +207,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
         )}
       >
         <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between xl:gap-12">
-          {/* Movie details — always visible on 360, 768, and 1280+ */}
+          {/* Movie details, always visible on 360, 768, and 1280+ */}
           <div className="flex max-w-[672px] min-w-0 flex-col items-start gap-3.5">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/15 px-3 py-1 text-xs leading-4 font-semibold text-primary">
               <FilmIcon className="size-3.5 shrink-0" aria-hidden="true" />

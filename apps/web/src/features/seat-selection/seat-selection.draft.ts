@@ -81,7 +81,7 @@ export function updateSeatDraft(showtimeId: string, patch: SeatDraftPatch): void
     merged.savedAt = Date.now();
     sessionStorage.setItem(key(showtimeId), JSON.stringify(merged));
   } catch {
-    // storage unavailable (private mode/quota) — draft is best-effort
+    // storage unavailable (private mode/quota), draft is best-effort
   }
 }
 

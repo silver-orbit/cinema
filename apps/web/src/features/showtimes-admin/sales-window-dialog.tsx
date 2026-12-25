@@ -109,7 +109,7 @@ function Content({
       await mutation.mutateAsync({ id: showtime.id, data: { salesOpenAt } });
     } catch (e) {
       setError(getErrorMessage(e));
-      // SALES_LOCKED/INVALID_STATUS mean the screening moved on — show fresh data.
+      // SALES_LOCKED/INVALID_STATUS mean the screening moved on, show fresh data.
       if (e instanceof ApiError) {
         void queryClient.invalidateQueries({
           queryKey: getGetShowtimeQueryKey(showtime.id),

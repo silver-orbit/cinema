@@ -172,7 +172,7 @@ function findOrphans(
 
 /**
  * Orphan violations introduced by the current selection: seats orphaned only
- * AFTER selecting. Gaps already present BEFORE are never penalised — in edit
+ * AFTER selecting. Gaps already present BEFORE are never penalised, in edit
  * mode the order's own seats count as occupied in the baseline, so releasing
  * them can flag an orphan that keeping them never would.
  */

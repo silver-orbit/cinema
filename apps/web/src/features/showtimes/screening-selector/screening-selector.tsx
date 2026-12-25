@@ -67,8 +67,8 @@ type Group = {
 type Grouping = { by: 'cinema' } | { by: 'movie'; chain?: boolean; cinemaInLabel?: boolean };
 
 /**
- * `by:'cinema'` — movie context: one section per cinema.
- * `by:'movie'` — cinema context or chain-wide mode; in chain mode sub-rows are keyed by
+ * `by:'cinema'`, movie context: one section per cinema.
+ * `by:'movie'`, cinema context or chain-wide mode; in chain mode sub-rows are keyed by
  * cinema+version so cinemas never mix and labels include the cinema unless a cinema
  * filter is already applied (`cinemaInLabel` off).
  */
@@ -163,6 +163,7 @@ export function ScreeningSelector({
   const tabs = useMemo(() => dayTabs(firstDate, days), [firstDate, days]);
   const filters = parseScreeningParams(searchParams, tabs, {
     cinemaFilter: !cinemaId,
+    formatFilter: !movieId,
     timeFilter,
   });
   const date = filters.date ?? tabs[0];

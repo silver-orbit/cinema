@@ -122,9 +122,9 @@ describe('PublicMovieDetailPage', () => {
     expect(screen.getByText('Jane Director')).toBeInTheDocument();
     expect(screen.getByText('Actor One, Actor Two')).toBeInTheDocument();
     expect(
-      screen.getByText('2D · STANDARD · English audio · Vietnamese subtitles'),
+      screen.getByText('2D, STANDARD, English audio, Vietnamese subtitles'),
     ).toBeInTheDocument();
-    expect(screen.getByText('3D · IMAX · English audio')).toBeInTheDocument();
+    expect(screen.getByText('3D, IMAX, English audio')).toBeInTheDocument();
     expect(screen.getByText('A voyage beyond the rim.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to movies' })).toHaveAttribute('href', '/movies');
   });

@@ -121,7 +121,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     (editMode && !editable);
 
   // selection === null until the initial source is known (own seats in edit
-  // mode, restored draft otherwise). Set during render — one-time only.
+  // mode, restored draft otherwise). Set during render, one-time only.
   const [selection, setSelection] = useState<Set<string> | null>(null);
   if (selection === null) {
     if (editMode && !orderIdValid) {
@@ -132,7 +132,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
       setSelection(new Set());
     } else if (!editMode) {
       const draft = readSeatDraft(id);
-      // Drafts carrying an orderId belong to an edit flow — ignore them here.
+      // Drafts carrying an orderId belong to an edit flow, ignore them here.
       setSelection(new Set(draft && !draft.orderId ? draft.seatIds : []));
     }
   }
@@ -150,7 +150,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     seatsQuery.isSuccess && pricesQuery.isSuccess && (!editMode || orderQuery.isSuccess);
 
   // Once the full inventory is known, drop seats that became unselectable and
-  // report their codes — a seat freed again later is NOT auto-reselected.
+  // report their codes, a seat freed again later is NOT auto-reselected.
   // Render-time adjustment: after the update `lost` is empty, so it cannot loop.
   if (inventoryReady && selection !== null) {
     const lost = [...selection].filter((sid) => !effective.has(sid));
@@ -425,7 +425,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         )}
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <section>
+          <section className="min-w-0">
             {seatsQuery.isPending ||
             pricesQuery.isPending ||
             (editMode && orderIdValid && orderQuery.isPending) ? (
