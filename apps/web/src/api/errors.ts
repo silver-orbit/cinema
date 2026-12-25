@@ -160,6 +160,12 @@ const MESSAGES: Record<string, string> = {
   'PAYMENT.AMOUNT_MISMATCH':
     'The order total changed before payment could start. Reloading your latest bill.',
   'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',
+  [ErrorCode.REFUNDNOT_FOUND]: 'This refund request could not be found.',
+  [ErrorCode.REFUNDINVALID_STATUS]:
+    'This refund request has already been processed or updated. Reloading your order.',
+  [ErrorCode.REFUNDACCOUNT_CHANGED]:
+    'The receiving account was updated elsewhere. Reloading the latest details.',
+  [ErrorCode.REFUNDTRANSFER_NOTE_MISMATCH]: 'The transfer note does not match the payment record.',
 };
 
 const FALLBACK = 'Something went wrong. Please try again.';

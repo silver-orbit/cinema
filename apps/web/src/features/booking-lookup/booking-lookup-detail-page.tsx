@@ -7,12 +7,13 @@ import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { BookingDetailHeader, isOrderNotFoundError } from '@/features/bookings';
+import { BookingDetailHeader, isOrderNotFoundError, OrderRefundsPanel } from '@/features/bookings';
 import { CheckoutBillCard } from '@/features/checkout/checkout-bill-card';
 import { isValidOrderId } from '@/features/checkout/checkout.navigation';
 import { ElectronicTicketsPanel, useResendOrderTickets } from '@/features/tickets';
 import { cn } from '@/lib/cn';
 import {
+  bookingLookupKeys,
   clearBookingLookupCache,
   endGuestBookingLookup,
   useGuestBookingLookupDetail,
@@ -185,6 +186,19 @@ export function BookingLookupDetailPage() {
         ) : detail ? (
           <div className="space-y-6">
             <BookingDetailHeader booking={detail} heading="h1" />
+
+            {/* Refund status & receiving account updates (#302) */}
+            <OrderRefundsPanel
+              key={`refunds:${detail.orderId}`}
+              orderId={detail.orderId}
+              refunds={detail.refunds ?? []}
+              onOrderUpdated={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: bookingLookupKeys.detail(detail.orderId),
+                });
+              }}
+              onSessionExpired={handleSessionExpired}
+            />
 
             {/* Shared electronic ticket viewer & resend control (#233 / #254) */}
             <ElectronicTicketsPanel
