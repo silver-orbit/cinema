@@ -149,6 +149,7 @@ Xem các default trong [`.env.example`](../../apps/notification/.env.example). V
 | --- | --- |
 | `API_SERVICE_PUBLIC_KEY` | Public key cùng cặp với `SERVICE_PRIVATE_KEY` của `api` |
 | `DATABASE_URL` | Supabase Session pooler URL của role `ai`, theo đúng môi trường |
+| `CORE_URL` | URL `/api/v1` của `api` cùng môi trường, để tra phim, rạp, suất chiếu và giá |
 | `OPENAI_API_KEY`, `OPENAI_PROJECT_ID` | Key và project OpenAI. Đặt hạn mức chi tiêu cho project |
 | `TRUST_PROXY` | `1` |
 

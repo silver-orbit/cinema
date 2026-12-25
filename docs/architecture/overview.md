@@ -25,6 +25,7 @@ Các dịch vụ dùng REST API với dữ liệu dạng JSON.
 | `payment → api` | `POST /api/v1/internal/payment-events` với API key và HMAC-SHA256 |
 | `api → notification` qua `POST /api/v1/internal/emails` | Bearer Ed25519 với `aud=notification` và `scope=emails:send` |
 | `api → ai` qua `POST /api/v1/internal/chat` | Bearer Ed25519 với `aud=ai` và `scope=chat:create`. Dịch vụ đã nhận, API chưa gọi |
+| `ai → api` qua `GET /api/v1/catalog/*` | Không cần, đây là API công khai |
 
 Mỗi backend quản lý các bảng Postgres riêng. Dịch vụ khác cần dữ liệu thì gọi API. Mỗi service có một schema cùng tên (`api`, `payment`, `notification`, `ai`) và một user Postgres chỉ có quyền trên schema của mình. Xem [Docker](../infra/docker.md#database) và [bản đồ nghiệp vụ](../feature/README.md).
 
