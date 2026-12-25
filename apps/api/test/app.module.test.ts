@@ -24,6 +24,8 @@ it('composes HTTP and jobs without acquiring a connection or calling integration
       lookupSessions: { ttlSeconds: 600, create: external, find: external, end: external },
       payments: { createLink: external, transferNotes: external },
       http: { allowedOrigins: [] },
+      chats: { open: vi.fn(), isReady: vi.fn() },
+      chatQuota: { take: vi.fn(), giveBack: vi.fn() },
       tmdb: new TmdbClient(config.tmdb),
     });
     const spec = buildOpenApiDocument(routeGroups);

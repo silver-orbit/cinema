@@ -110,6 +110,8 @@ Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../conv
 | `JOBS_ENABLED` | Bật scheduler API, mặc định true. Khi chạy worker riêng, tắt trên API |
 | `ORDER_EXPIRATION_INTERVAL_MS`, `ORDER_EXPIRATION_BATCH_SIZE` | Chu kỳ mặc định 15000 ms và tối đa 50 suất mỗi lượt. Xem [dọn đơn](../feature/orders.md#dọn-đơn-hết-hạn) |
 | `SERVICE_PRIVATE_KEY` | Ed25519 private key. Dùng public key cùng cặp cho các dịch vụ khác |
+| `AI_URL` | URL `/api/v1` của `ai` cùng môi trường. Thiếu thì chat trả 503, phần còn lại vẫn chạy |
+| `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_TOTAL` | Số câu hỏi mỗi 24 giờ của một tài khoản và của cả hệ thống, mặc định 100 và 1000 |
 | `TRUST_PROXY` | `1` |
 | `CORS_ORIGINS` | Staging: `https://staging.<domain>`. Production: `https://<domain>` |
 | `GOOGLE_CLIENT_ID` | OAuth Client ID cho domain của môi trường. `POST /auth/google` trả 503 nếu thiếu |

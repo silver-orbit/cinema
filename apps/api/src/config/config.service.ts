@@ -1,3 +1,4 @@
+import { type AiConfig, createAiConfig } from './ai.config';
 import { type AppConfig, createAppConfig } from './app.config';
 import { type AuthConfig, createAuthConfig } from './auth.config';
 import type { Env } from './env';
@@ -7,6 +8,7 @@ import { createTmdbConfig, type TmdbConfig } from './tmdb.config';
 
 export class ConfigService {
   readonly callback;
+  readonly ai: AiConfig;
   readonly app: AppConfig;
   readonly auth: AuthConfig;
   readonly notification: NotificationConfig;
@@ -18,6 +20,7 @@ export class ConfigService {
       env.PAYMENT_CALLBACK_KEY && env.PAYMENT_CALLBACK_SECRET
         ? { apiKey: env.PAYMENT_CALLBACK_KEY, secret: env.PAYMENT_CALLBACK_SECRET }
         : undefined;
+    this.ai = createAiConfig(env);
     this.app = createAppConfig(env);
     this.auth = createAuthConfig(env);
     this.notification = createNotificationConfig(env);

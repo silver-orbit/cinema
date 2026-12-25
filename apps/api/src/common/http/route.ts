@@ -48,6 +48,8 @@ type RouteSpec = {
   /** Headers of the success response, for the spec only: the handler sets them. */
   responseHeaders?: z.ZodObject;
   status?: SuccessStatus;
+  /** The handler writes a `text/event-stream` response itself. */
+  stream?: boolean;
   errors?: RouteErrorStatus[];
 };
 

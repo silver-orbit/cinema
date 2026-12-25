@@ -28,3 +28,8 @@ function questionsAreShort(turns: ChatTurn[]): boolean {
     ({ role, text }) => role !== 'user' || text.length <= CHAT_MAX_QUESTION_LENGTH,
   );
 }
+
+export const chatStatusSchema = z.object({
+  ready: z.boolean().describe('false while the assistant is waking up or down.'),
+});
+export type ChatStatus = z.infer<typeof chatStatusSchema>;
