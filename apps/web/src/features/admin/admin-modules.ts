@@ -11,6 +11,7 @@ import {
   movieVersionsRoute,
 } from '@/features/movies/movies.module';
 import { orderDetailRoute, ordersModule } from '@/features/orders-admin/orders.module';
+import { paymentDetailRoute, paymentsModule } from '@/features/payments-admin/payments.module';
 import {
   priceListDetailRoute,
   priceListNewRoute,
@@ -38,6 +39,7 @@ export const adminModules: AdminModule[] = [
   pricingModule,
   ordersModule,
   reportsModule,
+  paymentsModule,
 ];
 
 /** Hidden admin pages (no sidebar/overview entry); their permission guards the URL only. */
@@ -54,6 +56,7 @@ export const adminRoutes: AdminRoute[] = [
   priceListNewRoute,
   priceListDetailRoute,
   orderDetailRoute,
+  paymentDetailRoute,
 ];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */

@@ -184,6 +184,14 @@ function resolveDetails(cinemas?: readonly FixtureCinema[]): AdminOrderDetail[] 
 /** First fixture order — stable id for detail-page tests. */
 export const KNOWN_ORDER_ID = DEFAULT_DETAILS[0].orderId;
 
+/** Deterministic picks for cross-feature fixtures/tests. */
+export function fixtureOrder(index: number): AdminOrderDetail {
+  return DEFAULT_DETAILS[index]!;
+}
+export function fixtureOrderByStatus(status: AdminOrderStatus, skip = 0): AdminOrderDetail {
+  return DEFAULT_DETAILS.filter((o) => o.status === status)[skip] ?? DEFAULT_DETAILS[0]!;
+}
+
 export type AdminOrdersFixtureOptions = {
   cinemas?: readonly FixtureCinema[];
 };
