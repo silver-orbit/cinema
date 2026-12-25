@@ -21,8 +21,9 @@ function setup(open: () => Promise<Readable>) {
   const service = new ChatService({ open, isReady: async () => true }, quota);
   const customer = new AbortController();
   const ask = () =>
-    service.ask('user-1', {
-      body: { messages: [{ role: 'user', text: 'hi' }] },
+    service.ask({
+      userId: 'user-1',
+      body: { conversationId: 'chat-1', text: 'hi' },
       signal: customer.signal,
       requestId: 'req-1',
     });

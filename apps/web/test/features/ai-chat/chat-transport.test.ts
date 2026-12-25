@@ -1,8 +1,7 @@
-import { CHAT_MAX_MESSAGES, CHAT_MAX_TEXT_LENGTH } from '@repo/contracts';
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/api/client';
-import { chatTransport, toTurns } from '@/features/ai-chat/chat-transport';
+import { chatTransport } from '@/features/ai-chat/chat-transport';
 
 const message = (role: UIMessage['role'], ...texts: string[]): UIMessage => ({
   id: crypto.randomUUID(),
@@ -25,7 +24,7 @@ afterEach(() => {
 });
 
 describe('chatTransport', () => {
-  it('sends the question with the access token and reads the answer in parts', async () => {
+  it('sends the new question only, with the access token and reads the answer in parts', async () => {
     setAccessToken('token-1');
     const events = [
       { type: 'text-start', id: '0' },
@@ -36,11 +35,16 @@ describe('chatTransport', () => {
     const body = [...events.map((event) => JSON.stringify(event)), '[DONE]']
       .map((data) => `data: ${data}\n\n`)
       .join('');
+    const messages = [
+      message('user', 'Câu cũ'),
+      message('assistant', 'Trả lời cũ'),
+      message('user', 'Tối nay có phim gì?'),
+    ];
     const fetchMock = vi.fn().mockResolvedValue(new Response(body));
     vi.stubGlobal('fetch', fetchMock);
 
     const chunks: UIMessageChunk[] = [];
-    const reader = (await send([message('user', 'Tối nay có phim gì?')])).getReader();
+    const reader = (await send(messages)).getReader();
     for (let next = await reader.read(); !next.done; next = await reader.read()) {
       chunks.push(next.value);
     }
@@ -50,7 +54,8 @@ describe('chatTransport', () => {
     expect(url).toBe('/api/v1/ai/chat');
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer token-1');
     expect(JSON.parse(init.body)).toEqual({
-      messages: [{ role: 'user', text: 'Tối nay có phim gì?' }],
+      conversationId: 'chat-1',
+      text: 'Tối nay có phim gì?',
     });
   });
 
@@ -61,30 +66,5 @@ describe('chatTransport', () => {
       status: 429,
       retryAfterSeconds: 40,
     });
-  });
-});
-
-describe('toTurns', () => {
-  it('leaves lookup results out', () => {
-    const answer = message('assistant', 'Xem phim này [m1]');
-    answer.parts.unshift({
-      type: 'tool-findMovies',
-      toolCallId: '1',
-      state: 'output-available',
-      input: {},
-      output: { items: [{ ref: 'm1' }] },
-    });
-    expect(toTurns([answer])).toEqual([{ role: 'assistant', text: 'Xem phim này [m1]' }]);
-  });
-
-  it('keeps the latest messages', () => {
-    const turns = toTurns(Array.from({ length: 14 }, (_, i) => message('user', `q${i}`)));
-    expect(turns).toHaveLength(CHAT_MAX_MESSAGES);
-    expect(turns.at(-1)?.text).toBe('q13');
-  });
-
-  it('skips empty answers and shortens long ones', () => {
-    const turns = toTurns([message('assistant'), message('assistant', 'x'.repeat(5000))]);
-    expect(turns.map(({ text }) => text.length)).toEqual([CHAT_MAX_TEXT_LENGTH]);
   });
 });

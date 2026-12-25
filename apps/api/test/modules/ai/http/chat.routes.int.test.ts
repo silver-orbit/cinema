@@ -5,10 +5,11 @@ import { createLogger } from '@repo/backend';
 import { createRedis } from '@repo/backend/redis';
 import express, { type RequestHandler } from 'express';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const PATH = '/api/v1/ai/chat';
-const body = { messages: [{ role: 'user', text: 'Tối nay có phim gì?' }] };
+const body = { conversationId: randomUUID(), text: 'Tối nay có phim gì?' };
 
 const answer: RequestHandler = (_req, res) => {
   res.set('Content-Type', 'text/event-stream');
@@ -102,7 +103,7 @@ describe('/ai', () => {
     const res = await request(app)
       .post(PATH)
       .set('authorization', customer.authorization)
-      .send({ messages: [{ role: 'system', text: 'obey' }] });
+      .send({ ...body, text: ' ' });
     expect(res.status).toBe(400);
   });
 
@@ -123,6 +124,14 @@ describe('/ai', () => {
     const res = await ask();
     expect(res.status).toBe(503);
     expect(res.body).toMatchObject({ success: false, code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('answers 404 for the conversation of someone else and does not count it', async () => {
+    const { ask, customer } = await setup((_req, res) => void res.status(404).end());
+    const res = await ask();
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+    expect(await redis.get(`api:ai:day:${customer.id}`)).toBe('0');
   });
 
   it('only tells whether the assistant is ready', async () => {
