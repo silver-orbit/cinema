@@ -146,6 +146,12 @@ const MESSAGES: Record<string, string> = {
     'This order was updated elsewhere. Reloading your latest bill.',
   [ErrorCode.ORDERINVALID_STATUS]:
     'This order can no longer be changed or paid in its current status. Reloading your bill.',
+  [ErrorCode.ORDERTICKETS_NOT_ISSUED]: 'Tickets have not been issued for this order yet.',
+  [ErrorCode.ORDERCONCESSIONS_COLLECTED]:
+    'Concessions for this order have already been handed over.',
+  [ErrorCode.ORDERNO_CONCESSIONS]: 'This order does not include any concessions.',
+  [ErrorCode.ORDEROUTSIDE_COLLECTION_WINDOW]:
+    'Concessions can only be handed over within 24 hours before the screening until it ends.',
   [ErrorCode.ORDERPRICE_CHANGED]:
     'Prices changed since this bill was created. We reloaded your updated bill. Please review the new total before paying.',
   [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
