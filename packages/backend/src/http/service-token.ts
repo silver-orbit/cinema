@@ -12,6 +12,7 @@ export const SERVICE_SCOPES = [
   'payments:cancel',
   'reconciliations:close',
   'chat:create',
+  'conversations:manage',
 ] as const;
 export type ServiceScope = (typeof SERVICE_SCOPES)[number];
 

@@ -4,6 +4,7 @@ import { createModel } from '@/agent';
 import { createApp } from '@/app';
 import { createAppModule } from '@/app.module';
 import { CatalogClient } from '@/clients/catalog.client';
+import { ConversationsRepository } from '@/model';
 import { DB_SCHEMA, loadEnv, SERVICE_NAME } from '@/config';
 
 const env = loadEnv();
@@ -13,6 +14,7 @@ const endpoints = createAppModule({
   model: createModel(env),
   catalog: new CatalogClient(env.CORE_URL),
   clock: () => new Date(),
+  conversations: new ConversationsRepository(db),
 });
 
 await runServer({
