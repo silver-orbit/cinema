@@ -65,7 +65,7 @@ export class EmailChangeService {
 
     // Do not check whether `newEmail` belongs to another account here, to avoid leaking accounts.
     const code = await this.otp.issueCode({
-      userId: user.id,
+      subject: user.id,
       purpose: 'email_change',
       target: newEmail,
     });
@@ -85,7 +85,7 @@ export class EmailChangeService {
 
     // Verify OTP outside the Postgres transaction.
     const newEmail = await this.otp.verifyCode({
-      userId,
+      subject: userId,
       purpose: 'email_change',
       code,
     });

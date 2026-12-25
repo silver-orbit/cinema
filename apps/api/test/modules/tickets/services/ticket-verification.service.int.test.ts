@@ -3,21 +3,31 @@ import { describe, expect, it } from 'vitest';
 import { TicketHoldersReader } from '@/modules/orders/model/ticket-holders.reader';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createTicketsModule } from '@/modules/tickets';
+import { TicketsRepository } from '@/modules/tickets/model/tickets.repository';
 import { formatTicketCode } from '@/modules/tickets/services/ticket-code';
+import { TicketVerificationService } from '@/modules/tickets/services/ticket-verification.service';
+import type { VerifierScope } from '@/modules/tickets/services/tickets.policy';
+import { StaffNamesReader } from '@/modules/users/model/staff-names.reader';
 import { useTestDb } from '@test/support/database';
 import { seedPaidOrder } from '@test/support/factories/orders';
 
 const { db } = useTestDb();
-const { issuance, verification } = createTicketsModule({
-  holders: new TicketHoldersReader(),
-  screenings: createShowtimesModule(db).screenings,
-});
+const holders = new TicketHoldersReader();
+const { issuance } = createTicketsModule(db, holders);
+// The fixture's screening starts in 2099; the door is open at this time.
+const verification = new TicketVerificationService(
+  db,
+  new TicketsRepository(),
+  holders,
+  createShowtimesModule(db).screenings,
+  new StaffNamesReader(),
+  () => new Date('2099-01-01T11:30:00Z'),
+);
 
 const issue = (orderId: string, seatIds: string[]) =>
   db.transaction((trx) => issuance.issueForOrder(trx, orderId, seatIds));
 const rows = (orderId: string) => db('tickets').where({ order_id: orderId }).orderBy('seat_id');
-const verify = (raw: string, scope: Parameters<typeof verification.verify>[2]) =>
-  db.transaction((trx) => verification.verify(trx, raw, scope));
+const verify = (raw: string, scope: VerifierScope) => verification.verify(raw, scope);
 
 describe('verify', () => {
   async function issued() {

@@ -237,14 +237,11 @@ describe('UsersPage', () => {
 
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'linh' } });
 
-    await waitFor(
-      () => {
-        expect(router.state.location.search).toContain('q=linh');
-        expect(router.state.location.search).toContain('role=staff');
-        expect(router.state.location.search).not.toContain('page=2');
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('q=linh');
+      expect(router.state.location.search).toContain('role=staff');
+      expect(router.state.location.search).not.toContain('page=2');
+    });
   });
 
   it('writes sort to the URL when clicking a sortable column header', async () => {

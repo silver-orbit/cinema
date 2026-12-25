@@ -2,6 +2,7 @@ import { GUEST_SESSION_COOKIE } from '@/modules/orders/http/order-session';
 import type { NewOrder } from '@/modules/orders/model/orders.model';
 import { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { priceBill } from '@/modules/orders/services/bill.policy';
+import { CANCELLATION_TIERS } from '@/modules/orders/services/cancellation.policy';
 import {
   guestOwner,
   newBookingCode,
@@ -61,6 +62,8 @@ export async function createOrderFixture(db: Db) {
   const order: NewOrder = {
     ...guestOwner(token),
     showtimeId,
+    cinemaId: catalog.cinemaId,
+    cancellationTiers: CANCELLATION_TIERS,
     bookingCode: newBookingCode(),
     idempotencyKey: randomUUID(),
     requestHash: orderRequestHash(input),
@@ -163,4 +166,14 @@ export async function seedPaidOrder(db: Db, extraSeats = 0) {
     .where({ id: fixture.order.showtimeId })
     .first<{ cinema_id: string }>('cinema_id');
   return { ...fixture, orderId, seatIds, cinemaId, showtimeId: fixture.order.showtimeId };
+}
+
+/** Moves the screening so it starts this many minutes from now and runs 90 minutes. */
+export async function moveScreening(db: Db, showtimeId: string, minutes: number) {
+  await db.raw(
+    `UPDATE showtimes SET start_at = t.s, end_at = t.s + interval '90 minutes',
+       blocked_until = t.s + interval '105 minutes', sales_close_at = t.s
+     FROM (SELECT date_trunc('minute', now()) + make_interval(mins => ?) AS s) t WHERE id = ?`,
+    [minutes, showtimeId],
+  );
 }

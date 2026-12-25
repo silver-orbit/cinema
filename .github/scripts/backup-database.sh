@@ -26,7 +26,7 @@ trap 'rm -f "$dump"' EXIT
 # Suppress tool diagnostics because they may include parts of the connection URLs.
 if ! docker run --rm --log-driver none --env DATABASE_URL postgres:17 sh -c '
   exec pg_dump --dbname="$DATABASE_URL" --no-password -Fc --strict-names \
-    --schema=api --schema=payment --schema=notification --no-owner --no-privileges
+    --schema=api --schema=payment --schema=notification --schema=ai --no-owner --no-privileges
 ' > "$dump" 2>/dev/null; then
   fail "Database dump failed for $BACKUP_TARGET. Check the Session pooler URL, admin access, and schema names."
 fi

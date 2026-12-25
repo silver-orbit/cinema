@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => ({
           include: mode === 'integration' ? [] : ['test/**/*.test.tsx'],
           environment: 'jsdom',
           setupFiles: ['./test/setup.ts'],
+          // Longer than asyncUtilTimeout, so a missing element is named instead of a bare timeout.
+          testTimeout: 15_000,
         },
       },
     ],

@@ -19,10 +19,20 @@ it('composes HTTP and jobs without acquiring a connection or calling integration
     const { routeGroups } = composeApi({
       db,
       accessTokens: new AccessTokenService(config.auth.jwt),
-      otp: { issueCode: external, verifyCode: external, ttlMinutes: 10 },
+      otp: { issueCode: external, verifyCode: external, holdCooldown: external, ttlMinutes: 10 },
       mailer: { send: external },
-      payments: { createLink: external },
+      lookupSessions: { ttlSeconds: 600, create: external, find: external, end: external },
+      payments: { createLink: external, transferNotes: external },
       http: { allowedOrigins: [] },
+      chats: {
+        open: vi.fn(),
+        isReady: vi.fn(),
+        list: vi.fn(),
+        get: vi.fn(),
+        rename: vi.fn(),
+        delete: vi.fn(),
+      },
+      chatQuota: { take: vi.fn(), giveBack: vi.fn() },
       tmdb: new TmdbClient(config.tmdb),
     });
     const spec = buildOpenApiDocument(routeGroups);

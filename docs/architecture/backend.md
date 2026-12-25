@@ -79,6 +79,8 @@ Các middleware của route chạy theo khai báo. Lỗi đi qua error handler c
 
 Mỗi module có một factory chính với hai bước. Bước đầu trả về `XModuleFactory`, khai báo các port có thể dùng trước khi nối module và hàm `wire`. Factory tạo repository, reader độc lập và các hàm dựng reader cần thêm dependency. Bước sau gọi `wire(deps: XModuleDeps): XModule` để tạo service, controller và route. App chỉ dùng những gì module công bố. Repository chỉ đọc và ghi bảng của module sở hữu.
 
+**Ngoại lệ:** module `reports` được đọc thẳng bảng của module khác, chỉ SELECT. Báo cáo ghép nhiều bảng trong một truy vấn, gọi vòng qua port sẽ phải tải dữ liệu lên rồi cộng tay. Các module còn lại vẫn dùng port.
+
 Ví dụ Auth cần tài khoản từ Users, còn Users cần thao tác với phiên và mật khẩu từ Auth. Tạo `users.accounts` trước khi nối Auth, rồi mới truyền `authModule.sessions` và `authModule.passwords` vào Users. Không có service nào cần chờ gán thêm dependency sau khi tạo.
 
 ```mermaid

@@ -10,7 +10,7 @@ import type { NodeEnv } from './node-env';
 export const API_PREFIX = '/api/v1';
 
 export type InternalRoute = {
-  method: 'get' | 'post';
+  method: 'get' | 'post' | 'patch' | 'delete';
   path: string;
   operationId: string;
   summary: string;
@@ -19,6 +19,8 @@ export type InternalRoute = {
   query?: z.ZodObject;
   body?: z.ZodType;
   response: z.ZodType;
+  /** Default `application/json`. */
+  contentType?: string;
   status: 200 | 202;
   errors: readonly number[];
   developmentOnly?: boolean;

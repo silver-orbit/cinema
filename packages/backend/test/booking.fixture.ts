@@ -72,6 +72,14 @@ export const booking: BookingDetail = {
   paidAt: event.occurredAt,
   ticketsIssuedAt: issuedAt,
   availableActions: ['view_tickets', 'resend_tickets'],
+  cancellation: {
+    allowed: false,
+    reason: 'deadline_passed',
+    deadline: new Date(Date.parse(screening.startAt) - 24 * 3_600_000).toISOString(),
+    refundPercent: null,
+    refundAmount: null,
+  },
+  refunds: [],
   items: seats.map((seat) => ({ ...seat, kind: 'seat', quantity: 1, lineAmount: seat.unitAmount })),
   tickets,
 };
@@ -110,6 +118,7 @@ export const standardBooking: BookingDetail = {
   paidAt: null,
   ticketsIssuedAt: null,
   availableActions: [],
+  cancellation: { ...booking.cancellation, reason: 'not_paid' },
   tickets: [],
   items: [
     ...booking.items,

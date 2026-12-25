@@ -52,15 +52,15 @@ export class RelayService {
       return;
     }
 
-    if (completion.status === 'relayed' && completion.outcome === 'review') {
+    if (completion.status !== 'relayed') return;
+    const { eventId, paymentId, orderId } = claim.event;
+    if (completion.outcome === 'review')
       this.logger?.warn(
-        {
-          eventId: claim.event.eventId,
-          paymentId: claim.event.paymentId,
-          orderId: claim.event.orderId,
-        },
+        { eventId, paymentId, orderId },
         'Core requested manual review for payment callback',
       );
-    }
+    // No reconciliation case is opened for these, so leave a trace here.
+    if (completion.outcome === 'refund_pending')
+      this.logger?.info({ eventId, paymentId, orderId }, 'Core will return this payment in full');
   }
 }

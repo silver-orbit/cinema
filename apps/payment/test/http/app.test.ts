@@ -1,8 +1,18 @@
+import { PAYMENT_ERROR_CODE } from '@repo/backend';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { MODULE_ERROR_HTTP_STATUS } from '@/payments.errors';
 import { createTestApp } from '../helpers';
 
 const app = createTestApp();
+
+it('gives every payment error code a status', () => {
+  expect(Object.keys(MODULE_ERROR_HTTP_STATUS).sort()).toEqual(
+    Object.values(PAYMENT_ERROR_CODE).sort(),
+  );
+  expect(MODULE_ERROR_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]).toBe(404);
+  expect(MODULE_ERROR_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]).toBe(409);
+});
 
 describe('app', () => {
   it('GET /health returns ok', async () => {

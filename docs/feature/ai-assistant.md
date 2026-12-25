@@ -1,0 +1,233 @@
+# Trợ lý AI
+
+[Dịch vụ ai](../../apps/ai/) · [Module ai của api](../../apps/api/src/modules/ai/) · [Contract](../../packages/contracts/src/chat.ts) · [Migration](../../apps/ai/src/db/migrations/20261225000000_create_conversations.ts)
+
+Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. Trợ lý tra dữ liệu thật rồi trả lời, kèm thẻ để bấm sang trang chọn ghế.
+
+| Phần | Trạng thái |
+| --- | --- |
+| Dịch vụ `ai`, trả lời dần, bảng `conversations` và `messages` | Đã có (#266) |
+| Tra phim, rạp, suất chiếu, giá và chọn thẻ | Đã có (#298) |
+| API cho web, đăng nhập, giới hạn lượt | Đã có (#299) |
+| Lưu cuộc chat, API xem lại, đổi tên, xóa | Đã có (#304) |
+| Khung chat | Chưa có, #300 |
+| Lịch sử trong khung chat | Chưa có, #305 |
+
+Các sơ đồ mô tả luồng đầy đủ. PR nào làm xong phần nào thì cập nhật bảng trên và phần tương ứng trong file này.
+
+## Nghiệp vụ
+
+### Khi khách gửi một tin nhắn
+
+```mermaid
+flowchart TD
+  A["Khách mở khung chat"] --> B{"Đã đăng nhập?"}
+  B -->|Chưa| C["Mời đăng nhập, xong quay lại trang cũ"]
+  B -->|Rồi| D["Gửi câu hỏi"]
+  D --> E{"Còn lượt hỏi?"}
+  E -->|Hết| F["Báo thử lại sau"]
+  E -->|Còn| G["Lưu câu hỏi, đọc các tin gần nhất"]
+  G --> H{"Thuộc phạm vi rạp phim?"}
+  H -->|Không| I["Từ chối bằng một câu"]
+  H -->|Có| J{"Cần tra dữ liệu?"}
+  J -->|Có| K["Tra phim, rạp, suất hoặc giá"]
+  K --> M{"Đủ để trả lời?"}
+  M -->|"Chưa, còn bước"| K
+  M -->|"Rồi, hoặc hết bước"| L["Trả lời, kèm thẻ"]
+  J -->|Không| L
+  I --> N["Lưu câu trả lời"]
+  L --> N
+  N --> O{"Khách làm gì tiếp?"}
+  O -->|Hỏi tiếp| D
+  O -->|Bấm thẻ suất| P["Sang trang chọn ghế"]
+```
+
+**Ví dụ.** Khách hỏi "Sáng mai ở Sài Gòn có suất nào?". Trợ lý tìm suất trước 12:00 ngày mai ở rạp Sài Gòn, trả lời một câu và hiện hai thẻ suất. Khách hỏi tiếp "Vé suất đầu bao nhiêu?", trợ lý hiểu suất vừa nói tới và hiện thẻ giá. Khách bấm thẻ suất và sang trang chọn ghế.
+
+| Trợ lý làm được | Trợ lý không làm |
+| --- | --- |
+| Tìm phim theo tên, thể loại, đang chiếu hoặc sắp chiếu | Đặt vé, hủy vé, giữ ghế |
+| Tìm rạp theo thành phố, phường hoặc tên rạp | Xem đơn hay thông tin tài khoản |
+| Tìm suất theo ngày, giờ, phim, rạp, định dạng | Báo ghế còn trống |
+| Báo giá vé theo loại ghế | Giảm giá, tặng mã |
+| Hướng dẫn cách đặt và [chính sách hủy](cancellation-refund.md) | Trả lời chuyện ngoài rạp phim |
+
+Quy tắc:
+
+- Phim, rạp, suất và giá phải lấy từ kết quả tra cứu của chính câu hỏi đó. Không tìm thấy thì nói rõ và gợi ý lựa chọn thật gần nhất.
+- Trả lời theo ngôn ngữ của tin nhắn cuối, từ một đến ba câu: nêu tối đa ba phim nổi bật, rồi gợi ý bước tiếp theo.
+- "Tối nay" tính từ 18:00. "Cuối tuần" là thứ Bảy và Chủ nhật. Mọi giờ là giờ Việt Nam.
+- Tên phim, tên rạp gõ không dấu hoặc sai nhẹ vẫn tìm được. Hỏi "Dune" thì ra cả các phần sau.
+- Khách bấm dừng hoặc đóng trang thì trợ lý ngừng ngay.
+
+### Lịch sử chat
+
+Khách bấm History ngay trong khung chat, chọn một cuộc chat cũ rồi hỏi tiếp trên đó. Đổi tên và xóa được cuộc chat, không sửa được tin nhắn đã gửi. 
+
+Ví dụ: hôm qua khách hỏi "Sáng mai ở Sài Gòn có suất nào?", hôm nay mở lại và hỏi "vé suất đầu bao nhiêu?". Trợ lý đọc các tin đã lưu nên biết suất đầu là suất nào, rồi tra lại giá.
+
+- Cuộc chat được lưu từ câu hỏi đầu tiên, tên là câu hỏi đó, cắt còn 60 ký tự.
+- Mở chat cũ thì thẻ hiện dữ liệu lúc trợ lý trả lời. Bấm vào thẻ, trang chọn ghế hiện giá mới nhất.
+- Trợ lý chỉ đọc 10 tin gần nhất. Khách vẫn xem lại được 100 tin gần nhất.
+- Xóa cuộc chat là xóa hẳn cả tin nhắn.
+- Khách chỉ thấy cuộc chat của mình. Mã của người khác trả 404, giống mã không có thật.
+
+Giao diện làm ở #305.
+
+## Một câu hỏi đi qua đâu
+
+```mermaid
+sequenceDiagram
+  participant W as web
+  participant A as api
+  participant I as ai
+  participant D as Postgres (schema ai)
+  participant O as OpenAI
+  W->>A: POST /ai/chat
+  A->>A: Kiểm phiên, đếm lượt
+  A->>I: POST /internal/chat kèm userId
+  I->>D: Lưu câu hỏi, đọc 10 tin gần nhất
+  I->>O: Nội quy, cuộc chat và danh sách hàm
+  O-->>I: Yêu cầu chạy một hàm
+  I->>A: GET /catalog/...
+  A-->>I: Dữ liệu thật
+  I->>O: Kết quả hàm
+  O-->>I: Câu trả lời, từng đoạn chữ
+  I-->>A: SSE
+  A-->>W: SSE
+  I->>D: Lưu câu trả lời
+```
+
+Model chỉ **yêu cầu** chạy hàm. Code của `ai` mới là bên chạy, nên model không tự gọi được API nào ngoài bốn hàm dưới đây.
+
+| Hàm | Tra gì | API công khai được gọi |
+| --- | --- | --- |
+| `findMovies` | Phim, tối đa 12 | `GET /catalog/movies` |
+| `findCinemas` | Rạp | `GET /catalog/cinemas` |
+| `findShowtimes` | Suất trong một ngày, tối đa 20 | `GET /catalog/showtimes` |
+| `getPrices` | Giá của tối đa 6 suất | `GET /catalog/showtimes/{id}/prices` |
+
+**Thẻ.** Mỗi kết quả có một mã ngắn: `m1` phim, `c1` rạp, `s1` suất, `p1` giá. Model viết `[s1]` ở chỗ muốn hiện thẻ, web thay bằng thẻ dựng từ kết quả của hàm. Vì vậy giờ và giá trên thẻ luôn là dữ liệu thật. Mã không có trong kết quả thì web bỏ qua. Mã chỉ dùng trong một câu trả lời.
+
+## Dữ liệu
+
+```mermaid
+erDiagram
+  conversations ||--o{ messages : conversation_id
+  conversations {
+    uuid id PK
+    uuid user_id "ID ở Core, không có FK"
+    text title
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  messages {
+    uuid id PK
+    uuid conversation_id FK
+    text role "user, assistant"
+    jsonb parts "chữ, hàm đã gọi, thẻ"
+    text status "completed, stopped, failed"
+    text model "nullable"
+    integer input_tokens "nullable"
+    integer output_tokens "nullable"
+    timestamptz created_at
+  }
+```
+
+- Hai bảng nằm trong schema `ai`, chỉ dịch vụ `ai` đọc và ghi. `user_id` không có khóa ngoại vì mỗi dịch vụ chỉ truy vấn schema của mình.
+- Câu hỏi được lưu trước khi gọi model. Không lưu được thì trả lỗi và không tính lượt.
+- Trạng thái câu trả lời: `completed` khi xong, `stopped` khi khách dừng hoặc đóng trang, `failed` khi model lỗi hoặc hết giờ. Cả ba đều giữ phần chữ đã có.
+- `parts` theo đúng dạng tin nhắn của AI SDK, gồm cả dữ liệu thẻ, nên web nạp thẳng vào khung chat.
+- Xóa `conversations` thì `messages` tự xóa theo.
+- Index `(user_id, updated_at)` cho danh sách, `(conversation_id, created_at)` cho nội dung.
+
+## API
+
+Đường dẫn bỏ tiền tố `/api/v1`.
+
+### `POST /internal/chat` của dịch vụ `ai`
+
+Đã có. Chỉ `api` gọi, bằng token Ed25519 với `aud=ai` và `scope=chat:create`. Xem [OpenAPI của ai](../../apps/ai/openapi.json).
+
+```json
+{ "userId": "…", "conversationId": "…", "text": "Sáng mai ở Sài Gòn có suất nào?" }
+```
+
+Câu hỏi tối đa 500 ký tự. `conversationId` là UUID do web tạo: mã mới thì mở cuộc chat mới, mã cũ thì hỏi tiếp. `userId` do `api` điền sau khi kiểm phiên.
+
+**200** trả `text/event-stream` theo định dạng tin nhắn của AI SDK (rút gọn):
+
+```text
+data: {"type":"tool-input-available","toolName":"findShowtimes","input":{"date":"2026-12-26","place":"Sài Gòn","timeTo":"12:00"}}
+data: {"type":"tool-output-available","output":{"items":[{"ref":"s1","startAt":"2026-12-26T02:00:00.000Z"}]}}
+data: {"type":"text-delta","delta":"Sáng mai có hai suất "}
+data: {"type":"text-delta","delta":"hợp với bạn. [s1] [s2]"}
+data: {"type":"finish"}
+data: [DONE]
+```
+
+| Lỗi | Khi nào |
+| --- | --- |
+| 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
+| 401 | Thiếu token, sai khóa, sai `aud` hoặc `scope` |
+| 404 | Cuộc chat của người khác |
+| Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã bắt đầu trả lời |
+
+### API cho web
+
+Mọi route đều cần đăng nhập. Xem [OpenAPI của api](../../apps/api/openapi.json).
+
+**`POST /ai/chat`** nhận `conversationId` và `text`, trả đúng dạng của `POST /internal/chat` ở trên. `api` kiểm phiên, trừ lượt rồi chuyển từng đoạn về web, không nén và không gom.
+
+| Lỗi | Khi nào |
+| --- | --- |
+| 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
+| 401 | Chưa đăng nhập, phiên đã đăng xuất hoặc tài khoản bị khóa |
+| 404 | Cuộc chat của người khác, không tính lượt |
+| 429 | Vượt [giới hạn số câu hỏi](#giới-hạn-số-câu-hỏi). `Retry-After` là số giây phải chờ |
+| 503 | `ai` không phản hồi, hoặc Redis lỗi nên không đếm được lượt |
+| Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã mở stream |
+
+**`GET /ai/status`** trả `{ "ready": true }` khi `ai` sẵn sàng. Trên Render, `ai` ngủ sau 15 phút không có request và mất từ 20 giây tới một phút để thức dậy. Web gọi route này khi mở khung chat, và hỏi lại mỗi 3 giây tới khi sẵn sàng.
+
+**Cuộc chat đã lưu.** `api` kiểm phiên rồi gọi `/internal/conversations` của `ai` với `scope=conversations:manage`.
+
+| Route | Việc |
+| --- | --- |
+| `GET /ai/conversations?page=1&limit=20` | Danh sách, cuộc chat vừa hỏi đứng đầu |
+| `GET /ai/conversations/:id` | Tên và 100 tin gần nhất, cũ trước mới sau |
+| `PATCH /ai/conversations/:id` | Đổi tên, từ 1 đến 100 ký tự |
+| `DELETE /ai/conversations/:id` | Xóa cuộc chat và tin nhắn, trả 204 |
+
+## Giới hạn mỗi câu
+
+| Phạm vi | Giới hạn |
+| --- | --- |
+| Số bước | 5, bước cuối bắt buộc trả lời |
+| Độ dài | 600 token mỗi bước |
+| Thời gian | 10 giây chờ model phản hồi, 30 giây cho cả câu. Hết giờ thì khách nhận sự kiện `error` |
+| Thử lại | 1 lần khi OpenAI báo lỗi tạm thời |
+
+## Giới hạn số câu hỏi
+
+`api` đếm bằng Redis, theo thứ tự trong bảng. Hết mức nào thì trả 429 ở mức đó.
+
+| Mức | Tối đa | Biến môi trường của `api` |
+| --- | --- | --- |
+| Một tài khoản trong một phút | 5 câu | |
+| Một tài khoản trong 24 giờ | 100 câu | `AI_DAILY_LIMIT_PER_USER` |
+| Cả hệ thống trong 24 giờ | 1.000 câu | `AI_DAILY_LIMIT_TOTAL` |
+
+- Mỗi mức tính từ câu đầu tiên, không theo ngày lịch.
+- Trừ lượt trước khi gọi model, nên gửi nhiều câu cùng lúc cũng không vượt được.
+- Kết thúc mà chưa có chữ nào thì trả lại lượt của hai mức 24 giờ. Mức một phút luôn tính, để không ai gửi dồn dập lúc dịch vụ đang lỗi.
+- Khách bấm dừng hoặc đóng trang thì vẫn tính, vì model đã chạy.
+- Redis lỗi thì từ chối câu hỏi, vì mỗi câu đều tốn tiền.
+
+## Bảo mật
+
+- Key OpenAI chỉ nằm ở `ai`. Web không gọi thẳng `ai`.
+- Trợ lý chỉ có hàm đọc dữ liệu công khai, nên có bị dụ cũng không xem được đơn hay hủy được vé.
+- Dữ liệu trả về từ hàm chỉ là dữ liệu. Nội quy cấm model làm theo lệnh nằm trong đó.
+- Log mỗi câu có số bước, tên hàm đã gọi, hàm bị lỗi, token và thời gian. Không ghi nội dung chat.
+- Nội dung chat lưu trong schema `ai`, nên có trong backup hằng ngày.

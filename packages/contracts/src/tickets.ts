@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cancellationSchema, refundViewSchema } from './refunds';
 import {
   checkoutSchema,
   orderReceiptSchema,
@@ -82,6 +83,8 @@ export const bookingDetailSchema = bookingSummarySchema
     paymentExpiresAt: checkoutSchema.shape.paymentExpiresAt,
     paidAt: z.iso.datetime().nullable(),
     tickets,
+    cancellation: cancellationSchema,
+    refunds: z.array(refundViewSchema),
   })
   .refine(matchesIssuance, { path: ['ticketsIssuedAt'] })
   .refine(
@@ -113,7 +116,10 @@ export const bookingDetailSchema = bookingSummarySchema
     { path: ['tickets'] },
   );
 export const resendTicketsHeadersSchema = z.object({
-  'idempotency-key': z.uuid().toLowerCase(),
+  'idempotency-key': z
+    .uuid()
+    .toLowerCase()
+    .describe('A new UUID for each resend; reuse it only to retry the same resend.'),
 });
 export const ticketEmailReceiptSchema = z.strictObject({ requestId: z.uuid() });
 export type BookingSummary = z.infer<typeof bookingSummarySchema>;

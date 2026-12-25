@@ -12,6 +12,7 @@ const common = {
       amount: z.int(),
       status: z.enum(PAYMENT_STATUSES),
       expiresAt: z.iso.datetime(),
+      transferNote: z.string().nullable(),
     }),
   ),
   status: 200,

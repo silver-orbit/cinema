@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import {
   getGetShowtimeQueryKey,
@@ -102,7 +101,7 @@ function Content({
         data: { reason, note: note.trim() ? note.trim() : null },
       });
     } catch (e) {
-      setError(e instanceof ApiError ? getErrorMessage(e) : getErrorMessage(e));
+      setError(getErrorMessage(e));
     } finally {
       inFlight.current = false;
     }
@@ -118,8 +117,8 @@ function Content({
       <DialogHeader>
         <DialogTitle>Cancel this screening?</DialogTitle>
         <DialogDescription>
-          The screening is kept in history and the room slot is freed. Sold or held seats are
-          refunded by the booking flow, not here.
+          The screening is kept in history and the room slot is freed. Screenings with sold or held
+          seats cannot be cancelled.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">

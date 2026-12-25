@@ -58,14 +58,24 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
       },
       responses: {
         [route.status ?? 200]: {
-          description: route.status === 202 ? 'Accepted' : route.response ? 'OK' : 'No content',
+          description: successDescription(route),
           headers: route.responseHeaders,
-          content: route.response && { 'application/json': { schema: route.response } },
+          content: successContent(route),
         },
         ...Object.fromEntries(errorStatusesOf(route).map((code) => [code, errorResponses[code]])),
       },
     });
   }
+}
+
+function successDescription(route: Route): string {
+  if (route.status === 202) return 'Accepted';
+  return route.response || route.stream ? 'OK' : 'No content';
+}
+
+function successContent(route: Route) {
+  if (route.stream) return { 'text/event-stream': { schema: { type: 'string' as const } } };
+  return route.response && { 'application/json': { schema: route.response } };
 }
 
 function securityOf(route: Route): Security {

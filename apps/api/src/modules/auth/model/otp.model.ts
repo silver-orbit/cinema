@@ -1,8 +1,15 @@
-export const OTP_PURPOSES = ['email_verification', 'password_reset', 'email_change'] as const;
+export const OTP_PURPOSES = [
+  'email_verification',
+  'password_reset',
+  'email_change',
+  // Guest booking lookup (#224)
+  'booking_lookup',
+] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
 export type SaveOtpParams = {
-  userId: string;
+  /** Who the code belongs to: a user id, or the email hash for `booking_lookup`. */
+  subject: string;
   purpose: OtpPurpose;
   /** HMAC-SHA256 hex digest; the store never sees the raw code. */
   codeHash: string;
@@ -12,10 +19,17 @@ export type SaveOtpParams = {
   cooldownSeconds: number;
 };
 
+/** Starts the resend cooldown without touching a code that is still valid. */
+export type HoldCooldownParams = {
+  subject: string;
+  purpose: OtpPurpose;
+  cooldownSeconds: number;
+};
+
 export type SaveOtpResult = { status: 'saved' } | { status: 'cooldown'; retryAfterSeconds: number };
 
 export type VerifyOtpParams = {
-  userId: string;
+  subject: string;
   purpose: OtpPurpose;
   /** HMAC-SHA256 hex digest of the submitted code. */
   codeHash: string;
@@ -27,5 +41,6 @@ export type VerifyOtpResult =
 
 export interface OtpStore {
   save(params: SaveOtpParams): Promise<SaveOtpResult>;
+  holdCooldown(params: HoldCooldownParams): Promise<SaveOtpResult>;
   verify(params: VerifyOtpParams): Promise<VerifyOtpResult>;
 }

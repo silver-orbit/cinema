@@ -36,6 +36,12 @@ function makeCheckout(overrides: Partial<CheckoutResponseData> = {}): CheckoutRe
   const data: CheckoutResponseData = {
     ticketsIssuedAt: null,
     availableActions: [],
+    cancellationPolicy: {
+      refundable: false,
+      deadline: null,
+      refundPercent: null,
+      refundAmount: null,
+    },
     orderId: ORDER_ID,
     bookingCode: 'C8A3B4J5X2',
     status: 'pending',

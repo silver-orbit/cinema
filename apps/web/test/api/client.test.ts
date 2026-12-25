@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiFetch,
+  apiStreamFetch,
   getAccessToken,
   parseRetryAfter,
   setAccessToken,
@@ -184,6 +185,30 @@ describe('apiFetch', () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
+    it('does not trigger bearer token refresh on guest booking lookup 401 responses', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            json({ message: 'Lookup session required', code: 'UNAUTHORIZED' }, 401),
+          ),
+      );
+      setAccessToken('customer-token');
+      const handler = vi.fn();
+      setUnauthorizedHandler(() => handler);
+
+      await expect(apiFetch('/orders/lookup/results?page=1&limit=20')).rejects.toMatchObject({
+        status: 401,
+      });
+      await expect(
+        apiFetch('/orders/lookup/results/e9a25399-ca49-4b36-aebd-74aebcb21181'),
+      ).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
     it('does not retry when no bearer token was sent', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Nope' }, 401)));
       const handler = vi.fn();
@@ -238,5 +263,38 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('0', now)).toBeUndefined();
     expect(parseRetryAfter('not-a-date', now)).toBeUndefined();
     expect(parseRetryAfter(null, now)).toBeUndefined();
+  });
+});
+
+describe('apiStreamFetch', () => {
+  it('returns the response unread', async () => {
+    setAccessToken('token-1');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('data: 1'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await apiStreamFetch('/api/v1/ai/chat', { method: 'POST' });
+
+    expect(res.bodyUsed).toBe(false);
+    const headers = fetchMock.mock.calls[0][1].headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer token-1');
+  });
+
+  it('refreshes an expired token once and sends the question again', async () => {
+    setAccessToken('old');
+    setUnauthorizedHandler(() => () => Promise.resolve('new'));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({}, 401))
+      .mockResolvedValueOnce(new Response('data: 1'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(apiStreamFetch('/chat')).resolves.toMatchObject({ status: 200 });
+    const headers = fetchMock.mock.calls[1][1].headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer new');
+  });
+
+  it('throws ApiError for a rejected request', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ code: 'TOO_MANY_REQUESTS' }, 429)));
+    await expect(apiStreamFetch('/chat')).rejects.toMatchObject({ status: 429 });
   });
 });
