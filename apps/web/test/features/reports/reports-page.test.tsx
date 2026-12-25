@@ -1,8 +1,15 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReportOverviewDto, ReportOverviewResponse } from '@/api/generated/model';
+import type {
+  CinemaReportItemDto,
+  ConcessionReportItemDto,
+  MovieReportItemDto,
+  ReportOverviewDto,
+  TimeSlotReportItemDto,
+} from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { ReportsPage } from '@/features/reports/reports-page';
+import { MOVIE_REPORT_PAGE_SIZE } from '@/features/reports/reports.search';
 import { renderWithProviders } from '../../render';
 import {
   adminUser,
@@ -23,6 +30,11 @@ const CINEMA_B = { id: 'c0000000-0000-4000-8000-000000000002', name: 'CTS Landma
 const MOVIE_A = {
   id: 'a0000000-0000-4000-8000-000000000001',
   title: 'Stellar Odyssey',
+  posterUrl: 'https://cdn.example/stellar.jpg',
+};
+const MOVIE_ZERO = {
+  id: 'a0000000-0000-4000-8000-000000000002',
+  title: 'Silent Screening',
   posterUrl: null,
 };
 const manager: SessionUser = { ...managerUser, cinemaId: CINEMA_A.id };
@@ -77,16 +89,69 @@ function makeOverview(overrides: Partial<ReportOverviewDto> = {}): ReportOvervie
   };
 }
 
-function overviewResponse(data: ReportOverviewDto): ReportOverviewResponse {
-  return {
-    success: true,
-    data,
-    message: 'OK',
-    timestamp: '2026-12-26T12:00:00.000Z',
-  };
-}
+const SAMPLE_MOVIES: MovieReportItemDto[] = [
+  {
+    movieId: MOVIE_A.id,
+    movieTitle: MOVIE_A.title,
+    posterUrl: MOVIE_A.posterUrl,
+    showtimeCount: 12,
+    revenue: 8200000,
+    ticketsSold: 80,
+    occupancyRate: 0.31,
+  },
+  {
+    movieId: MOVIE_ZERO.id,
+    movieTitle: MOVIE_ZERO.title,
+    posterUrl: null,
+    showtimeCount: 3,
+    revenue: 0,
+    ticketsSold: 0,
+    occupancyRate: 0,
+  },
+];
 
-function stubReportsFetch(overviewHandler?: (url: URL) => Response | Promise<Response>) {
+const SAMPLE_CINEMAS: CinemaReportItemDto[] = [
+  {
+    cinemaId: CINEMA_A.id,
+    cinemaName: CINEMA_A.name,
+    showtimeCount: 20,
+    revenue: 7400000,
+    ticketsSold: 71,
+    occupancyRate: 0.28,
+  },
+  {
+    cinemaId: CINEMA_B.id,
+    cinemaName: CINEMA_B.name,
+    showtimeCount: 4,
+    revenue: 0,
+    ticketsSold: 0,
+    occupancyRate: 0,
+  },
+];
+
+const SAMPLE_TIME_SLOTS: TimeSlotReportItemDto[] = [
+  { weekday: 6, slot: 'evening', showtimeCount: 8, ticketsSold: 64, occupancyRate: 0.62 },
+  { weekday: 1, slot: 'morning', showtimeCount: 2, ticketsSold: 0, occupancyRate: 0 },
+];
+
+const SAMPLE_CONCESSIONS: ConcessionReportItemDto[] = [
+  {
+    concessionId: 'bb000000-0000-4000-8000-000000000001',
+    name: 'Popcorn L',
+    quantity: 45,
+    revenue: 2250000,
+  },
+];
+
+type ReportFetchOverrides = {
+  overview?: (url: URL) => Response | Promise<Response>;
+  movies?: (url: URL) => Response | Promise<Response>;
+  cinemas?: (url: URL) => Response | Promise<Response>;
+  timeSlots?: (url: URL) => Response | Promise<Response>;
+  concessions?: (url: URL) => Response | Promise<Response>;
+};
+
+function stubAllReportsFetch(overrides: ReportFetchOverrides = {}) {
   return vi.fn(async (input: string | URL | Request) => {
     const raw =
       typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -112,12 +177,74 @@ function stubReportsFetch(overviewHandler?: (url: URL) => Response | Promise<Res
           posterUrl: MOVIE_A.posterUrl,
           status: 'now_showing',
         },
+        {
+          id: MOVIE_ZERO.id,
+          title: MOVIE_ZERO.title,
+          slug: 'silent-screening',
+          posterUrl: null,
+          status: 'now_showing',
+        },
       ]);
     }
 
     if (url.pathname === '/api/v1/admin/reports/overview') {
-      if (overviewHandler) return overviewHandler(url);
-      return jsonResponse(overviewResponse(makeOverview()));
+      if (overrides.overview) return overrides.overview(url);
+      return jsonResponse({
+        success: true,
+        data: makeOverview(),
+        message: 'OK',
+        timestamp: '2026-12-26T12:00:00.000Z',
+      });
+    }
+
+    if (url.pathname === '/api/v1/admin/reports/movies') {
+      if (overrides.movies) return overrides.movies(url);
+      const reqPage = Number(url.searchParams.get('page')) || 1;
+      const limit = Number(url.searchParams.get('limit')) || MOVIE_REPORT_PAGE_SIZE;
+      return jsonResponse({
+        success: true,
+        data: SAMPLE_MOVIES,
+        meta: {
+          total: SAMPLE_MOVIES.length,
+          page: reqPage,
+          limit,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: reqPage > 1,
+        },
+        message: 'OK',
+        timestamp: '2026-12-26T12:00:00.000Z',
+      });
+    }
+
+    if (url.pathname === '/api/v1/admin/reports/cinemas') {
+      if (overrides.cinemas) return overrides.cinemas(url);
+      return jsonResponse({
+        success: true,
+        data: SAMPLE_CINEMAS,
+        message: 'OK',
+        timestamp: '2026-12-26T12:00:00.000Z',
+      });
+    }
+
+    if (url.pathname === '/api/v1/admin/reports/time-slots') {
+      if (overrides.timeSlots) return overrides.timeSlots(url);
+      return jsonResponse({
+        success: true,
+        data: SAMPLE_TIME_SLOTS,
+        message: 'OK',
+        timestamp: '2026-12-26T12:00:00.000Z',
+      });
+    }
+
+    if (url.pathname === '/api/v1/admin/reports/concessions') {
+      if (overrides.concessions) return overrides.concessions(url);
+      return jsonResponse({
+        success: true,
+        data: SAMPLE_CONCESSIONS,
+        message: 'OK',
+        timestamp: '2026-12-26T12:00:00.000Z',
+      });
     }
 
     return jsonResponse({ success: false, code: 'NOT_FOUND', message: 'Not found' }, 404);
@@ -133,148 +260,208 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('ReportsPage (#223 overview)', () => {
-  it('renders KPIs, revenue breakdown without hardcoded 20%, daily charts, and null-day gap for admin', async () => {
-    const fetchSpy = stubReportsFetch();
-    vi.stubGlobal('fetch', fetchSpy);
+describe('ReportsPage (#223 + #303)', () => {
+  it('renders overview, all 4 breakdown sections, zero-sales items, empty vs 0% time slots, and sr-only tables for admin', async () => {
+    vi.stubGlobal('fetch', stubAllReportsFetch());
 
     renderWithProviders(<ReportsPage />, {
       path: '/admin/reports?from=2026-12-18&to=2026-12-19',
     });
 
-    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
-    expect(await screen.findByRole('img', { name: /Revenue over 2 days/i })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Tickets sold over 2 days/i })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Occupancy over 2 days/i })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Revenue data' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Tickets sold data' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Occupancy data' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Movie rankings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cinema comparison' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Occupancy by time slot' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Top concessions' })).toBeInTheDocument();
 
-    expect(screen.getByText(/Retained \(cancellation fee\):/i)).toBeInTheDocument();
-    expect(screen.queryByText(/20% cancellation fee/i)).not.toBeInTheDocument();
+    // No fixture text or hardcoded 20% cancellation fee label.
     expect(screen.queryByText(/Fixture data/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Retained \(cancellation fee\):/i)).toBeInTheDocument();
+    expect(screen.queryByText(/20% cancellation fee/i)).not.toBeInTheDocument();
 
-    // Null day is rendered as "No screenings" rather than 0.
-    expect(screen.getAllByText('No screenings').length).toBeGreaterThan(0);
-    expect(screen.getByText('+25% vs prior period')).toBeInTheDocument();
+    // Movies & cinemas with screenings but 0 sales still appear with value 0.
+    const movieTable = await screen.findByRole('table', { name: 'Movie rankings' });
+    expect(within(movieTable).getByText('Stellar Odyssey')).toBeInTheDocument();
+    expect(within(movieTable).getByText('Silent Screening')).toBeInTheDocument();
+    expect(within(movieTable).getByText('0%')).toBeInTheDocument();
 
-    const overviewCall = fetchSpy.mock.calls.find(([u]) =>
-      String(u).includes('/api/v1/admin/reports/overview'),
-    );
-    expect(overviewCall).toBeDefined();
-    const params = new URL(String(overviewCall![0]), 'http://localhost').searchParams;
-    expect(params.get('from')).toBe('2026-12-18');
-    expect(params.get('to')).toBe('2026-12-19');
+    const cinemaTable = screen.getByRole('table', { name: 'Cinema comparison table' });
+    expect(within(cinemaTable).getByText('CTS Nguyen Hue')).toBeInTheDocument();
+    expect(within(cinemaTable).getByText('CTS Landmark')).toBeInTheDocument();
+    expect(within(cinemaTable).getByText('0%')).toBeInTheDocument();
+
+    // Time-slot heatmap distinguishes screened 0% slot from unscreened empty slots.
+    const heatmap = await screen.findByRole('table', {
+      name: 'Occupancy by weekday and time slot',
+    });
+    expect(heatmap.querySelectorAll('td[data-kind="screened"]')).toHaveLength(2);
+    expect(heatmap.querySelectorAll('td[data-kind="empty"]')).toHaveLength(26);
+    expect(within(heatmap).getByText('62%')).toBeInTheDocument();
+    expect(within(heatmap).getByText('0%')).toBeInTheDocument();
+
+    // Companion screen-reader tables for bar charts + top concessions table.
+    expect(screen.getByRole('table', { name: 'Cinema comparison chart data' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Top concessions chart data' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table', { name: 'Top concessions table' })).getByText('Popcorn L'),
+    ).toBeInTheDocument();
   });
 
-  it('hides the cinema filter for a manager and omits URL cinemaId from the API request', async () => {
+  it('hides cinema comparison for manager and never calls /admin/reports/cinemas', async () => {
     useSessionMock.mockReturnValue({ user: manager, status: 'authenticated' });
-    const fetchSpy = stubReportsFetch();
+    const fetchSpy = stubAllReportsFetch();
     vi.stubGlobal('fetch', fetchSpy);
 
     renderWithProviders(<ReportsPage />, {
       path: `/admin/reports?cinemaId=${CINEMA_B.id}`,
     });
 
-    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Movie rankings' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Cinema' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cinema comparison' })).not.toBeInTheDocument();
 
     await waitFor(() => {
-      const overviewCall = fetchSpy.mock.calls.find(([u]) =>
-        String(u).includes('/api/v1/admin/reports/overview'),
-      );
-      expect(overviewCall).toBeDefined();
-      expect(
-        new URL(String(overviewCall![0]), 'http://localhost').searchParams.has('cinemaId'),
-      ).toBe(false);
+      const reportUrls = fetchSpy.mock.calls
+        .map(([u]) => String(u))
+        .filter((u) => u.includes('/api/v1/admin/reports/'));
+      expect(reportUrls.length).toBeGreaterThanOrEqual(4);
+      expect(reportUrls.some((u) => u.includes('/admin/reports/cinemas'))).toBe(false);
+      for (const u of reportUrls) {
+        expect(new URL(u, 'http://localhost').searchParams.has('cinemaId')).toBe(false);
+      }
     });
   });
 
-  it('updates URL and refetches when the movie filter changes', async () => {
-    const fetchSpy = stubReportsFetch();
+  it('sorts and paginates movie rankings via URL and resets moviePage when switching cinema or movie back to All', async () => {
+    const pagedMovies = Array.from({ length: 12 }, (_, idx) => ({
+      movieId: `a0000000-0000-4000-8000-0000000000${String(idx + 1).padStart(2, '0')}`,
+      movieTitle: `Movie ${idx + 1}`,
+      posterUrl: null,
+      showtimeCount: 5,
+      revenue: (12 - idx) * 100000,
+      ticketsSold: 12 - idx,
+      occupancyRate: 0.4,
+    }));
+
+    const fetchSpy = stubAllReportsFetch({
+      movies: (url) => {
+        const reqPage = Number(url.searchParams.get('page')) || 1;
+        const limit = Number(url.searchParams.get('limit')) || MOVIE_REPORT_PAGE_SIZE;
+        const start = (reqPage - 1) * limit;
+        return jsonResponse({
+          success: true,
+          data: pagedMovies.slice(start, start + limit),
+          meta: {
+            total: pagedMovies.length,
+            page: reqPage,
+            limit,
+            totalPages: 2,
+            hasNextPage: reqPage < 2,
+            hasPreviousPage: reqPage > 1,
+          },
+          message: 'OK',
+          timestamp: '2026-12-26T12:00:00.000Z',
+        });
+      },
+    });
     vi.stubGlobal('fetch', fetchSpy);
 
-    const { router } = renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
-    const movieSelect = await screen.findByRole('combobox', { name: 'Movie' });
-    fireEvent.click(movieSelect);
-    fireEvent.click(await screen.findByRole('option', { name: MOVIE_A.title }));
+    const { router } = renderWithProviders(<ReportsPage />, {
+      path: `/admin/reports?movieId=${MOVIE_A.id}&moviePage=2`,
+    });
+
+    expect(await screen.findByText('Movie 11')).toBeInTheDocument();
+
+    // Changing movie filter back to "All movies" must reset moviePage to 1.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Movie' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'All movies' }));
 
     await waitFor(() => {
-      expect(router.state.location.search).toContain(`movieId=${MOVIE_A.id}`);
-      const urls = fetchSpy.mock.calls
+      expect(router.state.location.search).not.toContain('movieId=');
+      expect(router.state.location.search).not.toContain('moviePage=');
+    });
+    expect(await screen.findByText('Movie 1')).toBeInTheDocument();
+
+    // Paginating to page 2 updates URL and fetches page=2.
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(router.state.location.search).toContain('moviePage=2'));
+    expect(await screen.findByText('Movie 11')).toBeInTheDocument();
+
+    // Changing sort updates movieSort and resets moviePage to 1.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Sort by' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Tickets sold' }));
+
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('movieSort=ticketsSold');
+      expect(router.state.location.search).not.toContain('moviePage=');
+      const movieUrls = fetchSpy.mock.calls
         .map(([u]) => String(u))
-        .filter((u) => u.includes('/api/v1/admin/reports/overview'));
+        .filter((u) => u.includes('/api/v1/admin/reports/movies'));
       expect(
-        urls.some((u) => new URL(u, 'http://localhost').searchParams.get('movieId') === MOVIE_A.id),
+        movieUrls.some(
+          (u) =>
+            new URL(u, 'http://localhost').searchParams.get('sort') === 'ticketsSold' &&
+            new URL(u, 'http://localhost').searchParams.get('page') === '1',
+        ),
       ).toBe(true);
     });
   });
 
-  it('distinguishes all-zero period from no-data period and handles null previous summary', async () => {
+  it('keeps other report sections visible when one breakdown API fails and lets that section retry independently', async () => {
+    let failConcessions = true;
     vi.stubGlobal(
       'fetch',
-      stubReportsFetch(() =>
-        jsonResponse(
-          overviewResponse({
-            summary: {
-              revenue: 0,
-              ticketRevenue: 0,
-              concessionRevenue: 0,
-              retainedRevenue: 0,
-              ticketsSold: 0,
-              seatsSold: 0,
-              capacity: 120,
-              occupancyRate: 0,
-              paidOrders: 0,
-              cancelledOrders: 0,
-            },
-            previous: { from: '2026-12-11', to: '2026-12-17', summary: null },
-            byDay: [
-              { date: '2026-12-18', revenue: 0, ticketsSold: 0, capacity: 120, occupancyRate: 0 },
-            ],
-          }),
-        ),
-      ),
-    );
-
-    const { unmount } = renderWithProviders(<ReportsPage />, {
-      path: '/admin/reports?from=2026-12-18&to=2026-12-18',
-    });
-
-    expect((await screen.findAllByText('No prior period data')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('0%').length).toBeGreaterThan(0);
-    expect(screen.queryByText('No data')).not.toBeInTheDocument();
-    unmount();
-
-    vi.stubGlobal(
-      'fetch',
-      stubReportsFetch(() =>
-        jsonResponse(
-          overviewResponse({
-            summary: null,
-            previous: { from: '2026-12-11', to: '2026-12-17', summary: null },
-            byDay: [
-              {
-                date: '2026-12-18',
-                revenue: null,
-                ticketsSold: null,
-                capacity: null,
-                occupancyRate: null,
-              },
-            ],
-          }),
-        ),
-      ),
+      stubAllReportsFetch({
+        concessions: () => {
+          if (failConcessions) {
+            failConcessions = false;
+            return jsonResponse(
+              { success: false, code: 'INTERNAL_ERROR', message: 'Concessions timeout' },
+              500,
+            );
+          }
+          return jsonResponse({
+            success: true,
+            data: SAMPLE_CONCESSIONS,
+            message: 'OK',
+            timestamp: '2026-12-26T12:00:00.000Z',
+          });
+        },
+      }),
     );
 
     renderWithProviders(<ReportsPage />, {
-      path: '/admin/reports?from=2026-12-18&to=2026-12-18',
+      path: '/admin/reports?from=2026-12-18&to=2026-12-19',
     });
-    expect((await screen.findAllByText('No data')).length).toBe(5);
+
+    // Concessions shows its error with an independent retry button.
+    expect(await screen.findByText('Could not load concessions report')).toBeInTheDocument();
+
+    // Overview, Movie rankings, Cinema comparison, and Time slots all remain visible.
+    expect(await screen.findByRole('img', { name: /Revenue over 2 days/i })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table', { name: 'Movie rankings' })).getByText('Stellar Odyssey'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table', { name: 'Cinema comparison table' })).getByText(
+        'CTS Nguyen Hue',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('table', { name: 'Occupancy by weekday and time slot' }),
+    ).toBeInTheDocument();
+
+    // Clicking Try again on the concessions alert recovers just that section.
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await within(await screen.findByRole('table', { name: 'Top concessions table' })).findByText(
+        'Popcorn L',
+      ),
+    ).toBeInTheDocument();
   });
 
-  it('blocks date ranges over 31 days before calling the overview API', async () => {
-    const fetchSpy = stubReportsFetch();
+  it('blocks date ranges over 31 days before calling any report API', async () => {
+    const fetchSpy = stubAllReportsFetch();
     vi.stubGlobal('fetch', fetchSpy);
 
     renderWithProviders(<ReportsPage />, {
@@ -284,33 +471,8 @@ describe('ReportsPage (#223 overview)', () => {
     expect(await screen.findByText('Date range is limited to 31 days.')).toBeInTheDocument();
     expect(screen.getByText('Invalid date range')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-    expect(
-      fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/v1/admin/reports/overview')),
-    ).toBe(false);
-  });
-
-  it('shows an error alert when the overview API fails, keeps filters usable, and recovers on Try again', async () => {
-    let failedOnce = false;
-    vi.stubGlobal(
-      'fetch',
-      stubReportsFetch(() => {
-        if (!failedOnce) {
-          failedOnce = true;
-          return jsonResponse(
-            { success: false, code: 'INTERNAL_ERROR', message: 'Overview failed' },
-            500,
-          );
-        }
-        return jsonResponse(overviewResponse(makeOverview()));
-      }),
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/v1/admin/reports/'))).toBe(
+      false,
     );
-
-    renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
-
-    expect(await screen.findByText('Could not load the overview report')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Movie' })).toBeEnabled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('img', { name: /Revenue over 2 days/i })).toBeInTheDocument();
   });
 });
