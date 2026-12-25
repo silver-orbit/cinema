@@ -5,7 +5,7 @@ import { parseEnv } from 'node:util';
 import { createDb, runDatabaseCommand, type Db } from '../src/database';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 
-export function databaseTests(app: 'api' | 'payment' | 'notification', root: string) {
+export function databaseTests(app: 'api' | 'payment' | 'notification' | 'ai', root: string) {
   const envFile = join(root, '.env');
 
   function testDatabase() {
