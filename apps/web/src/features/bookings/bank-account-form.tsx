@@ -1,7 +1,8 @@
 import { BANKS, bankAccountSchema, type BankAccount } from '@repo/contracts';
 import { ArrowLeftIcon, CheckCircle2Icon, Loader2Icon, OctagonXIcon } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
-import { getErrorMessage, toFieldErrors } from '@/api/errors';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { z } from 'zod';
+import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,14 +19,11 @@ import { getBankName } from './booking.helpers';
 
 const MOMO_BIN = '971025';
 
-type FieldErrors = Partial<Record<'bankBin' | 'accountNumber' | 'accountName', string>>;
+type FieldErrors = Partial<Record<keyof BankAccount, string>>;
 
-export type BankAccountFormProps = {
-  /** Prefix for input IDs so multiple refund cards can coexist cleanly. */
+type BankAccountFormProps = {
   idPrefix: string;
-  /** Refund amount shown in the review step for user confirmation. */
   refundAmount?: number;
-  /** Label for the final confirmation submit button. */
   submitLabel?: string;
   isSubmitting?: boolean;
   serverError?: unknown;
@@ -33,10 +31,7 @@ export type BankAccountFormProps = {
   onCancel?: () => void;
 };
 
-/**
- * Reusable receiving bank account form with client validation and a review step.
- * Shared between refund account submission (#302) and paid order cancellation (#283).
- */
+/** Asks for the account that receives a refund, then shows it once more before sending. */
 export function BankAccountForm({
   idPrefix,
   refundAmount,
@@ -51,20 +46,12 @@ export function BankAccountForm({
   const [accountName, setAccountName] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [reviewAccount, setReviewAccount] = useState<BankAccount | null>(null);
+  const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  const serverFieldErrors = toFieldErrors(serverError);
-  const mergedErrors: FieldErrors = {
-    bankBin:
-      fieldErrors.bankBin ?? serverFieldErrors.bankBin ?? serverFieldErrors['account.bankBin'],
-    accountNumber:
-      fieldErrors.accountNumber ??
-      serverFieldErrors.accountNumber ??
-      serverFieldErrors['account.accountNumber'],
-    accountName:
-      fieldErrors.accountName ??
-      serverFieldErrors.accountName ??
-      serverFieldErrors['account.accountName'],
-  };
+  // The button that had focus is gone once the review replaces the form.
+  useEffect(() => {
+    if (reviewAccount) reviewHeadingRef.current?.focus();
+  }, [reviewAccount]);
 
   const handleReview = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -74,38 +61,30 @@ export function BankAccountForm({
       accountName,
     });
     if (!parsed.success) {
-      const next: FieldErrors = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0];
-        if ((key === 'bankBin' || key === 'accountNumber' || key === 'accountName') && !next[key]) {
-          next[key] =
-            key === 'bankBin'
-              ? 'Select a bank or MoMo wallet.'
-              : key === 'accountName'
-                ? 'Enter the account holder name (2 to 100 characters).'
-                : issue.message;
-        }
-      }
-      setFieldErrors(next);
+      const { fieldErrors: issues } = z.flattenError(parsed.error);
+      setFieldErrors({
+        bankBin: issues.bankBin && 'Select a bank or MoMo wallet.',
+        accountNumber: issues.accountNumber?.[0],
+        accountName: issues.accountName && 'Enter the name as shown on the account.',
+      });
       return;
     }
     setFieldErrors({});
     setReviewAccount(parsed.data);
   };
 
-  const handleConfirm = async () => {
-    if (!reviewAccount || isSubmitting) return;
-    await onSubmit(reviewAccount);
-  };
-
   if (reviewAccount) {
     return (
       <div className="space-y-4 rounded-xl border border-white/10 bg-surface-2/60 p-4">
         <div className="space-y-1">
-          <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <h3
+            ref={reviewHeadingRef}
+            tabIndex={-1}
+            className="flex items-center gap-2 text-sm font-semibold text-foreground outline-none"
+          >
             <CheckCircle2Icon className="size-4 text-primary" aria-hidden="true" />
             Review receiving account
-          </h4>
+          </h3>
           <p className="text-xs text-muted-foreground">
             Double-check your details before submitting. Once submitted, you cannot edit the account
             unless the cinema reports an issue.
@@ -150,7 +129,7 @@ export function BankAccountForm({
             type="button"
             disabled={isSubmitting}
             aria-busy={isSubmitting || undefined}
-            onClick={() => void handleConfirm()}
+            onClick={() => void onSubmit(reviewAccount)}
           >
             {isSubmitting ? (
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
@@ -194,7 +173,8 @@ export function BankAccountForm({
           >
             <SelectTrigger
               id={`${idPrefix}-bank`}
-              aria-invalid={Boolean(mergedErrors.bankBin) || undefined}
+              autoFocus
+              aria-invalid={Boolean(fieldErrors.bankBin) || undefined}
               className="w-full"
             >
               <SelectValue placeholder="Select a bank or MoMo wallet" />
@@ -207,9 +187,9 @@ export function BankAccountForm({
               ))}
             </SelectContent>
           </Select>
-          {mergedErrors.bankBin ? (
+          {fieldErrors.bankBin ? (
             <p className="text-xs text-error" role="alert">
-              {mergedErrors.bankBin}
+              {fieldErrors.bankBin}
             </p>
           ) : null}
         </div>
@@ -230,11 +210,11 @@ export function BankAccountForm({
               setFieldErrors((prev) => ({ ...prev, accountNumber: undefined }));
             }}
             placeholder={bankBin === MOMO_BIN ? 'e.g. 0901234567' : '6 to 19 letters or digits'}
-            aria-invalid={Boolean(mergedErrors.accountNumber) || undefined}
+            aria-invalid={Boolean(fieldErrors.accountNumber) || undefined}
           />
-          {mergedErrors.accountNumber ? (
+          {fieldErrors.accountNumber ? (
             <p className="text-xs text-error" role="alert">
-              {mergedErrors.accountNumber}
+              {fieldErrors.accountNumber}
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
@@ -258,11 +238,11 @@ export function BankAccountForm({
               setFieldErrors((prev) => ({ ...prev, accountName: undefined }));
             }}
             placeholder="e.g. NGUYEN VAN AN"
-            aria-invalid={Boolean(mergedErrors.accountName) || undefined}
+            aria-invalid={Boolean(fieldErrors.accountName) || undefined}
           />
-          {mergedErrors.accountName ? (
+          {fieldErrors.accountName ? (
             <p className="text-xs text-error" role="alert">
-              {mergedErrors.accountName}
+              {fieldErrors.accountName}
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
@@ -272,20 +252,10 @@ export function BankAccountForm({
         </div>
       </div>
 
-      {serverError ? (
-        <Alert variant="error">
-          <OctagonXIcon aria-hidden="true" />
-          <AlertTitle>Could not submit receiving account</AlertTitle>
-          <AlertDescription className="text-error">{getErrorMessage(serverError)}</AlertDescription>
-        </Alert>
-      ) : null}
-
       <div className="flex flex-wrap items-center gap-2.5">
-        <Button type="submit" disabled={isSubmitting}>
-          Review details
-        </Button>
+        <Button type="submit">Review details</Button>
         {onCancel ? (
-          <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onCancel}>
+          <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         ) : null}

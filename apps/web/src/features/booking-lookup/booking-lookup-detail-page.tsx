@@ -187,16 +187,16 @@ export function BookingLookupDetailPage() {
           <div className="space-y-6">
             <BookingDetailHeader booking={detail} heading="h1" />
 
-            {/* Refund status & receiving account updates (#302) */}
             <OrderRefundsPanel
               key={`refunds:${detail.orderId}`}
               orderId={detail.orderId}
               refunds={detail.refunds ?? []}
-              onOrderUpdated={() => {
-                void queryClient.invalidateQueries({
+              asGuest
+              onOrderUpdated={() =>
+                queryClient.invalidateQueries({
                   queryKey: bookingLookupKeys.detail(detail.orderId),
-                });
-              }}
+                })
+              }
               onSessionExpired={handleSessionExpired}
             />
 

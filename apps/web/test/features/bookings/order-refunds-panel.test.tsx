@@ -1,8 +1,12 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setAccessToken } from '@/api/client';
 import type { BookingDetailResponseDataRefundsItem } from '@/api/generated/model';
 import { OrderRefundsPanel } from '@/features/bookings';
 import { renderWithProviders } from '../../render';
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ORDER_ID = '2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21';
 
@@ -35,11 +39,37 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 afterEach(() => {
+  setAccessToken(undefined);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-describe('OrderRefundsPanel (#302)', () => {
+const awaiting = makeRefund({
+  source: 'late_payment',
+  status: 'awaiting_account',
+  amount: 230000,
+  percent: 100,
+  account: null,
+});
+
+async function submitAccount(bank = 'Vietcombank', numberLabel = 'Account number') {
+  fireEvent.click(screen.getByRole('button', { name: /receiving account$/ }));
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Bank or wallet' }), {
+    key: 'ArrowDown',
+  });
+  fireEvent.click(await screen.findByRole('option', { name: bank }));
+  fireEvent.change(screen.getByLabelText(numberLabel), { target: { value: '0123 456 789' } });
+  fireEvent.change(screen.getByLabelText('Account holder name'), {
+    target: { value: 'nguyen van an' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Review details' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm and submit account' }));
+}
+
+const failure = (status: number, code: string) =>
+  jsonResponse({ success: false, code, message: 'Rejected' }, status);
+
+describe('OrderRefundsPanel', () => {
   it('renders all five refund statuses and both refund sources with masked account details', () => {
     const refunds: BookingDetailResponseDataRefundsItem[] = [
       makeRefund({
@@ -77,7 +107,7 @@ describe('OrderRefundsPanel (#302)', () => {
     ];
 
     renderWithProviders(
-      <OrderRefundsPanel orderId={ORDER_ID} refunds={refunds} onOrderUpdated={vi.fn()} />,
+      <OrderRefundsPanel orderId={ORDER_ID} refunds={refunds} onOrderUpdated={async () => {}} />,
     );
 
     expect(screen.getByRole('heading', { name: 'Refunds' })).toBeInTheDocument();
@@ -104,64 +134,26 @@ describe('OrderRefundsPanel (#302)', () => {
     expect(screen.getAllByRole('button', { name: /receiving account/i })).toHaveLength(1);
   });
 
-  it('shows staff accountIssue, reviews details, and submits a new receiving account via PUT', async () => {
-    const onOrderUpdated = vi.fn();
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      jsonResponse({
-        success: true,
-        data: makeRefund({
-          status: 'requested',
-          accountIssue: null,
-          account: {
-            bankBin: '970436',
-            accountNumberMasked: '******6789',
-            accountName: 'NGUYEN VAN AN',
-          },
-        }),
-        message: 'OK',
-        timestamp: '2026-12-24T04:00:00.000Z',
-      }),
-    );
+  it('lets the customer review and send a new account after staff reported a problem', async () => {
+    const onOrderUpdated = vi.fn(async () => {});
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: makeRefund(), message: 'OK', timestamp: '' }),
+      );
     vi.stubGlobal('fetch', fetchMock);
-
-    const refund = makeRefund({
-      status: 'awaiting_account',
-      accountIssue: 'Account number does not exist',
-    });
-
+    const refund = makeRefund({ status: 'awaiting_account', accountIssue: 'No such account' });
     renderWithProviders(
       <OrderRefundsPanel orderId={ORDER_ID} refunds={[refund]} onOrderUpdated={onOrderUpdated} />,
     );
+    expect(screen.getByText('No such account')).toBeInTheDocument();
 
-    expect(screen.getByText('Account issue reported')).toBeInTheDocument();
-    expect(screen.getByText('Account number does not exist')).toBeInTheDocument();
+    await submitAccount();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update receiving account' }));
-
-    // Select bank
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Bank or wallet' }), {
-      key: 'ArrowDown',
-    });
-    fireEvent.click(await screen.findByRole('option', { name: 'Vietcombank' }));
-
-    // Enter account number with spaces and lowercase name
-    fireEvent.change(screen.getByLabelText('Account number'), {
-      target: { value: '0123 456 789' },
-    });
-    fireEvent.change(screen.getByLabelText('Account holder name'), {
-      target: { value: 'nguyen van an' },
-    });
-
-    // Review step
-    fireEvent.click(screen.getByRole('button', { name: 'Review details' }));
-    expect(await screen.findByText('Review receiving account')).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'Review receiving account' });
+    expect(heading).toHaveFocus();
     expect(screen.getByText('0123456789')).toBeInTheDocument();
-    expect(screen.getByText('NGUYEN VAN AN')).toBeInTheDocument();
-
-    // Confirm and submit
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm and submit account' }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onOrderUpdated).toHaveBeenCalledTimes(1));
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(`/orders/${ORDER_ID}/refunds/${refund.refundId}/account`);
     expect(init.method).toBe('PUT');
@@ -170,122 +162,76 @@ describe('OrderRefundsPanel (#302)', () => {
       accountNumber: '0123456789',
       accountName: 'NGUYEN VAN AN',
     });
-
-    expect(await screen.findByText('Receiving account submitted')).toBeInTheDocument();
-    expect(onOrderUpdated).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(heading).not.toBeInTheDocument());
   });
 
-  it('reloads the order and explains when another tab already submitted (409 REFUND.INVALID_STATUS)', async () => {
-    const onOrderUpdated = vi.fn();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValueOnce(
-        jsonResponse(
-          {
-            success: false,
-            code: 'REFUND.INVALID_STATUS',
-            message: 'Refund is not awaiting account',
-          },
-          409,
-        ),
-      ),
-    );
-
-    const refund = makeRefund({
-      source: 'late_payment',
-      status: 'awaiting_account',
-      amount: 230000,
-      percent: 100,
-      account: null,
-    });
-
-    renderWithProviders(
-      <OrderRefundsPanel orderId={ORDER_ID} refunds={[refund]} onOrderUpdated={onOrderUpdated} />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Enter receiving account' }));
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Bank or wallet' }), {
-      key: 'ArrowDown',
-    });
-    fireEvent.click(await screen.findByRole('option', { name: 'MoMo' }));
-    fireEvent.change(screen.getByLabelText('MoMo phone number'), {
-      target: { value: '0901234567' },
-    });
-    fireEvent.change(screen.getByLabelText('Account holder name'), {
-      target: { value: 'Tran Thi B' },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm and submit account' }));
-
-    expect(await screen.findByText('Refund already updated')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'This refund request has already been processed or updated. Reloading your order.',
-      ),
-    ).toBeInTheDocument();
-    expect(onOrderUpdated).toHaveBeenCalledTimes(1);
-  });
-
-  it('triggers onSessionExpired when a guest lookup session expires (401) during submission', async () => {
-    const onSessionExpired = vi.fn();
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(
-          jsonResponse({ success: false, code: 'UNAUTHORIZED', message: 'Expired' }, 401),
-        ),
-    );
-
-    const refund = makeRefund({
-      source: 'late_payment',
-      status: 'awaiting_account',
-      account: null,
-    });
-
+  it.each([
+    [true, null],
+    [false, 'Bearer customer-token'],
+  ])('sends the signed-in token only outside guest lookup (asGuest %s)', async (asGuest, token) => {
+    setAccessToken('customer-token');
+    const fetchMock = vi.fn().mockResolvedValue(failure(404, 'REFUND.NOT_FOUND'));
+    vi.stubGlobal('fetch', fetchMock);
     renderWithProviders(
       <OrderRefundsPanel
         orderId={ORDER_ID}
-        refunds={[refund]}
-        onOrderUpdated={vi.fn()}
+        refunds={[awaiting]}
+        asGuest={asGuest}
+        onOrderUpdated={async () => {}}
+      />,
+    );
+
+    await submitAccount();
+
+    expect(await screen.findByText('This refund request could not be found.')).toBeInTheDocument();
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get('Authorization')).toBe(token);
+  });
+
+  it('reloads the order when another tab already submitted an account', async () => {
+    const onOrderUpdated = vi.fn(async () => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(409, 'REFUND.INVALID_STATUS')));
+    renderWithProviders(
+      <OrderRefundsPanel orderId={ORDER_ID} refunds={[awaiting]} onOrderUpdated={onOrderUpdated} />,
+    );
+
+    await submitAccount('MoMo', 'MoMo phone number');
+
+    await waitFor(() => expect(onOrderUpdated).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith(
+      'This refund request has already been processed or updated. Reloading your order.',
+    );
+    expect(screen.getByRole('button', { name: 'Enter receiving account' })).toBeEnabled();
+  });
+
+  it('reports an expired guest lookup session', async () => {
+    const onSessionExpired = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(401, 'UNAUTHORIZED')));
+    renderWithProviders(
+      <OrderRefundsPanel
+        orderId={ORDER_ID}
+        refunds={[awaiting]}
+        asGuest
+        onOrderUpdated={async () => {}}
         onSessionExpired={onSessionExpired}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enter receiving account' }));
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Bank or wallet' }), {
-      key: 'ArrowDown',
-    });
-    fireEvent.click(await screen.findByRole('option', { name: 'Vietcombank' }));
-    fireEvent.change(screen.getByLabelText('Account number'), {
-      target: { value: '0123456789' },
-    });
-    fireEvent.change(screen.getByLabelText('Account holder name'), {
-      target: { value: 'Le Van C' },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm and submit account' }));
+    await submitAccount();
 
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
   });
 
-  it('validates bank account fields client-side before advancing to the review step', async () => {
-    const refund = makeRefund({ status: 'awaiting_account', account: null });
-
+  it('explains invalid fields before the review step', async () => {
     renderWithProviders(
-      <OrderRefundsPanel orderId={ORDER_ID} refunds={[refund]} onOrderUpdated={vi.fn()} />,
+      <OrderRefundsPanel orderId={ORDER_ID} refunds={[awaiting]} onOrderUpdated={async () => {}} />,
     );
-
     fireEvent.click(screen.getByRole('button', { name: 'Enter receiving account' }));
     fireEvent.click(screen.getByRole('button', { name: 'Review details' }));
 
     expect(await screen.findByText('Select a bank or MoMo wallet.')).toBeInTheDocument();
     expect(screen.getByText('Use 6 to 19 letters or digits')).toBeInTheDocument();
-    expect(
-      screen.getByText('Enter the account holder name (2 to 100 characters).'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Enter the name as shown on the account.')).toBeInTheDocument();
     expect(screen.queryByText('Review receiving account')).not.toBeInTheDocument();
   });
 });

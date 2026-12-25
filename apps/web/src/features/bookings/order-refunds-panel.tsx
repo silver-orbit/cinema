@@ -1,6 +1,7 @@
 import type { BankAccount, RefundSource, RefundStatus } from '@repo/contracts';
-import { AlertTriangleIcon, CheckCircle2Icon, LandmarkIcon, RotateCcwIcon } from 'lucide-react';
+import { AlertTriangleIcon, LandmarkIcon, RotateCcwIcon } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { useSubmitRefundAccount } from '@/api/generated/endpoints/refunds/refunds';
@@ -20,115 +21,78 @@ const REFUND_STATUS_META: Record<
     label: 'Account required',
     description:
       'Enter your receiving bank account or MoMo wallet so the cinema can send your refund.',
-    className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+    className: 'border-warning/35 bg-warning/15 text-warning',
   },
   requested: {
     label: 'Pending transfer',
     description:
       'Your receiving account has been submitted and is waiting for the cinema to transfer.',
-    className: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
+    className: 'border-primary/35 bg-primary/15 text-primary',
   },
   processing: {
     label: 'Processing',
     description: 'Your refund transfer is currently being processed.',
-    className: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300',
+    className: 'border-primary/35 bg-primary/15 text-primary',
   },
   succeeded: {
     label: 'Refunded',
     description: 'Your refund transfer has been completed.',
-    className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+    className: 'border-success/35 bg-success/15 text-success',
   },
   failed: {
     label: 'Failed',
     description: 'This refund transfer failed. Please contact the cinema for assistance.',
-    className: 'border-rose-500/30 bg-rose-500/15 text-rose-300',
+    className: 'border-error/35 bg-destructive/15 text-error',
   },
 };
 
-const REFUND_SOURCE_META: Record<RefundSource, { label: string; badgeClassName: string }> = {
-  cancellation: {
-    label: 'Ticket cancellation refund',
-    badgeClassName: 'border-white/10 bg-white/5 text-foreground',
-  },
-  late_payment: {
-    label: 'Late payment refund',
-    badgeClassName: 'border-primary/30 bg-primary/15 text-primary',
-  },
+const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
+  cancellation: 'Ticket cancellation refund',
+  late_payment: 'Late payment refund',
 };
 
-function formatDateTime(iso: string): string {
-  return `${formatDate(iso)} · ${formatTime(iso)}`;
-}
+const badgeClass =
+  'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold';
+
+const formatMinute = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 
 type OrderRefundsPanelProps = {
   orderId: string;
   refunds: BookingDetailResponseDataRefundsItem[];
-  /** Called after a successful account submission or 409 REFUND.INVALID_STATUS to refresh the order. */
-  onOrderUpdated: () => void;
-  /** Called if a guest lookup session expires (401) while submitting a receiving account. */
+  /** Act on the verified guest lookup even while a customer is signed in in this browser. */
+  asGuest?: boolean;
+  /** Reloads the order; the form stays busy until it resolves. */
+  onOrderUpdated: () => Promise<unknown>;
   onSessionExpired?: () => void;
 };
 
-/**
- * Shared customer & guest refund status tracker and receiving account submission flow (#302).
- * Renders for any order status (including expired and cancelled orders with late-payment refunds).
- */
 export function OrderRefundsPanel({
   orderId,
   refunds,
+  asGuest = false,
   onOrderUpdated,
   onSessionExpired,
 }: OrderRefundsPanelProps) {
   const [editingRefundId, setEditingRefundId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    refundId: string;
-    variant: 'info' | 'warning';
-    title: string;
-    description: string;
-  } | null>(null);
-
-  const submitMutation = useSubmitRefundAccount();
+  const submitMutation = useSubmitRefundAccount({
+    mutation: { onSuccess: onOrderUpdated },
+    request: { anonymous: asGuest },
+  });
 
   if (refunds.length === 0) return null;
 
   const handleSubmitAccount = async (refundId: string, account: BankAccount) => {
-    setFeedback(null);
     try {
-      await submitMutation.mutateAsync({
-        id: orderId,
-        refundId,
-        data: {
-          bankBin: account.bankBin,
-          accountNumber: account.accountNumber,
-          accountName: account.accountName,
-        },
-      });
+      await submitMutation.mutateAsync({ id: orderId, refundId, data: account });
+      toast.success('Receiving account submitted.');
       setEditingRefundId(null);
-      setFeedback({
-        refundId,
-        variant: 'info',
-        title: 'Receiving account submitted',
-        description: 'Your refund request is now pending transfer.',
-      });
-      onOrderUpdated();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
+      if (!(error instanceof ApiError)) return;
+      if (error.status === 401) onSessionExpired?.();
+      if (error.code === ErrorCode.REFUNDINVALID_STATUS) {
+        toast.error(getErrorMessage(error));
         setEditingRefundId(null);
-        onSessionExpired?.();
-        return;
-      }
-      if (
-        error instanceof ApiError &&
-        (error.code === ErrorCode.REFUNDINVALID_STATUS || error.status === 409)
-      ) {
-        setEditingRefundId(null);
-        setFeedback({
-          refundId,
-          variant: 'warning',
-          title: 'Refund already updated',
-          description: getErrorMessage(error),
-        });
-        onOrderUpdated();
+        await onOrderUpdated();
       }
     }
   };
@@ -153,18 +117,9 @@ export function OrderRefundsPanel({
 
       <ul className="space-y-4" aria-label="Refund requests">
         {refunds.map((refund) => {
-          const statusMeta = REFUND_STATUS_META[refund.status] ?? {
-            label: refund.status,
-            description: '',
-            className: 'border-white/10 bg-white/5 text-muted-foreground',
-          };
-          const sourceMeta = REFUND_SOURCE_META[refund.source] ?? {
-            label: refund.source,
-            badgeClassName: 'border-white/10 bg-white/5 text-foreground',
-          };
+          const status = REFUND_STATUS_META[refund.status];
           const canEnterAccount = refund.status === 'awaiting_account';
           const isEditing = canEnterAccount && editingRefundId === refund.refundId;
-          const cardFeedback = feedback?.refundId === refund.refundId ? feedback : null;
 
           return (
             <li
@@ -175,26 +130,16 @@ export function OrderRefundsPanel({
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={cn(
-                        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold',
-                        sourceMeta.badgeClassName,
-                      )}
+                      className={cn(badgeClass, 'border-white/15 bg-surface-2 text-foreground')}
                     >
-                      {sourceMeta.label}
+                      {REFUND_SOURCE_LABELS[refund.source]}
                     </span>
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold',
-                        statusMeta.className,
-                      )}
-                    >
-                      {statusMeta.label}
-                    </span>
+                    <span className={cn(badgeClass, status.className)}>{status.label}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground">{statusMeta.description}</p>
+                  <p className="text-xs text-muted-foreground">{status.description}</p>
                 </div>
 
-                <div className="text-right">
+                <div className="sm:text-right">
                   <p className="text-lg font-extrabold text-foreground">
                     {formatCurrency(refund.amount)}
                   </p>
@@ -210,31 +155,21 @@ export function OrderRefundsPanel({
                 </Alert>
               ) : null}
 
-              {cardFeedback ? (
-                <Alert variant={cardFeedback.variant}>
-                  {cardFeedback.variant === 'info' ? (
-                    <CheckCircle2Icon className="size-4 text-primary" aria-hidden="true" />
-                  ) : (
-                    <AlertTriangleIcon className="size-4" aria-hidden="true" />
-                  )}
-                  <AlertTitle>{cardFeedback.title}</AlertTitle>
-                  <AlertDescription>{cardFeedback.description}</AlertDescription>
-                </Alert>
-              ) : null}
-
               <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 sm:col-span-2">
                   <dt className="flex items-center gap-1.5 text-muted-foreground">
                     <LandmarkIcon className="size-3.5" aria-hidden="true" />
                     Receiving account
                   </dt>
-                  <dd className="text-right font-medium text-foreground">
+                  <dd className="ml-auto text-right font-medium text-foreground">
                     {refund.account ? (
-                      <span>
-                        {getBankName(refund.account.bankBin)} ·{' '}
-                        <span className="font-mono">{refund.account.accountNumberMasked}</span> ·{' '}
-                        {refund.account.accountName}
-                      </span>
+                      <>
+                        <span className="block">{refund.account.accountName}</span>
+                        <span className="block text-muted-foreground">
+                          {getBankName(refund.account.bankBin)}{' '}
+                          <span className="font-mono">{refund.account.accountNumberMasked}</span>
+                        </span>
+                      </>
                     ) : (
                       <span className="text-muted-foreground">Not provided yet</span>
                     )}
@@ -242,14 +177,12 @@ export function OrderRefundsPanel({
                 </div>
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">Requested</dt>
-                  <dd className="font-medium text-foreground">
-                    {formatDateTime(refund.createdAt)}
-                  </dd>
+                  <dd className="font-medium text-foreground">{formatMinute(refund.createdAt)}</dd>
                 </div>
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">Completed</dt>
                   <dd className="font-medium text-foreground">
-                    {refund.completedAt ? formatDateTime(refund.completedAt) : '—'}
+                    {refund.completedAt ? formatMinute(refund.completedAt) : '—'}
                   </dd>
                 </div>
               </dl>
@@ -259,9 +192,9 @@ export function OrderRefundsPanel({
                   <Button
                     type="button"
                     size="sm"
+                    disabled={submitMutation.isPending}
                     onClick={() => {
                       submitMutation.reset();
-                      setFeedback(null);
                       setEditingRefundId(refund.refundId);
                     }}
                   >

@@ -1,4 +1,4 @@
-export { BankAccountForm, type BankAccountFormProps } from './bank-account-form';
+export { BankAccountForm } from './bank-account-form';
 export { BookingDetailHeader } from './booking-detail-header';
 export { BookingSummaryCard } from './booking-summary-card';
 export {

@@ -191,19 +191,13 @@ export function AccountOrderDetailPage() {
             </Alert>
           )}
 
-          {/* Refund status & receiving account updates (#302) */}
           <OrderRefundsPanel
             key={`refunds:${customerId}:${detail.orderId}`}
             orderId={detail.orderId}
             refunds={detail.refunds ?? []}
-            onOrderUpdated={() => {
-              void queryClient.invalidateQueries({
-                queryKey: customerOrdersKeys.detail(customerId, detail.orderId),
-              });
-              void queryClient.invalidateQueries({
-                queryKey: customerOrdersKeys.byUser(customerId),
-              });
-            }}
+            onOrderUpdated={() =>
+              queryClient.invalidateQueries({ queryKey: customerOrdersKeys.byUser(customerId) })
+            }
           />
 
           {/* Shared electronic tickets viewer & resend control (#233 / #254) */}
