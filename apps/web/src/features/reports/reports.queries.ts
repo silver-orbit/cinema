@@ -43,6 +43,10 @@ export function useReport(
       options?.movies?.map((m) => m.id) ?? null,
     ],
     enabled,
+    placeholderData: (previousData, previousQuery) => {
+      const prev = previousQuery?.queryKey[2] as ReportQuery | undefined;
+      return prev?.cinemaId === query.cinemaId ? previousData : undefined;
+    },
     queryFn: () => getReport(query, options),
   });
 }

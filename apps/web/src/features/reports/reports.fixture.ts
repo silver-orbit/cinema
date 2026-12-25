@@ -16,8 +16,10 @@ export type ReportSummary = {
 
 export type ReportDay = {
   date: string;
-  revenue: number;
-  ticketsSold: number;
+  /** null = no screenings ran that date — distinct from a real zero. */
+  revenue: number | null;
+  ticketsSold: number | null;
+  capacity: number | null;
   occupancyRate: number | null;
 };
 
@@ -63,10 +65,11 @@ const addDays = (date: string, days: number) =>
 type RawDay = {
   revenue: number;
   ticketsSold: number;
+  /** seats offered that day — occupancy is tickets / capacity. */
+  capacity: number;
   ordersPaid: number;
   ordersCancelled: number;
   ordersRefunded: number;
-  occupancyRate: number | null;
 };
 
 /** A date exists in the dataset when screenings ran that day. */
@@ -74,15 +77,15 @@ function rawDay(date: string, today: string): RawDay | null {
   if (date > today || date < addDays(today, -REPORT_HISTORY_DAYS)) return null;
   const rng = mulberry32(seedOf(date) * 2654435761);
   const roll = rng();
-  // Every ~9th day is a real zero: screenings ran but nothing sold, no capacity.
+  // Every ~9th day is a real zero: screenings ran but nothing sold.
   if (roll < 1 / 9) {
     return {
       revenue: 0,
       ticketsSold: 0,
+      capacity: 80 + Math.floor(rng() * 120),
       ordersPaid: 0,
       ordersCancelled: 0,
       ordersRefunded: 0,
-      occupancyRate: null,
     };
   }
   const ticketsSold = 40 + Math.floor(rng() * 260);
@@ -90,10 +93,10 @@ function rawDay(date: string, today: string): RawDay | null {
   return {
     revenue: ticketsSold * (85000 + Math.floor(rng() * 40000)),
     ticketsSold,
+    capacity: Math.max(ticketsSold, Math.round(ticketsSold / (0.2 + rng() * 0.65))),
     ordersPaid,
     ordersCancelled: Math.floor(rng() * 6),
     ordersRefunded: rng() < 0.15 ? Math.floor(rng() * 3) : 0,
-    occupancyRate: 0.2 + Math.floor(rng() * 65) / 100,
   };
 }
 
@@ -171,27 +174,34 @@ export async function getReport(
     ordersCancelled: 0,
     ordersRefunded: 0,
   };
-  const occupancySamples: number[] = [];
+  let screenedDays = 0;
+  let capacityTotal = 0;
   const movieTotals = new Map<string, { revenue: number; ticketsSold: number }>();
+  const scale = cinemaShare * movieShare;
 
   for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
     const raw = rawDay(date, today);
-    if (!raw) continue;
-    const scale = cinemaShare * movieShare;
+    if (!raw) {
+      byDay.push({ date, revenue: null, ticketsSold: null, capacity: null, occupancyRate: null });
+      continue;
+    }
+    screenedDays += 1;
     const dayRevenue = Math.round(raw.revenue * scale);
     const dayTickets = Math.round(raw.ticketsSold * scale);
+    const dayCapacity = Math.round(raw.capacity * scale);
     byDay.push({
       date,
       revenue: dayRevenue,
       ticketsSold: dayTickets,
-      occupancyRate: raw.occupancyRate,
+      capacity: dayCapacity,
+      occupancyRate: dayCapacity > 0 ? dayTickets / dayCapacity : null,
     });
     totals.revenue += dayRevenue;
     totals.ticketsSold += dayTickets;
     totals.ordersPaid += Math.round(raw.ordersPaid * scale);
     totals.ordersCancelled += Math.round(raw.ordersCancelled * scale);
     totals.ordersRefunded += Math.round(raw.ordersRefunded * scale);
-    if (raw.occupancyRate !== null) occupancySamples.push(raw.occupancyRate);
+    capacityTotal += dayCapacity;
 
     movies.forEach((movie, i) => {
       if (movieIndex >= 0 && i !== movieIndex) return;
@@ -213,14 +223,11 @@ export async function getReport(
 
   return {
     summary:
-      byDay.length === 0
+      screenedDays === 0
         ? null
         : {
             ...totals,
-            occupancyRate:
-              occupancySamples.length === 0
-                ? null
-                : occupancySamples.reduce((a, b) => a + b, 0) / occupancySamples.length,
+            occupancyRate: capacityTotal > 0 ? totals.ticketsSold / capacityTotal : null,
           },
     byDay,
     byMovie,
