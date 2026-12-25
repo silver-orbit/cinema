@@ -17,6 +17,8 @@ export type ShowtimesQuery = {
   cinemaId?: string;
   roomId?: string;
   status?: ListShowtimesStatus;
+  /** The weekly timeline instead of the list. */
+  timeline: boolean;
   page: number;
   /** why `from`/`to` were adjusted ('order': to<from, 'range': >31 days); the page shows a hint. */
   clamped: false | 'order' | 'range';
@@ -68,6 +70,7 @@ export function parseShowtimesParams(
     cinemaId: lockedCinemaId ? undefined : cinemaId,
     roomId,
     status: rawStatus && STATUSES.has(rawStatus) ? (rawStatus as ListShowtimesStatus) : undefined,
+    timeline: params.get('view') === 'timeline',
     page: Number.isInteger(page) && page >= 1 ? page : 1,
     clamped,
   };
@@ -86,6 +89,7 @@ export function serializeShowtimesParams(
   if (query.cinemaId) params.set('cinemaId', query.cinemaId);
   if (query.roomId) params.set('roomId', query.roomId);
   if (query.status) params.set('status', query.status);
+  if (query.timeline) params.set('view', 'timeline');
   if (query.page > 1) params.set('page', String(query.page));
   return params;
 }

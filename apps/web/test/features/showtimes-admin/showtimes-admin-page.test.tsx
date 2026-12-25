@@ -74,12 +74,94 @@ afterEach(() => {
 });
 
 describe('ShowtimesAdminPage', () => {
+  it('shows empty rooms to staff but never exposes batch commands', async () => {
+    vi.stubGlobal('fetch', stubFetch(defaultMap([])));
+    renderPage('/admin/showtimes', staffUser);
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByText('Room 1')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Cinema' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Add screenings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select page' })).not.toBeInTheDocument();
+  });
+
+  it('blocks scheduling if a week is incomplete', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        '/api/v1/admin/showtimes': () =>
+          jsonResponse({ data: [], meta: { page: 1, total: 3, totalPages: 1 } }),
+      }),
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByText(/Schedule incomplete/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add screenings' })).toBeDisabled();
+  });
+
+  it('retains selections across list pages, clears on filter changes and never submits invalid drafts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        '/api/v1/admin/showtimes': () =>
+          jsonResponse({
+            data: [makeSchedule({ startAt: '2020-01-01T10:00:00Z' })],
+            meta: { page: 1, total: 21, totalPages: 2 },
+          }),
+      }),
+    );
+    const { router } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(screen.getByRole('button', { name: 'Confirm publish' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await router.navigate('/admin/showtimes?page=2');
+    await waitFor(() => expect(listCalls().at(-1)?.url).toContain('page=2'));
+    await waitFor(() => expect(screen.getByText('1 selected / 100')).toBeInTheDocument());
+    await router.navigate('/admin/showtimes?status=draft');
+    await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('shows the new time of a selected screening after it was edited', async () => {
+    let row = makeSchedule();
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({ ...defaultMap(), '/api/v1/admin/showtimes': () => page([row]) }),
+    );
+    const { queryClient } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select page' }));
+    row = makeSchedule({ startAt: '2026-12-20T21:00:00+07:00' });
+    await queryClient.invalidateQueries();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('21:00');
+  });
+
+  it('keeps the batch on lost response and reloads before retry', async () => {
+    const map = defaultMap();
+    map['POST /api/v1/admin/showtimes/bulk/delete'] = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    vi.stubGlobal('fetch', stubFetch(map));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    const reload = await screen.findByRole('button', { name: 'Reload schedule' });
+    const before = listCalls().length;
+    fireEvent.click(reload);
+    expect(await screen.findByText(/Schedule reloaded/)).toBeInTheDocument();
+    expect(listCalls().length).toBeGreaterThan(before);
+    expect(screen.getByRole('button', { name: 'Confirm delete' })).toBeEnabled();
+  });
+
   it('renders the filter row and rows for an admin', async () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
     renderPage();
 
     expect(await screen.findByText('Stellar Odyssey')).toBeInTheDocument();
-    expect(screen.getByText('Rap Demo · Hall 1')).toBeInTheDocument();
+    expect(screen.getByText('Rap Demo · Room 1')).toBeInTheDocument();
     expect(screen.getByText('Layout v3')).toBeInTheDocument();
     expect(screen.getByText('Draft')).toBeInTheDocument();
     expect(screen.getByText('Opens: default')).toBeInTheDocument();
@@ -113,7 +195,7 @@ describe('ShowtimesAdminPage', () => {
 
     await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
     await waitFor(() => expect(router.state.location.search).toContain(`cinemaId=${CINEMA_ID}`));
-    await selectOption(screen.getByLabelText('Room'), 'Hall 1');
+    await selectOption(screen.getByLabelText('Room'), 'Room 1');
     await waitFor(() => expect(router.state.location.search).toContain(`roomId=${ROOM_ID}`));
     await waitFor(() =>
       expect(
@@ -165,7 +247,7 @@ describe('ShowtimesAdminPage', () => {
     const { router } = renderPage('/admin/showtimes', managerUser);
     await screen.findByText('Stellar Odyssey');
 
-    await selectOption(screen.getByLabelText('Room'), 'Hall 1');
+    await selectOption(screen.getByLabelText('Room'), 'Room 1');
     await waitFor(() => expect(router.state.location.search).toContain(`roomId=${ROOM_ID}`));
     expect(router.state.location.search).not.toContain('cinemaId=');
     await waitFor(() =>
@@ -177,7 +259,7 @@ describe('ShowtimesAdminPage', () => {
       ).toBe(true),
     );
     // The selection stays — it is not dropped once the rooms list has loaded.
-    expect(screen.getByLabelText('Room')).toHaveTextContent('Hall 1');
+    expect(screen.getByLabelText('Room')).toHaveTextContent('Room 1');
   });
 
   it('drops a saved roomId that is not in the cinema', async () => {

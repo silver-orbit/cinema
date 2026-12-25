@@ -49,13 +49,13 @@ const room = {
   id: ROOM_ID,
   cinemaId: CINEMA_ID,
   code: 'H1',
-  name: 'Hall 1',
+  name: 'Room 1',
   status: RoomStatus.active,
   experiences: ['STANDARD'],
   supports3D: false,
   publishedLayout: { version: 1, seatCount: 20, capacity: 20 },
 };
-const room2 = { ...room, id: ROOM_2, name: 'Hall 2' };
+const room2 = { ...room, id: ROOM_2, name: 'Room 2' };
 
 const movie = { id: MOVIE_ID, title: 'Stellar Odyssey', slug: 'stellar-odyssey' };
 const version = {
@@ -135,7 +135,7 @@ async function selectOption(trigger: HTMLElement, name: RegExp | string) {
 /** Fill the whole form up to a valid submit. */
 async function fillForm() {
   await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
-  await selectOption(screen.getByLabelText('Room'), /Hall 1/);
+  await selectOption(screen.getByLabelText('Room'), /Room 1/);
   fireEvent.change(screen.getByPlaceholderText('Search published movies…'), {
     target: { value: 'stel' },
   });
@@ -175,7 +175,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
     vi.stubGlobal('fetch', stubFetch(baseMap()));
     renderDialog();
     await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
-    await selectOption(screen.getByLabelText('Room'), /Hall 1/);
+    await selectOption(screen.getByLabelText('Room'), /Room 1/);
     await selectOption(screen.getByLabelText('Cinema'), 'Second Cinema');
     // Room select is back to its placeholder.
     expect(screen.getByLabelText('Room')).toHaveTextContent('Select a room');
@@ -185,7 +185,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
     vi.stubGlobal('fetch', stubFetch(baseMap()));
     renderDialog();
     await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
-    await selectOption(screen.getByLabelText('Room'), /Hall 1/);
+    await selectOption(screen.getByLabelText('Room'), /Room 1/);
     fireEvent.change(screen.getByPlaceholderText('Search published movies…'), {
       target: { value: 'stel' },
     });
@@ -220,13 +220,13 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       ),
     ).not.toHaveLength(0);
     // All inputs kept
-    expect(screen.getByLabelText('Room')).toHaveTextContent('Hall 1');
+    expect(screen.getByLabelText('Room')).toHaveTextContent('Room 1');
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-25');
     expect(screen.getByLabelText('Start time')).toHaveValue('19:30');
 
     // change room then resubmit succeeds
     conflict = false;
-    await selectOption(screen.getByLabelText('Room'), /Hall 2/);
+    await selectOption(screen.getByLabelText('Room'), /Room 2/);
     fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(posts()[1].body).toMatchObject({ roomId: ROOM_2 });

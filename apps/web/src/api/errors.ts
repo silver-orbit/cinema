@@ -203,6 +203,9 @@ export function getErrorMessage(error: unknown): string {
   return FALLBACK;
 }
 
+/** Message for the code of one item in a batch error, if the code has its own text. */
+export const messageForCode = (code: string | undefined) => code && MESSAGES[code];
+
 /** Field errors of a VALIDATION response as `{ field: message }`, ready for a form. */
 export function toFieldErrors(error: unknown): Record<string, string> {
   if (!(error instanceof ApiError)) return {};
