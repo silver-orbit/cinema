@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '@/api/client';
 import {
   allPages,
   conflict,
@@ -9,7 +8,6 @@ import {
   slot,
   validateBatch,
 } from '@/features/showtimes-admin/schedule';
-import { submitFixture } from '@/features/showtimes-admin/schedule.fixture';
 import { makeSchedule } from './showtimes-admin.mocks';
 
 const a = makeSchedule();
@@ -54,32 +52,42 @@ describe('Weekly schedule', () => {
       expect(() => requestFor('publish', rows, '', '')).toThrow();
     expect(() => requestFor('cancel', [a], '  ', '')).toThrow();
   });
-  it.each(['create', 'cancel', 'publish', 'delete'] as const)(
-    'submits %s once and returns ordered IDs',
-    async (action) => {
-      const req = requestFor(action, [b, a], ' Maintenance ', '');
-      if (action === 'cancel')
-        expect(req.body).toEqual({ ids: [b.id, a.id], reason: 'Maintenance', note: null });
-      const result = await submitFixture(req, 'success');
-      if (action === 'create') expect(new Set(result.data.ids).size).toBe(2);
-      else expect(result.data.ids).toEqual([b.id, a.id]);
-    },
-  );
-  it.each([
-    ['create', 'invalid', 400],
-    ['delete', 'missing', 404],
-    ['cancel', 'booked', 409],
-    ['publish', 'price', 422],
-  ] as const)('maps %s failures to original rows', async (action, scenario, status) => {
+  it('builds bulk request payloads for all four actions', () => {
+    expect(requestFor('create', [b, a], '', '').body).toEqual({
+      items: [b, a].map(({ roomId, movieVersionId, startAt, prerollMinutes, salesOpenAt }) => ({
+        roomId,
+        movieVersionId,
+        startAt,
+        prerollMinutes,
+        salesOpenAt,
+      })),
+    });
+    expect(requestFor('cancel', [b, a], ' Maintenance ', '').body).toEqual({
+      ids: [b.id, a.id],
+      reason: 'Maintenance',
+      note: null,
+    });
+    expect(requestFor('publish', [b, a], '', '').body).toEqual({ ids: [b.id, a.id] });
+    expect(requestFor('delete', [b, a], '', '').body).toEqual({ ids: [b.id, a.id] });
+  });
+  it('maps server error details by original submission order and resourceId', () => {
     const submitted = [b, a];
-    const error = await submitFixture(requestFor(action, submitted, 'Repair', ''), scenario).catch(
-      (e: ApiError) => e,
-    );
-    if (!(error instanceof ApiError)) throw new Error('Expected an atomic rejection');
-    expect(error.status).toBe(status);
-    expect([...rowErrors(error.errors, submitted).keys()]).toEqual([b.id, a.id]);
     expect(
       rowErrors([{ field: 'items.1.startAt', message: 'Conflict' }], submitted).get(a.id),
     ).toBe('Conflict');
+    expect(
+      rowErrors(
+        [
+          { field: 'ids.0', resourceId: b.id, message: 'Seats are held' },
+          { field: 'ids.1', resourceId: a.id, message: 'Missing price' },
+        ],
+        submitted,
+      ),
+    ).toEqual(
+      new Map([
+        [b.id, 'Seats are held'],
+        [a.id, 'Missing price'],
+      ]),
+    );
   });
 });

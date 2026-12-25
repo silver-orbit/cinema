@@ -124,11 +124,14 @@ describe('ShowtimesAdminPage', () => {
   });
 
   it('keeps the batch on lost response and reloads before retry', async () => {
-    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    const map = defaultMap();
+    map['POST /api/v1/admin/showtimes/bulk/delete'] = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    vi.stubGlobal('fetch', stubFetch(map));
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Select page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    fireEvent.change(screen.getByLabelText('Simulated response'), { target: { value: 'timeout' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     const reload = await screen.findByRole('button', { name: 'Reload schedule' });
     const before = listCalls().length;

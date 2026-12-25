@@ -6,6 +6,10 @@ import {
   getListShowtimesQueryKey,
   getGetShowtimeQueryKey,
   getPreviewShowtimePricesQueryKey,
+  useCancelShowtimes,
+  useCreateShowtimes,
+  useDeleteShowtimes,
+  usePublishShowtimes,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import type { ShowtimeSchedule as Show } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
@@ -20,8 +24,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { formatScreeningVersion } from '@/lib/format';
 import { formatScreeningDateTime } from './format';
-import { LIMIT, requestFor, rowErrors, validateBatch, type Action, type Changes } from './schedule';
-import { scenarios, submitFixture } from './schedule.fixture';
+import { LIMIT, requestFor, rowErrors, validateBatch, type Action } from './schedule';
 
 const labels = {
   create: 'Create drafts',
@@ -85,16 +88,19 @@ export function BatchReview({
   rows: Show[];
   saved: Show[];
   close: () => void;
-  complete: (changes: Changes) => void;
+  complete: () => void;
   reload: () => Promise<Show[]>;
   remove: (row: Show) => void;
 }) {
   const client = useQueryClient();
+  const createMutation = useCreateShowtimes();
+  const publishMutation = usePublishShowtimes();
+  const cancelMutation = useCancelShowtimes();
+  const deleteMutation = useDeleteShowtimes();
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [scenario, setScenario] = useState<keyof typeof scenarios>('success');
   const [errors, setErrors] = useState(new Map<string, string>());
   const [message, setMessage] = useState('');
   const [uncertain, setUncertain] = useState(false);
@@ -115,14 +121,7 @@ export function BatchReview({
   }
 
   async function send() {
-    if (
-      !import.meta.env.DEV ||
-      lock.current ||
-      (!uncertain && issues.size) ||
-      !rows.length ||
-      rows.length > LIMIT
-    )
-      return;
+    if (lock.current || (!uncertain && issues.size) || !rows.length || rows.length > LIMIT) return;
     if (!uncertain && validateBatch(action, rows, reloaded ?? saved).size) {
       setMessage('No screenings changed. Check the start times again.');
       return;
@@ -134,45 +133,29 @@ export function BatchReview({
       if (uncertain) {
         setReloaded(await reload());
         setUncertain(false);
-        setScenario('success');
         setMessage('Schedule reloaded. Check each screening before retrying.');
         return;
       }
       setErrors(new Map());
       const request = requestFor(action, submitted, reason, note);
-      const { data, timestamp } = await submitFixture(request, scenario);
-      const changes: Changes = new Map();
-      submitted.forEach((row, i) => {
-        const id = data.ids[i];
-        const updated = { ...row, id, updatedAt: timestamp };
-        if (request.action === 'delete') changes.set(id, null);
-        else if (request.action === 'publish')
-          changes.set(id, {
-            ...updated,
-            status: 'published',
-            phase: 'scheduled',
-            publishedAt: timestamp,
-          });
-        else if (request.action === 'cancel')
-          changes.set(id, {
-            ...updated,
-            status: 'cancelled',
-            phase: 'cancelled',
-            isOnSale: false,
-            cancelledAt: timestamp,
-            cancelReason: request.body.reason,
-            cancelNote: request.body.note,
-          });
-        else changes.set(id, updated);
+      const result =
+        request.action === 'create'
+          ? await createMutation.mutateAsync({ data: request.body })
+          : request.action === 'publish'
+            ? await publishMutation.mutateAsync({ data: request.body })
+            : request.action === 'cancel'
+              ? await cancelMutation.mutateAsync({ data: request.body })
+              : await deleteMutation.mutateAsync({ data: request.body });
+      for (const id of result.data.ids) {
         void client.invalidateQueries({ queryKey: getGetShowtimeQueryKey(id) });
         void client.invalidateQueries({ queryKey: getPreviewShowtimePricesQueryKey(id) });
-      });
-      complete(changes);
+      }
+      complete();
       void client.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
       void client.invalidateQueries({
         predicate: (q) => String(q.queryKey[0]).includes('/catalog/'),
       });
-      toast.success(`${labels[action]}: ${data.ids.length} updated in preview only.`);
+      toast.success(`${labels[action]}: ${result.data.ids.length} updated.`);
     } catch (e) {
       if (e instanceof ApiError && [400, 404, 409, 422].includes(e.status)) {
         setErrors(rowErrors(e.errors, submitted));
@@ -186,7 +169,6 @@ export function BatchReview({
       setBusy(false);
     }
   }
-  if (!import.meta.env.DEV) return null;
   return (
     <Dialog
       open
@@ -200,7 +182,7 @@ export function BatchReview({
             {labels[action]} ({rows.length})
           </DialogTitle>
           <DialogDescription>
-            Review the entire batch. Preview only, no server changes.
+            Review the entire batch before sending. All rows succeed or fail together.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap justify-between gap-2">
@@ -213,19 +195,6 @@ export function BatchReview({
             <option value="time">Date and time</option>
             <option value="movie">Movie</option>
             <option value="room">Room</option>
-          </select>
-          <select
-            className={selectStyle}
-            aria-label="Simulated response"
-            disabled={busy || uncertain}
-            value={scenario}
-            onChange={(e) => setScenario(e.target.value as typeof scenario)}
-          >
-            {Object.entries(scenarios).map(([k, v]) => (
-              <option key={k} value={k}>
-                Demo: {v}
-              </option>
-            ))}
           </select>
         </div>
         <ul className="max-h-[38vh] divide-y divide-border overflow-auto">

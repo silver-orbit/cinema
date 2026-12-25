@@ -36,16 +36,6 @@ export async function allPages<T extends { id: string }>(load: (page: number) =>
   return [...rows.values()];
 }
 
-export type Changes = Map<string, Show | null>;
-export function overlay(rows: Show[], changes: Changes) {
-  const merged = new Map(rows.map((row) => [row.id, row]));
-  for (const [id, row] of changes) {
-    if (row) merged.set(id, row);
-    else merged.delete(id);
-  }
-  return [...merged.values()];
-}
-
 export function supports(room: Room, version: Show['version']) {
   return (
     room.status === 'active' &&

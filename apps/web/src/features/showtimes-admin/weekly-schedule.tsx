@@ -18,25 +18,13 @@ import {
 } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { formatDate, formatScreeningVersion } from '@/lib/format';
 import { BatchReview, SelectionBar, selectStyle } from './batch-review';
-import {
-  allPages,
-  conflict,
-  LIMIT,
-  monday,
-  overlay,
-  place,
-  shift,
-  supports,
-  type Action,
-  type Changes,
-} from './schedule';
+import { allPages, conflict, LIMIT, monday, place, shift, supports, type Action } from './schedule';
 import { toVnDate, toVnTime, vnLocalToIso } from './showtime.schema';
 import { WeekGrid } from './week-grid';
 
 export function WeeklySchedule({
   cinema,
   manage,
-  changes,
   complete,
   selected,
   toggle,
@@ -46,8 +34,7 @@ export function WeeklySchedule({
 }: {
   cinema: { id: string; name: string };
   manage: boolean;
-  changes: Changes;
-  complete: (changes: Changes) => void;
+  complete: () => void;
   selected: Show[];
   toggle: (rows: Show[]) => void;
   clear: () => void;
@@ -105,7 +92,7 @@ export function WeeklySchedule({
   const movie = movies.data?.find((m) => m.id === movieId);
   const version = versions.data?.find((v) => v.id === versionId);
   const rooms = schedule.data?.rooms ?? [];
-  const rows = overlay(schedule.data?.rows ?? [], changes).filter(
+  const rows = (schedule.data?.rows ?? []).filter(
     (s) => s.cinemaId === cinemaId && s.showDate >= shift(week, -1) && s.showDate <= shift(week, 7),
   );
   const weekly = rows.filter((s) => days.includes(s.showDate) && s.status !== 'cancelled');
@@ -485,15 +472,15 @@ export function WeeklySchedule({
           remove={(s) => (action === 'create' ? remove(s) : toggle([s]))}
           reload={async () => {
             const refreshed = await schedule.refetch({ throwOnError: true });
-            return overlay(refreshed.data?.rows ?? [], changes);
+            return refreshed.data?.rows ?? [];
           }}
-          complete={(changes) => {
+          complete={() => {
             if (action === 'create') {
               setPending([]);
               setEditing('');
               setAdding(false);
             }
-            complete(changes);
+            complete();
             setAction(null);
           }}
         />

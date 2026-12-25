@@ -1,5 +1,5 @@
 import { can } from '@repo/contracts';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -58,7 +58,7 @@ import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 import { cn } from '@/lib/cn';
 import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 import { BatchReview, SelectionBar, selectStyle } from './batch-review';
-import { allPages, overlay, LIMIT, type Action, type Changes } from './schedule';
+import { allPages, LIMIT, type Action } from './schedule';
 import { WeeklySchedule } from './weekly-schedule';
 
 const ALL = '__all__';
@@ -153,8 +153,7 @@ function SchedulePage() {
   const [pending, setPending] = useState<ShowtimeSchedule[]>([]);
   const [selected, setSelected] = useState<ShowtimeSchedule[]>([]);
   const [batch, setBatch] = useState<Action | null>(null);
-  const [changes, setChanges] = useState<Changes>(new Map());
-  const bulk = import.meta.env.DEV && canManage && (user?.role === 'admin' || !!lockedCinemaId);
+  const bulk = canManage && (user?.role === 'admin' || !!lockedCinemaId);
   const scope = JSON.stringify([
     user?.id,
     query.from,
@@ -183,8 +182,7 @@ function SchedulePage() {
     }
     setSelected([...next.values()]);
   }
-  function complete(updated: Changes) {
-    setChanges((old) => new Map([...old, ...updated]));
+  function complete() {
     setSelected([]);
     setBatch(null);
   }
@@ -210,41 +208,9 @@ function SchedulePage() {
   );
   const rooms = roomsQuery.data?.data ?? [];
 
-  const usePreview = changes.size > 0;
-  const normal = useListShowtimes(apiParams, {
-    query: { placeholderData: keepPreviousData, enabled: !timeline && !usePreview },
+  const listQuery = useListShowtimes(apiParams, {
+    query: { placeholderData: keepPreviousData, enabled: !timeline },
   });
-  const preview = useQuery({
-    queryKey: [
-      ...getListShowtimesQueryKey(),
-      'preview-list',
-      apiParams.cinemaId,
-      apiParams.from,
-      apiParams.to,
-      apiParams.status,
-      apiParams.roomId,
-    ],
-    enabled: !timeline && usePreview,
-    queryFn: ({ signal }) =>
-      allPages((page) => listShowtimes({ ...apiParams, limit: 100, page }, { signal })),
-    select: (rows) => {
-      const visible = overlay(rows, changes)
-        .filter(
-          (s) =>
-            (!effectiveCinemaId || s.cinemaId === effectiveCinemaId) &&
-            (!query.roomId || s.roomId === query.roomId) &&
-            (!query.status || s.status === query.status) &&
-            s.showDate >= query.from &&
-            s.showDate <= query.to,
-        )
-        .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
-      return {
-        data: visible.slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE),
-        meta: { total: visible.length, totalPages: Math.ceil(visible.length / PAGE_SIZE) },
-      };
-    },
-  });
-  const listQuery = usePreview ? preview : normal;
   const page = listQuery.data;
   const currentCinema =
     cinemas.find((c) => c.id === (pending[0]?.cinemaId ?? effectiveCinemaId)) ??
@@ -398,7 +364,6 @@ function SchedulePage() {
         enableSorting: false,
         cell: ({ row }) => {
           const st = row.original;
-          if (changes.has(st.id)) return <span className="text-xs text-sky-300">Preview only</span>;
           const actions = canManage ? availableActions(st) : [];
           return (
             <div className="flex items-center justify-end gap-1">
@@ -436,7 +401,7 @@ function SchedulePage() {
         },
       },
     ],
-    [canManage, returnTo, changes],
+    [canManage, returnTo],
   );
 
   const filtersRow = (
@@ -589,11 +554,6 @@ function SchedulePage() {
       {!canManage && (
         <p className="text-sm text-muted-foreground">You have read-only access to showtimes.</p>
       )}
-      {bulk && (
-        <p className="text-xs text-sky-300">
-          Bulk preview only. Batch changes are local to this page.
-        </p>
-      )}
       {timeline ? (
         <>
           {currentCinema ? (
@@ -619,7 +579,6 @@ function SchedulePage() {
                 key={currentCinema.id}
                 cinema={currentCinema}
                 manage={bulk}
-                changes={changes}
                 complete={complete}
                 selected={selected}
                 toggle={toggle}
@@ -703,7 +662,7 @@ function SchedulePage() {
                   listShowtimes({ ...apiParams, page, limit: 100 }),
                 );
                 await listQuery.refetch({ throwOnError: true });
-                return overlay(fresh, changes);
+                return fresh;
               }}
               complete={complete}
             />

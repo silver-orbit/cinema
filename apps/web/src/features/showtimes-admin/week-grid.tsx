@@ -6,9 +6,9 @@ import { DAY, dayStart, slot } from './schedule';
 import { toVnTime } from './showtime.schema';
 
 const colors = {
-  published: 'bg-emerald-400 text-emerald-950',
-  draft: 'bg-amber-300 text-amber-950',
-  unsaved: 'bg-sky-300 text-sky-950',
+  published: 'border border-emerald-400/50 bg-emerald-400/90 text-emerald-950',
+  draft: 'border border-amber-300/60 bg-amber-300/90 text-amber-950',
+  unsaved: 'border border-sky-300/60 bg-sky-300/90 text-sky-950',
 };
 
 export function WeekGrid({
@@ -71,9 +71,9 @@ export function WeekGrid({
   const active = visible.find((s) => s.id === hover);
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-panel">
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-4 border-b border-border/70 px-3 py-1.5 text-[11px]">
         {Object.entries(colors).map(([name, color]) => (
-          <span key={name} className="flex items-center gap-2 capitalize">
+          <span key={name} className="flex items-center gap-1.5 font-medium capitalize">
             <span className={`size-2.5 rounded-sm ${color}`} />
             {name}
           </span>
@@ -82,7 +82,7 @@ export function WeekGrid({
       </div>
       <div
         ref={viewport}
-        className="max-h-[max(15rem,calc(100dvh-27rem))] overflow-auto border-y border-border"
+        className="max-h-[max(16rem,calc(100dvh-21rem))] overflow-auto border-b border-border"
         role="region"
         aria-label="Screenings by room"
         tabIndex={0}
@@ -91,16 +91,19 @@ export function WeekGrid({
           ref={track}
           style={{ width: `${zoom * 100}%`, minWidth: zoom === 1 ? '100%' : `${zoom * 640}px` }}
         >
-          <div className="sticky top-0 z-20 flex bg-panel text-center text-xs font-semibold">
-            <span ref={gutter} className="sticky left-0 z-10 w-20 shrink-0 bg-panel py-3 sm:w-32">
+          <div className="sticky top-0 z-20 flex border-b border-border bg-panel/95 text-center text-[11px] font-semibold backdrop-blur">
+            <span
+              ref={gutter}
+              className="sticky left-0 z-10 flex w-24 shrink-0 items-center bg-panel px-2.5 py-2 text-left sm:w-36 sm:px-3"
+            >
               Room
             </span>
             {days.map((date, i) => (
-              <div key={date} className="min-w-0 flex-1 border-l border-border py-2">
+              <div key={date} className="min-w-0 flex-1 border-l border-border/80 py-1.5">
                 <button
                   type="button"
                   aria-label={`Zoom to ${date}`}
-                  className="w-full hover:underline focus-visible:ring-2"
+                  className="w-full rounded px-1 hover:text-primary hover:underline focus-visible:ring-2"
                   onClick={() => {
                     const fraction = (i + 0.5) / 7;
                     if (zoom >= 8) center(fraction);
@@ -114,14 +117,14 @@ export function WeekGrid({
                     {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}{' '}
                   </span>
                   {date.slice(-2)}
-                  <span className="ml-2 hidden font-normal text-muted-foreground lg:inline">
-                    {visible.filter((s) => s.showDate === date).length} shows
+                  <span className="ml-1.5 hidden text-[10px] font-normal text-muted-foreground lg:inline">
+                    {visible.filter((s) => s.showDate === date).length}
                   </span>
                 </button>
                 {zoom > 1 && (
-                  <div className="mt-1 flex text-[10px] font-normal text-muted-foreground">
+                  <div className="mt-0.5 flex text-[10px] font-normal text-muted-foreground">
                     {Array.from({ length: ticks }, (_, j) => (
-                      <span className="flex-1 text-left" key={j}>
+                      <span className="flex-1 truncate text-left" key={j}>
                         {toVnTime(slot(date, j / ticks))}
                       </span>
                     ))}
@@ -133,12 +136,12 @@ export function WeekGrid({
           {rooms.map((room) => (
             <div
               key={room.id}
-              className="flex border-t border-border"
-              style={{ minHeight: `clamp(2.5rem,calc((100dvh - 31rem) / ${rooms.length}),4rem)` }}
+              className="flex border-t border-border/70 first:border-t-0"
+              style={{ minHeight: '2.75rem' }}
             >
-              <div className="sticky left-0 z-10 flex w-20 shrink-0 flex-col justify-center break-words bg-panel px-2 text-xs font-semibold sm:w-32 sm:px-4">
-                {room.name}
-                <span className="text-[10px] font-normal text-muted-foreground">
+              <div className="sticky left-0 z-10 flex w-24 shrink-0 flex-col justify-center break-words bg-panel px-2.5 py-1 text-xs font-medium sm:w-36 sm:px-3">
+                <span className="truncate">{room.name}</span>
+                <span className="truncate text-[10px] font-normal text-muted-foreground">
                   {room.experiences.join(' / ')}
                   {room.supports3D ? ' · 3D' : ''}
                 </span>
@@ -151,10 +154,10 @@ export function WeekGrid({
                     disabled={!add}
                     aria-label={`Add in ${room.name} on ${date}`}
                     style={{
-                      backgroundImage: `linear-gradient(to right, rgb(128 128 128 / 15%) 1px, transparent 1px)`,
+                      backgroundImage: `linear-gradient(to right, rgb(128 128 128 / 12%) 1px, transparent 1px)`,
                       backgroundSize: `${100 / ticks}% 100%`,
                     }}
-                    className="min-w-0 flex-1 border-l border-border odd:bg-white/[.025] enabled:cursor-crosshair enabled:hover:bg-sky-400/10 focus-visible:ring-2 focus-visible:ring-inset"
+                    className="min-w-0 flex-1 border-l border-border/70 odd:bg-white/[.02] enabled:cursor-crosshair enabled:hover:bg-sky-400/10 focus-visible:ring-2 focus-visible:ring-inset"
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
                       add?.(
@@ -189,14 +192,13 @@ export function WeekGrid({
                           pick(s);
                         }}
                         style={{ left: `${left}%`, width: `${width}%` }}
-                        className={`absolute inset-y-[12%] min-w-px overflow-hidden rounded-sm text-left text-xs font-semibold leading-tight ring-offset-1 ring-offset-black hover:z-[1] hover:ring-2 focus-visible:ring-2 ${colors[status(s)]} ${chosen ? 'ring-2 ring-white' : ''} ${filter && s.movieId !== filter ? 'opacity-30' : ''}`}
+                        className={`absolute inset-y-[14%] min-w-px overflow-hidden rounded-md text-left text-[11px] font-semibold leading-tight shadow-sm ring-offset-1 ring-offset-black hover:z-[1] hover:ring-2 focus-visible:ring-2 ${colors[status(s)]} ${chosen ? 'ring-2 ring-white' : ''} ${filter && s.movieId !== filter ? 'opacity-25' : ''}`}
                       >
                         {width * zoom > 5 && (
-                          <span className="block truncate px-1">
+                          <span className="block truncate px-1.5 py-0.5">
                             {toVnTime(s.startAt)}
                             {width * zoom > 13 && ` - ${toVnTime(s.endAt)}`}
-                            <br />
-                            {s.movie.title}
+                            <span className="block truncate font-medium">{s.movie.title}</span>
                           </span>
                         )}
                       </button>
@@ -207,7 +209,7 @@ export function WeekGrid({
           ))}
         </div>
       </div>
-      <p className="min-h-12 p-3 text-xs leading-5 text-muted-foreground">
+      <p className="min-h-9 px-3 py-2 text-[11px] leading-4 text-muted-foreground">
         {active
           ? describe(active)
           : add
