@@ -8,9 +8,11 @@ import {
 } from '@/features/orders-admin/orders.fixture';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// End a day ahead: before 05:00 the business date is still yesterday.
 const wide = () => ({
-  from: businessToday(new Date(Date.now() - 400 * 24 * 60 * 60 * 1000)),
-  to: businessToday(),
+  from: businessToday(new Date(Date.now() - 400 * DAY_MS)),
+  to: businessToday(new Date(Date.now() + DAY_MS)),
 });
 
 describe('orders fixture', () => {
