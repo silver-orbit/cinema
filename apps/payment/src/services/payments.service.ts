@@ -2,6 +2,7 @@ import {
   ConflictException,
   GatewayTimeoutException,
   ServiceUnavailableException,
+  type CancelPaymentDto,
   type CreatePaymentBody,
   type CreatePaymentDto,
 } from '@repo/backend';
@@ -134,6 +135,57 @@ export class PaymentsService {
       }
       active = undefined;
     }
+  }
+
+  async cancelOrderPayment(orderId: string): Promise<CancelPaymentDto> {
+    const history = await this.repository.attempts(orderId);
+    if (history.length === 0) return { outcome: 'cancelled' };
+    if (history.some((p) => p.status === 'succeeded')) return { outcome: 'paid' };
+    if (await this.repository.hasUnresolvedReceipt(orderId)) return { outcome: 'unknown' };
+
+    const active = history.find((p) => p.status === 'pending');
+    if (!active) return { outcome: 'cancelled' };
+    if (active.provider !== this.gateway.provider) {
+      this.logger.warn(
+        { orderId, provider: active.provider, activeGateway: this.gateway.provider },
+        'Cannot cancel payment for mismatched provider',
+      );
+      return { outcome: 'unknown' };
+    }
+
+    if (active.providerOrderCode !== null) {
+      let link;
+      try {
+        link = await this.gateway.cancelLink(active.providerOrderCode, 'Order cancelled');
+      } catch (error) {
+        this.logger.warn(
+          {
+            orderId,
+            paymentId: active.id,
+            provider: active.provider,
+            kind: error instanceof GatewayError ? error.kind : 'unexpected',
+          },
+          'Payment cancel gateway call failed',
+        );
+        return { outcome: 'unknown' };
+      }
+
+      if (link !== null) {
+        if (link.state === 'paid') return { outcome: 'paid' };
+        const isConfirmedZeroCancelled =
+          (link.state === 'failed' || link.state === 'expired') && link.amountPaid === 0;
+        if (!isConfirmedZeroCancelled) {
+          this.logger.warn(
+            { orderId, paymentId: active.id, state: link.state },
+            'Payment cancel returned non-terminal or ambiguous state',
+          );
+          return { outcome: 'unknown' };
+        }
+      }
+    }
+
+    const outcome = await this.repository.cancelActiveForOrder(orderId, active.id, this.clock());
+    return { outcome };
   }
 
   private requireLive(expiresAt: Date) {

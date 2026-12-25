@@ -1,4 +1,8 @@
-import { ServiceUnavailableException, type PaymentStatus } from '@repo/backend';
+import {
+  ServiceUnavailableException,
+  type PaymentCancelOutcome,
+  type PaymentStatus,
+} from '@repo/backend';
 import { paymentQrSchema } from '@repo/contracts';
 import type { Db } from '@repo/backend/database';
 
@@ -358,6 +362,47 @@ export class PaymentsRepository {
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
     return updated ? toPayment(updated) : null;
+  }
+
+  /**
+   * Acquires the per-order lock, re-checks payment state, and marks any pending payment as
+   * `expired` when safe. Never overwrites a `succeeded` payment or unresolved receipt.
+   */
+  async cancelActiveForOrder(
+    orderId: string,
+    paymentId: string,
+    updatedAt: Date,
+  ): Promise<PaymentCancelOutcome> {
+    return this.db.transaction(async (trx) => {
+      await trx.raw(
+        "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':payment'), hashtext(?))",
+        [orderId.toLowerCase()],
+      );
+      const repo = new PaymentsRepository(trx);
+      if (await repo.hasUnresolvedReceipt(orderId)) return 'unknown';
+
+      const active = await repo
+        .paymentRows()
+        .where({ order_id: orderId })
+        .whereIn('status', ACTIVE_STATUSES)
+        .forUpdate()
+        .select<PaymentRow[]>(PAYMENT_COLUMNS);
+      if (active.some((row) => row.status === 'succeeded')) return 'paid';
+
+      const target =
+        active.find((row) => row.id === paymentId) ??
+        active.find((row) => row.status === 'pending');
+      if (!target) return 'cancelled';
+
+      await repo.paymentRows().where({ id: target.id, status: 'pending' }).update({
+        status: 'expired',
+        checkout_url: null,
+        qr: null,
+        next_lookup_at: null,
+        updated_at: updatedAt,
+      });
+      return 'cancelled';
+    });
   }
 }
 
