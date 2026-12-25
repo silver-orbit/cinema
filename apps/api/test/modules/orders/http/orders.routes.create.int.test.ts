@@ -523,3 +523,143 @@ it('recovers a lost response after the cutoff but refuses another online order',
   expect(late.body.code).toBe('ORDER.SALES_CLOSED');
   expect(await db('orders')).toHaveLength(1);
 });
+
+async function seedSingleRow(
+  columns: readonly { col: number; x: number; status?: 'active' | 'inactive' }[] = [
+    { col: 1, x: 0 },
+    { col: 2, x: 1 },
+    { col: 3, x: 2 },
+    { col: 4, x: 3 },
+    { col: 5, x: 4 },
+  ],
+) {
+  await db('seat_types')
+    .insert({ code: 'STANDARD', name: 'Standard', width: 1, max_occupancy: 1 })
+    .onConflict('code')
+    .ignore();
+  const list = await db('price_lists').first<{ id: string }>('id');
+  await db('seat_prices')
+    .insert({ price_list_id: list!.id, seat_type_code: 'STANDARD', amount: 80000 })
+    .onConflict(['price_list_id', 'seat_type_code'])
+    .ignore();
+  const { layoutId } = fixture.order.seats[0]!;
+  const ids: string[] = [];
+  for (const item of columns) {
+    const seatId = randomUUID();
+    ids.push(seatId);
+    await db('seats').insert({
+      id: seatId,
+      layout_id: layoutId,
+      seat_type_code: 'STANDARD',
+      row_label: 'D',
+      column_number: item.col,
+      x: item.x,
+      y: 3,
+      status: item.status ?? 'active',
+    });
+  }
+  return ids;
+}
+
+it('serializes two concurrent bookings (A1-A2 vs A4-A5) and rejects the second with 422 ORDER.ORPHAN_SEAT', async () => {
+  const [d1, d2, d3, d4, d5] = await seedSingleRow();
+  const secondGuest = newGuestSession();
+  const { lockScreening } = OrderSelectionService.prototype;
+  const bookingLock = vi.spyOn(OrderSelectionService.prototype, 'lockScreening');
+  let secondRequest: Promise<request.Response> | undefined;
+  try {
+    bookingLock.mockImplementationOnce(async function (this: OrderSelectionService, trx, id) {
+      const screening = await lockScreening.call(this, trx, id);
+      secondRequest = post(randomUUID(), secondGuest)
+        .send({ ...fixture.input, seatIds: [d4!, d5!], concessions: [] })
+        .then((res) => res);
+      await waitForScreeningWaiter(trx);
+      return screening;
+    });
+
+    await post(randomUUID(), fixture.token)
+      .send({ ...fixture.input, seatIds: [d1!, d2!], concessions: [] })
+      .expect(201);
+
+    const rejected = await secondRequest;
+    expect(rejected?.status).toBe(422);
+    expect(rejected?.body).toMatchObject({
+      code: 'ORDER.ORPHAN_SEAT',
+      errors: [{ field: 'seatIds', resourceId: d3 }],
+    });
+    expect(await db('orders')).toHaveLength(1);
+    expect((await db('order_seats').whereNull('released_at').pluck('seat_id')).sort()).toEqual(
+      [d1!, d2!].sort(),
+    );
+  } finally {
+    bookingLock.mockRestore();
+    await Promise.allSettled([secondRequest]);
+  }
+});
+
+it('prioritizes 409 seat conflicts over orphan errors and ignores expired holds before cleanup runs', async () => {
+  const [d1, d2, d3, d4, d5] = await seedSingleRow();
+  // Edge orphan on empty row
+  const edge = await post()
+    .send({ ...fixture.input, seatIds: [d2!], concessions: [] })
+    .expect(422);
+  expect(edge.body).toMatchObject({
+    code: 'ORDER.ORPHAN_SEAT',
+    errors: [{ field: 'seatIds', resourceId: d1 }],
+  });
+  expect(await db('orders')).toHaveLength(0);
+
+  // Hold D1-D2
+  await post()
+    .send({ ...fixture.input, seatIds: [d1!, d2!], concessions: [] })
+    .expect(201);
+
+  // Competing for D2 while leaving D3/D5 isolated must return 409 ORDER.SEAT_UNAVAILABLE, not 422
+  const conflict = await post(randomUUID(), newGuestSession())
+    .send({ ...fixture.input, seatIds: [d2!, d4!], concessions: [] })
+    .expect(409);
+  expect(conflict.body).toMatchObject({
+    code: 'ORDER.SEAT_UNAVAILABLE',
+    errors: [{ field: 'seatIds', resourceId: d2 }],
+  });
+
+  // Once D1-D2 passes expires_at (before cleanup job runs), taking D4-D5 no longer orphans D3
+  await db('orders').update({
+    created_at: db.raw("clock_timestamp()-interval '10 minutes'"),
+    expires_at: db.raw("clock_timestamp()-interval '1 second'"),
+  });
+  const allowed = await post(randomUUID(), newGuestSession())
+    .send({ ...fixture.input, seatIds: [d4!, d5!], concessions: [] })
+    .expect(201);
+  expect(allowed.body.data.totalAmount).toBe(160000);
+  expect(d3).toBeDefined();
+});
+
+it('treats aisles and inactive seats as boundaries on create', async () => {
+  // D1-D2 | aisle at x=2 | D3-D4 | inactive D5 at x=5 | D6 at x=6
+  const [d1, d2, d3, d4, , d6] = await seedSingleRow([
+    { col: 1, x: 0 },
+    { col: 2, x: 1 },
+    { col: 3, x: 3 },
+    { col: 4, x: 4 },
+    { col: 5, x: 5, status: 'inactive' },
+    { col: 6, x: 6 },
+  ]);
+  // Filling D1-D2 across from the aisle and leaving pre-isolated D6 untouched succeeds
+  await post()
+    .send({ ...fixture.input, seatIds: [d1!, d2!], concessions: [] })
+    .expect(201);
+  // Selecting D4 leaves D3 isolated between the aisle and D4
+  const acrossAisle = await post(randomUUID(), newGuestSession())
+    .send({ ...fixture.input, seatIds: [d4!], concessions: [] })
+    .expect(422);
+  expect(acrossAisle.body).toMatchObject({
+    code: 'ORDER.ORPHAN_SEAT',
+    errors: [{ field: 'seatIds', resourceId: d3 }],
+  });
+  // D3-D4 together succeeds without flagging pre-isolated D6
+  await post(randomUUID(), newGuestSession())
+    .send({ ...fixture.input, seatIds: [d3!, d4!], concessions: [] })
+    .expect(201);
+  expect(d6).toBeDefined();
+});
