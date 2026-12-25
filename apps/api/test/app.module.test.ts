@@ -22,7 +22,7 @@ it('composes HTTP and jobs without acquiring a connection or calling integration
       otp: { issueCode: external, verifyCode: external, holdCooldown: external, ttlMinutes: 10 },
       mailer: { send: external },
       lookupSessions: { ttlSeconds: 600, create: external, find: external, end: external },
-      payments: { createLink: external },
+      payments: { createLink: external, transferNotes: external },
       http: { allowedOrigins: [] },
       tmdb: new TmdbClient(config.tmdb),
     });

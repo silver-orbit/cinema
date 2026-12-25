@@ -47,6 +47,7 @@ try {
       db,
       accessTokens,
       payments: {
+        transferNotes: () => Promise.reject(new Error('Not available while generating OpenAPI')),
         createLink: async () => {
           throw new Error('Unexpected payment call during OpenAPI generation');
         },

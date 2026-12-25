@@ -18,7 +18,7 @@ import {
   type OrderPayments,
 } from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
-import { createRefundsModule } from '@/modules/refunds';
+import { createRefundsModule, type OrderTransferNotes } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
 import type { RateLimitStore } from '@repo/backend';
@@ -35,7 +35,7 @@ export type ApiDependencies = {
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
-  payments: OrderPayments;
+  payments: OrderPayments & OrderTransferNotes;
 };
 
 export function composeApi({
@@ -156,6 +156,10 @@ export function composeApi({
   const refundsModule = refunds.wire({
     orders: ordersModule.cancellations,
     access: ordersModule.access,
+    refundedOrders: orders.refundedOrders,
+    staff: users.staffNames,
+    transferNotes: payments,
+    audit,
     ...http,
   });
   const routeGroups = [
