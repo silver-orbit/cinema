@@ -119,7 +119,7 @@ describe('ShowtimesAdminPage', () => {
     await router.navigate('/admin/showtimes?page=2');
     expect(await screen.findByText('1 selected / 100')).toBeInTheDocument();
     await router.navigate('/admin/showtimes?status=draft');
-    expect(await screen.findByText('0 selected / 100')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
   });
 

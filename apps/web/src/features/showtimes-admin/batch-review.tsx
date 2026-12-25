@@ -54,11 +54,11 @@ export function SelectionBar({
           ? 'Deselect page'
           : 'Select page'}
       </Button>
-      <span className="mr-auto text-muted-foreground">
-        {selected.length} selected / {LIMIT}
-      </span>
       {selected.length > 0 && (
         <>
+          <span className="mr-auto text-muted-foreground">
+            {selected.length} selected / {LIMIT}
+          </span>
           <Button size="sm" variant="ghost" onClick={() => toggle(selected)}>
             Clear selection
           </Button>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { listMovies } from '@/api/generated/endpoints/movies/movies';
@@ -20,7 +20,7 @@ import { formatDate, formatScreeningVersion } from '@/lib/format';
 import { BatchReview, SelectionBar, selectStyle } from './batch-review';
 import { allPages, conflict, LIMIT, monday, place, shift, supports, type Action } from './schedule';
 import { toVnDate, toVnTime, vnLocalToIso } from './showtime.schema';
-import { WeekGrid } from './week-grid';
+import { WeekGrid, type TimelineMode } from './week-grid';
 
 export function WeeklySchedule({
   cinema,
@@ -41,8 +41,8 @@ export function WeeklySchedule({
   pending: Show[];
   setPending: (rows: Show[]) => void;
 }) {
-  const [week, setWeek] = useState(() => monday(businessToday()));
-  const [zoom, setZoom] = useState(1);
+  const [mode, setMode] = useState<TimelineMode>('day');
+  const [anchor, setAnchor] = useState(() => businessToday());
   const [filter, setFilter] = useState('');
   const [adding, setAdding] = useState(false);
   const [movieId, setMovie] = useState('');
@@ -52,19 +52,22 @@ export function WeeklySchedule({
   const [action, setAction] = useState<Action | null>(null);
   const [editing, setEditing] = useState('');
   const [roomId, setRoom] = useState('');
-  const [date, setDate] = useState(week);
+  const [date, setDate] = useState(() => businessToday());
   const [time, setTime] = useState('10:00');
-  const days = dayTabs(week, 7);
+  const span = mode === 'day' ? 1 : mode === '3days' ? 3 : 7;
+  const days = dayTabs(anchor, span);
+  const rangeStart = days[0];
+  const rangeEnd = days[days.length - 1];
   const cinemaId = cinema.id;
   const schedule = useQuery({
-    queryKey: [...getListShowtimesQueryKey(), 'weekly-schedule', cinemaId, week],
+    queryKey: [...getListShowtimesQueryKey(), 'weekly-schedule', cinemaId, rangeStart, rangeEnd],
     queryFn: async ({ signal }) => {
       // Include adjacent business days for cleanup and screenings spanning 05:00.
       const [rooms, rows] = await Promise.all([
         allPages((page) => listRooms(cinemaId, { limit: 100, page }, { signal })),
         allPages((page) =>
           listShowtimes(
-            { cinemaId, from: shift(week, -1), to: shift(week, 7), page, limit: 100 },
+            { cinemaId, from: shift(rangeStart, -1), to: shift(rangeEnd, 1), page, limit: 100 },
             { signal },
           ),
         ),
@@ -93,7 +96,10 @@ export function WeeklySchedule({
   const version = versions.data?.find((v) => v.id === versionId);
   const rooms = schedule.data?.rooms ?? [];
   const rows = (schedule.data?.rows ?? []).filter(
-    (s) => s.cinemaId === cinemaId && s.showDate >= shift(week, -1) && s.showDate <= shift(week, 7),
+    (s) =>
+      s.cinemaId === cinemaId &&
+      s.showDate >= shift(rangeStart, -1) &&
+      s.showDate <= shift(rangeEnd, 1),
   );
   const weekly = rows.filter((s) => days.includes(s.showDate) && s.status !== 'cancelled');
   const options = new Map([...weekly, ...pending].map((s) => [s.movieId, s.movie.title]));
@@ -101,8 +107,18 @@ export function WeeklySchedule({
   const original = pending.find((s) => s.id === editing);
   const canPlace = !!(original || (movie?.durationMinutes && version));
   function move(next: string) {
-    setWeek(next);
+    setAnchor(next);
     setDate(next);
+    setFilter('');
+    clear();
+  }
+  function switchMode(next: TimelineMode) {
+    if (pending.length) return;
+    const today = businessToday();
+    const nextAnchor = next === 'week' ? monday(today) : today;
+    setMode(next);
+    setAnchor(nextAnchor);
+    setDate(nextAnchor);
     setFilter('');
     clear();
   }
@@ -172,85 +188,72 @@ export function WeeklySchedule({
   return (
     <section className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Previous week"
-          disabled={!!pending.length}
-          onClick={() => move(shift(week, -7))}
-        >
-          <ChevronLeft />
-        </Button>
-        <strong className="text-sm">
-          {formatDate(week)} – {formatDate(days[6])}
-        </strong>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Next week"
-          disabled={!!pending.length}
-          onClick={() => move(shift(week, 7))}
-        >
-          <ChevronRight />
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={!!pending.length}
-          onClick={() => move(monday(businessToday()))}
-        >
-          Today
-        </Button>
-        <select
-          aria-label="Highlight movie"
-          className={`${selectStyle} ml-auto max-w-48`}
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            clear();
-          }}
-        >
-          <option value="">All movies</option>
-          {[...options].map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <Button
             variant="outline"
             size="icon"
-            aria-label="Zoom out"
-            disabled={zoom === 1}
-            onClick={() => setZoom(zoom / 2)}
+            className="size-9"
+            aria-label={
+              mode === 'day'
+                ? 'Previous day'
+                : mode === '3days'
+                  ? 'Previous 3 days'
+                  : 'Previous week'
+            }
+            disabled={!!pending.length}
+            onClick={() => move(shift(anchor, -span))}
           >
-            <Minus />
+            <ChevronLeft className="size-4" />
           </Button>
-          <span className="text-sm tabular-nums">{zoom}×</span>
+          <strong className="text-sm whitespace-nowrap tabular-nums">
+            {mode === 'day'
+              ? formatDate(rangeStart)
+              : `${formatDate(rangeStart)} – ${formatDate(rangeEnd)}`}
+          </strong>
           <Button
             variant="outline"
             size="icon"
-            aria-label="Zoom in"
-            disabled={zoom === 16}
-            onClick={() => setZoom(zoom * 2)}
+            className="size-9"
+            aria-label={
+              mode === 'day' ? 'Next day' : mode === '3days' ? 'Next 3 days' : 'Next week'
+            }
+            disabled={!!pending.length}
+            onClick={() => move(shift(anchor, span))}
           >
-            <Plus />
-          </Button>
-          <Button variant="ghost" size="sm" disabled={zoom === 1} onClick={() => setZoom(1)}>
-            Fit week
+            <ChevronRight className="size-4" />
           </Button>
         </div>
-        {manage && (
-          <Button
-            disabled={!ready || !rooms.length}
-            onClick={() => {
-              setAdding(!adding);
-              setEditing('');
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Highlight movie"
+            className={`${selectStyle} h-9 max-w-44`}
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              clear();
             }}
           >
-            {adding ? 'Done adding' : 'Add screenings'}
-          </Button>
-        )}
+            <option value="">All movies</option>
+            {[...options].map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          {manage && (
+            <Button
+              size="sm"
+              className="h-9 whitespace-nowrap px-3.5"
+              disabled={!ready || !rooms.length}
+              onClick={() => {
+                setAdding(!adding);
+                setEditing('');
+              }}
+            >
+              {adding ? 'Done adding' : 'Add screenings'}
+            </Button>
+          )}
+        </div>
       </div>
       {schedule.isError ? (
         <div role="alert">
@@ -365,8 +368,8 @@ export function WeeklySchedule({
                   Start date
                   <Input
                     type="date"
-                    min={week}
-                    max={shift(week, 7)}
+                    min={rangeStart}
+                    max={shift(rangeEnd, 1)}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                   />
@@ -399,8 +402,16 @@ export function WeeklySchedule({
             rooms={rooms}
             rows={rows}
             pending={pending}
-            zoom={zoom}
-            setZoom={setZoom}
+            mode={mode}
+            setMode={switchMode}
+            onSelectDay={(selectedDate) => {
+              if (pending.length) return;
+              setMode('day');
+              setAnchor(selectedDate);
+              setDate(selectedDate);
+              setFilter('');
+              clear();
+            }}
             filter={filter}
             selected={selected}
             add={ready && manage && adding && canPlace ? add : undefined}
