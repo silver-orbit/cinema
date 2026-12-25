@@ -72,7 +72,7 @@ jobs:
         env:
           APPS: ${{ needs.changes.outputs.apps }}
         run: |
-          for app in api payment notification; do
+          for app in api payment notification ai; do
             if jq -e --arg app "$app" 'index($app)' <<< "$APPS" >/dev/null; then
               npm run openapi:generate -w "apps/$app"
               git ls-files --error-unmatch "apps/$app/openapi.json" >/dev/null
