@@ -11,7 +11,7 @@ flowchart LR
   ver --> pr["Render<br/>Deploy vX.Y.Z"] --> pw["Vercel<br/>Production"]
 
   b([Backup]) --> job["backup.yml<br/>02:00 ICT"] --> db["Supabase<br/>Staging · Prod"]
-  db --> dump["pg_dump<br/>3 schemas"] --> r2["Cloudflare R2<br/>30 days"]
+  db --> dump["pg_dump<br/>4 schemas"] --> r2["Cloudflare R2<br/>30 days"]
 ```
 
 ## Nền tảng
@@ -30,8 +30,8 @@ flowchart LR
 
 | Môi trường | Domain | Deploy |
 | --- | --- | --- |
-| Staging | `staging.<domain>`, `api-staging.<domain>`, payment và notification dùng `cinema-<app>-staging.onrender.com` | Tự động sau mỗi lần merge vào `develop`, image tag `sha-<7>` |
-| Production | `<domain>`, `api.<domain>`, payment và notification dùng URL `onrender.com` Render cấp cho service (có hậu tố ngẫu nhiên vì tên `cinema-<app>` đã có người dùng) | Manual: Release tạo version `vX.Y.Z`, Production deploy version đã chọn sau khi lead duyệt |
+| Staging | `staging.<domain>`, `api-staging.<domain>`, payment, notification và ai dùng `cinema-<app>-staging.onrender.com` | Tự động sau mỗi lần merge vào `develop`, image tag `sha-<7>` |
+| Production | `<domain>`, `api.<domain>`, payment, notification và ai dùng URL `onrender.com` Render cấp cho service (có hậu tố ngẫu nhiên vì tên `cinema-<app>` đã có người dùng) | Manual: Release tạo version `vX.Y.Z`, Production deploy version đã chọn sau khi lead duyệt |
 
 ## Checklist trước khi deploy migration suất chiếu
 
@@ -61,17 +61,17 @@ Chạy workflow [release.yml](../../.github/workflows/release.yml) trên `main` 
 
 1. **Chờ staging** ([wait-for-staging.sh](../../.github/scripts/wait-for-staging.sh)). Lần Staging gần nhất trên `develop` đang chạy thì chờ; không xanh thì dừng.
 2. **Lập kế hoạch** ([release-plan.sh](../../.github/scripts/release-plan.sh)). Code trên `main` phải giống hệt commit staging đang chạy, nên chạy Release ngay sau khi merge PR `develop` → `main`; nếu `develop` đã có merge mới thì Release dừng, mở lại PR rồi chạy lại. Version mới là tag `v*` mới nhất tăng theo lựa chọn; chưa có tag thì tính từ `0.0.0`, nên `minor` ra `v0.1.0`.
-3. **Gắn tag `vX.Y.Z`** cho image `staging` của cả ba backend, kể cả app không đổi. Không build lại, nên production chạy đúng image đã chạy trên staging.
-4. **Tạo tag git `vX.Y.Z` và GitHub Release** (ghi chú sinh tự động từ các PR). Bước này chạy cuối, nên version chỉ xuất hiện khi cả ba image đã có tag, và lần chạy lỗi giữa chừng chạy lại được.
+3. **Gắn tag `vX.Y.Z`** cho image `staging` của mọi backend, kể cả app không đổi. Không build lại, nên production chạy đúng image đã chạy trên staging.
+4. **Tạo tag git `vX.Y.Z` và GitHub Release** (ghi chú sinh tự động từ các PR). Bước này chạy cuối, nên version chỉ xuất hiện khi mọi image đã có tag, và lần chạy lỗi giữa chừng chạy lại được.
 
 ## Production
 
 Chạy workflow [production.yml](../../.github/workflows/production.yml) trên `main` từ **Actions → Production → Run workflow** và nhập version, ví dụ `v0.1.0`.
 
-1. **Kiểm version.** Phải có GitHub Release `vX.Y.Z` (chỉ có khi cả ba image đã có tag). Nhập sai thì dừng trước khi hỏi duyệt.
+1. **Kiểm version.** Phải có GitHub Release `vX.Y.Z` (chỉ có khi mọi image đã có tag). Nhập sai thì dừng trước khi hỏi duyệt.
 2. **Chờ duyệt.** Job `deploy` dùng GitHub Environment `production` có required reviewer, nên dừng tới khi lead bấm Approve (Actions → lần chạy → Review deployments).
-3. **Deploy backend.** Action `render-deploy` lần lượt deploy `cinema-api`, `cinema-payment`, `cinema-notification` với image `vX.Y.Z` và chờ từng service báo `live`.
-4. **Gắn tag `production`** cho ba image để biết production đang chạy bản nào.
+3. **Deploy backend.** Action `render-deploy` lần lượt deploy `cinema-api`, `cinema-payment`, `cinema-notification`, `cinema-ai` với image `vX.Y.Z` và chờ từng service báo `live`.
+4. **Gắn tag `production`** cho các image để biết production đang chạy bản nào.
 5. **Deploy web.** Checkout đúng tag `vX.Y.Z`, Vercel CLI pull env Production, build rồi deploy `--prod`. Web phải build lại vì `VITE_API_BASE` được nhúng lúc build; code lấy từ tag nên khớp version.
 
 Deploy lỗi giữa chừng thì các service trước đó đã chạy version mới, service lỗi và các bước sau vẫn chạy bản cũ (Render giữ bản cũ khi deploy lỗi). Xem log, sửa nguyên nhân rồi chạy lại cùng version, hoặc chạy version cũ để đưa tất cả về bản trước.
@@ -109,7 +109,7 @@ Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../conv
 | `AUTH_OTP_SECRET` | Secret dùng cho OTP, tối thiểu 32 ký tự và riêng cho từng môi trường |
 | `JOBS_ENABLED` | Bật scheduler API, mặc định true. Khi chạy worker riêng, tắt trên API |
 | `ORDER_EXPIRATION_INTERVAL_MS`, `ORDER_EXPIRATION_BATCH_SIZE` | Chu kỳ mặc định 15000 ms và tối đa 50 suất mỗi lượt. Xem [dọn đơn](../feature/orders.md#dọn-đơn-hết-hạn) |
-| `SERVICE_PRIVATE_KEY` | Ed25519 private key. Dùng public key cùng cặp cho `notification` |
+| `SERVICE_PRIVATE_KEY` | Ed25519 private key. Dùng public key cùng cặp cho các dịch vụ khác |
 | `TRUST_PROXY` | `1` |
 | `CORS_ORIGINS` | Staging: `https://staging.<domain>`. Production: `https://<domain>` |
 | `GOOGLE_CLIENT_ID` | OAuth Client ID cho domain của môi trường. `POST /auth/google` trả 503 nếu thiếu |
@@ -141,7 +141,19 @@ Xem các default trong [`.env.example`](../../apps/payment/.env.example).
 | `SMTP_PASSWORD` | Resend API key |
 | `MAIL_FROM` | Địa chỉ gửi mail thuộc domain đã verify trên Resend |
 
-Xem các default trong [`.env.example`](../../apps/notification/.env.example). Với cả ba service trên Render, `PORT` do Render cấp và `NODE_ENV=production` đã có trong image.
+Xem các default trong [`.env.example`](../../apps/notification/.env.example). Với mọi backend trên Render, `PORT` do Render cấp và `NODE_ENV=production` đã có trong image.
+
+### AI (Render)
+
+| Key | Giá trị trên Render |
+| --- | --- |
+| `API_SERVICE_PUBLIC_KEY` | Public key cùng cặp với `SERVICE_PRIVATE_KEY` của `api` |
+| `DATABASE_URL` | Supabase Session pooler URL của role `ai`, theo đúng môi trường |
+| `CORE_URL` | URL `/api/v1` của `api` cùng môi trường, để tra phim, rạp, suất chiếu và giá |
+| `OPENAI_API_KEY`, `OPENAI_PROJECT_ID` | Key và project OpenAI. Đặt hạn mức chi tiêu cho project |
+| `TRUST_PROXY` | `1` |
+
+Workflow deploy tìm service theo tên, nên `cinema-ai-staging` và `cinema-ai` phải có trước lần deploy đầu.
 
 ### Web (Vercel)
 
@@ -154,7 +166,7 @@ Vite đưa các key `VITE_*` vào bundle lúc build. Chỉ đặt giá trị cô
 
 ## Lưu ý
 
-- Render Free chỉ cho mỗi workspace 2 custom domain nếu chưa có thẻ thanh toán, nên chỉ api có domain riêng (`api-staging.` và `api.`). Web cần api cùng site để gửi cookie. Payment và notification chỉ được api và webhook gọi, nên dùng URL `onrender.com`. Cần đổi sang domain riêng thì chỉ sửa biến URL, không sửa code.
+- Render Free chỉ cho mỗi workspace 2 custom domain nếu chưa có thẻ thanh toán, nên chỉ api có domain riêng (`api-staging.` và `api.`). Web cần api cùng site để gửi cookie. Payment, notification và ai chỉ được api và webhook gọi, nên dùng URL `onrender.com`. Cần đổi sang domain riêng thì chỉ sửa biến URL, không sửa code.
 - Package GHCR để private. PAT dùng cho Registry Credential trên Render hết hạn thì Render không kéo được image mới (bản đang chạy vẫn giữ). Tạo PAT mới rồi cập nhật credential.
 - `RENDER_API_KEY` có toàn quyền trên workspace Render. Nghi bị lộ thì xóa key trên dashboard, tạo key mới rồi `gh secret set RENDER_API_KEY --env staging` (và `production`).
 - Đổi tên service trên Render thì workflow không tìm thấy service. Giữ đúng tên `cinema-<app>-staging` / `cinema-<app>`.

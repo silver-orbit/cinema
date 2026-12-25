@@ -10,13 +10,13 @@ Làm theo thứ tự: Supabase → GHCR → Render → Vercel → Cloudflare →
 
 1. Tạo project cho mỗi môi trường: `cinema-staging`, `cinema-production`, region Singapore. Lưu mật khẩu database (user `postgres`) vào trình quản lý mật khẩu.
 2. Lấy chuỗi kết nối: project → **Connect** → **Session pooler**. Host có dạng `aws-1-ap-southeast-1.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`. Không dùng Direct connection vì chỉ có IPv6, Render không kết nối được.
-3. Tạo user riêng cho ba service. Ở gốc repo, tạo file `.env.<env>` (đã gitignore) có dòng `SUPABASE_PW=<mật khẩu postgres>`, rồi chạy:
+3. Tạo user riêng cho từng service. Ở gốc repo, tạo file `.env.<env>` (đã gitignore) có dòng `SUPABASE_PW=<mật khẩu postgres>`, rồi chạy:
 
    ```bash
    bash docker/postgres/supabase-roles.sh <env> <project-ref> <pooler-host>
    ```
 
-   Script chạy [init.sql](../../docker/postgres/init.sql) trên project, kiểm tra từng user đăng nhập được và lưu ba `DATABASE_URL` vào `~/.config/cinema/<env>.env`. Script không in mật khẩu. Không có `.env.<env>` thì script hỏi mật khẩu. Chạy lại thì giữ mật khẩu cũ.
+   Script chạy [init.sql](../../docker/postgres/init.sql) trên project, kiểm tra từng user đăng nhập được và lưu các `DATABASE_URL` vào `~/.config/cinema/<env>.env`. Script không in mật khẩu. Không có `.env.<env>` thì script hỏi mật khẩu. Chạy lại thì giữ mật khẩu cũ.
 
 Project free tạm dừng sau một tuần không có truy cập. Mở lại trên dashboard trước khi demo.
 
@@ -41,14 +41,14 @@ Workspace → **Settings** → **Registry Credentials** → **Add**: registry Gi
 
 ### Service
 
-Mỗi môi trường ba service. **New** → **Web Service** → **Existing Image**:
+Mỗi môi trường bốn service. **New** → **Web Service** → **Existing Image**:
 
 | Mục | Giá trị |
 | --- | --- |
 | Image | `ghcr.io/<owner>/cinema/<app>:staging`, credential `ghcr-cinema`. Lần deploy sau do workflow chọn image |
 | Name | `cinema-<app>-staging` cho staging, `cinema-<app>` cho production |
 | Region, plan | Singapore, Free |
-| Environment | Theo bảng [API](../workflow/deploy.md#api-render), [Payment](../workflow/deploy.md#payment-render) hoặc [Notification](../workflow/deploy.md#notification-render). Render cấp `PORT` và image đã có `NODE_ENV=production` |
+| Environment | Theo bảng [API](../workflow/deploy.md#api-render), [Payment](../workflow/deploy.md#payment-render), [Notification](../workflow/deploy.md#notification-render) hoặc [AI](../workflow/deploy.md#ai-render). Render cấp `PORT` và image đã có `NODE_ENV=production` |
 | Health Check Path | `/health` |
 | Auto-Deploy | Off |
 
@@ -56,7 +56,7 @@ Service tự chạy migration khi khởi động, nên lần tạo đầu tiên 
 
 ### Domain cho api
 
-Service api → **Settings** → **Custom Domains** → thêm `api-staging.<domain>` (staging) hoặc `api.<domain>` (production), tạo bản ghi DNS ở mục 5 rồi bấm **Verify**. Gói Free chỉ cho 2 custom domain mỗi workspace, nên payment và notification dùng URL `onrender.com`.
+Service api → **Settings** → **Custom Domains** → thêm `api-staging.<domain>` (staging) hoặc `api.<domain>` (production), tạo bản ghi DNS ở mục 5 rồi bấm **Verify**. Gói Free chỉ cho 2 custom domain mỗi workspace, nên payment, notification và ai dùng URL `onrender.com`.
 
 ## 4. Vercel
 
@@ -153,4 +153,4 @@ curl https://api-staging.<domain>/health        # {"status":"ok","service":"api"
 curl -I https://staging.<domain>                # 200
 ```
 
-Thay `api-staging.` bằng `api.` để kiểm production. Payment và notification kiểm qua URL `onrender.com` của service. Sau đó chạy workflow Staging (hoặc Release rồi Production) và xem [Deploy](../workflow/deploy.md).
+Thay `api-staging.` bằng `api.` để kiểm production. Payment, notification và ai kiểm qua URL `onrender.com` của service. Sau đó chạy workflow Staging (hoặc Release rồi Production) và xem [Deploy](../workflow/deploy.md).

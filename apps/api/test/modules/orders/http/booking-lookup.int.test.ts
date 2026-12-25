@@ -377,3 +377,79 @@ describe('GET /orders/lookup/results/:id', () => {
       .expect(404);
   });
 });
+
+describe('POST /orders/lookup/logout', () => {
+  const logout = (cookie?: string, origin = ORIGIN) => {
+    const req = request(app).post(`${BASE}/logout`).set('origin', origin);
+    return cookie ? req.set('cookie', cookie) : req;
+  };
+
+  it('revokes the grant itself, not only the cookie of this browser', async () => {
+    const email = newEmail();
+    await h.placeOrder(guestOwner(), 'paid', { email });
+    const cookie = await verified(email);
+    await results(cookie).expect(200);
+
+    await logout(cookie, 'https://evil.example').expect(403);
+    await results(cookie).expect(200);
+
+    const res = await logout(cookie).expect(204);
+    expect(String(res.headers['set-cookie'])).toMatch(
+      /^booking_lookup=;.*Path=\/api\/v1\/orders;.*Expires=Thu, 01 Jan 1970/,
+    );
+    await results(cookie).expect(401);
+  });
+
+  it('answers 204 without a live lookup', async () => {
+    await logout().expect(204);
+    await logout(`${BOOKING_LOOKUP_COOKIE}=${'a'.repeat(43)}`).expect(204);
+  });
+});
+
+describe('cancelling a paid guest booking after a lookup', () => {
+  const account = { bankBin: '970436', accountNumber: '0123456789', accountName: 'Nguyen Van An' };
+  const cancel = (id: string, cookie: string) =>
+    request(app)
+      .post(`/api/v1/orders/${id}/refunds`)
+      .set('origin', ORIGIN)
+      .set('cookie', cookie)
+      .send({ version: 3, account });
+
+  it('refunds 80%, voids the tickets and shows the refund on the booking', async () => {
+    const email = newEmail();
+    const { id, seatIds } = await h.placeOrder(guestOwner(), 'paid', { email, seats: 2 });
+    await h.issueTickets(id, seatIds);
+    await db('orders')
+      .where({ id })
+      .update({ start_at: db.raw("now() + interval '48 hours'") });
+    const cookie = await verified(email);
+    expect((await results(cookie, `/${id}`).expect(200)).body.data.cancellation).toMatchObject({
+      allowed: true,
+      refundAmount: 128_000,
+    });
+
+    expect((await cancel(id, cookie).expect(201)).body.data).toMatchObject({
+      status: 'requested',
+      percent: 80,
+      amount: 128_000,
+    });
+    const after = bookingDetailSchema.parse(
+      (await results(cookie, `/${id}`).expect(200)).body.data,
+    );
+    expect(after.status).toBe('cancelled');
+    expect(after.refunds).toHaveLength(1);
+    expect(after.tickets.every((ticket) => ticket.ticketCode === null)).toBe(true);
+    expect(await db('order_seats').where({ order_id: id, released_at: null })).toHaveLength(0);
+  });
+
+  it('stops at bookings outside the verified email and at expired lookups', async () => {
+    const email = newEmail();
+    await h.placeOrder(guestOwner(), 'paid', { email });
+    const theirs = await h.placeOrder(guestOwner(), 'paid', { email: newEmail() });
+    const cookie = await verified(email);
+    expect((await cancel(theirs.id, cookie).expect(404)).body.code).toBe('ORDER.NOT_FOUND');
+    await redis.del(lookupGrantKey(cookie));
+    await cancel(theirs.id, cookie).expect(401);
+    expect(await db('refunds')).toHaveLength(0);
+  });
+});

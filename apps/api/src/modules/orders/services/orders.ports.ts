@@ -1,5 +1,6 @@
 import type { Showtime } from '@/modules/showtimes';
-import type { Dimension, Experience, PaymentQr } from '@repo/contracts';
+import type { LatePaymentReason } from '@repo/backend';
+import type { Dimension, Experience, PaymentQr, RefundView } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
 
@@ -84,7 +85,13 @@ export type OrderCatalog = {
   pricing: OrderPricing;
 };
 
-export type IssuedSeat = { seatId: string; ticketId: string; ticketCode: string; issuedAt: Date };
+export type IssuedSeat = {
+  seatId: string;
+  ticketId: string;
+  ticketCode: string;
+  issuedAt: Date;
+  checkedInAt: Date | null;
+};
 export interface OrderTickets {
   issueForOrder(
     trx: Knex.Transaction,
@@ -109,6 +116,29 @@ export interface OrderTicketDelivery {
   ): Promise<{ count: number; oldestAt: Date | null }>;
   /** Saves a resend request; undefined when another request took the key first. */
   enqueueResend(trx: Knex.Transaction, orderId: string, key: string): Promise<string | undefined>;
+}
+
+/** A full payment that its order cannot use. `paymentEventId` is already saved. */
+export type LatePaymentReceipt = {
+  orderId: string;
+  cinemaId: string;
+  paymentEventId: string;
+  amount: number;
+  reason: LatePaymentReason;
+};
+/** Returns such a payment in full. Implemented by Refunds. */
+export interface LatePaymentRefunds {
+  createForReceipt(trx: Knex.Transaction, receipt: LatePaymentReceipt): Promise<void>;
+}
+
+/** A refund as the owner of its order may see it. */
+export type OrderRefund = Omit<RefundView, 'createdAt' | 'completedAt'> & {
+  createdAt: Date;
+  completedAt: Date | null;
+};
+/** Refunds of an order, newest first. Implemented by Refunds. */
+export interface OrderRefunds {
+  forOrder(trx: Knex.Transaction, orderId: string): Promise<OrderRefund[]>;
 }
 
 /**

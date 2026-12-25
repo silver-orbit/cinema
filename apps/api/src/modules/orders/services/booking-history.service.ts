@@ -4,8 +4,10 @@ import type { OrderTickets as IssuedTickets, Page, TicketAction } from '@repo/co
 import type { HistoryScope, Order } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderNotFoundException } from '../orders.errors';
+import { cancellationStatus } from './cancellation.policy';
 import { checkoutBill, effectiveStatus } from './order.policy';
 import type { OrderTicketsService } from './order-tickets.service';
+import type { OrderRefund, OrderRefunds } from './orders.ports';
 
 const READ_ONLY = { isolationLevel: 'repeatable read', readOnly: true } as const;
 
@@ -31,11 +33,19 @@ export type BookingDetailResult = ReturnType<typeof checkoutBill> & {
   paidAt: Date | null;
   tickets: IssuedTickets;
   availableActions: TicketAction[];
+  cancellation: ReturnType<typeof cancellationStatus>;
+  refunds: OrderRefund[];
 };
 
-/** What the owner (customer or verified guest email) can do once every seat has its ticket. */
+/**
+ * What the owner (customer or verified guest email) can do once every seat has its ticket.
+ * Resending stops when every ticket has been used.
+ */
 export function ticketActions(tickets: IssuedTickets): TicketAction[] {
-  return tickets.ticketsIssuedAt ? ['view_tickets', 'resend_tickets'] : [];
+  if (!tickets.ticketsIssuedAt) return [];
+  return tickets.tickets.some((ticket) => ticket.status === 'issued')
+    ? ['view_tickets', 'resend_tickets']
+    : ['view_tickets'];
 }
 
 /**
@@ -48,6 +58,7 @@ export class BookingHistoryService {
     private readonly db: Db,
     private readonly orders: OrdersRepository,
     private readonly tickets: OrderTicketsService,
+    private readonly refunds: OrderRefunds,
   ) {}
 
   list(scope: HistoryScope, query: PageQuery): Promise<BookingPageResult> {
@@ -78,6 +89,16 @@ export class BookingHistoryService {
         paidAt: order.paidAt,
         tickets,
         availableActions: ticketActions(tickets),
+        cancellation: cancellationStatus(
+          {
+            ...order,
+            paid: order.status === 'paid',
+            concessionsCollected: order.concessionsCollectedAt !== null,
+            ticketCheckedIn: tickets.tickets.some((ticket) => ticket.status === 'checked_in'),
+          },
+          now,
+        ),
+        refunds: await this.refunds.forOrder(trx, id),
       };
     }, READ_ONLY);
   }

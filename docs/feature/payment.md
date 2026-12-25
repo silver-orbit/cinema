@@ -72,15 +72,17 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 
 Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền. Nếu lần thanh toán đó đã có khoản được Core xử lý (`applied` hoặc `refund_pending`) thì phải cảnh báo, để admin không hoàn lần hai.
 
+**Sai số tiền** thì khách không có vé, nên trả lại đúng số khách đã chuyển, không trừ phí. Ví dụ đơn 230.000đ mà khách chuyển 200.000đ thì trả 200.000đ, chuyển 250.000đ thì trả 250.000đ. Mức 80% chỉ áp dụng khi khách [tự hủy vé](cancellation-refund.md#khách-hủy-vé).
+
 #### Giao dịch và đối soát · `payments:reconcile`
 
 **`GET /admin/orders/{id}/payments`** · các lần thanh toán, mới nhất trước
 
 ```json
-[{ "paymentId": "5d7e0b1a-1f55-4b1c-9f58-4f0a5e9f1b22", "orderId": "2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21", "amount": 230000, "status": "succeeded", "provider": "payos", "providerRefSuffix": "a1b2c3", "createdAt": "2026-12-24T02:52:00.000Z", "expiresAt": "2026-12-24T02:57:00.000Z" }]
+[{ "paymentId": "5d7e0b1a-1f55-4b1c-9f58-4f0a5e9f1b22", "orderId": "2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21", "amount": 230000, "status": "succeeded", "provider": "payos", "providerRefSuffix": "a1b2c3", "transferNote": "DH7890123", "createdAt": "2026-12-24T02:52:00.000Z", "expiresAt": "2026-12-24T02:57:00.000Z" }]
 ```
 
-Dùng lại `paymentAttemptSchema`. 503 khi Payment không trả lời.
+Dùng lại `paymentAttemptSchema`. `transferNote` là nội dung chuyển khoản in trên biên lai, dùng để đối chiếu với sao kê. API này chỉ dành cho admin. Staff [nhập hộ tài khoản](cancellation-refund.md#put-adminrefundsidaccount) phải hỏi khách. 503 khi Payment không trả lời.
 
 **`GET /admin/reconciliations`** · query `status` (mặc định `pending`), `orderId`, `page`, `limit`. Mới nhất trước.
 
@@ -163,7 +165,7 @@ curl -sS http://localhost:3001/api/v1/internal/payments \
   -d "{\"orderId\":\"$order_id\",\"amount\":2000,\"expiresAt\":\"$expires_at\"}"
 ```
 
-Trong Postman, chọn Bearer Token, dùng token vừa ký và body JSON. Không chia sẻ token, khóa hoặc lưu chúng vào collection. Lấy `data.paymentId` từ kết quả. `data.checkoutUrl` mở JSON trạng thái qua GET, không yêu cầu token và chỉ tồn tại ở mock. Để thử kết quả, gửi POST tới URL này kèm hậu tố `/result` với cùng quyền `payments:create`.
+Trong Postman, chọn Bearer Token, dùng token vừa ký và body JSON. Không chia sẻ token, khóa hoặc lưu chúng vào collection. Lấy `data.paymentId` từ kết quả. `data.checkoutUrl` mở JSON trạng thái qua GET, không yêu cầu token và chỉ tồn tại ở mock. JSON có `transferNote`, đóng vai nội dung chuyển khoản trên biên lai. Để thử kết quả, gửi POST tới URL này kèm hậu tố `/result` với cùng quyền `payments:create`.
 
 ```bash
 payment_id='<paymentId>'
@@ -206,7 +208,7 @@ Lần 1 mất ACK -> worker giữ nguyên `eventId` và raw JSON body, ký lại
 
 ### Tra lịch sử và danh sách cần đối soát
 
-Core dùng token Ed25519 có `aud=payment` và `scope=payments:read` (không dùng token `payments:create`, không để Web gọi thẳng Payment). Các response chỉ trả projection an toàn, không có `payload` gốc, `checkoutUrl`, chữ ký hay thông tin ngân hàng:
+Core dùng token Ed25519 có `aud=payment` và `scope=payments:read` (không dùng token `payments:create`, không để Web gọi thẳng Payment). Các response chỉ trả projection an toàn, không có `payload` gốc, `checkoutUrl`, chữ ký hay tài khoản ngân hàng. Mỗi lần thử có `transferNote`, tính lại từ mã đã lưu nên đọc được cả khi link đã đóng:
 
 ```bash
 READ_JWT=$(cd apps/api && node_modules/.bin/tsx --env-file=.env --eval '

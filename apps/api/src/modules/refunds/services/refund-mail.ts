@@ -1,3 +1,7 @@
+import type { LatePaymentReason } from '@repo/backend';
+import { maskAccountNumber } from '@repo/contracts';
+import type { Refund } from '../model/refunds.model';
+
 /** Also the template names, and the refund kinds allowed in `ticket_email_requests`. */
 export const REFUND_MAIL_KINDS = [
   'refund-requested',
@@ -14,6 +18,8 @@ export type RefundMailData = {
   accountNumberMasked: string | null;
   /** Why the last account was refused. Null when the customer has not entered one yet. */
   reason: string | null;
+  /** Why the whole receipt is returned. After `additional_payment` the tickets are still valid. */
+  latePaymentReason: LatePaymentReason | null;
   transactionRef: string | null;
 };
 export type RefundMail = {
@@ -22,3 +28,24 @@ export type RefundMail = {
   kind: RefundMailKind;
   data: RefundMailData;
 };
+
+export function refundMail(
+  { id, orderId, amount, percent, account, accountIssue }: Refund,
+  kind: RefundMailKind,
+  extra: Partial<Pick<RefundMailData, 'latePaymentReason' | 'transactionRef'>> = {},
+): RefundMail {
+  return {
+    orderId,
+    refundId: id,
+    kind,
+    data: {
+      amount,
+      percent,
+      accountNumberMasked: account && maskAccountNumber(account.accountNumber),
+      reason: accountIssue,
+      latePaymentReason: null,
+      transactionRef: null,
+      ...extra,
+    },
+  };
+}

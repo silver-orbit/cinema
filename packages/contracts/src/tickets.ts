@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cancellationSchema, refundViewSchema } from './refunds';
 import {
   checkoutSchema,
   orderReceiptSchema,
@@ -82,6 +83,8 @@ export const bookingDetailSchema = bookingSummarySchema
     paymentExpiresAt: checkoutSchema.shape.paymentExpiresAt,
     paidAt: z.iso.datetime().nullable(),
     tickets,
+    cancellation: cancellationSchema,
+    refunds: z.array(refundViewSchema),
   })
   .refine(matchesIssuance, { path: ['ticketsIssuedAt'] })
   .refine(

@@ -12,6 +12,7 @@ import {
 } from './booking-history.dto';
 import {
   BOOKING_LOOKUP_COOKIE,
+  clearBookingLookupCookie,
   setBookingLookupCookie,
   type BookingLookupCookies,
   type BookingLookupSessionResponse,
@@ -32,6 +33,11 @@ export class BookingLookupController {
     const { token, expiresAt } = await this.lookup.verify(body);
     setBookingLookupCookie(res, token, this.ttlSeconds);
     return SuccessResponse.of({ expiresAt: expiresAt.toISOString() });
+  }
+
+  async end(cookies: BookingLookupCookies, res: Response): Promise<void> {
+    await this.lookup.end(cookies[BOOKING_LOOKUP_COOKIE]);
+    clearBookingLookupCookie(res);
   }
 
   async list(cookies: BookingLookupCookies, query: PageQuery): Promise<BookingPageResponse> {

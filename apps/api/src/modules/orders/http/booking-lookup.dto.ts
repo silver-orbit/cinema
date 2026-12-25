@@ -5,7 +5,8 @@ import type { Response } from 'express';
 
 /**
  * HttpOnly cookie holding a verified lookup grant (32 random bytes, base64url). Separate from
- * `guest_session`: it only reads guest orders of the verified email and never edits or pays.
+ * `guest_session`: it reads guest orders of the verified email, resends their
+ * tickets and asks for refunds, but never edits or pays.
  */
 export const BOOKING_LOOKUP_COOKIE = 'booking_lookup';
 
@@ -39,12 +40,17 @@ export const bookingLookupSessionResponseSchema = successResponseSchema(
 );
 export type BookingLookupSessionResponse = z.infer<typeof bookingLookupSessionResponseSchema>;
 
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+  path: API_PREFIX + '/orders',
+} as const;
+
 export function setBookingLookupCookie(res: Response, token: string, ttlSeconds: number) {
-  res.cookie(BOOKING_LOOKUP_COOKIE, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'strict',
-    path: API_PREFIX + '/orders',
-    maxAge: ttlSeconds * 1000,
-  });
+  res.cookie(BOOKING_LOOKUP_COOKIE, token, { ...cookieOptions, maxAge: ttlSeconds * 1000 });
+}
+
+export function clearBookingLookupCookie(res: Response) {
+  res.clearCookie(BOOKING_LOOKUP_COOKIE, cookieOptions);
 }

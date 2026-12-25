@@ -30,7 +30,7 @@ stateDiagram-v2
 | Xác nhận | Kiểm lại trạng thái suất, giá và phiên bản đơn. Nếu giá từng dòng thay đổi, kể cả khi tổng giữ nguyên, hiển thị lại để khách xác nhận. Chưa hỗ trợ thanh toán đơn tổng 0 đồng |
 | Thanh toán | Đóng băng nội dung. Web cho mở hoặc lấy lại link trong 5 phút từ lần xác nhận đầu. Retry không gia hạn |
 | Dung sai | Trong phút thứ 6, Web ẩn QR và link. Cổng vẫn có thể nhận tiền cho giao dịch đã mở |
-| Đối soát | Phút thứ 7 dành cho kết quả của khoản đã trả trước hạn cổng. Core tiếp tục giữ ghế đến trước `expiresAt` |
+| Đối soát | Phút thứ 7 dành cho kết quả tới trễ. Core giữ ghế và nhận tiền vào đơn đến trước `expiresAt`. Từ đó tiền về được [hoàn 100%](cancellation-refund.md#tiền-về-muộn) |
 | Hết hạn hoặc hủy | Cập nhật trạng thái đơn và nhả tất cả ghế trong cùng transaction. Giữ các dòng cũ để tra cứu |
 | Đã thanh toán | Ghế tiếp tục thuộc đơn kể cả khi thời điểm hết hạn đã qua. Không tự động nhả |
 
@@ -246,7 +246,7 @@ Nếu tổng mới vượt 10.000.000đ, API trả 422 ORDER.INVALID_TOTAL và g
 
 ## Tích hợp Payment và nhận tại quầy
 
-[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, gửi `paymentExpiresAt` làm hạn mở link và `expiresAt − 1 phút` làm hạn thu của đơn standard. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Mock local và PayOS đều chuyển [sự kiện đã xác minh](ticket-delivery.md) tới Core. Sau khi commit, khách có thể mở vé ngay trong checkout. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế phải được đối soát hoặc hoàn, không lấy ghế của khách mới.
+[PaymentClient](../../apps/api/src/clients/payment.client.ts) gọi Payment sau khi commit, gửi `paymentExpiresAt` làm hạn mở link và `expiresAt − 1 phút` làm hạn thu của đơn standard. Khi timeout, đối soát giao dịch cũ trước khi tạo giao dịch khác. Mock local và PayOS đều chuyển [sự kiện đã xác minh](ticket-delivery.md) tới Core. Sau khi commit, khách có thể mở vé ngay trong checkout. Kiểm tra số tiền, thời điểm thanh toán và quyền ghế dưới khóa. Callback lặp không phát hành vé lần hai. Tiền đến sau khi đã trả ghế thì [hoàn 100%](cancellation-refund.md#tiền-về-muộn), không lấy ghế của khách mới.
 
 Khách vào thẳng phòng chiếu bằng QR, mỗi vé [quét một lần ở cửa phòng](cinema-operations.md#soát-vé). Tại [quầy](cinema-operations.md#quầy), nhân viên in vé giấy khi khách cần và giao bắp nước một lần cho cả đơn, ghi cùng lúc thời điểm và người giao.
 
@@ -287,7 +287,7 @@ Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn
 
 Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất. Nếu có `E2E_DATABASE_URL`, sau tất cả kiểm tra, teardown dịch các mốc thời gian của đơn còn giữ ghế thuộc đúng lượt chạy và suất vừa tạo để không phải đợi hết phút đối soát. Chỉ dùng DB dành riêng cho E2E. Report HTML ở `apps/web/playwright-report`.
 
-Nếu DB trống (chỉ có seed Compose: tài khoản, giá vé, bắp nước), seed tự bootstrap fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
+E2E dùng rạp và phim riêng, không mượn [dữ liệu mẫu](../infra/local-development.md#dữ-liệu-mẫu) vì các phòng đó đã kín lịch. Lần đầu, seed tự tạo fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
 
 Mỗi lần chạy cũng tạo một suất published thứ hai (~4 giờ sau suất chính) chỉ dùng cho test `[db fixture]` sales-close cap — cùng được hủy ở teardown.
 

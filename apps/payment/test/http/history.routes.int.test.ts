@@ -89,6 +89,7 @@ describe('Internal history endpoints (integration)', () => {
       status: 'succeeded',
       provider: 'payos',
       providerRefSuffix: null,
+      transferNote: 'DH0000002',
     });
     expect(page1.body.data[0]).not.toHaveProperty('checkoutUrl');
     expect(page1.body.data[0]).not.toHaveProperty('providerRef');
@@ -102,7 +103,24 @@ describe('Internal history endpoints (integration)', () => {
     expect(page2.body.data[0]).toMatchObject({
       paymentId: idLow,
       providerRefSuffix: 'ABCDEF',
+      transferNote: 'DH0000001',
     });
+  });
+
+  it('returns no transfer note for an attempt that never got a payment code', async () => {
+    const orderId = randomUUID();
+    await db('payments').insert({
+      order_id: orderId,
+      amount: 230_000,
+      provider: 'payos',
+      status: 'expired',
+      expires_at: new Date('2026-12-23T05:05:00.000Z'),
+    });
+    const { body } = await request(app)
+      .get(`/api/v1/internal/payments?orderId=${orderId}`)
+      .set('authorization', `Bearer ${await signAsApi('payment', 'payments:read')}`)
+      .expect(200);
+    expect(body.data).toEqual([expect.objectContaining({ orderId, transferNote: null })]);
   });
 
   it('lists matched, unmatched, and legacy events with filters and hides raw payloads/signatures/bank data', async () => {

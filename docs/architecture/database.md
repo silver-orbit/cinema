@@ -1,11 +1,11 @@
 # Database
 
-Thiết kế dữ liệu của Core, Payment và Notification. Xem [vé và kết quả thanh toán](#vé-và-kết-quả-thanh-toán) và [hồ sơ đối soát](#hồ-sơ-đối-soát). Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
+Thiết kế dữ liệu của Core, Payment, Notification và AI. Xem [vé và kết quả thanh toán](#vé-và-kết-quả-thanh-toán) và [hồ sơ đối soát](#hồ-sơ-đối-soát). Trạng thái nghiệp vụ nằm ở [Bản đồ nghiệp vụ](../feature/README.md), luồng auth ở [Auth](../feature/auth.md), dữ liệu ngắn hạn (rate limit, OTP) ở [Redis](redis.md).
 
 
 ## Quy ước
 
-- Mỗi dịch vụ một schema (`api`, `payment`, `notification`), một user DB riêng. Bảng đặt tên `snake_case` số nhiều.
+- Mỗi dịch vụ một schema (`api`, `payment`, `notification`, `ai`), một user DB riêng. Bảng đặt tên `snake_case` số nhiều.
 - Khóa chính `uuid` (`gen_random_uuid()`). Bảng tra cứu nhỏ có thể dùng `code` làm khóa.
 - Thời điểm dùng `timestamptz`, lưu UTC. Ngày thuần (ngày khởi chiếu, ngày chiếu) dùng `date`.
 - Bảng có `created_at`, `updated_at` (trừ bảng chỉ ghi thêm).
@@ -35,6 +35,8 @@ Bảng `users` tạo ở migration `20261129000000_create_users.ts` (Sprint 0, g
 | `tickets.checked_in_*`, bỏ `orders.tickets_collected_*` | `api` | `20261224000100_replace_ticket_collection_with_check_in.ts` |
 | `orders.cinema_id` | `api` | `20261224000200_add_order_cinema.ts` |
 | `orders.cancellation_tiers` | `api` | `20261224000300_add_order_cancellation_tiers.ts` |
+| `audit_logs.action` nhận `refund.complete`, `refund.fail`, `reconciliation.close` | `api` | `20261224000400_add_refund_audit_actions.ts` |
+| `audit_logs.action` nhận `refund.account_change` | `api` | `20261224000500_add_refund_account_audit_action.ts` |
 | `provider_events.relay_outcome` nhận `refund_pending` | `payment` | `20261224000000_add_refund_pending_outcome.ts` |
 | `outbox_messages` | `notification` | Đã có từ #8 |
 | `email_logs` | `notification` | Người làm gửi mail (#43) |
@@ -294,3 +296,12 @@ Không lưu nội dung email.
 ### Khôi phục giao dịch và giao vé
 
 Payment dùng `payments.next_lookup_at` và `lookup_attempts` để nhận lại việc tra cứu sau restart. Worker callback khóa ngắn các dòng `provider_events` đến hạn bằng `FOR UPDATE SKIP LOCKED`, rồi gửi HTTP ngoài transaction. Mỗi lần nhận việc tăng `relay_attempts`. Kết quả trả muộn chỉ được ghi khi số lần nhận vẫn khớp. Worker gửi thư đầu ở Core dùng cùng nguyên tắc với `ticket_email_requests.attempts`. Rollback migration tra cứu sẽ bỏ lịch tra cứu hiện có, không xóa giao dịch hay lịch sử callback.
+
+## Schema ai
+
+[Migration](../../apps/ai/src/db/migrations/20261225000000_create_conversations.ts) tạo hai bảng. Hiện chưa có code đọc hoặc ghi.
+
+| Bảng | Cột |
+| --- | --- |
+| `conversations` | `id`, `user_id`, `title`, `created_at`, `updated_at`. `user_id` là ID ở Core, không có khóa ngoại. Index `(user_id, updated_at)` |
+| `messages` | `id`, `conversation_id` FK, `role` (`user`, `assistant`), `parts` jsonb, `status` (`completed`, `stopped`, `failed`), `model?`, `input_tokens?`, `output_tokens?`, `created_at`. Index `(conversation_id, created_at)` |

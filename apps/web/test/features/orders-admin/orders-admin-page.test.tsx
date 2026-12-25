@@ -97,7 +97,7 @@ describe('OrdersAdminPage', () => {
     fireEvent.change(screen.getByLabelText('Booking code'), {
       target: { value: 'BK' },
     });
-    await waitFor(() => expect(lastListQuery().q).toBe('BK'), { timeout: 1500 });
+    await waitFor(() => expect(lastListQuery().q).toBe('BK'));
   });
 
   it('locks a manager to their own cinema and ignores a foreign cinemaId param', async () => {
@@ -219,13 +219,10 @@ describe('OrdersAdminPage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Paid' }));
 
     await waitFor(() => expect(lastListQuery().status).toBe('paid'));
-    await waitFor(
-      () => {
-        expect(lastListQuery().q).toBe('BK1');
-        expect(lastListQuery().status).toBe('paid');
-      },
-      { timeout: 1500 },
-    );
+    await waitFor(() => {
+      expect(lastListQuery().q).toBe('BK1');
+      expect(lastListQuery().status).toBe('paid');
+    });
   });
 
   it('shows Clear filters when only the date range changed and resets the dates', async () => {

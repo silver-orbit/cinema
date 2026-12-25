@@ -1,6 +1,6 @@
 # Vận hành tại rạp
 
-Chưa có API nào trong trang này. Đây là contract để làm #276 (soát vé), #277 (khán giả), #278 (quầy) và #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
+Đã có API [soát vé](#soát-vé) (#276) và [danh sách khán giả](#danh-sách-khán-giả) (#277). Phần còn lại là contract để làm #278 (quầy) và #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
 
 **Ví dụ.** Khách mua A1 và ghế đôi D5 cho suất 20:00. Khách đưa hai QR ở cửa phòng, nhân viên quét hai lần, ba người vào. Nếu muốn, khách ghé quầy lấy bắp nước hoặc in vé giấy trước đó.
 
@@ -22,7 +22,7 @@ Staff và manager chỉ thao tác tại rạp mình, admin thao tác mọi rạp
 
 #### `POST /admin/tickets/verify` · `tickets:check-in`
 
-Chỉ đọc, không ghi nhận vào phòng. Có giới hạn lượt theo nhân viên và IP.
+Chỉ đọc, không ghi nhận vào phòng. Cả hai API soát vé giới hạn 120 lượt mỗi phút theo nhân viên và 600 lượt mỗi phút theo IP, vì các máy quét của một rạp có thể chung IP.
 
 ```json
 { "code": "K7M2 P9XQ 4TBC DEFG", "showtimeId": "65733d61-0cba-48c7-8428-aa90d8e7b344" }
@@ -57,7 +57,7 @@ Chỉ đọc, không ghi nhận vào phòng. Có giới hạn lượt theo nhân
 | `not_a_ticket` | Quét nhầm mã đặt chỗ | `null` |
 | `not_found` | Mã lạ, sai dạng hoặc vé rạp khác | `null` |
 
-Kiểm theo thứ tự: rạp, đã hủy, đã dùng, sai suất, giờ. Dùng lại `TicketVerificationService`: đổi kết quả `wrong_cinema` và `invalid_format` thành `not_found` ở API, thêm `already_used`, `too_early`, `ended`.
+Kiểm theo thứ tự: rạp, đã hủy, đã dùng, sai suất, giờ. Cho vào từ đúng mốc 60 phút, từ đúng giờ hết suất trở đi là `ended`. [TicketVerificationService](../../apps/api/src/modules/tickets/services/ticket-verification.service.ts) phân biệt `wrong_cinema` và `invalid_format`, API trả cả hai thành `not_found`.
 
 #### `POST /admin/tickets/{id}/check-in` · `tickets:check-in`
 
@@ -79,7 +79,9 @@ Kiểm theo thứ tự: rạp, đã hủy, đã dùng, sai suất, giờ. Dùng 
 | 422 `TICKET.WRONG_SHOWTIME` | Khác suất đang soát |
 | 422 `TICKET.OUTSIDE_CHECK_IN_WINDOW` | Trước 60 phút hoặc suất đã hết |
 
-Kiểm lại toàn bộ điều kiện khi ghi. Dùng một câu UPDATE với điều kiện `checked_in_at IS NULL`.
+Kiểm lại toàn bộ điều kiện khi ghi. Khóa chia sẻ dòng đơn trước, nên check-in và hủy đơn không chen vào nhau: luồng hủy khóa `FOR UPDATE` dòng đơn rồi mới đọc vé. Sau đó dùng một câu UPDATE với điều kiện `checked_in_at IS NULL`.
+
+Vé đã quét trả `ticketCode` và `qrPayload` là `null` ở API của khách. Gửi lại vé chỉ gửi các vé chưa quét, quét hết thì không còn `resend_tickets`.
 
 **Ca test:** hai máy cùng quét chỉ một máy 200; từng vé trong đơn vào riêng; ghế đôi quét một lần; đúng mốc 60 phút và đúng giờ hết suất; staff rạp khác nhận 404.
 
@@ -159,7 +161,7 @@ Nhân viên chọn suất, xem ai đã vào và ai chưa. Mỗi dòng là một 
 
 #### `GET /admin/showtimes/{id}/attendance` · `tickets:check-in`
 
-Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế, tối đa 100 ký tự), `page`, `limit`. Sắp theo hàng rồi số ghế.
+Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế, tối đa 100 ký tự), `page`, `limit`. Tìm theo một phần tên hoặc nhãn ghế, không phân biệt hoa thường và dấu, ví dụ `nguyen an` ra `Nguyễn Ân`. Sắp theo hàng rồi số ghế, A2 đứng trước A10. Suất không có hoặc của rạp khác trả 404 `SHOWTIME.NOT_FOUND`.
 
 ```json
 {
@@ -171,7 +173,7 @@ Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế,
 }
 ```
 
-`summary` tính cả suất, không đổi khi lọc. Không gồm vé đã hủy. Không trả email, mã vé hay mã đặt chỗ đầy đủ. Đây là danh sách duy nhất có thêm `summary` cạnh `meta`, cần mở rộng schema response.
+`summary` tính cả suất, không đổi khi lọc. Không gồm vé đã hủy. Không trả email, mã vé hay mã đặt chỗ đầy đủ. Đây là danh sách duy nhất có thêm `summary` cạnh `meta`. `meta.total` đếm theo bộ lọc.
 
 ## Quản lý đơn
 

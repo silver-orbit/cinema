@@ -96,9 +96,7 @@ describe('routes', () => {
   it('lazy loads the home page in the public layout', async () => {
     renderAt('/');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Now Showing' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Now Showing' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
     expect(screen.getByText(/CVA\. All rights reserved\./)).toBeInTheDocument();
   });
@@ -188,7 +186,7 @@ describe('routes', () => {
     renderAt('/cinemas/cts-central');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'CTS Central' }, { timeout: 3000 }),
+      await screen.findByRole('heading', { level: 1, name: 'CTS Central' }),
     ).toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith('/api/v1/catalog/'))).toBe(
       true,
@@ -201,9 +199,7 @@ describe('routes', () => {
     async (path) => {
       renderAt(path);
 
-      expect(
-        await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 5000 }),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Sign up' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
     },
@@ -275,15 +271,63 @@ describe('routes', () => {
     );
     renderAt('/movies/stellar-odyssey');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Stellar Odyssey' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Stellar Odyssey' })).toBeInTheDocument();
   });
 
   it('renders the forbidden page at /403', () => {
     renderAt('/403');
 
     expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+  });
+
+  it('blocks unauthenticated guests and non-customer roles from /account/orders without calling the API', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Unauthenticated guest -> redirected to /login
+    const guest = renderAt('/account/orders');
+    expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    guest.unmount();
+
+    // Staff -> redirected to /403
+    useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
+    renderAt('/account/orders');
+    expect(await screen.findByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lazy loads /account/orders for an authenticated customer inside AccountLayout', async () => {
+    useSessionMock.mockReturnValue({ user: customerUser, status: 'authenticated' });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [],
+          meta: {
+            total: 0,
+            page: 1,
+            limit: 20,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt('/account/orders');
+
+    expect(await screen.findByRole('heading', { name: 'Booking history' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Bookings' })).toHaveAttribute(
+      'href',
+      '/account/orders',
+    );
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url) === '/api/v1/me/orders?page=1&limit=20'),
+    ).toBe(true);
   });
 
   it('lazy loads the public checkout page at /checkout/:orderId for guests without login redirect', async () => {
@@ -333,19 +377,38 @@ describe('routes', () => {
 
     renderAt(`/checkout/${orderId}`);
 
-    expect(
-      await screen.findByRole('heading', { name: 'Review your bill' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Review your bill' })).toBeInTheDocument();
     expect(screen.getByText('C8A3B4J5X2')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CVA' })).toHaveAttribute('href', '/');
+  });
+
+  it('lazy loads the guest booking lookup page at /tickets without login redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: false,
+            code: 'UNAUTHORIZED',
+            message: 'Lookup session required',
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    renderAt('/tickets');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Find your guest bookings' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /My Tickets/i })).toHaveAttribute('href', '/tickets');
   });
 
   it('lazy loads the movies page at /movies', async () => {
     renderAt('/movies');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Movies' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Movies' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Search movies' })).toBeInTheDocument();
   });
 
@@ -367,9 +430,7 @@ describe('routes', () => {
     );
     renderAt('/showtimes');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Showtimes' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Showtimes' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Show dates' })).toBeInTheDocument();
   });
 
@@ -390,7 +451,7 @@ describe('routes', () => {
     renderAt('/showtimes/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/concessions');
 
     expect(
-      await screen.findByRole('heading', { name: 'Select your seats first' }, { timeout: 3000 }),
+      await screen.findByRole('heading', { name: 'Select your seats first' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Select seats' })).toBeInTheDocument();
   });
@@ -412,11 +473,7 @@ describe('routes', () => {
     renderAt('/showtimes/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/seats');
 
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'This showtime is not available' },
-        { timeout: 3000 },
-      ),
+      await screen.findByRole('heading', { name: 'This showtime is not available' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Browse showtimes' })).toBeInTheDocument();
   });
@@ -440,9 +497,7 @@ describe('routes', () => {
     );
     renderAt('/admin/showtimes');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Showtimes' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Showtimes' })).toBeInTheDocument();
     expect(screen.getByLabelText('From')).toBeInTheDocument();
   });
 
@@ -507,9 +562,7 @@ describe('routes', () => {
     );
     renderAt(`/admin/showtimes/${id}`);
 
-    expect(
-      await screen.findByRole('heading', { name: 'Stellar Odyssey' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Stellar Odyssey' })).toBeInTheDocument();
   });
 
   it.each([
@@ -534,9 +587,7 @@ describe('routes', () => {
     );
     renderAt(path);
 
-    expect(
-      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
   it.each([
@@ -561,9 +612,7 @@ describe('routes', () => {
     );
     renderAt(path);
 
-    expect(
-      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
   it('lazy loads the order detail page for a manager', async () => {
@@ -573,9 +622,7 @@ describe('routes', () => {
     });
     renderAt('/admin/orders/0d000000-0000-4000-8000-000000000001');
 
-    expect(
-      await screen.findByRole('heading', { name: /Order BK/ }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Order BK/ })).toBeInTheDocument();
   });
 
   it.each(['staff', 'customer'] as const)(
@@ -604,9 +651,7 @@ describe('routes', () => {
   it('shows Orders and Reports in the admin overview for manager/admin but not staff', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
     const staff = renderAt('/admin');
-    expect(
-      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
     expect(
       screen.queryAllByRole('link').some((a) => a.getAttribute('href') === '/admin/orders'),
     ).toBe(false);
@@ -620,7 +665,7 @@ describe('routes', () => {
       status: 'authenticated',
     });
     renderAt('/admin');
-    await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 });
+    await screen.findByRole('heading', { name: 'Administration' });
     for (const href of ['/admin/orders', '/admin/reports']) {
       expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === href)).toBe(true);
     }
@@ -654,18 +699,14 @@ describe('routes', () => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt(path);
 
-    expect(
-      await screen.findByRole('heading', { name: heading }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
   it('lists permitted modules on the admin overview for staff', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
     renderAt('/admin');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
     const moduleLinks = screen.getAllByRole('link', { name: /Seat types/ });
     expect(moduleLinks.some((a) => a.getAttribute('href') === '/admin/seat-types')).toBe(true);
   });
@@ -710,9 +751,7 @@ describe('routes', () => {
         status: 'authenticated',
       });
       renderAt('/staff');
-      expect(
-        await screen.findByRole('heading', { name: 'Staff workspace' }, { timeout: 3000 }),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Staff workspace' })).toBeInTheDocument();
       for (const link of screen.getAllByRole('link', { name: 'Counter' })) {
         expect(link).toHaveAttribute('href', '/staff/counter');
       }
@@ -732,16 +771,14 @@ describe('routes', () => {
     });
     renderAt('/staff/showtimes/33333333-3333-4333-8333-333333333333/attendance');
     expect(
-      await screen.findByRole('heading', { name: 'Screening attendance' }, { timeout: 3000 }),
+      await screen.findByRole('heading', { name: 'Screening attendance' }),
     ).toBeInTheDocument();
   });
 
   it('lets staff open the placeholder pages directly', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
     renderAt('/staff/counter');
-    expect(
-      await screen.findByRole('heading', { name: 'Counter' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Counter' })).toBeInTheDocument();
   });
 
   it.each(['staff', 'manager'] as const)(
@@ -761,9 +798,7 @@ describe('routes', () => {
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt('/admin/movies/new');
 
-    expect(
-      await screen.findByRole('heading', { name: 'New movie' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New movie' })).toBeInTheDocument();
   });
 
   it('allows staff to open /admin/cinemas/:id/concessions in read-only mode', async () => {
@@ -817,7 +852,7 @@ describe('routes', () => {
     renderAt(`/admin/cinemas/${cinemaId}/concessions`);
 
     expect(
-      await screen.findByRole('heading', { name: 'CTS Demo · Concessions' }, { timeout: 3000 }),
+      await screen.findByRole('heading', { name: 'CTS Demo · Concessions' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add offering' })).not.toBeInTheDocument();
     vi.unstubAllGlobals();
@@ -862,9 +897,7 @@ describe('routes', () => {
     );
     renderAt('/admin/users/new');
 
-    expect(
-      await screen.findByRole('heading', { name: 'New employee' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New employee' })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -873,7 +906,7 @@ describe('routes', () => {
     mockSeatTypesApi();
     renderAt('/admin/seat-types');
 
-    expect(await screen.findByText('VIP', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('VIP', {})).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New seat type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit VIP seat' })).not.toBeInTheDocument();
   });
@@ -883,7 +916,7 @@ describe('routes', () => {
     mockSeatTypesApi();
     renderAt('/admin/seat-types');
 
-    expect(await screen.findByText('VIP', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('VIP', {})).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New seat type' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit VIP seat' })).toBeInTheDocument();
   });
@@ -913,9 +946,7 @@ describe('routes', () => {
 
     renderAt('/admin/users');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Users' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Users' })).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(
         ([url, init]) =>
@@ -950,9 +981,7 @@ describe('routes', () => {
 
     renderAt('/admin/audit-logs');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Audit logs' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Audit logs' })).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(
         ([url, init]) =>
@@ -995,9 +1024,7 @@ describe('routes', () => {
     );
 
     const { unmount } = renderAt(`/admin/users/${userId}`);
-    expect(
-      await screen.findByRole('heading', { name: 'Ada Lovelace' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
     unmount();
 
     const missingId = '22222222-2222-4222-8222-222222222222';
@@ -1016,7 +1043,7 @@ describe('routes', () => {
     );
 
     renderAt(`/admin/users/${missingId}`);
-    expect(await screen.findByText('User not found', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('User not found', {})).toBeInTheDocument();
   });
 
   it.each([
@@ -1043,17 +1070,13 @@ describe('routes', () => {
   it('shows Users on admin overview for admin and hides it for staff', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
     const { unmount } = renderAt('/admin');
-    expect(
-      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Users/ })).not.toBeInTheDocument();
     unmount();
 
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt('/admin');
-    expect(
-      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
     const userLinks = screen.getAllByRole('link', { name: /Users/ });
     expect(userLinks.some((a) => a.getAttribute('href') === '/admin/users')).toBe(true);
   });
@@ -1078,17 +1101,13 @@ describe('routes', () => {
   it('hides Audit logs from admin overview for staff and shows it for admin', async () => {
     useSessionMock.mockReturnValue({ user: staffUser, status: 'authenticated' });
     const { unmount } = renderAt('/admin');
-    expect(
-      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Audit logs/ })).not.toBeInTheDocument();
     unmount();
 
     useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
     renderAt('/admin');
-    expect(
-      await screen.findByRole('heading', { name: 'Administration' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
     const auditLinks = screen.getAllByRole('link', { name: /Audit logs/ });
     expect(auditLinks.some((a) => a.getAttribute('href') === '/admin/audit-logs')).toBe(true);
   });
@@ -1122,9 +1141,7 @@ describe('routes', () => {
   ])('redirects %s to login when unauthenticated', async (path) => {
     renderAt(path);
 
-    expect(
-      await screen.findByRole('tab', { name: 'Sign in' }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Sign in' })).toBeInTheDocument();
   });
 
   it('renders the account layout with Profile and Security nav links for a customer', async () => {

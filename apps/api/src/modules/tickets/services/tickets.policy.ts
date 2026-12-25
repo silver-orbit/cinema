@@ -1,14 +1,20 @@
 import type { TicketStatus } from '@repo/contracts';
-import type { HolderSeat, TicketHolder } from './tickets.ports';
+import type { HolderSeat, TicketHolder, TicketScreening } from './tickets.ports';
+
+/** The door opens this long before the start time and closes when the screening ends. */
+export const CHECK_IN_OPENS_MINUTES = 60;
 
 /**
  * A ticket stays valid while its order is paid and its seat is still held. A cancelled or
- * refunded order, or a released seat, makes it cancelled. `checked_in` needs the check-in
- * record that arrives with door scanning.
+ * refunded order, or a released seat, makes it cancelled even if it was scanned before.
  */
-export function ticketStatus(holder: TicketHolder, seat: HolderSeat | undefined): TicketStatus {
+export function ticketStatus(
+  holder: TicketHolder,
+  seat: HolderSeat | undefined,
+  checkedInAt: Date | null,
+): TicketStatus {
   if (holder.status !== 'paid' || !holder.paidAt || !seat || seat.released) return 'cancelled';
-  return 'issued';
+  return checkedInAt ? 'checked_in' : 'issued';
 }
 
 /**
@@ -29,31 +35,53 @@ export type VerifiedTicket = {
   ticketId: string;
   orderId: string;
   showtimeId: string;
+  ticketCode: string;
   seatLabel: string;
   seatTypeCode: string;
   maxOccupancy: number;
   status: TicketStatus;
-  issuedAt: string;
+  issuedAt: Date;
+  checkedInAt: Date | null;
+  movieTitle: string;
+  cinemaName: string;
+  roomName: string;
+  startAt: Date;
 };
+
+/** Outcomes for a ticket of the caller's cinema, so its details may be shown. */
+export const TICKET_CHECK_RESULTS = [
+  'valid',
+  'already_used',
+  'cancelled',
+  'wrong_showtime',
+  'too_early',
+  'ended',
+] as const;
+export type TicketCheckResult = (typeof TICKET_CHECK_RESULTS)[number];
+export type TicketCheck = { result: TicketCheckResult; ticket: VerifiedTicket };
 
 export type TicketVerification =
   | { result: 'invalid_format' }
   | { result: 'not_a_ticket'; kind: 'booking' | 'order' }
   | { result: 'not_found' }
   | { result: 'wrong_cinema' }
-  | { result: 'cancelled'; ticket: VerifiedTicket }
-  | { result: 'wrong_showtime'; ticket: VerifiedTicket }
-  | { result: 'valid'; ticket: VerifiedTicket };
+  | TicketCheck;
 
 /** Checks in this order so staff of another cinema learn nothing about the ticket. */
 export function decideVerification(
   ticket: VerifiedTicket,
-  cinemaId: string,
+  screening: TicketScreening,
   scope: VerifierScope,
-): TicketVerification {
-  if (scope.cinemaId !== null && scope.cinemaId !== cinemaId) return { result: 'wrong_cinema' };
-  if (ticket.status !== 'issued') return { result: 'cancelled', ticket };
+  now: Date,
+): { result: 'wrong_cinema' } | TicketCheck {
+  if (scope.cinemaId !== null && scope.cinemaId !== screening.cinemaId)
+    return { result: 'wrong_cinema' };
+  if (ticket.status === 'cancelled') return { result: 'cancelled', ticket };
+  if (ticket.status === 'checked_in') return { result: 'already_used', ticket };
   if (scope.showtimeId && scope.showtimeId !== ticket.showtimeId)
     return { result: 'wrong_showtime', ticket };
+  const opensAt = screening.startAt.getTime() - CHECK_IN_OPENS_MINUTES * 60_000;
+  if (now.getTime() < opensAt) return { result: 'too_early', ticket };
+  if (now >= screening.endAt) return { result: 'ended', ticket };
   return { result: 'valid', ticket };
 }

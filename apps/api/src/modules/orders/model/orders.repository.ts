@@ -4,7 +4,6 @@ import {
   orderCreationDeadline,
   PAYMENT_WINDOW_MINUTES,
 } from '@/common/booking-time';
-import { RECONCILIATION_MINUTES } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
@@ -125,24 +124,20 @@ export class OrdersRepository<T extends Db = Db> {
       );
   }
 
+  /** The caller decided under lock to accept the money. False when the hold ended meanwhile. */
   async markPaid(this: OrdersRepository<Knex.Transaction>, id: string, occurredAt: string) {
     const { query, now } = timedWrite(this.db, 'orders');
-    // Compare at PostgreSQL precision after all locks have been acquired.
-    return query
+    const updated = await query
       .where({ id, status: 'pending_payment' })
       .where('expires_at', '>', now)
-      .where('confirmed_at', '<=', occurredAt)
-      .whereRaw('?::timestamptz <= ?', [occurredAt, now])
-      .whereRaw(
-        `?::timestamptz < CASE WHEN timing_policy = ? THEN expires_at - make_interval(mins => ?) ELSE payment_expires_at END`,
-        [occurredAt, TIMING_POLICY.STANDARD, RECONCILIATION_MINUTES],
-      )
       .update({
         status: 'paid',
-        paid_at: occurredAt,
+        // The provider clock may be off; payment_events keeps the time it reported.
+        paid_at: this.db.raw('least(greatest(?::timestamptz, confirmed_at), ?)', [occurredAt, now]),
         version: this.db.raw('version+1'),
         updated_at: now,
       });
+    return updated > 0;
   }
 
   async hasReleasedSeats(this: OrdersRepository<Knex.Transaction>, id: string) {
@@ -237,7 +232,7 @@ export class OrdersRepository<T extends Db = Db> {
     return readDetail(this.db, inScope(this.db, scope).where({ id }));
   }
 
-  /** Locks the order row, so resend requests of one order are counted one at a time. */
+  /** Locks the order row: resends of one order run one at a time, and never beside a cancellation. */
   async lockInScope(
     this: OrdersRepository<Knex.Transaction>,
     scope: HistoryScope,
@@ -382,6 +377,21 @@ export class OrdersRepository<T extends Db = Db> {
     });
     if (changed) await this.releaseSeats([order.id]);
     return changed;
+  }
+
+  /** The caller holds the screening and order locks and has checked the cancellation policy. */
+  async cancelPaid(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const { query, now } = timedWrite(this.db, 'orders');
+    const changed = await query
+      .where({ id: order.id, status: 'paid', version: order.version })
+      .update({
+        status: 'cancelled',
+        cancelled_at: now,
+        updated_at: now,
+        version: order.version + 1,
+      });
+    if (changed !== 1) throw new Error('Paid order changed while it was locked');
+    await this.releaseSeats([order.id]);
   }
 
   private async releaseSeats(this: OrdersRepository<Knex.Transaction>, ids: readonly string[]) {
