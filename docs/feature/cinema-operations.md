@@ -1,6 +1,6 @@
 # Vận hành tại rạp
 
-Đã có API [soát vé](#soát-vé) (#276). Phần còn lại là contract để làm #277 (khán giả), #278 (quầy) và #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
+Đã có API [soát vé](#soát-vé) (#276), [danh sách khán giả](#danh-sách-khán-giả) (#277), [quầy](#quầy) (#278) và [quản lý đơn](#quản-lý-đơn) (#280). Dữ liệu và quyền có từ #267.
 
 **Ví dụ.** Khách mua A1 và ghế đôi D5 cho suất 20:00. Khách đưa hai QR ở cửa phòng, nhân viên quét hai lần, ba người vào. Nếu muốn, khách ghé quầy lấy bắp nước hoặc in vé giấy trước đó.
 
@@ -11,6 +11,8 @@ Staff và manager chỉ thao tác tại rạp mình, admin thao tác mọi rạp
 1. Khách đưa QR trên điện thoại, trong email hoặc vé giấy. Không cần ghé quầy.
 2. Nhân viên quét hoặc gõ mã, xem phim, giờ, ghế rồi xác nhận cho vào.
 3. Mỗi ghế quét một lần. Ghế đôi quét một lần cho cả hai người.
+
+Trang `/staff/check-in` (#228) quét bằng `BarcodeDetector` có sẵn của trình duyệt. Trình duyệt chưa hỗ trợ, ví dụ Safari trên iPhone, thì nhân viên gõ mã.
 
 | Quét ra | Kết quả |
 | --- | --- |
@@ -87,14 +89,14 @@ Vé đã quét trả `ticketCode` và `qrPayload` là `null` ở API của khác
 
 ## Quầy
 
-Nhân viên tìm đơn theo mã đặt chỗ trong rạp mình. Không hỏi tên người đặt.
+Trang `/staff/counter` (#227). Nhân viên tìm đơn theo mã đặt chỗ trong rạp mình. Không hỏi tên người đặt.
 
 - **In vé giấy:** không giới hạn số lần. Các bản có cùng một mã, quét một lần là hết dùng.
 - **Giao bắp nước:** một lần cho cả đơn, trong 24 giờ trước giờ chiếu tới khi hết suất. Lấy trước hay sau khi quét vé đều được. Đã giao thì khách không [hủy vé](cancellation-refund.md#khách-hủy-vé) được nữa.
 
 #### `POST /admin/orders/lookup` · `counter:serve`
 
-Dùng POST để mã đặt chỗ không nằm trong URL và log. Có giới hạn lượt.
+Dùng POST để mã đặt chỗ không nằm trong URL và log. Giới hạn 60 lượt mỗi phút theo nhân viên và 300 lượt mỗi phút theo IP.
 
 ```json
 { "bookingCode": "K7M2P9XQ4T" }
@@ -120,7 +122,7 @@ Dùng POST để mã đặt chỗ không nằm trong URL và log. Có giới h�
 }
 ```
 
-404 `ORDER.NOT_FOUND` khi mã lạ hoặc đơn rạp khác. Không trả tên, email khách.
+404 `ORDER.NOT_FOUND` khi mã lạ hoặc đơn rạp khác, áp dụng cho cả ba API. Không trả tên, email khách. `canPrintTickets` đúng khi đơn đã trả và còn vé chưa quét. `canCollectConcessions` đúng khi bấm giao lúc này sẽ thành công. Đơn quá hạn mà job chưa dọn hiện `expired`.
 
 #### `GET /admin/orders/{id}/tickets` · `counter:serve`
 
@@ -136,7 +138,7 @@ Lấy mã để in vé giấy, gọi bao nhiêu lần cũng được.
 }
 ```
 
-Dùng lại `ticketSchema`: vé đã quét có `ticketCode` và `qrPayload` là `null`, không in lại được. 409 `ORDER.INVALID_STATUS` khi đơn không ở `paid`. Không log mã vé.
+Dùng lại `ticketSchema`: vé đã quét có `ticketCode` và `qrPayload` là `null`, không in lại được. 409 `ORDER.INVALID_STATUS` khi đơn không ở `paid`, 409 `ORDER.TICKETS_NOT_ISSUED` khi đơn đã trả nhưng thiếu vé. Không log mã vé.
 
 #### `POST /admin/orders/{id}/concessions/collect` · `counter:serve`
 
@@ -161,7 +163,7 @@ Nhân viên chọn suất, xem ai đã vào và ai chưa. Mỗi dòng là một 
 
 #### `GET /admin/showtimes/{id}/attendance` · `tickets:check-in`
 
-Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế, tối đa 100 ký tự), `page`, `limit`. Sắp theo hàng rồi số ghế.
+Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế, tối đa 100 ký tự), `page`, `limit`. Tìm theo một phần tên hoặc nhãn ghế, không phân biệt hoa thường và dấu, ví dụ `nguyen an` ra `Nguyễn Ân`. Sắp theo hàng rồi số ghế, A2 đứng trước A10. Suất không có hoặc của rạp khác trả 404 `SHOWTIME.NOT_FOUND`.
 
 ```json
 {
@@ -173,7 +175,7 @@ Query: `status` (`checked_in`, `not_checked_in`), `q` (tên khách hoặc ghế,
 }
 ```
 
-`summary` tính cả suất, không đổi khi lọc. Không gồm vé đã hủy. Không trả email, mã vé hay mã đặt chỗ đầy đủ. Đây là danh sách duy nhất có thêm `summary` cạnh `meta`, cần mở rộng schema response.
+`summary` tính cả suất, không đổi khi lọc. Không gồm vé đã hủy. Không trả email, mã vé hay mã đặt chỗ đầy đủ. Đây là danh sách duy nhất có thêm `summary` cạnh `meta`. `meta.total` đếm theo bộ lọc.
 
 ## Quản lý đơn
 
@@ -181,7 +183,11 @@ Manager xem đơn rạp mình, admin xem tất cả. Màn chỉ đọc. Lọc th
 
 #### `GET /admin/orders` · `orders:read`
 
-Query: `from`, `to` theo **ngày đặt** (tối đa 31 ngày, mặc định 7 ngày gần nhất), `cinemaId` (chỉ admin), `status`, `q` (mã đặt chỗ hoặc tên khách), `page`, `limit`, `sort` (`createdAt`, `totalAmount`).
+Query: `from`, `to` theo **ngày đặt** (tối đa 31 ngày, mặc định 7 ngày gần nhất), `cinemaId` (chỉ admin), `status`, `q` (mã đặt chỗ hoặc tên khách), `page`, `limit`, `sort` (`createdAt`, `totalAmount`, kèm chiều như `totalAmount:desc`, mặc định `createdAt:desc`).
+
+- `from` và `to` là ngày lịch giờ Việt Nam, tính cả hai đầu và phải gửi cùng nhau. Đơn đặt lúc 01:00 thuộc ngày đó, khác với ngày chiếu bắt đầu lúc 05:00.
+- `q` tìm theo một phần, không phân biệt hoa thường và dấu. Log HTTP che giá trị `q` vì có thể chứa tên khách hoặc mã đặt chỗ.
+- Manager gửi `cinemaId` rạp khác thì nhận danh sách trống.
 
 ```json
 [
@@ -189,7 +195,7 @@ Query: `from`, `to` theo **ngày đặt** (tối đa 31 ngày, mặc định 7 n
 ]
 ```
 
-`status` tính theo giờ DB, đơn quá hạn mà job chưa dọn vẫn hiện `expired`. Lọc rạp bằng `orders.cinema_id`.
+`status` tính theo giờ DB, đơn quá hạn mà job chưa dọn vẫn hiện và lọc được là `expired`. Lọc rạp bằng `orders.cinema_id`. `concessionCount` đếm số dòng bắp nước, không phải số lượng.
 
 #### `GET /admin/orders/{id}` · `orders:read`
 
@@ -216,3 +222,9 @@ Các trường của `GET /admin/orders`, thêm:
 ```
 
 `timeline.type`: `created`, `confirmed`, `paid`, `cancelled`, `concessions_collected`, `ticket_checked_in`, `refund_requested`, `refund_completed`. Dựng từ các cột thời gian, không thêm bảng.
+
+- Đơn không có hoặc của rạp khác trả 404 `ORDER.NOT_FOUND`.
+- `by`, `checkedInBy` và `concessionsCollectedBy` là tên nhân viên, `null` khi khách hoặc hệ thống làm.
+- Mỗi vé đã quét có một mốc `ticket_checked_in`. Đơn hết hạn không có mốc riêng.
+- `refunds` xếp mới nhất trước. `refund_requested` là lúc mở yêu cầu hoàn, kể cả khi còn chờ khách nhập tài khoản. `refunds.status` theo [contract hoàn tiền](../../packages/contracts/src/refunds.ts), không trả số tài khoản.
+- Vé của đơn đã hủy hiện `cancelled`, vẫn giữ `checkedInAt` nếu từng quét.

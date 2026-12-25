@@ -11,7 +11,7 @@ fi
 
 base_sha=$1
 head_sha=$2
-all=(api payment notification web)
+all=(api payment notification ai web)
 apps=()
 run_all=false
 

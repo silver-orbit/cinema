@@ -250,4 +250,80 @@ describe('Mock payment result routes', () => {
     expect(fakeCore.requests).toHaveLength(2);
     expect(fakeCore.requests[1]!.rawBody.equals(fakeCore.requests[0]!.rawBody)).toBe(true);
   });
+
+  it('supports optional occurredAt before and after provider expiry for succeeded results only', async () => {
+    const { app, repository, eventsRepository } = makeMockApp();
+    const token = await signAsApi('payment', 'payments:create');
+
+    const beforeExpiryPayment = makePendingPayment({
+      expiresAt: new Date('2026-12-23T06:05:00.000Z'),
+      providerExpiresAt: new Date('2026-12-23T06:06:00.000Z'),
+    });
+    const afterExpiryPayment = makePendingPayment({
+      expiresAt: new Date('2026-12-23T06:05:00.000Z'),
+      providerExpiresAt: new Date('2026-12-23T06:06:00.000Z'),
+    });
+    repository.payments.push(
+      { revision: '1', ...beforeExpiryPayment },
+      { revision: '1', ...afterExpiryPayment },
+    );
+
+    // Rejects occurredAt when status is failed
+    await request(app)
+      .post(`/api/v1/mock/payments/${beforeExpiryPayment.id}/result`)
+      .set('authorization', `Bearer ${token}`)
+      .send({ status: 'failed', occurredAt: '2026-12-23T06:01:00.000Z' })
+      .expect(400);
+
+    // Before provider expiry transitions payment to succeeded and records occurredAt
+    const onTimeAt = '2026-12-23T06:05:30.000Z';
+    const onTime = await request(app)
+      .post(`/api/v1/mock/payments/${beforeExpiryPayment.id}/result`)
+      .set('authorization', `Bearer ${token}`)
+      .send({ status: 'succeeded', occurredAt: onTimeAt })
+      .expect(200);
+    expect(onTime.body.data.status).toBe('succeeded');
+
+    // After provider expiry keeps payment pending and queues paid_after_expiry event for Core
+    const lateAt = '2026-12-23T06:10:00.000Z';
+    const late = await request(app)
+      .post(`/api/v1/mock/payments/${afterExpiryPayment.id}/result`)
+      .set('authorization', `Bearer ${token}`)
+      .send({ status: 'succeeded', occurredAt: lateAt })
+      .expect(200);
+    expect(late.body.data.status).toBe('pending');
+
+    // Replaying the same late payload is idempotent
+    await request(app)
+      .post(`/api/v1/mock/payments/${afterExpiryPayment.id}/result`)
+      .set('authorization', `Bearer ${token}`)
+      .send({ status: 'succeeded', occurredAt: lateAt })
+      .expect(200);
+
+    // Replaying with a different occurredAt conflicts
+    await request(app)
+      .post(`/api/v1/mock/payments/${afterExpiryPayment.id}/result`)
+      .set('authorization', `Bearer ${token}`)
+      .send({ status: 'succeeded', occurredAt: '2026-12-23T06:11:00.000Z' })
+      .expect(409);
+
+    expect(eventsRepository.events).toHaveLength(2);
+    expect(eventsRepository.events[0]).toMatchObject({
+      paymentId: beforeExpiryPayment.id,
+      reconciliationStatus: 'verified',
+      reconciliationReason: null,
+      nextPaymentStatus: 'succeeded',
+      relayStatus: 'pending',
+    });
+    expect(eventsRepository.events[0]!.occurredAt?.toISOString()).toBe(onTimeAt);
+    expect(eventsRepository.events[1]).toMatchObject({
+      paymentId: afterExpiryPayment.id,
+      reconciliationStatus: 'verified',
+      reconciliationReason: 'paid_after_expiry',
+      nextPaymentStatus: 'succeeded',
+      relayStatus: 'pending',
+    });
+    expect(eventsRepository.events[1]!.occurredAt?.toISOString()).toBe(lateAt);
+    expect(eventsRepository.reconciliations).toHaveLength(0);
+  });
 });

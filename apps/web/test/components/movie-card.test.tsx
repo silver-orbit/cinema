@@ -43,7 +43,7 @@ describe('MovieCard', () => {
     expect(screen.getByText('Now Showing')).toBeInTheDocument();
     expect(screen.getByText('Action')).toBeInTheDocument();
     expect(screen.getByText('Sci-Fi')).toBeInTheDocument();
-    expect(screen.getByText('145 min · 2026')).toBeInTheDocument();
+    expect(screen.getByText('145 min, 2026')).toBeInTheDocument();
   });
 
   it('uses a single link per card pointing to /movies/:slug', () => {

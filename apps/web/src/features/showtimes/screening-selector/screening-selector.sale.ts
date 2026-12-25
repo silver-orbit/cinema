@@ -4,7 +4,7 @@ export type SaleState = 'on-sale' | 'opens-later' | 'opening' | 'closed';
 
 /**
  * Both timestamps use server time. Once the open boundary passes without a confirming refetch
- * the state is 'opening' — never bookable on stale data alone.
+ * the state is 'opening', which is never bookable on stale data alone.
  */
 export function saleState(s: ShowtimePublic, now: number, fetchedAt: number): SaleState {
   const openAt = s.salesOpenAt ? Date.parse(s.salesOpenAt) : null;

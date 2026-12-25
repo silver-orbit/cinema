@@ -15,7 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
-import { BookingDetailHeader, isOrderNotFoundError } from '@/features/bookings';
+import { BookingDetailHeader, isOrderNotFoundError, OrderRefundsPanel } from '@/features/bookings';
 import { CheckoutBillCard } from '@/features/checkout/checkout-bill-card';
 import { buildCheckoutPath, isValidOrderId } from '@/features/checkout/checkout.navigation';
 import { ElectronicTicketsPanel, useResendOrderTickets } from '@/features/tickets';
@@ -190,6 +190,15 @@ export function AccountOrderDetailPage() {
               </AlertDescription>
             </Alert>
           )}
+
+          <OrderRefundsPanel
+            key={`refunds:${customerId}:${detail.orderId}`}
+            orderId={detail.orderId}
+            refunds={detail.refunds ?? []}
+            onOrderUpdated={() =>
+              queryClient.invalidateQueries({ queryKey: customerOrdersKeys.byUser(customerId) })
+            }
+          />
 
           {/* Shared electronic tickets viewer & resend control (#233 / #254) */}
           <ElectronicTicketsPanel

@@ -57,7 +57,7 @@ export function CheckoutTickets({ orderId, viewer }: { orderId: string; viewer: 
         >
           <h2 className="text-xl font-bold">Seat {t.seatLabel}</h2>
           <p>
-            {screening.movieTitle} · {screening.roomName}
+            {screening.movieTitle}, {screening.roomName}
           </p>
           {t.status === 'issued' && t.ticketCode && t.ticketCode === t.qrPayload ? (
             <TicketCode code={t.ticketCode} seat={t.seatLabel} />

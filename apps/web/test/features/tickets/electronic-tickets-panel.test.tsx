@@ -35,6 +35,14 @@ const sampleBooking: BookingDetail = {
   paidAt: '2026-12-21T12:06:30.000Z',
   ticketsIssuedAt: '2026-12-21T12:06:31.000Z',
   availableActions: ['view_tickets', 'resend_tickets'],
+  cancellation: {
+    allowed: false,
+    reason: 'deadline_passed',
+    deadline: null,
+    refundPercent: null,
+    refundAmount: null,
+  },
+  refunds: [],
   items: [
     {
       kind: 'seat',
@@ -112,7 +120,7 @@ describe('ElectronicTicketsPanel (#233)', () => {
       />,
     );
 
-    expect(screen.getByText(/1 ticket · Issued/)).toBeInTheDocument();
+    expect(screen.getByText(/1 ticket, issued/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next ticket' })).not.toBeInTheDocument();
     expect(screen.getByTestId('ticket-manual-code')).toHaveTextContent('ABCD EFGH JKLM NPQR');
     expect(await screen.findByRole('img', { name: 'Entry QR code for seat A1' })).toHaveAttribute(
@@ -134,7 +142,7 @@ describe('ElectronicTicketsPanel (#233)', () => {
       />,
     );
 
-    expect(screen.getByText(/2 tickets · 3 guests covered/)).toBeInTheDocument();
+    expect(screen.getByText(/2 tickets, 3 guests covered/)).toBeInTheDocument();
     expect(screen.getByText('Ticket 1 of 2')).toBeInTheDocument();
     expect(screen.getByTestId('ticket-manual-code')).toHaveTextContent('ABCD EFGH JKLM NPQR');
 

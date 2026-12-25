@@ -50,17 +50,27 @@ export function SeatMap({
   const [focusId, setFocusId] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLButtonElement | null>());
 
-  // One anchor cell per seat; wide seats span width columns, tail cells empty.
-  const { rows, anchors } = useMemo(() => {
+  // One anchor cell per seat; trim empty outer columns so any layout stays centered.
+  const { rows, anchors, visibleCols, minX } = useMemo(() => {
     const covered = new Map<string, SeatMapSeat>();
+    let minX = seats.length > 0 ? Infinity : 0;
+    let maxX = seats.length > 0 ? -Infinity : gridCols - 1;
     for (const seat of seats) {
+      if (seat.x < minX) minX = seat.x;
+      if (seat.x + seat.width - 1 > maxX) maxX = seat.x + seat.width - 1;
       for (let dx = 0; dx < seat.width; dx++) {
         covered.set(`${seat.y}:${seat.x + dx}`, seat);
       }
     }
+    const visibleCols = Math.max(1, maxX - minX + 1);
     const rows: (SeatMapSeat | null)[][] = [];
     for (let y = 0; y < gridRows; y++) {
-      rows.push(Array.from({ length: gridCols }, (_, x) => covered.get(`${y}:${x}`) ?? null));
+      rows.push(
+        Array.from(
+          { length: visibleCols },
+          (_, offset) => covered.get(`${y}:${minX + offset}`) ?? null,
+        ),
+      );
     }
     const byRow = new Map<number, SeatMapSeat[]>();
     for (const seat of seats) {
@@ -71,7 +81,7 @@ export function SeatMap({
     const anchors = [...byRow.keys()]
       .sort((a, b) => a - b)
       .map((y) => byRow.get(y)!.sort((a, b) => a.x - b.x));
-    return { rows, anchors };
+    return { rows, anchors, visibleCols, minX };
   }, [seats, gridRows, gridCols]);
 
   // Exactly one tab stop: the focused seat, falling back to the first seat in
@@ -113,10 +123,10 @@ export function SeatMap({
 
   return (
     <div className="overflow-x-auto pb-2">
-      <div className="mx-auto mb-4 w-fit min-w-full">
+      <div className="mx-auto mb-4 flex w-fit flex-col items-center">
         <div
           aria-hidden
-          className="mx-auto mb-4 w-3/4 rounded-b-2xl border-x border-b border-seat-held-border bg-seat-held px-6 py-1 text-center text-xs font-medium uppercase tracking-[0.3em] text-subtle-foreground"
+          className="mb-6 w-full rounded-b-2xl border-x border-b border-primary/35 bg-primary/10 px-6 py-1.5 text-center text-xs font-semibold uppercase tracking-[0.3em] text-primary/90"
         >
           Screen
         </div>
@@ -124,8 +134,10 @@ export function SeatMap({
           role="grid"
           aria-label="Seat map"
           aria-rowcount={gridRows}
-          className="grid w-fit gap-1"
-          style={{ gridTemplateColumns: `auto repeat(${gridCols}, minmax(0, 1fr)) auto` }}
+          className="mx-auto grid w-fit gap-1.5"
+          style={{
+            gridTemplateColumns: `auto repeat(${visibleCols}, minmax(2.25rem, 2.5rem)) auto`,
+          }}
         >
           {rows.map((row, y) => {
             const rowLabel = row.find((s) => s)?.rowLabel ?? '';
@@ -137,10 +149,11 @@ export function SeatMap({
                 >
                   {rowLabel}
                 </div>
-                {row.map((seat, x) => {
+                {row.map((seat, offset) => {
+                  const x = minX + offset;
                   const key = `c-${y}-${x}`;
                   if (!seat) {
-                    return <div key={key} role="gridcell" aria-hidden className="size-8" />;
+                    return <div key={key} role="gridcell" aria-hidden className="h-9" />;
                   }
                   if (seat.x !== x) return null; // tail cell of a wide seat
                   const state = seatState(seat, selectedIds, ownSeatIds, prices);
@@ -182,7 +195,7 @@ export function SeatMap({
                         onKeyDown={onKeyDown(seat)}
                         onClick={() => selectable && onToggle(seat.id)}
                         className={cn(
-                          'flex h-8 w-full min-w-8 items-center justify-center rounded-md border text-[10px] font-medium transition-colors',
+                          'flex h-9 w-full min-w-8 items-center justify-center rounded-md border text-[10px] font-medium transition-colors',
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           selectable ? 'cursor-pointer hover:brightness-125' : 'cursor-not-allowed',
                           seatStateClasses(state, seat.seatTypeCode),

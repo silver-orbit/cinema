@@ -142,7 +142,7 @@ Tính cả giá ghế, phụ thu và bắp nước. Web cảnh báo khi dự tí
 
 Khóa ghế và sản phẩm theo ID ổn định. Đọc giá theo từng loại ghế, giữ khóa chia sẻ với các giao dịch tạo đơn khác trong khi chặn thay đổi bảng giá. Giá hiển thị ở bước chọn ghế là ước tính. Server dùng giá hiện hành khi tạo đơn và lưu snapshot để khách kiểm tra. Kiểm tra giờ DB lần cuối trước khi ghi. Lỗi ở bất kỳ dòng nào đều rollback cả đơn.
 
-Khi đổi, hủy hoặc dọn đơn, lấy khóa suất trước khi thay đổi quyền ghế. Truyền cùng transaction qua các port, không gọi Payment hay Redis dưới khóa. Web tạm kiểm tra quy tắc ghế lẻ tại bước chọn ghế (#130). API vẫn kiểm tra đúng layout, trạng thái và quyền ghế. Hai lô rời nhau có thể tạo ghế lẻ cho tới khi bổ sung kiểm tra đồng thời phía server.
+Khi đổi, hủy hoặc dọn đơn, lấy khóa suất trước khi thay đổi quyền ghế. Truyền cùng transaction qua các port, không gọi Payment hay Redis dưới khóa. Khi tạo (`POST /orders`) hoặc sửa tập ghế (`PATCH /orders/:id`), sau khi khóa suất và kiểm tra quyền từng ghế (ưu tiên `409 ORDER.SEAT_UNAVAILABLE` nếu tranh cùng ghế), [OrderSelectionService](../../apps/api/src/modules/orders/services/order-selection.service.ts) lấy giờ DB để đọc các ghế đang chiếm bởi đơn `paid` hoặc đơn mở còn hạn, đọc sơ đồ ghế của layout qua port và chạy [quy tắc ghế lẻ](../../packages/contracts/src/orphan-seats.ts) mà Web cũng dùng. Hai bên lối đi hoặc ghế ngừng dùng là các đoạn riêng; ghế đôi không tính là ghế lẻ; khoảng trống lẻ có từ trước không bị phạt. Khi sửa đơn, trạng thái trước gồm cả ghế của đơn đang giữ để phát hiện ghế lẻ mới sinh ra do bỏ ghế. Nếu vi phạm, trả `422 ORDER.ORPHAN_SEAT` kèm `errors[].resourceId` và rollback toàn bộ transaction (không mất ghế cũ, không đổi version hay gia hạn đơn). Không áp dụng quy tắc này khi hủy đơn hoặc khi đơn hết hạn.
 
 Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/modules/orders/model/order-claims.reader.ts) dưới khóa. `activeHolds` đếm đơn pending còn hạn. `activeOrders` gồm pending_payment còn hạn và paid. Bất kỳ nhóm nào còn quyền sẽ chặn hủy với `409 SHOWTIME.HAS_BOOKINGS`.
 
@@ -156,7 +156,7 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 | POST | `/orders` | Nhận `createOrderSchema` và Idempotency-Key. Tạo đơn cùng các dòng, giữ ghế một lần. 201 khi tạo mới |
 | GET | `/orders/:id` | **Đã có (#150).** Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
 | PATCH | `/orders/:id` | Nhận `editOrderSchema` gồm version, toàn bộ seatIds, concessions và contact tùy chọn. Bỏ contact để giữ thông tin cũ. Không cho đổi suất |
-| DELETE | `/orders/:id?version=2` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
+| DELETE | `/orders/:id?version=2` | Hủy đơn `pending` hoặc `pending_payment` và nhả ghế. Giữ lịch sử đơn |
 | POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry. Response có thể kèm `qr` (null khi provider không trả) |
 
 ### Sửa và hủy đơn (#149)
@@ -165,7 +165,7 @@ Hai route dùng cùng phiên customer hoặc guest với bước tạo đơn, b�
 
 - `PATCH /orders/:id` gửi version hiện tại cùng **toàn bộ** seatIds và concessions. Gửi [] để bỏ hết bắp nước. Bỏ contact nếu giữ thông tin cũ. Server tính lại giá dưới khóa và trả 200 theo checkoutSchema. Giữ nguyên ID, khóa retry và hạn đơn. Một thay đổi thực tế tăng version một lần. Đổi thứ tự danh sách không làm tăng version.
 - `DELETE /orders/:id?version=2` lấy version từ hóa đơn đang hiển thị. Hủy thành công trả 204, giữ lịch sử và nhả toàn bộ ghế. Chủ đơn gửi lại yêu cầu hủy đã thành công vẫn nhận 204.
-- Thiếu version trả 400. Sai chủ đơn trả 404. Nếu nhận 409 ORDER.VERSION_CONFLICT, tải lại hóa đơn và yêu cầu khách xác nhận thao tác mới. Không tự retry hủy với version mới. Đơn hết hạn hoặc đã chuyển thanh toán trả 409.
+- Thiếu version trả 400. Sai chủ đơn trả 404. Nếu nhận 409 ORDER.VERSION_CONFLICT, tải lại hóa đơn và yêu cầu khách xác nhận thao tác mới. Không tự retry hủy với version mới. Đơn `pending_payment` được hủy qua Payment (`POST /internal/payments/cancel`, timeout 15 giây): chỉ hủy và nhả ghế khi cổng xác nhận nhận 0 đồng; nếu tiền đã vào trả `409 ORDER.ALREADY_PAID`, cổng chưa trả lời trả `503 ORDER.CANCEL_UNCONFIRMED` kèm `Retry-After` (xem [Hủy khi đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán)). Đơn hết hạn hoặc đã trả tiền trả 409.
 - Nếu đổi A1 thành B1 mà B1 đã bị chiếm, toàn bộ thay đổi rollback. Chỉ sau commit thì khách khác mới đặt lại được A1.
 
 ### Tạo đơn (#148)
@@ -287,7 +287,7 @@ Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn
 
 Mỗi lần chạy seed tạo một suất published mới (gắn `runId`), ghi trạng thái vào `e2e/.run-state.json`; teardown hủy đơn còn pending qua cookie guest đã lưu rồi hủy suất. Nếu có `E2E_DATABASE_URL`, sau tất cả kiểm tra, teardown dịch các mốc thời gian của đơn còn giữ ghế thuộc đúng lượt chạy và suất vừa tạo để không phải đợi hết phút đối soát. Chỉ dùng DB dành riêng cho E2E. Report HTML ở `apps/web/playwright-report`.
 
-Nếu DB trống (chỉ có seed Compose: tài khoản, giá vé, bắp nước), seed tự bootstrap fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
+E2E dùng rạp và phim riêng, không mượn [dữ liệu mẫu](../infra/local-development.md#dữ-liệu-mẫu) vì các phòng đó đã kín lịch. Lần đầu, seed tự tạo fixture qua API admin: phim `E2E Smoke Movie` + version 2D active rồi publish; rạp `E2E Smoke Cinema` + phòng + layout ghế STANDARD rồi publish; ít nhất 1 bắp nước active cho rạp; price list nếu ngày chiếu chưa được phủ. Các fixture này tái dùng cho các lần chạy sau trên cùng DB. Đặt `E2E_FRESH_FIXTURES=1` để bỏ tái dùng: mọi fixture được tạo mới gắn `runId` và teardown sẽ retire chúng sau khi hủy suất (phòng/rạp → inactive, phim → archive, bắp nước → inactive, price list → tắt).
 
 Mỗi lần chạy cũng tạo một suất published thứ hai (~4 giờ sau suất chính) chỉ dùng cho test `[db fixture]` sales-close cap — cùng được hủy ở teardown.
 

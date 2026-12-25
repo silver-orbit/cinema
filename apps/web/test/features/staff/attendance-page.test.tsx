@@ -155,9 +155,7 @@ describe('AttendancePage', () => {
     });
     expect(screen.getByLabelText('Search seat or guest')).toHaveValue('');
     // Past the debounce window the stale q must not leak into B's URL.
-    await waitFor(() => expect(router.state.location.search).not.toContain('q='), {
-      timeout: 1000,
-    });
+    await waitFor(() => expect(router.state.location.search).not.toContain('q='));
   });
 
   it('shows skeletons in the stats while the summary is loading', async () => {
@@ -283,14 +281,11 @@ describe('AttendancePage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Checked in' }));
 
     await waitFor(() => expect(router.state.location.search).toContain('status=checked_in'));
-    await waitFor(
-      () => {
-        const params = new URLSearchParams(router.state.location.search);
-        expect(params.get('q')).toBe('H7');
-        expect(params.get('status')).toBe('checked_in');
-      },
-      { timeout: 1000 },
-    );
+    await waitFor(() => {
+      const params = new URLSearchParams(router.state.location.search);
+      expect(params.get('q')).toBe('H7');
+      expect(params.get('status')).toBe('checked_in');
+    });
   });
 
   it('distinguishes showtime 404 from transient server errors and allows retry', async () => {

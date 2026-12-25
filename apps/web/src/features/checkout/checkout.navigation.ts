@@ -44,7 +44,7 @@ type StoredPaymentOrder = { orderId: string; savedAt: number };
 
 /**
  * Remembers which order just left for PayOS so the return/cancel landing (which
- * carries no Core orderId) can find its way back. Stores the id only — never
+ * carries no Core orderId) can find its way back. Stores the id only, never
  * tokens, amounts or contact details.
  */
 export function rememberPaymentOrder(orderId: string): void {
@@ -94,7 +94,7 @@ export function buildTicketsPath(orderId: string) {
 
 /**
  * Detects browser return/cancel query params appended by PayOS checkout redirects.
- * This hint is strictly informational and must NEVER mark an order as paid — only the
+ * This hint is strictly informational and must NEVER mark an order as paid, only the
  * server response from GET /orders/:id determines payment status.
  */
 export function parsePayosReturnHint(search: string): PayosReturnHint | null {

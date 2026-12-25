@@ -10,6 +10,7 @@ import {
   listShowtimes,
 } from '@/api/generated/endpoints/showtimes/showtimes';
 import type { Room, ShowtimeSchedule as Show } from '@/api/generated/model';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -43,7 +44,7 @@ export function WeeklySchedule({
 }) {
   const [mode, setMode] = useState<TimelineMode>('day');
   const [anchor, setAnchor] = useState(() => businessToday());
-  const [filter, setFilter] = useState('');
+  const [highlighted, setHighlighted] = useState('');
   const [adding, setAdding] = useState(false);
   const [movieId, setMovie] = useState('');
   const [versionId, setVersion] = useState('');
@@ -52,6 +53,7 @@ export function WeeklySchedule({
   const savedDefaults = useRef<{ preroll: string; sales: string } | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [editing, setEditing] = useState('');
+  const [rejected, setRejected] = useState(new Map<string, string>());
   const [roomId, setRoom] = useState('');
   const [date, setDate] = useState(() => businessToday());
   const [time, setTime] = useState('10:00');
@@ -103,12 +105,20 @@ export function WeeklySchedule({
     (s) => s.cinemaId === cinemaId && s.showDate >= shift(week, -1) && s.showDate <= shift(week, 7),
   );
   const weekly = rows.filter((s) => days.includes(s.showDate) && s.status !== 'cancelled');
-  const options = new Map([...weekly, ...pending].map((s) => [s.movieId, s.movie.title]));
+  const options = new Map(
+    [...rows, ...pending]
+      .filter((s) => s.status !== 'cancelled' && weekDays.includes(s.showDate))
+      .map((s) => [s.movieId, s.movie.title]),
+  );
+  const filter = options.has(highlighted) ? highlighted : '';
   const ready = schedule.isSuccess && !schedule.isFetching;
   const original = pending.find((s) => s.id === editing);
   const canPlace = !!(original || (movie?.durationMinutes && version));
-  const prevTarget = mode === 'week' ? shift(week, -7) : shift(anchor, -span);
-  const nextTarget = mode === 'week' ? shift(week, 7) : shift(anchor, span);
+  const today = businessToday();
+  const back = shift(rangeStart, -span);
+  // Three days never cross into another week, so stop at Monday before leaving it.
+  const prevTarget = back < week && rangeStart > week ? week : back;
+  const nextTarget = shift(rangeEnd, 1);
   const prevBlocked = !!pending.length && monday(prevTarget) !== week;
   const nextBlocked = !!pending.length && monday(nextTarget) !== week;
   function move(next: string) {
@@ -116,14 +126,12 @@ export function WeeklySchedule({
     setAnchor(next);
     setDate(next);
     if (monday(next) !== week) {
-      setFilter('');
+      setHighlighted('');
       clear();
     }
   }
-  function switchMode(next: TimelineMode) {
-    setMode(next);
-  }
-  function restoreDefaults() {
+  function stopEditing() {
+    setEditing('');
     if (!savedDefaults.current) return;
     setPreroll(savedDefaults.current.preroll);
     setSales(savedDefaults.current.sales);
@@ -176,9 +184,14 @@ export function WeeklySchedule({
     setTime(toVnTime(startAt));
     setDate(toVnDate(startAt));
     if (original) {
-      setEditing('');
-      restoreDefaults();
+      clearRejected([original]);
+      stopEditing();
     }
+  }
+  function clearRejected(resolved: Show[]) {
+    const next = new Map(rejected);
+    for (const s of resolved) next.delete(s.id);
+    setRejected(next);
   }
   function edit(s: Show) {
     if (!editing) savedDefaults.current = { preroll, sales };
@@ -190,19 +203,17 @@ export function WeeklySchedule({
     setPreroll(String(s.prerollMinutes));
     setSales(s.salesOpenAt ? `${toVnDate(s.salesOpenAt)}T${toVnTime(s.salesOpenAt)}` : '');
   }
-  function remove(s: Show) {
-    if (editing === s.id) {
-      setEditing('');
-      restoreDefaults();
-    }
-    setPending(pending.filter((r) => r.id !== s.id));
+  function remove(removed: Show[]) {
+    if (removed.some((s) => s.id === editing)) stopEditing();
+    clearRejected(removed);
+    setPending(pending.filter((s) => !removed.some((r) => r.id === s.id)));
   }
   const room = rooms.find((r) => r.id === roomId);
   const label = 'grid min-w-0 gap-1 text-xs text-muted-foreground';
   return (
     <section className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             variant="outline"
             size="icon"
@@ -236,6 +247,15 @@ export function WeeklySchedule({
           >
             <ChevronRight className="size-4" />
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9"
+            disabled={days.includes(today) || (!!pending.length && monday(today) !== week)}
+            onClick={() => move(today)}
+          >
+            Today
+          </Button>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <select
@@ -243,7 +263,7 @@ export function WeeklySchedule({
             className={`${selectStyle} h-9 max-w-44`}
             value={filter}
             onChange={(e) => {
-              setFilter(e.target.value);
+              setHighlighted(e.target.value);
               clear();
             }}
           >
@@ -261,7 +281,7 @@ export function WeeklySchedule({
               disabled={!ready || !rooms.length}
               onClick={() => {
                 setAdding(!adding);
-                setEditing('');
+                stopEditing();
               }}
             >
               {adding ? 'Done adding' : 'Add screenings'}
@@ -286,7 +306,7 @@ export function WeeklySchedule({
             <div className="space-y-3 rounded-xl border border-sky-400/30 bg-sky-400/5 p-4">
               {original ? (
                 <strong>
-                  Editing {original.movie.title} · {formatScreeningVersion(original.version)}
+                  Editing {original.movie.title}, {formatScreeningVersion(original.version)}
                 </strong>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1.2fr_7rem_auto]">
@@ -404,13 +424,7 @@ export function WeeklySchedule({
                   {original ? 'Apply change' : 'Add at time'}
                 </Button>
                 {original && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setEditing('');
-                      restoreDefaults();
-                    }}
-                  >
+                  <Button variant="ghost" onClick={stopEditing}>
                     Stop editing
                   </Button>
                 )}
@@ -423,7 +437,7 @@ export function WeeklySchedule({
             rows={rows}
             pending={pending}
             mode={mode}
-            setMode={switchMode}
+            setMode={setMode}
             onSelectDay={(selectedDate) => {
               setMode('day');
               setAnchor(selectedDate);
@@ -452,30 +466,29 @@ export function WeeklySchedule({
         <div className="rounded-xl border border-border bg-panel p-4">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="mr-auto">
-              {pending.length} unsaved · {LIMIT} max
+              {pending.length} unsaved, {LIMIT} max
             </strong>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPending([]);
-                setEditing('');
-              }}
-            >
-              Discard all
-            </Button>
+            <ConfirmDialog
+              trigger={<Button variant="ghost">Discard all</Button>}
+              variant="destructive"
+              title="Discard all unsaved screenings?"
+              description="They have not been created and cannot be restored."
+              confirmLabel="Discard all"
+              onConfirm={() => remove(pending)}
+            />
             <Button disabled={!ready} onClick={() => setAction('create')}>
               Review
             </Button>
           </div>
           <p className="my-2 text-xs text-muted-foreground">
-            Review or discard before switching weeks, views or cinemas.
+            Create or discard them before switching to another week, cinema or the list.
           </p>
           {pending.map((s) => (
             <div
               key={s.id}
               className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm"
             >
-              <strong>{s.movie.title}</strong> {s.room.name} · {formatDate(s.startAt)}{' '}
+              <strong>{s.movie.title}</strong> {s.room.name}, {formatDate(s.startAt)}{' '}
               {toVnTime(s.startAt)}–{toVnTime(s.endAt)}
               <span className="mr-auto text-xs text-muted-foreground">
                 Cleanup until {toVnTime(s.blockedUntil)}
@@ -483,9 +496,12 @@ export function WeeklySchedule({
               <Button size="sm" variant="outline" onClick={() => edit(s)}>
                 Edit
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => remove(s)}>
+              <Button size="sm" variant="ghost" onClick={() => remove([s])}>
                 Remove
               </Button>
+              {rejected.has(s.id) && (
+                <p className="w-full text-xs text-error">{rejected.get(s.id)}</p>
+              )}
             </div>
           ))}
         </div>
@@ -497,15 +513,15 @@ export function WeeklySchedule({
           rows={action === 'create' ? pending : selected}
           saved={rows}
           close={() => setAction(null)}
-          remove={(s) => (action === 'create' ? remove(s) : toggle([s]))}
+          remove={action === 'create' ? remove : toggle}
+          onRejected={action === 'create' ? setRejected : undefined}
           reload={async () => {
             const refreshed = await schedule.refetch({ throwOnError: true });
             return refreshed.data?.rows ?? [];
           }}
           complete={() => {
             if (action === 'create') {
-              setPending([]);
-              setEditing('');
+              remove(pending);
               setAdding(false);
             }
             complete();

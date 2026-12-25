@@ -67,7 +67,7 @@ export function serviceDocument(service: ServiceName, routes: InternalRoute[]) {
         [route.status]: {
           description: route.status === 202 ? 'Accepted' : 'OK',
           headers: z.object({ 'x-request-id': z.string() }),
-          content: json(route.response),
+          content: { [route.contentType ?? 'application/json']: { schema: route.response } },
         },
       },
     });

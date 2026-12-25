@@ -8,7 +8,7 @@ import { buildCheckoutPath, readPaymentOrder } from './checkout.navigation';
 
 /**
  * PayOS return/cancel landing. PayOS appends only its own params (code, id,
- * cancel, status, orderCode) — never a Core orderId — so we map back through
+ * cancel, status, orderCode), never a Core orderId, so we map back through
  * the order remembered at confirm time, then replace the entry in history so
  * PayOS params never persist. Status always comes from GET /orders/:id, never
  * from these params or this page; no payment API is called here.

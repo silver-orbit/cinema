@@ -3,7 +3,7 @@ import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, useBlocker, useLocation, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
 import { useListCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
@@ -149,7 +149,7 @@ function SchedulePage() {
   );
   const canManage = !!user && can(user.role, 'showtimes:manage');
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
-  const [timeline, setTimeline] = useState(false);
+  const { timeline } = query;
   const [pending, setPending] = useState<ShowtimeSchedule[]>([]);
   const [selected, setSelected] = useState<ShowtimeSchedule[]>([]);
   const [batch, setBatch] = useState<Action | null>(null);
@@ -215,6 +215,24 @@ function SchedulePage() {
   const currentCinema =
     cinemas.find((c) => c.id === (pending[0]?.cinemaId ?? effectiveCinemaId)) ??
     (user?.role === 'admin' && !effectiveCinemaId ? cinemas[0] : undefined);
+
+  // Bulk actions must show what will really be sent after a selected row was edited.
+  const [seenPage, setSeenPage] = useState(page);
+  if (page !== seenPage) {
+    setSeenPage(page);
+    setSelected(selected.map((s) => page?.data.find((row) => row.id === s.id) ?? s));
+  }
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      pending.length > 0 && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (!pending.length) return;
+    const handler = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [pending.length]);
 
   // A saved roomId that no longer exists in the cinema is dropped from the URL.
   useEffect(() => {
@@ -530,7 +548,7 @@ function SchedulePage() {
             variant={!timeline ? 'secondary' : 'ghost'}
             aria-pressed={!timeline}
             disabled={!!pending.length}
-            onClick={() => setTimeline(false)}
+            onClick={() => update({ timeline: false })}
           >
             List
           </Button>
@@ -538,7 +556,7 @@ function SchedulePage() {
             size="sm"
             variant={timeline ? 'secondary' : 'ghost'}
             aria-pressed={timeline}
-            onClick={() => setTimeline(true)}
+            onClick={() => update({ timeline: true })}
           >
             Timeline
           </Button>
@@ -656,7 +674,7 @@ function SchedulePage() {
               rows={selected}
               saved={[]}
               close={() => setBatch(null)}
-              remove={(s) => toggle([s])}
+              remove={toggle}
               reload={async () => {
                 const fresh = await allPages((page) =>
                   listShowtimes({ ...apiParams, page, limit: 100 }),
@@ -670,6 +688,17 @@ function SchedulePage() {
         </>
       )}
 
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        onOpenChange={(open) => {
+          if (!open) blocker.reset?.();
+        }}
+        variant="destructive"
+        title="Discard unsaved screenings?"
+        description="They have not been created yet. Leaving now discards them."
+        confirmLabel="Discard screenings"
+        onConfirm={() => blocker.proceed?.()}
+      />
       <ShowtimeFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       {action?.kind === 'edit' && (

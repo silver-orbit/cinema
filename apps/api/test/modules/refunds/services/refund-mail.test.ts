@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 const refund: Refund = {
   id: 'refund-1',
   orderId: 'order-1',
+  cinemaId: 'cinema-1',
   source: 'cancellation',
   status: 'requested',
   method: 'manual',
@@ -14,6 +15,9 @@ const refund: Refund = {
   accountIssue: null,
   createdAt: new Date('2026-12-24T03:00:00.000Z'),
   completedAt: null,
+  processedBy: null,
+  transactionRef: null,
+  note: null,
 };
 
 it('never puts the full account number in a mail', () => {

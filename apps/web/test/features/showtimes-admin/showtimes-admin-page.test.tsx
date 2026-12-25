@@ -117,10 +117,25 @@ describe('ShowtimesAdminPage', () => {
     expect(screen.getByRole('button', { name: 'Confirm publish' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await router.navigate('/admin/showtimes?page=2');
-    expect(await screen.findByText('1 selected / 100')).toBeInTheDocument();
+    await waitFor(() => expect(listCalls().at(-1)?.url).toContain('page=2'));
+    await waitFor(() => expect(screen.getByText('1 selected / 100')).toBeInTheDocument());
     await router.navigate('/admin/showtimes?status=draft');
     await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('shows the new time of a selected screening after it was edited', async () => {
+    let row = makeSchedule();
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({ ...defaultMap(), '/api/v1/admin/showtimes': () => page([row]) }),
+    );
+    const { queryClient } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select page' }));
+    row = makeSchedule({ startAt: '2026-12-20T21:00:00+07:00' });
+    await queryClient.invalidateQueries();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('21:00');
   });
 
   it('keeps the batch on lost response and reloads before retry', async () => {

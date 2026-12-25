@@ -1,15 +1,15 @@
-import { AccessTokenService } from '@/common/auth';
 import { TicketHoldersReader } from '@/modules/orders/model/ticket-holders.reader';
 import { createTicketsModule } from '@/modules/tickets';
 import type { Role } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
+import { openTransaction, waitForLocks } from '@test/support/locks';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
-import { seedPaidOrder } from '@test/support/factories/orders';
-import { makeUserRow } from '@test/support/factories/users';
-import { createTestApp, testConfig } from '@test/support/helpers';
+import { moveScreening, seedPaidOrder } from '@test/support/factories/orders';
+import { signInAs } from '@test/support/factories/sessions';
+import { createTestApp } from '@test/support/helpers';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const { issuance } = createTicketsModule(db, new TicketHoldersReader());
@@ -23,43 +23,9 @@ let order: Paid;
 let tickets: Issued[];
 let staff: Awaited<ReturnType<typeof employee>>;
 
-/** A signed-in account with a live session. */
-async function employee(role: Role, cinemaId?: string) {
-  const user = makeUserRow();
-  await db('users').insert({
-    ...user,
-    role,
-    ...(role !== 'admin' && role !== 'customer' && { cinema_id: cinemaId }),
-  });
-  const sessionId = randomUUID();
-  const later = new Date(Date.now() + 600_000);
-  await db('auth_sessions').insert({
-    id: sessionId,
-    user_id: user.id,
-    remember: false,
-    last_refreshed_at: new Date(),
-    idle_expires_at: later,
-    absolute_expires_at: later,
-  });
-  const jwt = await new AccessTokenService(testConfig().auth.jwt).issue({
-    userId: user.id,
-    sessionId,
-    role,
-    cinemaId,
-  });
-  return { id: user.id, fullName: user.full_name, authorization: `Bearer ${jwt}` };
-}
+const employee = (role: Role, cinemaId?: string) => signInAs(db, role, cinemaId);
 
-/** Moves the screening so it starts this many minutes from now and runs 90 minutes. */
-async function startsIn(minutes: number) {
-  await db.raw(
-    `UPDATE showtimes SET start_at = t.s, end_at = t.s + interval '90 minutes',
-       blocked_until = t.s + interval '105 minutes', sales_close_at = t.s
-     FROM (SELECT date_trunc('minute', now()) + make_interval(mins => ?) AS s) t WHERE id = ?`,
-    [minutes, order.showtimeId],
-  );
-}
-
+const startsIn = (minutes: number) => moveScreening(db, order.showtimeId, minutes);
 const verify = (body: object, auth = staff.authorization) =>
   request(app).post(`${BASE}/verify`).set('authorization', auth).send(body);
 const checkIn = (id: string, body: object = {}, auth = staff.authorization) =>
@@ -195,12 +161,12 @@ describe('POST /admin/tickets/:id/check-in', () => {
     const colleague = await employee('manager', order.cinemaId);
     const { ticketId } = tickets[0]!;
     // Hold the row so both requests pass their checks and meet at the update.
-    const holding = await openTransaction();
+    const holding = await openTransaction(db);
     await holding('tickets').where({ id: ticketId }).forUpdate().first('id');
     const scans = [checkIn(ticketId), checkIn(ticketId, {}, colleague.authorization)].map((req) =>
       req.then((res) => res),
     );
-    await waitForLocks(2);
+    await waitForLocks(db, 2);
     await holding.rollback();
     const results = await Promise.all(scans);
     expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
@@ -210,10 +176,10 @@ describe('POST /admin/tickets/:id/check-in', () => {
 
   it('waits for a cancellation in progress and then refuses the ticket', async () => {
     const { ticketId } = tickets[0]!;
-    const cancelling = await openTransaction();
+    const cancelling = await openTransaction(db);
     await cancelling('orders').where({ id: order.orderId }).forUpdate().first('id');
     const scan = checkIn(ticketId).then((res) => res);
-    await waitForLocks(1);
+    await waitForLocks(db, 1);
     await cancelling('orders')
       .where({ id: order.orderId })
       .update({ status: 'cancelled', cancelled_at: db.fn.now() });
@@ -272,27 +238,3 @@ describe('access', () => {
     await verify({ code: UNKNOWN_CODE }, colleague.authorization).expect(200);
   });
 });
-
-/** Rolled back when the test ends, so a failed test never leaves rows locked for the next one. */
-async function openTransaction() {
-  const trx = await db.transaction();
-  onTestFinished(async () => {
-    if (!trx.isCompleted()) await trx.rollback();
-  });
-  return trx;
-}
-
-/** Waits until this many statements on orders or tickets of this database are blocked by a lock. */
-async function waitForLocks(count: number) {
-  for (let i = 0; i < 100; i++) {
-    const { rows } = await db.raw<{ rows: { n: string }[] }>(
-      `SELECT count(*) AS n FROM pg_stat_activity
-       WHERE wait_event_type = 'Lock' AND datname = current_database()
-         AND (query ILIKE '%tickets%' OR query ILIKE '%orders%')
-         AND pid <> pg_backend_pid()`,
-    );
-    if (Number(rows[0]!.n) >= count) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error('No request reached the lock');
-}

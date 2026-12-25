@@ -211,7 +211,7 @@ describe('BatchReview', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Reload schedule' }));
-    expect(await screen.findByText(/Already created/i)).toBeInTheDocument();
+    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
     expect(screen.queryByText(/occupies this room/i)).not.toBeInTheDocument();
   });
 });

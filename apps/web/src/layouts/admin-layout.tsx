@@ -1,4 +1,13 @@
-import { ChevronDownIcon, LayoutGridIcon, LogOutIcon, MenuIcon, UserIcon } from 'lucide-react';
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LayoutGridIcon,
+  LogOutIcon,
+  MenuIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  UserIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -18,39 +27,120 @@ import { canEnterStaff } from '@/features/staff/staff-modules';
 import { SiteLogo } from '@/layouts/site-logo';
 import { cn } from '@/lib/cn';
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  cn(
-    'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-    isActive
-      ? 'bg-white/10 text-foreground'
-      : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
-  );
+const SIDEBAR_STORAGE_KEY = 'admin-sidebar-collapsed';
 
-function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const navLinkClass =
+  (collapsed: boolean) =>
+  ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors',
+      collapsed ? 'justify-center px-2' : 'gap-2.5 px-3',
+      isActive
+        ? 'bg-white/10 text-foreground'
+        : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
+    );
+
+function AdminNav({
+  collapsed = false,
+  onNavigate,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
   const { user } = useSession();
   const modules = user ? visibleAdminModules(user.role) : [];
 
   return (
     <nav aria-label="Admin" className="grid gap-1">
-      <NavLink to="/admin" end onClick={onNavigate} className={navLinkClass}>
+      <NavLink
+        to="/admin"
+        end
+        title={collapsed ? 'Overview' : undefined}
+        onClick={onNavigate}
+        className={navLinkClass(collapsed)}
+      >
         <LayoutGridIcon className="size-4 shrink-0" aria-hidden="true" />
-        Overview
+        <span className={collapsed ? 'sr-only' : 'truncate'}>Overview</span>
       </NavLink>
       {modules.map((m) => (
-        <NavLink key={m.path} to={`/admin/${m.path}`} onClick={onNavigate} className={navLinkClass}>
+        <NavLink
+          key={m.path}
+          to={`/admin/${m.path}`}
+          title={collapsed ? m.label : undefined}
+          onClick={onNavigate}
+          className={navLinkClass(collapsed)}
+        >
           <m.icon className="size-4 shrink-0" aria-hidden="true" />
-          {m.label}
+          <span className={collapsed ? 'sr-only' : 'truncate'}>{m.label}</span>
         </NavLink>
       ))}
     </nav>
   );
 }
 
-function sectionTitle(pathname: string): string {
-  const hidden = adminRoutes.find((r) => matchPath(`/admin/${r.path}`, pathname));
-  if (hidden) return hidden.label;
+type Crumb = { label: string; to?: string };
+
+function breadcrumbs(pathname: string): Crumb[] {
   const segment = pathname.replace(/^\/admin\/?/, '').split('/')[0];
-  return adminModules.find((m) => m.path === segment)?.label ?? 'Overview';
+  const mod = adminModules.find((m) => m.path === segment);
+  const hidden = adminRoutes.find((r) => matchPath(`/admin/${r.path}`, pathname));
+
+  if (!segment) return [{ label: 'Admin' }, { label: 'Overview' }];
+  if (hidden && mod && hidden.label !== mod.label) {
+    return [
+      { label: 'Admin', to: '/admin' },
+      { label: mod.label, to: `/admin/${mod.path}` },
+      { label: hidden.label },
+    ];
+  }
+  return [{ label: 'Admin', to: '/admin' }, { label: hidden?.label ?? mod?.label ?? 'Overview' }];
+}
+
+function AdminBreadcrumb({ pathname }: { pathname: string }) {
+  const crumbs = breadcrumbs(pathname);
+  return (
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+      {crumbs.map((crumb, index) => {
+        const last = index === crumbs.length - 1;
+        return (
+          <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-2">
+            {index > 0 && (
+              <ChevronRightIcon
+                className="size-3.5 shrink-0 text-muted-foreground/70"
+                aria-hidden="true"
+              />
+            )}
+            {last || !crumb.to ? (
+              <span
+                aria-current={last ? 'page' : undefined}
+                className={cn(
+                  'truncate',
+                  last ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                )}
+              >
+                {crumb.label}
+              </span>
+            ) : (
+              <Link
+                to={crumb.to}
+                className="truncate text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {crumb.label}
+              </Link>
+            )}
+          </span>
+        );
+      })}
+    </nav>
+  );
 }
 
 function UserMenu() {
@@ -104,7 +194,20 @@ function UserMenu() {
 
 export function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const location = useLocation();
+
+  function toggleSidebar() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors in private mode or restricted environments.
+      }
+      return next;
+    });
+  }
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -115,13 +218,25 @@ export function AdminLayout() {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col gap-6 border-r border-border bg-panel p-4 lg:flex">
-        <SiteLogo />
-        <AdminNav />
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 hidden flex-col gap-6 border-r border-border bg-panel py-4 transition-[width] duration-200 lg:flex',
+          collapsed ? 'w-[72px] px-2.5' : 'w-64 px-4',
+        )}
+      >
+        <div className={cn('flex items-center', collapsed && 'justify-center')}>
+          <SiteLogo textClassName={collapsed ? 'sr-only' : undefined} />
+        </div>
+        <AdminNav collapsed={collapsed} />
       </aside>
 
-      <div className="flex min-h-dvh flex-col lg:pl-64">
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-panel/95 px-4 backdrop-blur-sm lg:px-8">
+      <div
+        className={cn(
+          'flex min-h-dvh flex-col transition-[padding] duration-200',
+          collapsed ? 'lg:pl-[72px]' : 'lg:pl-64',
+        )}
+      >
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-panel/95 px-4 backdrop-blur-sm lg:px-6">
           <Button
             variant="ghost"
             size="icon"
@@ -131,7 +246,21 @@ export function AdminLayout() {
           >
             <MenuIcon className="size-5" />
           </Button>
-          <p className="text-sm font-semibold">{sectionTitle(location.pathname)}</p>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden shrink-0 lg:inline-flex"
+            onClick={toggleSidebar}
+          >
+            {collapsed ? (
+              <PanelLeftOpenIcon className="size-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftCloseIcon className="size-4" aria-hidden="true" />
+            )}
+          </Button>
+          <AdminBreadcrumb pathname={location.pathname} />
           <div className="ml-auto">
             <UserMenu />
           </div>

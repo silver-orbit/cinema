@@ -115,6 +115,14 @@ const detailPaidWithConcession: BookingDetail = {
   paidAt: '2026-12-21T12:06:30.000Z',
   ticketsIssuedAt: '2026-12-21T12:06:31.000Z',
   availableActions: ['view_tickets', 'resend_tickets'],
+  cancellation: {
+    allowed: false,
+    reason: 'deadline_passed',
+    deadline: null,
+    refundPercent: null,
+    refundAmount: null,
+  },
+  refunds: [],
   items: [
     {
       kind: 'seat',
@@ -175,6 +183,14 @@ const detailPendingOpen: BookingDetail = {
   paidAt: null,
   ticketsIssuedAt: null,
   availableActions: [],
+  cancellation: {
+    allowed: false,
+    reason: 'not_paid',
+    deadline: null,
+    refundPercent: null,
+    refundAmount: null,
+  },
+  refunds: [],
   items: [
     {
       kind: 'seat',
@@ -196,6 +212,14 @@ const detailCancelled: BookingDetail = {
   paidAt: null,
   ticketsIssuedAt: null,
   availableActions: [],
+  cancellation: {
+    allowed: false,
+    reason: 'not_paid',
+    deadline: null,
+    refundPercent: null,
+    refundAmount: null,
+  },
+  refunds: [],
   items: [
     {
       kind: 'seat',

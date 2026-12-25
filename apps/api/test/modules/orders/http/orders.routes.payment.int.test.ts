@@ -4,6 +4,7 @@ import type { NewOrder } from '@/modules/orders/model/orders.model';
 import { priceBill } from '@/modules/orders/services/bill.policy';
 import { newBookingCode, newGuestSession } from '@/modules/orders/services/order-identity';
 import { orderPaymentSchema } from '@repo/contracts';
+import { signPaymentEvent, type PaymentCancelOutcome, type PaymentEvent } from '@repo/backend';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture, guestCookie, seedCheckout } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
@@ -19,6 +20,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 const { db } = useTestDb();
 const origin = 'https://web.example';
+const callbackKey = 'k'.repeat(36);
+const callbackSecret = 's'.repeat(36);
 const paymentPath = (id: string) => `/api/v1/orders/${id}/payment`;
 
 type RecordedPaymentCall = {
@@ -30,12 +33,37 @@ type RecordedPaymentCall = {
 let paymentBaseUrl: string;
 let paymentServer: ReturnType<typeof createServer>;
 let recordedCalls: RecordedPaymentCall[] = [];
+let recordedCancels: string[] = [];
 let nextPaymentError: { status: number; code?: string; hangMs?: number } | undefined;
+let cancelHandler:
+  ((orderId: string) => Promise<{ status?: number; outcome?: PaymentCancelOutcome }>) | undefined;
 const issuedLinks = new Map<string, { paymentId: string; checkoutUrl: string }>();
 
 beforeAll(async () => {
   const mockPayment = express();
   mockPayment.use(express.json());
+  mockPayment.post('/api/v1/internal/payments/cancel', async (req, res) => {
+    const { orderId } = req.body as { orderId: string };
+    recordedCancels.push(orderId);
+    const decision = cancelHandler
+      ? await cancelHandler(orderId)
+      : { outcome: 'cancelled' as const };
+    if (decision.status && decision.status !== 200) {
+      res.status(decision.status).json({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Simulated cancel failure',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+    res.json({
+      success: true,
+      data: { outcome: decision.outcome ?? 'cancelled' },
+      message: 'OK',
+      timestamp: new Date().toISOString(),
+    });
+  });
   mockPayment.post('/api/v1/internal/payments', async (req, res) => {
     const body = req.body as RecordedPaymentCall;
     recordedCalls.push(body);
@@ -106,7 +134,9 @@ let priceListId: string;
 
 beforeEach(async () => {
   recordedCalls = [];
+  recordedCancels = [];
   nextPaymentError = undefined;
+  cancelHandler = undefined;
   issuedLinks.clear();
 
   app = createTestApp({
@@ -116,6 +146,8 @@ beforeEach(async () => {
       PAYMENT_URL: paymentBaseUrl,
       PAYMENT_TIMEOUT_MS: '100',
       PAYMENT_QR_ENABLED: 'true',
+      PAYMENT_CALLBACK_KEY: callbackKey,
+      PAYMENT_CALLBACK_SECRET: callbackSecret,
     },
   });
 
@@ -601,4 +633,139 @@ it('preserves legacy pending orders without granting another minute', async () =
     .first<{ expires_at: Date; payment_expires_at: Date }>('expires_at', 'payment_expires_at');
   expect(row!.expires_at.getTime() - row!.payment_expires_at.getTime()).toBe(60_000);
   expect(recordedCalls[0]).not.toHaveProperty('providerExpiresAt');
+});
+
+describe('DELETE /api/v1/orders/:id during pending_payment', () => {
+  function cancelAsGuest(id: string, version: number, session = token) {
+    return request(app)
+      .delete(`/api/v1/orders/${id}`)
+      .query({ version })
+      .set('Origin', origin)
+      .set('Cookie', guestCookie(session));
+  }
+
+  function sendPaymentCallback(event: PaymentEvent) {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const raw = JSON.stringify(event);
+    return request(app)
+      .post('/api/v1/internal/payment-events')
+      .set('content-type', 'application/json')
+      .set('x-api-key', callbackKey)
+      .set('x-event-id', event.eventId)
+      .set('x-timestamp', timestamp)
+      .set(
+        'x-signature',
+        signPaymentEvent(callbackSecret, timestamp, event.eventId, Buffer.from(raw)),
+      )
+      .send(raw);
+  }
+
+  it('cancels pending_payment order, releases seats without deleting rows, and returns 204 on repeat', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    await postAsGuest(id, { version: 1 }).expect(200);
+
+    await cancelAsGuest(id, 2).expect(204);
+    expect(recordedCancels).toEqual([id]);
+    expect(await db('orders').where({ id }).first()).toMatchObject({
+      status: 'cancelled',
+      version: 3,
+    });
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      0,
+    );
+    expect(await db('order_seats').where({ order_id: id })).toHaveLength(1);
+
+    // Repeating cancellation returns 204 without contacting Payment again.
+    await cancelAsGuest(id, 2).expect(204);
+    expect(recordedCancels).toEqual([id]);
+  });
+
+  it('returns 409 ORDER.ALREADY_PAID when Payment reports paid and 503 ORDER.CANCEL_UNCONFIRMED with Retry-After on unknown/error', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    await postAsGuest(id, { version: 1 }).expect(200);
+
+    cancelHandler = async () => ({ outcome: 'unknown' });
+    const unconfirmed = await cancelAsGuest(id, 2).expect(503);
+    expect(unconfirmed.body.code).toBe('ORDER.CANCEL_UNCONFIRMED');
+    expect(unconfirmed.headers['retry-after']).toBe('5');
+    expect(await db('orders').where({ id }).first()).toMatchObject({
+      status: 'pending_payment',
+      version: 2,
+    });
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
+
+    cancelHandler = async () => ({ status: 503 });
+    const upstreamFailure = await cancelAsGuest(id, 2).expect(503);
+    expect(upstreamFailure.body.code).toBe('ORDER.CANCEL_UNCONFIRMED');
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
+
+    cancelHandler = async () => ({ outcome: 'paid' });
+    const paid = await cancelAsGuest(id, 2).expect(409);
+    expect(paid.body.code).toBe('ORDER.ALREADY_PAID');
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
+  });
+
+  it('settles as paid without losing tickets or seats when money arrives while Payment cancel is in flight', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    const confirmed = await postAsGuest(id, { version: 1 }).expect(200);
+
+    cancelHandler = async () => {
+      // Because Core does not hold a DB lock while awaiting Payment, the payment callback can lock and settle immediately.
+      const callbackRes = await sendPaymentCallback({
+        eventId: randomUUID(),
+        paymentId: confirmed.body.data.paymentId,
+        orderId: id,
+        currency: 'VND',
+        status: 'succeeded',
+        amount: order.totalAmount,
+        occurredAt: new Date().toISOString(),
+      }).expect(200);
+      expect(callbackRes.body.data.outcome).toBe('applied');
+      return { outcome: 'cancelled' };
+    };
+
+    const res = await cancelAsGuest(id, 2).expect(409);
+    expect(res.body.code).toBe('ORDER.ALREADY_PAID');
+    expect(await db('orders').where({ id }).first()).toMatchObject({ status: 'paid' });
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
+    expect(await db('tickets').where({ order_id: id })).toHaveLength(1);
+  });
+
+  it('creates a 100% late-payment refund request when money arrives after the order was cancelled', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    const confirmed = await postAsGuest(id, { version: 1 }).expect(200);
+
+    await cancelAsGuest(id, 2).expect(204);
+
+    const eventId = randomUUID();
+    const callbackRes = await sendPaymentCallback({
+      eventId,
+      paymentId: confirmed.body.data.paymentId,
+      orderId: id,
+      currency: 'VND',
+      status: 'succeeded',
+      amount: order.totalAmount,
+      occurredAt: new Date().toISOString(),
+    }).expect(200);
+
+    expect(callbackRes.body.data.outcome).toBe('refund_pending');
+    expect(await db('orders').where({ id }).first()).toMatchObject({ status: 'cancelled' });
+    expect(await db('tickets').where({ order_id: id })).toHaveLength(0);
+    expect(await db('refunds').where({ order_id: id }).first()).toMatchObject({
+      order_id: id,
+      source: 'late_payment',
+      payment_event_id: eventId,
+      status: 'awaiting_account',
+      amount: order.totalAmount,
+      percent: 100,
+    });
+  });
 });

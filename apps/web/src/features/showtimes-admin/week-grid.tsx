@@ -66,7 +66,7 @@ export function WeekGrid({
   const status = (s: Show) =>
     pending.includes(s) ? 'unsaved' : s.status === 'published' ? 'published' : 'draft';
   const describe = (s: Show) =>
-    `${s.movie.title} · ${formatScreeningVersion(s.version)} · ${s.room.name} · ${formatScreeningDateTime(s.startAt)} – ${toVnTime(s.endAt)} · ${status(s)} · Cleanup until ${toVnTime(s.blockedUntil)}`;
+    `${s.movie.title}, ${formatScreeningVersion(s.version)}, ${s.room.name}, ${formatScreeningDateTime(s.startAt)} – ${toVnTime(s.endAt)}, ${status(s)}, cleanup until ${toVnTime(s.blockedUntil)}`;
   const active = visible.find((s) => s.id === hover);
 
   return (
@@ -258,7 +258,7 @@ export function WeekGrid({
                             pick(s);
                           }}
                           style={{ left: `${left}%`, width: `${width}%` }}
-                          className={`absolute inset-y-[22%] flex min-w-px items-center overflow-hidden rounded px-1.5 text-left text-[11px] font-medium whitespace-nowrap shadow-xs ring-offset-1 ring-offset-black hover:z-[1] hover:ring-2 focus-visible:ring-2 ${colors[status(s)]} ${chosen ? 'ring-2 ring-white' : ''} ${filter && s.movieId !== filter ? 'opacity-25' : ''}`}
+                          className={`absolute inset-y-[22%] flex min-w-px items-center overflow-hidden rounded text-left text-[11px] font-medium whitespace-nowrap shadow-xs ring-offset-1 ring-offset-black hover:z-[1] hover:ring-2 focus-visible:ring-2 ${mode === 'week' ? '' : 'px-1.5'} ${colors[status(s)]} ${chosen ? 'ring-2 ring-white' : ''} ${filter && s.movieId !== filter ? 'opacity-25' : ''}`}
                         >
                           {mode !== 'week' && (
                             <span className="truncate font-semibold">{s.movie.title}</span>

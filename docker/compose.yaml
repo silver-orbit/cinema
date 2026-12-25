@@ -48,6 +48,8 @@ services:
       - payment_password=${PAYMENT_DB_PASSWORD:-payment}
       - -v
       - notification_password=${NOTIFICATION_DB_PASSWORD:-notification}
+      - -v
+      - ai_password=${AI_DB_PASSWORD:-ai}
       - -f
       - /init.sql
     volumes:
@@ -98,6 +100,7 @@ services:
       SERVICE_PRIVATE_KEY: ${API_SERVICE_PRIVATE_KEY:-}
       NOTIFICATION_URL: http://notification:3002/api/v1
       PAYMENT_URL: http://payment:3001/api/v1
+      AI_URL: http://ai:3003/api/v1
       PAYMENT_CALLBACK_KEY: ${PAYMENT_CALLBACK_KEY:-}
       PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:-}
       PAYMENT_QR_ENABLED: ${PAYMENT_QR_ENABLED:-false}
@@ -137,6 +140,25 @@ services:
       API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
     ports:
       - '3002:3002'
+
+  # Without a real key the service still runs, and every question answers an error.
+  ai:
+    <<: *backend
+    build:
+      context: ..
+      dockerfile: apps/ai/Dockerfile
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgres://ai:${AI_DB_PASSWORD:-ai}@postgres:5432/${POSTGRES_DB:-cinema}
+      CORE_URL: http://api:3000/api/v1
+      API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-missing}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      AI_MODEL: ${AI_MODEL:-gpt-6-luna}
+    ports:
+      - '127.0.0.1:3003:3003'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
 
   web:
     build:

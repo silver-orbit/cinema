@@ -53,7 +53,7 @@ export class BookingLookupService {
       .catch(() => undefined);
   }
 
-  /** Consumes the code and opens a 10-minute read-only grant for this email. */
+  /** Consumes the code and opens a 10-minute grant to read, resend and cancel bookings of this email. */
   async verify({ email, code }: VerifyBookingLookup) {
     const bookingCode = await this.otp.verify(lookupSubject(email), code);
     return this.sessions.create({ email, bookingCode: bookingCode || null });

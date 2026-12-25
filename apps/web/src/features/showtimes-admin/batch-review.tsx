@@ -25,7 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { formatScreeningVersion } from '@/lib/format';
 import { formatScreeningDateTime } from './format';
-import { LIMIT, requestFor, rowErrors, validateBatch, type Action } from './schedule';
+import { alreadySaved, LIMIT, requestFor, rowErrors, validateBatch, type Action } from './schedule';
 
 const labels = {
   create: 'Create drafts',
@@ -83,6 +83,7 @@ export function BatchReview({
   complete,
   reload,
   remove,
+  onRejected,
 }: {
   action: Action;
   incomplete?: boolean;
@@ -91,7 +92,9 @@ export function BatchReview({
   close: () => void;
   complete: () => void;
   reload: () => Promise<Show[]>;
-  remove: (row: Show) => void;
+  remove: (rows: Show[]) => void;
+  /** Receives the reason for each row the server refused, so it outlives this dialog. */
+  onRejected?: (errors: Map<string, string>) => void;
 }) {
   const client = useQueryClient();
   const createMutation = useCreateShowtimes();
@@ -113,25 +116,27 @@ export function BatchReview({
   const [reloaded, setReloaded] = useState<Show[] | null>(null);
   const issues = validateBatch(action, rows, reloaded ?? saved);
   if (incomplete && rows.length) issues.set(rows[0].id, 'Waiting for a complete schedule.');
-  if (reloaded && action === 'create') {
-    for (const row of rows) {
-      const startMs = Date.parse(row.startAt);
-      const exists = reloaded.some(
-        (s) =>
-          s.status !== 'cancelled' &&
-          s.roomId === row.roomId &&
-          s.movieVersionId === row.movieVersionId &&
-          Date.parse(s.startAt) === startMs,
-      );
-      if (exists) issues.set(row.id, 'Already created. Remove it from this batch.');
-    }
-  }
+  const existing =
+    action === 'create' ? rows.filter((row) => alreadySaved(row, reloaded ?? saved)) : [];
   if (reloaded && action !== 'create') {
     for (const row of rows) {
       const latest = reloaded.find((s) => s.id === row.id);
       if (!latest || latest.status !== row.status || latest.updatedAt !== row.updatedAt)
         issues.set(row.id, 'Screening changed or no longer available. Remove and select again.');
     }
+  }
+
+  const refreshList = () => void client.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
+
+  function removeRows(removed: Show[]) {
+    remove(removed);
+    if (removed.length === rows.length) close();
+  }
+
+  function leave() {
+    // Without a fresh schedule, the next review could repeat a request that already worked.
+    if (uncertain) refreshList();
+    close();
   }
 
   async function send() {
@@ -165,16 +170,20 @@ export function BatchReview({
         void client.invalidateQueries({ queryKey: getPreviewShowtimePricesQueryKey(id) });
       }
       complete();
-      void client.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
+      refreshList();
       void client.invalidateQueries({
         predicate: (q) => String(q.queryKey[0]).includes('/catalog/'),
       });
       toast.success(`${labels[action]}: ${result.data.ids.length} updated.`);
     } catch (e) {
-      if (e instanceof ApiError && [400, 404, 409, 422].includes(e.status)) {
-        setErrors(rowErrors(e.errors, submitted));
-        const detail = getErrorMessage(e);
-        setMessage(/no screenings/i.test(detail) ? detail : `No screenings changed. ${detail}`);
+      const refused =
+        e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
+      if (refused && !uncertain) {
+        const rejected = rowErrors(e.errors, submitted);
+        setErrors(rejected);
+        onRejected?.(rejected);
+        setMessage(`No screenings changed. ${getErrorMessage(e)}`);
+        refreshList();
       } else if (e instanceof TypeError || e instanceof ApiError || uncertain) {
         setUncertain(true);
         setMessage('Result unknown. Reload the schedule before trying again.');
@@ -188,7 +197,7 @@ export function BatchReview({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy && !uncertain) close();
+        if (!open && !busy) leave();
       }}
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -211,28 +220,30 @@ export function BatchReview({
             <option value="movie">Movie</option>
             <option value="room">Room</option>
           </select>
+          {existing.length > 0 && !busy && !uncertain && (
+            <Button variant="outline" size="sm" onClick={() => removeRows(existing)}>
+              Remove {existing.length} existing
+            </Button>
+          )}
         </div>
         <ul className="max-h-[38vh] divide-y divide-border overflow-auto">
           {ordered.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-2 py-3 text-sm">
               <div>
-                <strong>{s.movie.title}</strong> · {s.room.name} ·{' '}
-                {action === 'create' ? 'Unsaved' : s.status}
+                <strong>{s.movie.title}</strong>, {s.room.name},{' '}
+                {action === 'create' ? 'unsaved' : s.status}
                 <p>
-                  {formatScreeningDateTime(s.startAt)} · {formatScreeningVersion(s.version)}
+                  {formatScreeningDateTime(s.startAt)}, {formatScreeningVersion(s.version)}
                 </p>
                 {(issues.get(s.id) || errors.get(s.id)) && (
-                  <p className="text-red-400">{issues.get(s.id) ?? errors.get(s.id)}</p>
+                  <p className="text-error">{issues.get(s.id) ?? errors.get(s.id)}</p>
                 )}
               </div>
               <Button
                 variant="ghost"
                 size="sm"
                 disabled={busy || uncertain}
-                onClick={() => {
-                  remove(s);
-                  if (rows.length === 1) close();
-                }}
+                onClick={() => removeRows([s])}
               >
                 Remove
               </Button>
@@ -258,12 +269,12 @@ export function BatchReview({
           </>
         )}
         {(message || issues.size > 0) && (
-          <p role="alert" className="text-sm text-amber-300">
+          <p role="alert" className="text-sm text-warning">
             {message || 'No screenings changed. Resolve every highlighted row first.'}
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={busy || uncertain} onClick={close}>
+          <Button variant="outline" disabled={busy} onClick={leave}>
             Back
           </Button>
           <Button

@@ -1,4 +1,5 @@
 import type { CreateShowtimeRequest, Room, ShowtimeSchedule as Show } from '@/api/generated/model';
+import { messageForCode } from '@/api/errors';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { availableActions } from './showtime-actions';
 import { toVnTime, vnLocalToIso } from './showtime.schema';
@@ -136,12 +137,25 @@ export function requestFor(action: Action, rows: Show[], reason: string, note: s
   return { action, body: { ids } };
 }
 
+/** The same screening is already in the schedule, for example after a lost response. */
+export function alreadySaved(row: Show, saved: Show[]) {
+  return saved.some(
+    (s) =>
+      s.status !== 'cancelled' &&
+      s.roomId === row.roomId &&
+      s.movieVersionId === row.movieVersionId &&
+      Date.parse(s.startAt) === Date.parse(row.startAt),
+  );
+}
+
 export function validateBatch(action: Action, rows: Show[], saved: Show[], now = Date.now()) {
   const errors = new Map<string, string>();
   for (const row of rows) {
     const issue =
       action === 'create'
-        ? conflict(row, [...saved, ...rows], now)
+        ? alreadySaved(row, saved)
+          ? 'This screening already exists. Remove it from this batch.'
+          : conflict(row, [...saved, ...rows], now)
         : !availableActions(row, now).includes(action)
           ? `Cannot ${action} this ${row.status} screening at this time.`
           : null;
@@ -151,14 +165,15 @@ export function validateBatch(action: Action, rows: Show[], saved: Show[], now =
 }
 
 export function rowErrors(
-  details: { field?: string; resourceId?: string; message: string }[],
+  details: { field?: string; resourceId?: string; code?: string; message: string }[],
   submitted: Show[],
 ) {
   const errors = new Map<string, string>();
   for (const detail of details) {
     const index = detail.field?.match(/^(?:items|ids)\.(\d+)(?:\.|$)/)?.[1];
     const id = index !== undefined ? submitted[Number(index)]?.id : detail.resourceId;
-    if (id) errors.set(id, [errors.get(id), detail.message].filter(Boolean).join(' '));
+    const message = messageForCode(detail.code) ?? detail.message;
+    if (id) errors.set(id, [errors.get(id), message].filter(Boolean).join(' '));
   }
   return errors;
 }

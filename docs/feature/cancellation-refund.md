@@ -7,10 +7,11 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Phần | Trạng thái |
 | --- | --- |
 | Dữ liệu, quyền, mã lỗi, contract, chính sách hủy trên hóa đơn | Đã có (#267) |
-| Khách hủy vé, nhập lại tài khoản | Chưa có, #272 |
-| Tiền về muộn | Core đã có (#271). Payment chưa gửi khoản về sau hạn cổng, #268 |
-| Hủy khi đang thanh toán | Chưa có, #270 |
-| Staff hoàn tiền, nhập hộ tài khoản | Chưa có, #279 |
+| Khách hủy vé | API đã có (#272). Màn hình chưa có, #283 |
+| Khách theo dõi hoàn tiền, nhập lại tài khoản | Đã có (#272, #302) |
+| Tiền về muộn | Đã có ở Core (#271) và Payment (#268) |
+| Hủy khi đang thanh toán | API đã có (#270). Màn hình chưa có, #281 |
+| Staff hoàn tiền, nhập hộ tài khoản | API đã có (#279). Màn hình chưa có, #282 |
 | Email hoàn tiền | Chưa có, #269 |
 
 ## Khách hủy vé
@@ -34,7 +35,9 @@ Quy tắc:
 - Customer dùng phiên đăng nhập. Guest phải xác minh email bằng OTP. Cookie checkout và mã đặt chỗ không đủ quyền, vì người nhặt được mã có thể hủy vé rồi nhận tiền.
 - Staff không hủy thay khách. Không hủy lẻ từng ghế, không hoàn tiền mặt.
 
-Trong một transaction, Core khóa suất → đơn, đọc giờ DB, kiểm lại điều kiện, đổi đơn sang `cancelled`, nhả ghế, tạo yêu cầu và xếp email. Lỗi ở bước nào thì đơn vẫn `paid` và ghế vẫn giữ.
+Trong một transaction, Core khóa suất → đơn, đọc vé đã quét và giờ DB, kiểm lại điều kiện, đổi đơn sang `cancelled`, nhả ghế, tạo yêu cầu và xếp email. Lỗi ở bước nào thì đơn vẫn `paid` và ghế vẫn giữ. Soát vé cũng khóa dòng đơn, nên hủy và quét cùng lúc thì chỉ một bên thành công.
+
+[RefundRequestsService](../../apps/api/src/modules/refunds/services/refund-requests.service.ts) mở transaction. Phần đơn nằm ở [OrderCancellationService](../../apps/api/src/modules/orders/services/order-cancellation.service.ts), gọi qua port `RefundableOrders`.
 
 ### Dữ liệu dùng chung
 
@@ -79,7 +82,7 @@ Suất còn dưới 24 giờ: `refundable` là `false`, ba trường còn lại 
 
 #### `GET /me/orders/{id}` và `GET /orders/lookup/results/{id}`
 
-Chưa có, #272 thêm hai trường và giữ nguyên các trường cũ.
+Hai trường về hủy vé trong chi tiết đơn:
 
 ```json
 {
@@ -88,12 +91,13 @@ Chưa có, #272 thêm hai trường và giữ nguyên các trường cũ.
 }
 ```
 
-- `reason` khi `allowed` là `false`: `not_paid`, `deadline_passed`, `concessions_collected`, `ticket_checked_in`, `amount_too_small` (80% làm tròn thành 0đ). Khi đó `refundPercent` và `refundAmount` là `null`.
+- `reason` khi `allowed` là `false`: `not_paid`, `deadline_passed`, `concessions_collected`, `ticket_checked_in`, `amount_too_small` (80% làm tròn thành 0đ). Khi đó `refundPercent` và `refundAmount` là `null`, `deadline` là mốc cuối cùng còn hoàn được tiền.
+- Hai trường này chỉ để hiển thị. Lúc hủy, server kiểm lại toàn bộ.
 - `refunds` là danh sách `RefundView`, mới nhất trước. Đơn hết hạn hoặc đã hủy vẫn trả, để khách nhập tài khoản cho tiền về muộn.
 
 #### `POST /orders/{id}/refunds`
 
-Hủy đơn đã trả tiền. Customer đúng chủ, hoặc guest có cookie tra cứu còn hạn đúng email của đơn.
+Hủy đơn đã trả tiền. Customer đúng chủ, hoặc guest có cookie tra cứu còn hạn đúng email của đơn. Đang đăng nhập thì chỉ xét tài khoản, không dùng cookie tra cứu. Cần `Origin` hợp lệ.
 
 ```json
 {
@@ -106,6 +110,7 @@ Hủy đơn đã trả tiền. Customer đúng chủ, hoặc guest có cookie tr
 
 | Lỗi | Khi nào |
 | --- | --- |
+| 401, 403 | Chưa đăng nhập và không có phiên tra cứu; hoặc là staff, admin |
 | 404 `ORDER.NOT_FOUND` | Sai chủ hoặc không có |
 | 409 `ORDER.VERSION_CONFLICT` | `version` cũ |
 | 409 `ORDER.INVALID_STATUS` | Đơn chưa trả tiền hoặc đã hết hạn |
@@ -135,7 +140,7 @@ Quyền như `POST /orders/{id}/refunds`. Dùng khi tiền về muộn hoặc st
 
 ## Hủy khi đang thanh toán
 
-Chưa có, thuộc #270. Hiện đơn `pending_payment` không hủy được và tự hết hạn sau tối đa 7 phút.
+API đã có ở Payment và Core (#270). Khách không hủy thì đơn `pending_payment` tự hết hạn sau tối đa 7 phút.
 
 | Khách đang ở | Kết quả |
 | --- | --- |
@@ -167,7 +172,7 @@ API nội bộ của Payment nằm ở [Hủy link thanh toán](payment.md#hủy
 
 Core quyết định mọi khoản tiền được nhận vào đơn hay phải hoàn. Quy tắc nằm ở [payment-outcome.policy.ts](../../apps/api/src/modules/orders/services/payment-outcome.policy.ts), luồng ghi ở [payment-events.service.ts](../../apps/api/src/modules/orders/services/payment-events.service.ts).
 
-Payment chưa gửi khoản về sau hạn cổng mà vẫn mở [hồ sơ đối soát](payment.md#hồ-sơ-đối-soát), chờ #268. Vì vậy hiện Core chỉ hoàn những khoản trả đúng hạn cổng nhưng tới Core khi đơn đã đóng.
+Payment gửi mọi khoản đủ tiền, đúng mã sang Core, kể cả khoản về sau hạn cổng. Khoản sai số tiền, sai mã hoặc trả lần hai trên cùng một link thì mở [hồ sơ đối soát](payment.md#hồ-sơ-đối-soát).
 
 **Ví dụ.** Khách xác nhận lúc 19:02, Web ngừng mở link lúc 19:07, cổng nhận tiền tới 19:08, Core giữ ghế tới 19:09. Tiền về lúc 19:08:30 vẫn được nhận vào đơn. Tiền về lúc 19:12 thì đơn đã hết hạn, khách được hoàn đủ 100%.
 
@@ -191,7 +196,7 @@ Payment chưa gửi khoản về sau hạn cổng mà vẫn mở [hồ sơ đố
 
 Khách nhập tài khoản ở `PUT /orders/{id}/refunds/{refundId}/account` (#272), hoặc nhờ staff [nhập hộ](#put-adminrefundsidaccount) (#279).
 
-Phần còn lại của Payment (#268):
+Phía Payment (#268):
 
 - Gửi mọi khoản đủ tiền sang Core, kể cả khi về sau hạn cổng.
 - Link đã đóng mà vẫn có tiền về thì không cấp thêm link cho đơn đó, để khách không trả hai lần.
@@ -199,7 +204,7 @@ Phần còn lại của Payment (#268):
 
 ## Staff hoàn tiền
 
-Chưa có, thuộc #279. Dùng tiếp bảng `refunds` và quyền `refunds:process`.
+[StaffRefundsService](../../apps/api/src/modules/refunds/services/staff-refunds.service.ts) dùng tiếp bảng `refunds` và quyền `refunds:process`. Staff và manager chỉ thấy yêu cầu của rạp mình, admin thấy mọi rạp. Yêu cầu của rạp khác trả 404 như không tồn tại.
 
 1. Staff hoặc manager của rạp mở yêu cầu, thấy đúng số tiền và tài khoản khách.
 2. Chuyển khoản bằng app ngân hàng, nhập mã giao dịch, bấm đã chuyển.
@@ -216,7 +221,7 @@ DB chỉ cho một yêu cầu `cancellation` mỗi đơn và một yêu cầu `l
 
 #### `GET /admin/refunds`
 
-Query: `status` (lặp lại được, mặc định `requested`), `source`, `cinemaId` (chỉ admin), `q` (mã đặt chỗ), `page`, `limit`. Cũ nhất trước.
+Query: `status` (lặp lại được, mặc định `requested`), `source`, `cinemaId` (chỉ admin), `q` (đủ mã đặt chỗ, không phân biệt hoa thường), `page`, `limit`. Cũ nhất trước. `bankBin` và `accountNumberMasked` là `null` khi khách chưa nhập tài khoản.
 
 ```json
 [
@@ -245,15 +250,21 @@ Query: `status` (lặp lại được, mặc định `requested`), `source`, `ci
 }
 ```
 
-Chỉ API này trả số tài khoản đầy đủ.
+Trong API của staff, chỉ chi tiết và ba thao tác bên dưới trả số tài khoản đầy đủ, luôn kèm `Cache-Control: no-store`. `processedBy` là tên nhân viên đã chuyển.
 
 #### `POST /admin/refunds/{id}/complete`
 
 ```json
-{ "transactionRef": "FT26358123456", "note": "Vietcombank app" }
+{
+  "sentTo": { "bankBin": "970436", "accountNumberLast4": "6789" },
+  "transactionRef": "FT26358123456",
+  "note": "Vietcombank app"
+}
 ```
 
-`transactionRef` 1 đến 100 ký tự, bắt buộc. `note` tùy chọn, tối đa 500. **200** trả như `GET /admin/refunds/{id}` với `status: "succeeded"`. Ghi người, giờ, audit và xếp email `refund-completed`.
+`sentTo` là tài khoản staff vừa chuyển tiền tới, lấy từ `account` đang hiện trên trang, bắt buộc. `transactionRef` 1 đến 100 ký tự, bắt buộc. `note` tùy chọn, tối đa 500. **200** trả như `GET /admin/refunds/{id}` với `status: "succeeded"`. Ghi người, giờ, audit và xếp email `refund-completed`.
+
+Core so `sentTo` với tài khoản đang lưu dưới khóa. Ví dụ staff A mở yêu cầu và chuyển tiền vào `0123456789`. Trong lúc đó staff B báo sai tài khoản và khách nhập `9988776655`. Khi A bấm đã chuyển thì nhận 409 `REFUND.ACCOUNT_CHANGED` và không có gì được ghi. Màn hình cần tải lại yêu cầu và báo tài khoản đã đổi, để A kiểm tra khoản vừa chuyển trước khi chuyển lại.
 
 #### `POST /admin/refunds/{id}/fail`
 
@@ -261,7 +272,7 @@ Chỉ API này trả số tài khoản đầy đủ.
 { "reason": "Account number does not exist" }
 ```
 
-`reason` 1 đến 300 ký tự, khách sẽ đọc được. **200** trả như `GET /admin/refunds/{id}` với `status: "awaiting_account"`, `accountIssue` là lý do. Ghi audit, xếp email `refund-account-needed`.
+`reason` 1 đến 300 ký tự, khách sẽ đọc được. **200** trả như `GET /admin/refunds/{id}` với `status: "awaiting_account"`, `accountIssue` là lý do. Ghi audit, xếp email `refund-account-needed`. Nếu lý do có số tài khoản của yêu cầu, kể cả viết cách quãng như `0123 456 789`, thì hệ thống tự che trước khi lưu.
 
 Lỗi chung của `complete` và `fail`: 404 `REFUND.NOT_FOUND`, 409 `REFUND.INVALID_STATUS` khi không ở `requested`.
 
@@ -282,7 +293,7 @@ Người nhặt được mã đặt chỗ không biết nội dung chuyển kho�
 Bước này chặn người ngoài, **không chặn được staff cố tình gian lận**: nội dung tính ra được từ `orderId` mà staff nhìn thấy. Với staff thì dựa vào nhật ký và thư báo khách ở dưới.
 
 - Chỉ nhập khi yêu cầu ở `awaiting_account`. Không đổi số tiền, không hủy vé thay khách.
-- Ngân hàng có thể thêm chữ quanh nội dung, nên khi so chỉ lấy đoạn `DH` kèm 7 số, không phân biệt hoa thường.
+- Ngân hàng có thể thêm chữ quanh nội dung, nên khi so chỉ lấy đoạn `DH` kèm 7 số, không phân biệt hoa thường. Gõ nhiều nội dung khác nhau trong một lần thì tính là không khớp.
 - Lấy nội dung đúng bằng `transferNotes(orderId)` của [PaymentClient](../../apps/api/src/clients/payment.client.ts), gọi trước khi mở transaction. Sau đó khóa yêu cầu và kiểm lại trạng thái.
 - Ghi audit `refund.account_change` với số tài khoản đã che. Xếp thư `refund-requested` tới email trên đơn, để khách thật biết nếu có người mạo danh.
 - Tối đa 10 lần trong 5 phút cho mỗi staff trên một yêu cầu, để không dò được mã.

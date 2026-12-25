@@ -64,6 +64,7 @@ export class CreateOrderService {
           );
 
         const lines = await this.selection.quote(trx, screening, input);
+        await this.selection.rejectOrphanSeats(trx, show, input.seatIds);
         const now = await orders.now();
         requireSales(show, now);
 

@@ -1,5 +1,5 @@
 import type { ScreeningSeat } from '@/api/generated/model';
-import { MAX_ORDER_SEATS } from '@repo/contracts';
+import { MAX_ORDER_SEATS, newOrphanSeats } from '@repo/contracts';
 import { seatTypeClasses } from '@/features/room-layouts/layout-grid';
 
 export { MAX_ORDER_SEATS };
@@ -8,7 +8,7 @@ export type SeatVisualState = 'selected' | 'own' | 'held' | 'sold' | 'unavailabl
 
 const STATE_CLASSES: Record<Exclude<SeatVisualState, 'available'>, string> = {
   selected:
-    'bg-seat-selected text-seat-selected-foreground border-seat-selected shadow-[0_0_6px_rgba(255,216,117,0.35)]',
+    'bg-seat-selected text-seat-selected-foreground border-seat-selected shadow-[0_0_6px_rgba(232,213,116,0.28)]',
   own: 'bg-seat-own border-seat-own-border text-primary',
   held: 'bg-seat-held border-seat-held-border text-faint-foreground',
   sold: 'bg-seat-sold border-seat-sold-border text-faint-foreground',
@@ -101,38 +101,6 @@ export function estimateTotal(
   return total;
 }
 
-/**
- * Seats inside one row (same y), ordered by x and joined while consecutive
- * (prev.x + prev.width === cur.x). Seats with availability 'unavailable' and
- * unpriced seats are excluded from the segment entirely and act as boundaries.
- */
-export function rowSegments(seats: SeatMapSeat[], prices: PriceMap): SeatMapSeat[][] {
-  const eligible = seats.filter(
-    (s) => s.availability !== 'unavailable' && prices.has(s.seatTypeCode),
-  );
-  const byRow = new Map<number, SeatMapSeat[]>();
-  for (const seat of eligible) {
-    const row = byRow.get(seat.y);
-    if (row) row.push(seat);
-    else byRow.set(seat.y, [seat]);
-  }
-  const segments: SeatMapSeat[][] = [];
-  for (const row of byRow.values()) {
-    row.sort((a, b) => a.x - b.x);
-    let current: SeatMapSeat[] = [];
-    for (const seat of row) {
-      const prev = current[current.length - 1];
-      if (prev && prev.x + prev.width !== seat.x) {
-        segments.push(current);
-        current = [];
-      }
-      current.push(seat);
-    }
-    if (current.length) segments.push(current);
-  }
-  return segments;
-}
-
 function isOccupied(
   seat: SeatMapSeat,
   selected: ReadonlySet<string>,
@@ -145,34 +113,8 @@ function isOccupied(
 }
 
 /**
- * Single free seats (maxOccupancy === 1) left isolated inside a segment.
- * A lone couple seat does not count.
- */
-function findOrphans(
-  seats: SeatMapSeat[],
-  prices: PriceMap,
-  selected: ReadonlySet<string>,
-  ownSeatIds: ReadonlySet<string>,
-): Set<string> {
-  const orphans = new Set<string>();
-  for (const segment of rowSegments(seats, prices)) {
-    let run: SeatMapSeat[] = [];
-    const flush = () => {
-      if (run.length === 1 && run[0].maxOccupancy === 1) orphans.add(run[0].id);
-      run = [];
-    };
-    for (const seat of segment) {
-      if (isOccupied(seat, selected, ownSeatIds)) flush();
-      else run.push(seat);
-    }
-    flush();
-  }
-  return orphans;
-}
-
-/**
  * Orphan violations introduced by the current selection: seats orphaned only
- * AFTER selecting. Gaps already present BEFORE are never penalised — in edit
+ * AFTER selecting. Gaps already present BEFORE are never penalised: in edit
  * mode the order's own seats count as occupied in the baseline, so releasing
  * them can flag an orphan that keeping them never would.
  */
@@ -182,12 +124,10 @@ export function orphanViolations(
   selected: ReadonlySet<string>,
   ownSeatIds: ReadonlySet<string>,
 ): Set<string> {
-  const after = findOrphans(seats, prices, selected, ownSeatIds);
-  if (!after.size) return after;
-  const before = findOrphans(seats, prices, ownSeatIds, ownSeatIds);
-  const violations = new Set<string>();
-  for (const id of after) {
-    if (!before.has(id)) violations.add(id);
-  }
-  return violations;
+  const usable = seats.filter(
+    (seat) => seat.availability !== 'unavailable' && prices.has(seat.seatTypeCode),
+  );
+  const occupied = (chosen: ReadonlySet<string>) =>
+    new Set(usable.filter((seat) => isOccupied(seat, chosen, ownSeatIds)).map((seat) => seat.id));
+  return new Set(newOrphanSeats(usable, occupied(ownSeatIds), occupied(selected)));
 }

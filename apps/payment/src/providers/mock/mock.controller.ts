@@ -13,8 +13,10 @@ export class MockController {
     return response(await this.mock.find(id));
   }
 
-  async settle(id: string, status: 'succeeded' | 'failed') {
-    return response(await this.events.settleMock(id, status));
+  async settle(id: string, status: 'succeeded' | 'failed', occurredAt?: string) {
+    return response(
+      await this.events.settleMock(id, status, occurredAt ? new Date(occurredAt) : undefined),
+    );
   }
 }
 

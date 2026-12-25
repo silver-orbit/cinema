@@ -145,7 +145,7 @@ function SeatTypeFormContent({
 
     if (isEdit) {
       const body = diffSeatType(seatType, values);
-      // Trailing-whitespace-only edits produce an empty diff → skip the PATCH.
+      // Trailing-whitespace-only edits produce an empty diff to skip the PATCH.
       if (Object.keys(body).length === 0) {
         onOpenChange(false);
         return;

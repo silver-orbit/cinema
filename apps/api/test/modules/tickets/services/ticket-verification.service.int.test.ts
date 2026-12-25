@@ -7,7 +7,7 @@ import { TicketsRepository } from '@/modules/tickets/model/tickets.repository';
 import { formatTicketCode } from '@/modules/tickets/services/ticket-code';
 import { TicketVerificationService } from '@/modules/tickets/services/ticket-verification.service';
 import type { VerifierScope } from '@/modules/tickets/services/tickets.policy';
-import { TicketStaffReader } from '@/modules/users/model/ticket-staff.reader';
+import { StaffNamesReader } from '@/modules/users/model/staff-names.reader';
 import { useTestDb } from '@test/support/database';
 import { seedPaidOrder } from '@test/support/factories/orders';
 
@@ -20,7 +20,7 @@ const verification = new TicketVerificationService(
   new TicketsRepository(),
   holders,
   createShowtimesModule(db).screenings,
-  new TicketStaffReader(),
+  new StaffNamesReader(),
   () => new Date('2099-01-01T11:30:00Z'),
 );
 

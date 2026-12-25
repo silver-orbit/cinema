@@ -32,6 +32,7 @@
 - [Hủy vé và hoàn tiền](feature/cancellation-refund.md)
 - [Vận hành tại rạp](feature/cinema-operations.md) và [báo cáo](feature/reports.md)
 - [Rạp, phòng, sơ đồ ghế và sản phẩm](feature/cinemas.md)
+- [Trợ lý AI](feature/ai-assistant.md)
 - [Hướng dẫn phát triển tính năng](feature/guide.md)
 
 ## Quy ước

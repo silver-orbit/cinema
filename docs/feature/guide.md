@@ -67,9 +67,11 @@ Cách repository chuyển Row sang entity xem [kiến trúc backend](../architec
 
 ### Seed
 
-- Seed để chạy local và demo. `npm run db:seed` chạy riêng phần seed, còn `npm run db:setup` chạy migrate rồi seed. Seed chạy lại không tạo trùng. Dữ liệu để hiển thị viết tiếng Việt.
+- Seed để chạy local và demo. `npm run db:seed` chạy riêng phần seed, còn `npm run db:setup` chạy migrate rồi seed. Seed chạy lại không tạo trùng. Dữ liệu để hiển thị viết tiếng Việt. Muốn xóa hết rồi nạp lại, xem [dữ liệu mẫu](../infra/local-development.md#dữ-liệu-mẫu).
 - Dữ liệu cố định mà mọi môi trường cần đưa vào data migration vì container staging và production chỉ tự chạy migrate.
 - Tạo admin đầu tiên bằng [seed của API](../../apps/api/src/db/seeds/01_admin.ts) đọc env theo [`.env.example`](../../apps/api/.env.example). Điền tài khoản và secret ở env khi seed.
+
+[Seed catalog](../../apps/api/src/db/seeds/02_demo_catalog.ts) tạo rạp, phòng, phim, giá riêng của từng rạp và lịch chiếu từ [demo-catalog](../../apps/api/src/db/demo-catalog). ID cố định nên chạy lại không trùng. Phòng, giá và phiên bản phim chỉ tạo cùng lúc với rạp hoặc phim của nó, nên sửa hay xóa trên trang admin không bị seed ghi lại. Suất trùng giờ trong phòng thì bỏ qua.
 
 [Seed giá vé](../../apps/api/src/db/seeds/03_ticket_prices.ts) tạo bảng giá toàn chuỗi từ 01/01/2026 cho các mã có sẵn gồm STANDARD 75.000, VIP 90.000 và COUPLE 150.000 đồng. Seed chỉ bổ sung dòng thiếu, giữ giá đã chỉnh kể cả 0 và bỏ qua nếu đã có bảng toàn chuỗi khác. Cấu hình giá cho loại ghế mới trước khi công bố suất.
 

@@ -29,8 +29,8 @@ describe('format', () => {
   });
 
   it('formats movie duration and release year and handles missing parts', () => {
-    expect(formatMovieMeta(145, 2026)).toBe('145 min · 2026');
-    expect(formatMovieMeta(92, 2025)).toBe('92 min · 2025');
+    expect(formatMovieMeta(145, 2026)).toBe('145 min, 2026');
+    expect(formatMovieMeta(92, 2025)).toBe('92 min, 2025');
     expect(formatMovieMeta(null, 2026)).toBe('2026');
     expect(formatMovieMeta(120, null)).toBe('120 min');
     expect(formatMovieMeta(null, null)).toBe('');

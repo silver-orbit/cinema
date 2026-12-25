@@ -23,13 +23,13 @@ const vietnamTime = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 
-/** ISO instant → 'YYYY-MM-DD' in Vietnam time, for `date` inputs. */
+/** Shows an ISO instant as 'YYYY-MM-DD' in Vietnam time, for `date` inputs. */
 export const toVnDate = (iso: string) => vietnamDate.format(new Date(iso));
 
-/** ISO instant → 'HH:mm' in Vietnam time, for `time` inputs. */
+/** Shows an ISO instant as 'HH:mm' in Vietnam time, for `time` inputs. */
 export const toVnTime = (iso: string) => vietnamTime.format(new Date(iso));
 
-/** 'YYYY-MM-DD' + 'HH:mm' in Vietnam time → ISO with an explicit +07:00 offset. */
+/** Turns 'YYYY-MM-DD' and 'HH:mm' in Vietnam time into ISO with an explicit +07:00 offset. */
 export const vnLocalToIso = (date: string, time: string) => `${date}T${time}:00+07:00`;
 
 export const showtimeFormSchema = z

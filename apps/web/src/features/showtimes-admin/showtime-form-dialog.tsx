@@ -64,7 +64,7 @@ import { formatScreeningVersion } from '@/lib/format';
 const CONFLICT_MESSAGE =
   'This room is already booked at this time (including cleanup). Choose another time or room.';
 
-/** API field → form field; everything else lands on the top alert. */
+/** Maps an API field to a form field; everything else lands on the top alert. */
 const FIELD_MAP: Record<string, keyof ShowtimeFormValues> = {
   roomId: 'roomId',
   movieVersionId: 'movieVersionId',

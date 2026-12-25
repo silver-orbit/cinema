@@ -10,6 +10,7 @@ const seatColumns = [
   'ticket_code as ticketCode',
   'issued_at as issuedAt',
   'checked_in_at as checkedInAt',
+  'checked_in_by as checkedInBy',
 ];
 const columns = [...seatColumns, 'order_id as orderId'];
 
@@ -20,6 +21,10 @@ export class TicketsRepository {
       .where({ order_id: orderId })
       .orderBy('seat_id')
       .select<IssuedSeat[]>(seatColumns);
+  }
+
+  forOrders(trx: Knex.Transaction, orderIds: readonly string[]): Promise<StoredTicket[]> {
+    return trx('tickets').whereIn('order_id', orderIds).select<StoredTicket[]>(columns);
   }
 
   findByCode(trx: Knex.Transaction, code: string): Promise<StoredTicket | undefined> {

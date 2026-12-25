@@ -126,13 +126,13 @@ export function StaffLayout() {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col gap-6 border-r border-border bg-panel p-4 lg:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col gap-6 border-r border-border bg-panel p-4 lg:flex print:hidden">
         <SiteLogo />
         <StaffNav />
       </aside>
 
-      <div className="flex min-h-dvh flex-col lg:pl-64">
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-panel/95 px-4 backdrop-blur-sm lg:px-8">
+      <div className="flex min-h-dvh flex-col lg:pl-64 print:pl-0">
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-panel/95 px-4 backdrop-blur-sm lg:px-8 print:hidden">
           <Button
             variant="ghost"
             size="icon"
@@ -163,7 +163,11 @@ export function StaffLayout() {
           </SheetContent>
         </Sheet>
 
-        <main id="staff-main" tabIndex={-1} className="flex-1 px-4 py-6 outline-none lg:px-8">
+        <main
+          id="staff-main"
+          tabIndex={-1}
+          className="flex-1 px-4 py-6 outline-none lg:px-8 print:p-0"
+        >
           <Outlet />
         </main>
       </div>
