@@ -42,6 +42,7 @@ export class EditOrderService {
       requireSales(screening.show, lockedAt);
       await orders.expireForShowtime(screening.show.id);
       const lines = await this.selection.quote(trx, screening, input, id);
+      await this.selection.rejectOrphanSeats(trx, screening.show, input.seatIds, order);
       const bill = priceBill(lines);
       const now = await orders.now();
       requirePending(order, input.version, now);

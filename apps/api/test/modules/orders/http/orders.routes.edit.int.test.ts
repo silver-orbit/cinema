@@ -375,3 +375,200 @@ it('keeps the original seats, version and deadline when an edit exceeds the cap'
     fixture.input.seatIds,
   );
 });
+
+async function seedSingleRow() {
+  await db('seat_types')
+    .insert({ code: 'STANDARD', name: 'Standard', width: 1, max_occupancy: 1 })
+    .onConflict('code')
+    .ignore();
+  const list = await db('price_lists').first<{ id: string }>('id');
+  await db('seat_prices')
+    .insert({ price_list_id: list!.id, seat_type_code: 'STANDARD', amount: 80000 })
+    .onConflict(['price_list_id', 'seat_type_code'])
+    .ignore();
+  const { layoutId } = fixture.order.seats[0]!;
+  const seats: { seatId: string; label: string }[] = [];
+  for (let index = 0; index < 5; index++) {
+    const seatId = randomUUID();
+    const label = `D${index + 1}`;
+    seats.push({ seatId, label });
+    await db('seats').insert({
+      id: seatId,
+      layout_id: layoutId,
+      seat_type_code: 'STANDARD',
+      row_label: 'D',
+      column_number: index + 1,
+      x: index,
+      y: 3,
+    });
+  }
+  return seats;
+}
+
+it('rejects an edit that orphans a released or neighbor seat and preserves seats, version and deadline', async () => {
+  const row = await seedSingleRow();
+  const [d1, d2, d3, d4, d5] = row.map((s) => s.seatId);
+  const { layoutId } = fixture.order.seats[0]!;
+
+  // Another guest holds D1
+  await seedCheckout(
+    db,
+    {
+      ...fixture.order,
+      ...guestOwner(newGuestSession()),
+      bookingCode: 'NEIGHBOR1',
+      idempotencyKey: randomUUID(),
+      totalAmount: 80000,
+      concessions: [],
+      seats: [
+        {
+          seatId: d1!,
+          layoutId,
+          seatLabel: 'D1',
+          seatTypeCode: 'STANDARD',
+          maxOccupancy: 1,
+          unitAmount: 80000,
+        },
+      ],
+    },
+    'pending',
+  );
+
+  // Move caller's order to D2-D3 (version becomes 2)
+  await patch(1, [d2!, d3!], fixture.input.concessions).expect(200);
+
+  // Editing from D2-D3 to D3-D4 orphans both released D2 and remaining D5
+  const rejected = await patch(2, [d3!, d4!], []).expect(422);
+  expect(rejected.body).toMatchObject({
+    code: 'ORDER.ORPHAN_SEAT',
+    errors: [
+      { field: 'seatIds', resourceId: d2 },
+      { field: 'seatIds', resourceId: d5 },
+    ],
+  });
+
+  // Old seats, concessions, version and deadline must remain completely untouched
+  expect(await db('orders').where({ id }).first()).toMatchObject({
+    status: 'pending',
+    version: 2,
+    total_amount: 220000,
+    expires_at: new Date(originalDeadline),
+  });
+  expect(
+    (
+      await db('order_seats').where({ order_id: id }).whereNull('released_at').pluck('seat_id')
+    ).sort(),
+  ).toEqual([d2!, d3!].sort());
+  expect(await db('order_concessions').where({ order_id: id })).toHaveLength(1);
+
+  // Dropping D3 while keeping D2 leaves D3-D5 contiguous and succeeds without extending deadline
+  const valid = await patch(2, [d2!], []).expect(200);
+  expect(checkoutSchema.parse(valid.body.data)).toMatchObject({
+    version: 3,
+    totalAmount: 80000,
+    expiresAt: originalDeadline,
+  });
+});
+
+it('never blocks cancellation when releasing a single seat and ignores the resulting pre-existing gap on edit', async () => {
+  const row = await seedSingleRow();
+  const [d1, d2, d3, d4, d5] = row.map((s) => s.seatId);
+  const { layoutId } = fixture.order.seats[0]!;
+  const makeSeatLine = (seatId: string, seatLabel: string) => ({
+    seatId,
+    layoutId,
+    seatLabel,
+    seatTypeCode: 'STANDARD',
+    maxOccupancy: 1,
+    unitAmount: 80000,
+  });
+
+  // Caller moves to D1-D2
+  await patch(1, [d1!, d2!], []).expect(200);
+
+  // Guest 2 holds D3; Guest 3 holds D4-D5
+  const middleToken = newGuestSession();
+  const middleId = await seedCheckout(
+    db,
+    {
+      ...fixture.order,
+      ...guestOwner(middleToken),
+      bookingCode: 'MIDDLE01',
+      idempotencyKey: randomUUID(),
+      totalAmount: 80000,
+      concessions: [],
+      seats: [makeSeatLine(d3!, 'D3')],
+    },
+    'pending',
+  );
+  await seedCheckout(
+    db,
+    {
+      ...fixture.order,
+      ...guestOwner(newGuestSession()),
+      bookingCode: 'RIGHT001',
+      idempotencyKey: randomUUID(),
+      totalAmount: 160000,
+      concessions: [],
+      seats: [makeSeatLine(d4!, 'D4'), makeSeatLine(d5!, 'D5')],
+    },
+    'pending',
+  );
+
+  // Cancelling D3 leaves a 1-seat gap between D1-D2 and D4-D5, which must succeed
+  await request(app)
+    .delete('/api/v1/orders/' + middleId)
+    .query({ version: 1 })
+    .set('Origin', origin)
+    .set('Cookie', guestCookie(middleToken))
+    .expect(204);
+
+  // Caller can still edit concessions while keeping D1-D2 without being penalized for pre-existing D3
+  const edited = await patch(2, [d1!, d2!], fixture.input.concessions).expect(200);
+  expect(checkoutSchema.parse(edited.body.data)).toMatchObject({
+    version: 3,
+    totalAmount: 220000,
+    expiresAt: originalDeadline,
+  });
+});
+
+it('serializes concurrent edits across two orders when together they leave an orphan seat', async () => {
+  const row = await seedSingleRow();
+  const [d1, d2, d3, d4, d5] = row.map((s) => s.seatId);
+  const otherToken = newGuestSession();
+  const otherId = await seedCheckout(
+    db,
+    {
+      ...fixture.order,
+      ...guestOwner(otherToken),
+      bookingCode: 'CONCUR01',
+      idempotencyKey: randomUUID(),
+      seats: [{ ...fixture.order.seats[0]!, seatId: second, seatLabel: 'B1' }],
+    },
+    'pending',
+  );
+
+  const both = await Promise.all([
+    patch(1, [d1!, d2!], []),
+    request(app)
+      .patch('/api/v1/orders/' + otherId)
+      .set('Origin', origin)
+      .set('Cookie', guestCookie(otherToken))
+      .send({ version: 1, seatIds: [d4!, d5!], concessions: [] }),
+  ]);
+
+  expect(both.map((r) => r.status).sort()).toEqual([200, 422]);
+  const rejected = both.find((r) => r.status === 422)!;
+  expect(rejected.body).toMatchObject({
+    code: 'ORDER.ORPHAN_SEAT',
+    errors: [{ field: 'seatIds', resourceId: d3 }],
+  });
+
+  // The rejected order must keep its original seat and version 1
+  const loserId = both[0].status === 422 ? id : otherId;
+  const expectedSeat = loserId === id ? fixture.input.seatIds : [second];
+  expect(await db('orders').where({ id: loserId }).first()).toMatchObject({ version: 1 });
+  expect(
+    await db('order_seats').where({ order_id: loserId }).whereNull('released_at').pluck('seat_id'),
+  ).toEqual(expectedSeat);
+});

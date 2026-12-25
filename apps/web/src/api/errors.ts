@@ -157,6 +157,8 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
   [ErrorCode.ORDERINVALID_SEAT]:
     'One or more selected seats are no longer valid for this screening.',
+  [ErrorCode.ORDERORPHAN_SEAT]:
+    'These seats would leave a single seat empty on its own. Choose other seats.',
   [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
     'One or more selected concessions are no longer available.',
   [ErrorCode.ORDERINVALID_TOTAL]:
