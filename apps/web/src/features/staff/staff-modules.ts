@@ -6,18 +6,17 @@ const STAFF_ROLES: readonly Role[] = ['staff', 'manager', 'admin'];
 
 /**
  * The only list a new staff page appends to — routes, sidebar and the overview
- * are built from it. To mount a page (#227, #228, …): add a module here, or swap
- * a placeholder's `lazy` for the real page; nest detail pages via `children`.
+ * are built from it. Nest detail pages via `children`.
  */
 export const staffModules: StaffModule[] = [
   {
     path: 'counter',
     label: 'Counter',
-    description: 'Look up bookings and hand out tickets and concessions.',
+    description: 'Find bookings, print paper tickets and hand over concessions.',
     icon: ShoppingBagIcon,
     roles: STAFF_ROLES,
     lazy: () =>
-      import('@/features/staff/staff-placeholder-page').then((m) => ({
+      import('@/features/staff/counter/counter-page').then((m) => ({
         Component: m.CounterPage,
       })),
   },

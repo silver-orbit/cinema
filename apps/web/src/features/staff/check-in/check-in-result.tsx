@@ -6,7 +6,7 @@ import {
 } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { formatDate, formatTime } from '@/lib/format';
+import { formatDateMinute } from '@/lib/format';
 
 export type ScannedTicket = NonNullable<ScannedTicketDto>;
 
@@ -56,8 +56,6 @@ const OUTCOMES: Record<Outcome, { tone: Tone; title: string; description?: strin
     description: 'No ticket at this cinema matches this code. Check the code and try again.',
   },
 };
-
-const formatMinute = (iso: string) => `${formatTime(iso)}, ${formatDate(iso)}`;
 
 type ResultCardProps = {
   tone: Tone;
@@ -112,10 +110,10 @@ function TicketDetails({ ticket, checkedInAt }: TicketDetailsProps) {
     ['Seat', `${ticket.seatLabel} (${ticket.seatTypeCode})`],
     ['Admits', ticket.maxOccupancy === 1 ? '1 person' : `${ticket.maxOccupancy} people`],
     ['Movie', screening.movieTitle],
-    ['Showtime', formatMinute(screening.startAt)],
+    ['Showtime', formatDateMinute(screening.startAt)],
     ['Room', `${screening.roomName}, ${screening.cinemaName}`],
     ['Ticket', `ends in ${ticket.ticketCodeSuffix}`],
-    ...(checkedInAt ? [['Checked in', formatMinute(checkedInAt)]] : []),
+    ...(checkedInAt ? [['Checked in', formatDateMinute(checkedInAt)]] : []),
   ];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-foreground">

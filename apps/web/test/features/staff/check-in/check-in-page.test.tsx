@@ -167,7 +167,7 @@ describe('CheckInPage', () => {
     await outcome('Valid ticket');
     click('Check in');
     await outcome('Already checked in');
-    expect(screen.getByText('18:58, 20/12/2026')).toBeInTheDocument();
+    expect(screen.getByText('20/12/2026 18:58')).toBeInTheDocument();
   });
 
   it('never sends a check-in twice when the answer is lost', async () => {

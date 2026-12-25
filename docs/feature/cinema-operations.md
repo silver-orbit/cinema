@@ -89,7 +89,7 @@ Vé đã quét trả `ticketCode` và `qrPayload` là `null` ở API của khác
 
 ## Quầy
 
-Nhân viên tìm đơn theo mã đặt chỗ trong rạp mình. Không hỏi tên người đặt.
+Trang `/staff/counter` (#227). Nhân viên tìm đơn theo mã đặt chỗ trong rạp mình. Không hỏi tên người đặt.
 
 - **In vé giấy:** không giới hạn số lần. Các bản có cùng một mã, quét một lần là hết dùng.
 - **Giao bắp nước:** một lần cho cả đơn, trong 24 giờ trước giờ chiếu tới khi hết suất. Lấy trước hay sau khi quét vé đều được. Đã giao thì khách không [hủy vé](cancellation-refund.md#khách-hủy-vé) được nữa.

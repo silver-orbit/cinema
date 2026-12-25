@@ -9,7 +9,7 @@ import { ErrorCode, type BookingDetailResponseDataRefundsItem } from '@/api/gene
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { formatCurrency, formatDate, formatTime } from '@/lib/format';
+import { formatCurrency, formatDateMinute } from '@/lib/format';
 import { BankAccountForm } from './bank-account-form';
 import { getBankName } from './booking.helpers';
 
@@ -53,8 +53,6 @@ const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
 
 const badgeClass =
   'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold';
-
-const formatMinute = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 
 type OrderRefundsPanelProps = {
   orderId: string;
@@ -177,12 +175,14 @@ export function OrderRefundsPanel({
                 </div>
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">Requested</dt>
-                  <dd className="font-medium text-foreground">{formatMinute(refund.createdAt)}</dd>
+                  <dd className="font-medium text-foreground">
+                    {formatDateMinute(refund.createdAt)}
+                  </dd>
                 </div>
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">Completed</dt>
                   <dd className="font-medium text-foreground">
-                    {refund.completedAt ? formatMinute(refund.completedAt) : '—'}
+                    {refund.completedAt ? formatDateMinute(refund.completedAt) : '—'}
                   </dd>
                 </div>
               </dl>
