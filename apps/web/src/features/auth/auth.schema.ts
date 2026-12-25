@@ -22,11 +22,17 @@ export const loginSchema = z.object({
   remember: z.boolean(),
 });
 
-export const registerSchema = z.object({
-  fullName: z.string().trim().min(1, 'Enter your full name').max(100, 'Full name is too long'),
-  email: emailSchema,
-  password: passwordSchema,
-});
+export const registerSchema = z
+  .object({
+    fullName: z.string().trim().min(1, 'Enter your full name').max(100, 'Full name is too long'),
+    email: emailSchema,
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Confirm your password'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
 export type RegisterFormValues = z.infer<typeof registerSchema>;

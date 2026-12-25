@@ -186,6 +186,6 @@ describe('PublicMovieDetailPage', () => {
     expect(new URL(showtimeCall, 'http://localhost').searchParams.get('showDate')).toBe(
       '2026-12-25',
     );
-    expect(screen.getByText('Fri 25/12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fri 25/12' })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES } from '@repo/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm, type FieldPath, type FieldValues, type UseFormReturn } from 'react-hook-form';
@@ -10,13 +9,12 @@ import { login, register, signInWithGoogle } from '@/api/generated/endpoints/aut
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import loginBackground from '@/assets/login-background.jpg';
 import { Container, headerOffset } from '@/components/layout/container';
-import { Alert } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -88,7 +86,7 @@ export function AuthPage() {
   }
 
   return (
-    <section className="relative flex-1 bg-[#0d0f1d]">
+    <section className="relative flex-1 bg-deep">
       <img
         src={loginBackground}
         alt=""
@@ -97,11 +95,11 @@ export function AuthPage() {
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-r from-[#0d0f1d]/95 via-[#101426]/75 to-[#0d0f1d]/40"
+        className="absolute inset-0 bg-gradient-to-r from-deep/95 via-background/75 to-deep/40"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-[#0d0f1d]/90 via-transparent to-[#0d0f1d]/60"
+        className="absolute inset-0 bg-gradient-to-t from-deep/90 via-transparent to-deep/60"
       />
       <Container className={cn(headerOffset, 'relative pb-16')}>
         <Tabs
@@ -268,7 +266,11 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
           </Button>
         </form>
       </Form>
-      {alertMessage && <Alert variant="error">{alertMessage}</Alert>}
+      {alertMessage && (
+        <Alert variant="error">
+          <AlertDescription className="text-error">{alertMessage}</AlertDescription>
+        </Alert>
+      )}
       <Divider />
       <GoogleSignInButton text="signin_with" onCredential={google.onCredential} />
     </div>
@@ -281,11 +283,12 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
   const google = useGoogleSignIn(() => false, returnTo);
   const form = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { fullName: '', email: '', password: '' },
+    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '' },
   });
 
   const mutation = useMutation({
-    mutationFn: (values: RegisterFormValues) => register(values),
+    mutationFn: ({ fullName, email, password }: RegisterFormValues) =>
+      register({ fullName, email, password }),
   });
   const pending = mutation.isPending;
   const alertMessage = formError ?? google.error;
@@ -382,9 +385,29 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
                     {...field}
                   />
                 </FormControl>
-                <FormDescription>
-                  {PASSWORD_MIN_BYTES}–{PASSWORD_MAX_BYTES} UTF-8 bytes
-                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="confirmPassword"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  Confirm password
+                  <RequiredMark />
+                </FormLabel>
+                <FormControl>
+                  <PasswordInput
+                    autoComplete="new-password"
+                    placeholder="Re-enter your password"
+                    aria-required="true"
+                    disabled={pending}
+                    className={fieldClass}
+                    {...field}
+                  />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
@@ -394,7 +417,11 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
           </Button>
         </form>
       </Form>
-      {alertMessage && <Alert variant="error">{alertMessage}</Alert>}
+      {alertMessage && (
+        <Alert variant="error">
+          <AlertDescription className="text-error">{alertMessage}</AlertDescription>
+        </Alert>
+      )}
       <Divider />
       <GoogleSignInButton text="signup_with" onCredential={google.onCredential} />
     </div>

@@ -524,7 +524,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                   onToggle={toggle}
                 />
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
                   {[...new Set(seats!.seats.map((s) => s.seatTypeCode))].map((code) => (
                     <LegendSwatch
                       key={code}

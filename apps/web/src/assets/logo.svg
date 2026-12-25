@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 150" width="210" height="150">
-  <g fill="#EBB852">
+  <g fill="#E8D574">
     <path d="M 10,10 H 158 V 25 H 24 V 53 A 27,27 0 0 1 24,107 V 135 H 55 L 36,150 H 10 V 96 A 16,16 0 0 0 10,64 Z" />
     <polygon points="62,46 62,114 134,80" />
   </g>
-  <g fill="#FFFFFF">
+  <g fill="#F3F2FA">
     <path d="M 55,150 L 158,86 V 150 Z M 88,136 H 143 V 104 Z" fill-rule="evenodd" />
     <path d="M 172,10 H 206 V 150 H 172 Z M 181,22 V 39 H 197 V 22 Z M 181,53 V 70 H 197 V 53 Z M 181,84 V 101 H 197 V 84 Z M 181,115 V 132 H 197 V 115 Z" fill-rule="evenodd" />
   </g>

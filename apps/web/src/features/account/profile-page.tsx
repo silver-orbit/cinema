@@ -202,7 +202,7 @@ function ProfileForm({ me }: { me: Me }) {
                     <Input
                       type="tel"
                       autoComplete="tel"
-                      placeholder="0901234567 or +84901234567"
+                      placeholder="0901234567"
                       disabled={updateMutation.isPending}
                       {...field}
                     />

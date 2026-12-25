@@ -105,7 +105,7 @@ describe('ScreeningSelector — movie context', () => {
     });
     const { router } = renderSelector(<ScreeningSelector movieId="m-1" />);
 
-    expect(await screen.findByText('CTS Central')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CTS Central' })).toBeInTheDocument();
     const first = showtimeCalls(calls)[0];
     expect(first.searchParams.get('movieId')).toBe('m-1');
     expect(first.searchParams.get('showDate')).toBe(TODAY);
@@ -124,21 +124,16 @@ describe('ScreeningSelector — movie context', () => {
     });
     expect(router.state.location.search).toContain('date=2026-06-16');
 
-    // cinema filter → request with cinemaId
-    fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'CTS Riverside' }));
+    // cinema card filter → request with cinemaId
+    fireEvent.click(screen.getByRole('button', { name: /CTS Riverside/ }));
     await waitFor(() => {
       const last = showtimeCalls(calls).at(-1)!;
       expect(last.searchParams.get('cinemaId')).toBe(CINEMA_B.id);
     });
 
-    // dimension filter
-    fireEvent.click(screen.getByRole('combobox', { name: 'Dimension' }));
-    fireEvent.click(await screen.findByRole('option', { name: '3D' }));
-    await waitFor(() => {
-      const last = showtimeCalls(calls).at(-1)!;
-      expect(last.searchParams.get('dimension')).toBe('3D');
-    });
+    // format dropdowns are hidden in movie detail context
+    expect(screen.queryByRole('combobox', { name: 'Dimension' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Experience' })).not.toBeInTheDocument();
   });
 
   it('links on-sale times to the seat page and marks not-on-sale as non-interactive', async () => {
@@ -195,7 +190,7 @@ describe('ScreeningSelector — movie context', () => {
     expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('CTS Central')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CTS Central' })).toBeInTheDocument();
   });
 
   it('loads the next page on demand', async () => {
@@ -211,7 +206,7 @@ describe('ScreeningSelector — movie context', () => {
     await waitFor(() =>
       expect(showtimeCalls(calls).some((u) => u.searchParams.get('page') === '2')).toBe(true),
     );
-    expect(await screen.findByText('CTS Riverside')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CTS Riverside' })).toBeInTheDocument();
   });
 });
 
@@ -340,7 +335,7 @@ describe('ScreeningSelector — sale window refresh', () => {
     fireEvent.click(more);
     expect(await screen.findByText("Couldn't load more showtimes.")).toBeInTheDocument();
     // page-1 items stay visible
-    expect(screen.getByText('CTS Central')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'CTS Central' })).toBeInTheDocument();
 
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -349,14 +344,14 @@ describe('ScreeningSelector — sale window refresh', () => {
         showtimeCalls(calls).filter((u) => u.searchParams.get('page') === '2').length,
       ).toBeGreaterThanOrEqual(2);
     });
-    expect(await screen.findByText('CTS Riverside')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CTS Riverside' })).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load more showtimes.")).not.toBeInTheDocument();
   });
 
   it('refetches when the tab becomes visible after >30s', async () => {
     const calls = stubFetch(() => showtimePage(movieContextShowtimes));
     renderSelector(<ScreeningSelector movieId="m-1" />);
-    await screen.findByText('CTS Central');
+    await screen.findByRole('heading', { name: 'CTS Central' });
     const before = showtimeCalls(calls).length;
 
     vi.setSystemTime(new Date(NOW.getTime() + 31_000));
@@ -392,7 +387,7 @@ describe('ScreeningSelector — cinema list error', () => {
     renderSelector(<ScreeningSelector movieId="m-1" />);
 
     // showtimes still render
-    expect(await screen.findByText('CTS Central')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CTS Central' })).toBeInTheDocument();
     expect(screen.getByText("Couldn't load cinemas.")).toBeInTheDocument();
 
     fail = false;
@@ -400,9 +395,8 @@ describe('ScreeningSelector — cinema list error', () => {
     await waitFor(() =>
       expect(screen.queryByText("Couldn't load cinemas.")).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole('combobox', { name: 'Cinema' }));
-    expect(await screen.findByRole('option', { name: 'CTS Riverside' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'CTS Central' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /CTS Riverside/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CTS Central/ })).toBeInTheDocument();
   });
 });
 
@@ -487,7 +481,7 @@ describe('ScreeningSelector — chain-wide context', () => {
   it('hides the time filter in movie context even when the URL has time=', async () => {
     const calls = stubFetch(() => showtimePage(movieContextShowtimes));
     renderSelector(<ScreeningSelector movieId="m-1" />, '/movies/stellar-odyssey?time=late');
-    await screen.findByText('CTS Central');
+    await screen.findByRole('heading', { name: 'CTS Central' });
     expect(screen.queryByRole('combobox', { name: 'Time' })).not.toBeInTheDocument();
     expect(showtimeCalls(calls)[0].searchParams.get('timeFrom')).toBeNull();
   });
