@@ -1,13 +1,15 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSession, type SessionUser } from '@/features/auth/session';
 import { FIXTURE_CINEMAS } from '@/features/orders-admin/orders.fixture';
+import { useSession, type SessionUser } from '@/features/auth/session';
 import {
   fixtureNoDataRange,
   fixtureNoPreviousRange,
   fixtureZeroRange,
   getOverviewReport,
   REPORT_MOVIES,
+  type ConcessionReportQuery,
+  type MovieReportQuery,
   type ReportFilterQuery,
   type ReportFixtureOptions,
 } from '@/features/reports/reports.fixture';
@@ -22,16 +24,33 @@ vi.mock('@/features/auth/session', () => ({
   signOut: vi.fn(),
 }));
 
-const overviewSpy = vi.hoisted(() =>
-  vi.fn<(q: ReportFilterQuery, opts?: ReportFixtureOptions) => unknown>(),
-);
+const spies = vi.hoisted(() => ({
+  overview: vi.fn<(q: ReportFilterQuery, opts?: ReportFixtureOptions) => unknown>(),
+  movies: vi.fn<(q: MovieReportQuery, opts?: ReportFixtureOptions) => unknown>(),
+  cinemas: vi.fn<(q: ReportFilterQuery, opts?: ReportFixtureOptions) => unknown>(),
+  timeSlots: vi.fn<(q: ReportFilterQuery, opts?: ReportFixtureOptions) => unknown>(),
+  concessions: vi.fn<(q: ConcessionReportQuery, opts?: ReportFixtureOptions) => unknown>(),
+}));
 
 vi.mock('@/features/reports/reports.fixture', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/reports/reports.fixture')>();
-  overviewSpy.mockImplementation(actual.getOverviewReport);
+  spies.overview.mockImplementation(actual.getOverviewReport);
+  spies.movies.mockImplementation(actual.getMovieRankingsReport);
+  spies.cinemas.mockImplementation(actual.getCinemaComparisonReport);
+  spies.timeSlots.mockImplementation(actual.getTimeSlotsReport);
+  spies.concessions.mockImplementation(actual.getConcessionsReport);
   return {
     ...actual,
-    getOverviewReport: (q: ReportFilterQuery, opts?: ReportFixtureOptions) => overviewSpy(q, opts),
+    getOverviewReport: (q: ReportFilterQuery, opts?: ReportFixtureOptions) =>
+      spies.overview(q, opts),
+    getMovieRankingsReport: (q: MovieReportQuery, opts?: ReportFixtureOptions) =>
+      spies.movies(q, opts),
+    getCinemaComparisonReport: (q: ReportFilterQuery, opts?: ReportFixtureOptions) =>
+      spies.cinemas(q, opts),
+    getTimeSlotsReport: (q: ReportFilterQuery, opts?: ReportFixtureOptions) =>
+      spies.timeSlots(q, opts),
+    getConcessionsReport: (q: ConcessionReportQuery, opts?: ReportFixtureOptions) =>
+      spies.concessions(q, opts),
   };
 });
 
@@ -84,8 +103,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('ReportsPage (Overview #223)', () => {
-  it('renders KPIs, daily charts, screen-reader tables, and by-day table for admin', async () => {
+describe('ReportsPage', () => {
+  it('renders KPIs, daily charts, screen-reader tables, and all 4 report sections for admin', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
 
@@ -96,26 +115,51 @@ describe('ReportsPage (Overview #223)', () => {
     );
     expect((await screen.findAllByText(vnd)).length).toBeGreaterThan(0);
 
+    // Daily time-series charts and their accessible screen-reader tables
     expect(screen.getByRole('img', { name: /Revenue over 7 days/ })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Revenue data' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Tickets sold data' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Occupancy data' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Revenue by day' })).toBeInTheDocument();
+
+    // 4 detailed report sections (#274)
+    expect(await screen.findByRole('table', { name: 'Movie rankings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cinema comparison' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Cinema comparison chart data' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Cinema comparison table' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Occupancy by weekday and time slot' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Top concessions chart data' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Top concessions table' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Cinema' })).toBeInTheDocument();
+    expect(spies.cinemas).toHaveBeenCalled();
   });
 
-  it('hides the cinema filter for a manager and scopes overview to their cinema', async () => {
+  it('hides the cinema filter and never calls cinema comparison for a manager', async () => {
     useSessionMock.mockReturnValue({ user: manager, status: 'authenticated' });
     renderPage(`/admin/reports?cinemaId=${FIXTURE_CINEMAS[1].id}`);
 
     expect(await screen.findByRole('table', { name: 'Revenue by day' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Cinema' })).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(overviewSpy.mock.calls.at(-1)?.[0].cinemaId).toBe(MANAGER_CINEMA.id),
-    );
+    expect(screen.queryByRole('heading', { name: 'Cinema comparison' })).not.toBeInTheDocument();
+    expect(spies.cinemas).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(spies.overview.mock.calls.at(-1)?.[0].cinemaId).toBe(MANAGER_CINEMA.id);
+      expect(spies.movies.mock.calls.at(-1)?.[0].cinemaId).toBe(MANAGER_CINEMA.id);
+      expect(spies.timeSlots.mock.calls.at(-1)?.[0].cinemaId).toBe(MANAGER_CINEMA.id);
+      expect(spies.concessions.mock.calls.at(-1)?.[0].cinemaId).toBe(MANAGER_CINEMA.id);
+    });
   });
 
-  it('shows the no-cinema state for a manager without an assigned cinema', async () => {
+  it('shows the no-cinema state for a manager without an assigned cinema and makes no report calls', async () => {
     useSessionMock.mockReturnValue({
       user: { ...manager, cinemaId: null },
       status: 'authenticated',
@@ -123,7 +167,11 @@ describe('ReportsPage (Overview #223)', () => {
     renderPage();
     expect(await screen.findByText('No cinema assigned')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-    expect(overviewSpy).not.toHaveBeenCalled();
+    expect(spies.overview).not.toHaveBeenCalled();
+    expect(spies.movies).not.toHaveBeenCalled();
+    expect(spies.cinemas).not.toHaveBeenCalled();
+    expect(spies.timeSlots).not.toHaveBeenCalled();
+    expect(spies.concessions).not.toHaveBeenCalled();
   });
 
   it('marks dates without screenings as null gaps rather than 0', async () => {
@@ -146,7 +194,9 @@ describe('ReportsPage (Overview #223)', () => {
 
     expect(await screen.findAllByText('No data')).not.toHaveLength(0);
     expect(screen.queryByText(/0\s*₫/)).not.toBeInTheDocument();
-    expect((await screen.findAllByText('No screenings in this period')).length).toBe(3);
+    expect(
+      (await screen.findAllByText('No screenings in this period')).length,
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it('shows real zeros, not "No data", on a zero-sales day', async () => {
@@ -165,12 +215,16 @@ describe('ReportsPage (Overview #223)', () => {
     expect((await screen.findAllByText(/No prior period data/)).length).toBeGreaterThan(0);
   });
 
-  it('blocks date ranges over 31 days and reversed dates before calling overview API', async () => {
+  it('blocks date ranges over 31 days and reversed dates before calling any report API', async () => {
     const { unmount } = renderPage('/admin/reports?from=2026-11-01&to=2026-12-05');
     expect(await screen.findByText('Date range is limited to 31 days.')).toBeInTheDocument();
     expect(screen.getByText('Invalid date range')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-    expect(overviewSpy).not.toHaveBeenCalled();
+    expect(spies.overview).not.toHaveBeenCalled();
+    expect(spies.movies).not.toHaveBeenCalled();
+    expect(spies.cinemas).not.toHaveBeenCalled();
+    expect(spies.timeSlots).not.toHaveBeenCalled();
+    expect(spies.concessions).not.toHaveBeenCalled();
 
     unmount();
 
@@ -178,10 +232,10 @@ describe('ReportsPage (Overview #223)', () => {
     expect(
       await screen.findByText('The end date must not be before the start date.'),
     ).toBeInTheDocument();
-    expect(overviewSpy).not.toHaveBeenCalled();
+    expect(spies.overview).not.toHaveBeenCalled();
   });
 
-  it('updates charts and totals when the movie filter changes', async () => {
+  it('updates all charts and report queries together when the movie filter changes', async () => {
     renderPage();
     await screen.findByRole('table', { name: 'Revenue data' });
     const expected = await getOverviewReport({ ...range(), movieId: REPORT_MOVIES[0].id });
@@ -190,9 +244,14 @@ describe('ReportsPage (Overview #223)', () => {
       key: 'ArrowDown',
     });
     fireEvent.click(await screen.findByRole('option', { name: 'Stellar Odyssey' }));
-    await waitFor(() =>
-      expect(overviewSpy.mock.calls.at(-1)?.[0].movieId).toBe(REPORT_MOVIES[0].id),
-    );
+
+    await waitFor(() => {
+      expect(spies.overview.mock.calls.at(-1)?.[0].movieId).toBe(REPORT_MOVIES[0].id);
+      expect(spies.movies.mock.calls.at(-1)?.[0].movieId).toBe(REPORT_MOVIES[0].id);
+      expect(spies.cinemas.mock.calls.at(-1)?.[0].movieId).toBe(REPORT_MOVIES[0].id);
+      expect(spies.timeSlots.mock.calls.at(-1)?.[0].movieId).toBe(REPORT_MOVIES[0].id);
+      expect(spies.concessions.mock.calls.at(-1)?.[0].movieId).toBe(REPORT_MOVIES[0].id);
+    });
 
     const fmtVnd = (v: number | null) => (v === null ? 'No screenings' : formatCurrency(v));
     await waitFor(() => {
@@ -203,12 +262,68 @@ describe('ReportsPage (Overview #223)', () => {
     });
   });
 
-  it('shows an error banner and retries when overview fails', async () => {
-    overviewSpy.mockRejectedValueOnce(new Error('overview down'));
+  it('changes movie rankings sort order via the Sort by selector and syncs moviePage on URL', async () => {
+    const twelveMovies = Array.from({ length: 12 }, (_, i) => ({
+      id: `aa000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      title: `Movie ${String(i + 1).padStart(2, '0')}`,
+      posterUrl: null,
+    }));
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        'GET /api/v1/admin/cinemas': () => cinemasPayload(),
+        'GET /api/v1/admin/movies': () => page(twelveMovies),
+      }),
+    );
+
+    const { router } = renderPage();
+    const nextBtn = await screen.findByRole('button', { name: 'Next page' });
+    fireEvent.click(nextBtn);
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('moviePage=2');
+      expect(spies.movies.mock.calls.at(-1)?.[0].page).toBe(2);
+    });
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Sort by' }), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Tickets sold' }));
+
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('movieSort=ticketsSold');
+      expect(router.state.location.search).not.toContain('moviePage=');
+      expect(spies.movies.mock.calls.at(-1)?.[0].sort).toBe('ticketsSold');
+      expect(spies.movies.mock.calls.at(-1)?.[0].page).toBe(1);
+    });
+  });
+
+  it('keeps movies and cinemas with screenings but zero sales visible with 0 values', async () => {
+    const zero = fixtureZeroRange();
+    renderPage(`/admin/reports?from=${zero.from}&to=${zero.to}`);
+
+    const moviesTable = await screen.findByRole('table', { name: 'Movie rankings' });
+    await waitFor(() => expect(moviesTable).toHaveTextContent('0%'));
+    expect(moviesTable.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+
+    const cinemasTable = await screen.findByRole('table', { name: 'Cinema comparison table' });
+    await waitFor(() => expect(cinemasTable).toHaveTextContent('0%'));
+    expect(cinemasTable.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+  });
+
+  it('isolates section errors so other reports still render when one API fails, and retries cleanly', async () => {
+    spies.movies.mockRejectedValueOnce(new Error('movies report down'));
     renderPage();
-    expect(await screen.findByText('Could not load the overview report')).toBeInTheDocument();
+
+    expect(await screen.findByText('Could not load movie rankings')).toBeInTheDocument();
+    // Other sections still render cleanly despite movie rankings failure
+    expect(await screen.findByRole('table', { name: 'Revenue by day' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Cinema comparison table' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Occupancy by weekday and time slot' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Top concessions table' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('table', { name: 'Revenue by day' })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Movie rankings' })).toBeInTheDocument();
   });
 });

@@ -4,7 +4,11 @@ import {
   fixtureNoDataRange,
   fixtureNoPreviousRange,
   fixtureZeroRange,
+  getCinemaComparisonReport,
+  getConcessionsReport,
+  getMovieRankingsReport,
   getOverviewReport,
+  getTimeSlotsReport,
   REPORT_MOVIES,
   type ReportFilterQuery,
 } from '@/features/reports/reports.fixture';
@@ -24,22 +28,25 @@ const COMBOS: ReportFilterQuery[] = [
   { ...lastWeek, movieId: REPORT_MOVIES[0].id },
 ];
 
-describe('overview report fixture (#273)', () => {
-  it.each(COMBOS)('summary matches byDay sums and revenue components for %j', async (query) => {
-    const report = await getOverviewReport(query);
-    expect(report.byDay).toHaveLength(7);
-    expect(report.summary).not.toBeNull();
+describe('reports fixtures (#273 & #274)', () => {
+  it.each(COMBOS)(
+    'overview summary matches byDay sums and revenue components for %j',
+    async (query) => {
+      const report = await getOverviewReport(query);
+      expect(report.byDay).toHaveLength(7);
+      expect(report.summary).not.toBeNull();
 
-    const s = report.summary!;
-    expect(s.revenue).toBe(s.ticketRevenue + s.concessionRevenue + s.retainedRevenue);
-    expect(s.revenue).toBe(sum(report.byDay.map((d) => d.revenue)));
-    expect(s.ticketsSold).toBe(sum(report.byDay.map((d) => d.ticketsSold)));
-    expect(s.seatsSold).toBeGreaterThanOrEqual(s.ticketsSold);
-    expect(s.occupancyRate).toBeCloseTo(s.seatsSold / s.capacity, 4);
-    expect(report.previous.from).toBe(daysAgo(13));
-    expect(report.previous.to).toBe(daysAgo(7));
-    expect(report.previous.summary).not.toBeNull();
-  });
+      const s = report.summary!;
+      expect(s.revenue).toBe(s.ticketRevenue + s.concessionRevenue + s.retainedRevenue);
+      expect(s.revenue).toBe(sum(report.byDay.map((d) => d.revenue)));
+      expect(s.ticketsSold).toBe(sum(report.byDay.map((d) => d.ticketsSold)));
+      expect(s.seatsSold).toBeGreaterThanOrEqual(s.ticketsSold);
+      expect(s.occupancyRate).toBeCloseTo(s.seatsSold / s.capacity, 4);
+      expect(report.previous.from).toBe(daysAgo(13));
+      expect(report.previous.to).toBe(daysAgo(7));
+      expect(report.previous.summary).not.toBeNull();
+    },
+  );
 
   it('emits one byDay entry per date with nulls when no screenings ran', async () => {
     const range = fixtureNoDataRange();
@@ -69,6 +76,34 @@ describe('overview report fixture (#273)', () => {
     expect(report.summary!.occupancyRate).toBe(0);
   });
 
+  it('sorts and paginates movie rankings', async () => {
+    const byRev = await getMovieRankingsReport({ ...lastWeek, sort: 'revenue', page: 1, limit: 2 });
+    expect(byRev.data).toHaveLength(2);
+    expect(byRev.meta.total).toBe(REPORT_MOVIES.length);
+    expect(byRev.meta.totalPages).toBe(2);
+    expect(byRev.data[0].revenue).toBeGreaterThanOrEqual(byRev.data[1].revenue);
+
+    const byTickets = await getMovieRankingsReport({ ...lastWeek, sort: 'ticketsSold' });
+    expect(byTickets.data[0].ticketsSold).toBeGreaterThanOrEqual(byTickets.data[1].ticketsSold);
+  });
+
+  it('returns cinema comparison, time slots (only screened cells), and concessions', async () => {
+    const [cinemas, slots, concessions] = await Promise.all([
+      getCinemaComparisonReport(lastWeek),
+      getTimeSlotsReport(lastWeek),
+      getConcessionsReport({ ...lastWeek, limit: 3 }),
+    ]);
+
+    expect(cinemas).toHaveLength(FIXTURE_CINEMAS.length);
+    expect(cinemas[0].revenue).toBeGreaterThanOrEqual(cinemas[1].revenue);
+
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.some((s) => s.weekday === 1 && s.slot === 'morning')).toBe(false);
+
+    expect(concessions).toHaveLength(3);
+    expect(concessions[0].revenue).toBeGreaterThanOrEqual(concessions[1].revenue);
+  });
+
   it('derives deterministic shares for ids outside the fixture lists', async () => {
     const unknownCinema = 'aa000000-0000-4000-8000-00000000ffff';
     const [a, b, all] = await Promise.all([
@@ -79,5 +114,10 @@ describe('overview report fixture (#273)', () => {
     expect(a.summary!.revenue).toBe(b.summary!.revenue);
     expect(a.summary!.revenue).toBeGreaterThan(0);
     expect(a.summary!.revenue).toBeLessThan(all.summary!.revenue);
+
+    const unknownMovie = 'bb000000-0000-4000-8000-00000000ffff';
+    const movies = await getMovieRankingsReport({ ...lastWeek, movieId: unknownMovie });
+    expect(movies.data).toHaveLength(1);
+    expect(movies.data[0].movieId).toBe(unknownMovie);
   });
 });
