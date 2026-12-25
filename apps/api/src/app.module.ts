@@ -4,7 +4,13 @@ import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
 import { createOrderExpirationJob } from '@/jobs/order-expiration.job';
-import { createAiModule, RedisChatQuota, type ChatQuota, type ChatStreams } from '@/modules/ai';
+import {
+  createAiModule,
+  RedisChatQuota,
+  type ChatConversations,
+  type ChatQuota,
+  type ChatStreams,
+} from '@/modules/ai';
 import { createAuditLogsModule } from '@/modules/audit-logs';
 import { createAuthModule, createAuthOtp, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import { createCinemasModule } from '@/modules/cinemas';
@@ -37,7 +43,7 @@ export type ApiDependencies = {
   googleClientId?: string;
   tmdb: TmdbClient;
   payments: OrderPayments & OrderTransferNotes;
-  chats: ChatStreams;
+  chats: ChatStreams & ChatConversations;
   chatQuota: ChatQuota;
 };
 
@@ -167,7 +173,7 @@ export function composeApi({
     audit,
     ...http,
   });
-  const aiModule = createAiModule({ chats, quota: chatQuota });
+  const aiModule = createAiModule({ chats, conversations: chats, quota: chatQuota });
   const routeGroups = [
     cinemasModule,
     concessionsModule,

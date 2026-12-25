@@ -10,13 +10,14 @@ export class ChatService {
   ) {}
 
   /** Counted before the model runs, so questions sent at the same time cannot pass the limit. */
-  async ask(userId: string, input: OpenChatInput): Promise<Readable> {
+  async ask(input: OpenChatInput): Promise<Readable> {
+    const { userId, signal } = input;
     await this.quota.take(userId);
     try {
       const answer = await this.chats.open(input);
-      return Readable.from(this.relay(userId, answer, input.signal));
+      return Readable.from(this.relay(userId, answer, signal));
     } catch (error) {
-      await this.giveBack(userId, input.signal);
+      await this.giveBack(userId, signal);
       throw error;
     }
   }
