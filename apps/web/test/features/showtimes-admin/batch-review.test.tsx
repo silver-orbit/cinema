@@ -107,7 +107,7 @@ describe('BatchReview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm create drafts' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No screenings changed. Room is occupied during this time.',
+      'No screenings changed. This room is already booked at this time (including cleanup). Choose another time or room.',
     );
     expect(complete).not.toHaveBeenCalled();
   });
@@ -143,7 +143,7 @@ describe('BatchReview', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm cancel screenings' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No screenings changed. Seats are held or sold for this screening.',
+      'No screenings changed. This screening has sold or held seats and cannot be cancelled.',
     );
   });
 
@@ -175,7 +175,7 @@ describe('BatchReview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm publish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No screenings changed. No active price list covers this screening.',
+      'No screenings changed. No base price covers this screening. Set up a price list before publishing.',
     );
   });
 
@@ -194,5 +194,24 @@ describe('BatchReview', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Schedule reloaded. Check each screening before retrying.',
     );
+  });
+
+  it('marks rows as already created after reloading a lost create response', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const createdOnServer = makeSchedule({
+      ...draft,
+      id: '33333333-3333-4333-8333-333333333333',
+    });
+    const reload = vi.fn(async () => [createdOnServer]);
+    renderReview({ action: 'create', rows: [draft], reload });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm create drafts' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Result unknown. Reload the schedule before trying again.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload schedule' }));
+    expect(await screen.findByText(/Already created/i)).toBeInTheDocument();
+    expect(screen.queryByText(/occupies this room/i)).not.toBeInTheDocument();
   });
 });

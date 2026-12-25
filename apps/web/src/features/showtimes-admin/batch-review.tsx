@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
+import { getErrorMessage } from '@/api/errors';
 import {
   getListShowtimesQueryKey,
   getGetShowtimeQueryKey,
@@ -112,6 +113,19 @@ export function BatchReview({
   const [reloaded, setReloaded] = useState<Show[] | null>(null);
   const issues = validateBatch(action, rows, reloaded ?? saved);
   if (incomplete && rows.length) issues.set(rows[0].id, 'Waiting for a complete schedule.');
+  if (reloaded && action === 'create') {
+    for (const row of rows) {
+      const startMs = Date.parse(row.startAt);
+      const exists = reloaded.some(
+        (s) =>
+          s.status !== 'cancelled' &&
+          s.roomId === row.roomId &&
+          s.movieVersionId === row.movieVersionId &&
+          Date.parse(s.startAt) === startMs,
+      );
+      if (exists) issues.set(row.id, 'Already created. Remove it from this batch.');
+    }
+  }
   if (reloaded && action !== 'create') {
     for (const row of rows) {
       const latest = reloaded.find((s) => s.id === row.id);
@@ -159,7 +173,8 @@ export function BatchReview({
     } catch (e) {
       if (e instanceof ApiError && [400, 404, 409, 422].includes(e.status)) {
         setErrors(rowErrors(e.errors, submitted));
-        setMessage(`No screenings changed. ${e.message}`);
+        const detail = getErrorMessage(e);
+        setMessage(/no screenings/i.test(detail) ? detail : `No screenings changed. ${detail}`);
       } else if (e instanceof TypeError || e instanceof ApiError || uncertain) {
         setUncertain(true);
         setMessage('Result unknown. Reload the schedule before trying again.');

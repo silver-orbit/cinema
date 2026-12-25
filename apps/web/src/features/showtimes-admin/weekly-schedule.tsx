@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { listMovies } from '@/api/generated/endpoints/movies/movies';
 import { listMovieVersions } from '@/api/generated/endpoints/movie-versions/movie-versions';
@@ -49,25 +49,29 @@ export function WeeklySchedule({
   const [versionId, setVersion] = useState('');
   const [preroll, setPreroll] = useState('10');
   const [sales, setSales] = useState('');
+  const savedDefaults = useRef<{ preroll: string; sales: string } | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [editing, setEditing] = useState('');
   const [roomId, setRoom] = useState('');
   const [date, setDate] = useState(() => businessToday());
   const [time, setTime] = useState('10:00');
+  const week = monday(anchor);
+  const weekDays = dayTabs(week, 7);
   const span = mode === 'day' ? 1 : mode === '3days' ? 3 : 7;
-  const days = dayTabs(anchor, span);
+  const threeDayStart = anchor <= shift(week, 4) ? anchor : shift(week, 4);
+  const days = mode === 'week' ? weekDays : mode === '3days' ? dayTabs(threeDayStart, 3) : [anchor];
   const rangeStart = days[0];
   const rangeEnd = days[days.length - 1];
   const cinemaId = cinema.id;
   const schedule = useQuery({
-    queryKey: [...getListShowtimesQueryKey(), 'weekly-schedule', cinemaId, rangeStart, rangeEnd],
+    queryKey: [...getListShowtimesQueryKey(), 'weekly-schedule', cinemaId, week],
     queryFn: async ({ signal }) => {
       // Include adjacent business days for cleanup and screenings spanning 05:00.
       const [rooms, rows] = await Promise.all([
         allPages((page) => listRooms(cinemaId, { limit: 100, page }, { signal })),
         allPages((page) =>
           listShowtimes(
-            { cinemaId, from: shift(rangeStart, -1), to: shift(rangeEnd, 1), page, limit: 100 },
+            { cinemaId, from: shift(week, -1), to: shift(week, 7), page, limit: 100 },
             { signal },
           ),
         ),
@@ -96,37 +100,40 @@ export function WeeklySchedule({
   const version = versions.data?.find((v) => v.id === versionId);
   const rooms = schedule.data?.rooms ?? [];
   const rows = (schedule.data?.rows ?? []).filter(
-    (s) =>
-      s.cinemaId === cinemaId &&
-      s.showDate >= shift(rangeStart, -1) &&
-      s.showDate <= shift(rangeEnd, 1),
+    (s) => s.cinemaId === cinemaId && s.showDate >= shift(week, -1) && s.showDate <= shift(week, 7),
   );
   const weekly = rows.filter((s) => days.includes(s.showDate) && s.status !== 'cancelled');
   const options = new Map([...weekly, ...pending].map((s) => [s.movieId, s.movie.title]));
   const ready = schedule.isSuccess && !schedule.isFetching;
   const original = pending.find((s) => s.id === editing);
   const canPlace = !!(original || (movie?.durationMinutes && version));
+  const prevTarget = mode === 'week' ? shift(week, -7) : shift(anchor, -span);
+  const nextTarget = mode === 'week' ? shift(week, 7) : shift(anchor, span);
+  const prevBlocked = !!pending.length && monday(prevTarget) !== week;
+  const nextBlocked = !!pending.length && monday(nextTarget) !== week;
   function move(next: string) {
+    if (pending.length && monday(next) !== week) return;
     setAnchor(next);
     setDate(next);
-    setFilter('');
-    clear();
+    if (monday(next) !== week) {
+      setFilter('');
+      clear();
+    }
   }
   function switchMode(next: TimelineMode) {
-    if (pending.length) return;
-    const today = businessToday();
-    const nextAnchor = next === 'week' ? monday(today) : today;
     setMode(next);
-    setAnchor(nextAnchor);
-    setDate(nextAnchor);
-    setFilter('');
-    clear();
+  }
+  function restoreDefaults() {
+    if (!savedDefaults.current) return;
+    setPreroll(savedDefaults.current.preroll);
+    setSales(savedDefaults.current.sales);
+    savedDefaults.current = null;
   }
   function add(room: Room, startAt: string) {
     if (!ready || !manage || !adding) return;
     if (!original && pending.length >= LIMIT)
       return toast.error('Review up to 100 screenings at once.');
-    if (!startAt || !days.includes(businessToday(new Date(startAt))))
+    if (!startAt || !weekDays.includes(businessToday(new Date(startAt))))
       return toast.error('Choose a time within the business week.');
     if (!preroll || !Number.isInteger(+preroll) || +preroll < 0 || +preroll > 30)
       return toast.error('Preroll must be 0 to 30 whole minutes.');
@@ -168,9 +175,13 @@ export function WeeklySchedule({
     setRoom(room.id);
     setTime(toVnTime(startAt));
     setDate(toVnDate(startAt));
-    setEditing('');
+    if (original) {
+      setEditing('');
+      restoreDefaults();
+    }
   }
   function edit(s: Show) {
+    if (!editing) savedDefaults.current = { preroll, sales };
     setAdding(true);
     setEditing(s.id);
     setRoom(s.roomId);
@@ -180,7 +191,10 @@ export function WeeklySchedule({
     setSales(s.salesOpenAt ? `${toVnDate(s.salesOpenAt)}T${toVnTime(s.salesOpenAt)}` : '');
   }
   function remove(s: Show) {
-    if (editing === s.id) setEditing('');
+    if (editing === s.id) {
+      setEditing('');
+      restoreDefaults();
+    }
     setPending(pending.filter((r) => r.id !== s.id));
   }
   const room = rooms.find((r) => r.id === roomId);
@@ -200,8 +214,8 @@ export function WeeklySchedule({
                   ? 'Previous 3 days'
                   : 'Previous week'
             }
-            disabled={!!pending.length}
-            onClick={() => move(shift(anchor, -span))}
+            disabled={prevBlocked}
+            onClick={() => move(prevTarget)}
           >
             <ChevronLeft className="size-4" />
           </Button>
@@ -217,8 +231,8 @@ export function WeeklySchedule({
             aria-label={
               mode === 'day' ? 'Next day' : mode === '3days' ? 'Next 3 days' : 'Next week'
             }
-            disabled={!!pending.length}
-            onClick={() => move(shift(anchor, span))}
+            disabled={nextBlocked}
+            onClick={() => move(nextTarget)}
           >
             <ChevronRight className="size-4" />
           </Button>
@@ -279,7 +293,7 @@ export function WeeklySchedule({
                 <label className={label}>
                   Movie
                   <select
-                    className={selectStyle}
+                    className={`${selectStyle} w-full min-w-0`}
                     disabled={!!original}
                     value={original?.movieId ?? movieId}
                     onChange={(e) => {
@@ -298,7 +312,7 @@ export function WeeklySchedule({
                 <label className={label}>
                   Version
                   <select
-                    className={selectStyle}
+                    className={`${selectStyle} w-full min-w-0`}
                     disabled={!movieId || !!original}
                     value={original?.movieVersionId ?? versionId}
                     onChange={(e) => setVersion(e.target.value)}
@@ -345,7 +359,7 @@ export function WeeklySchedule({
                 <label className={label}>
                   Room
                   <select
-                    className={selectStyle}
+                    className={`${selectStyle} w-full min-w-0`}
                     value={roomId}
                     onChange={(e) => setRoom(e.target.value)}
                   >
@@ -368,8 +382,8 @@ export function WeeklySchedule({
                   Start date
                   <Input
                     type="date"
-                    min={rangeStart}
-                    max={shift(rangeEnd, 1)}
+                    min={week}
+                    max={shift(week, 7)}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                   />
@@ -390,7 +404,13 @@ export function WeeklySchedule({
                   {original ? 'Apply change' : 'Add at time'}
                 </Button>
                 {original && (
-                  <Button variant="ghost" onClick={() => setEditing('')}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setEditing('');
+                      restoreDefaults();
+                    }}
+                  >
                     Stop editing
                   </Button>
                 )}
@@ -405,12 +425,9 @@ export function WeeklySchedule({
             mode={mode}
             setMode={switchMode}
             onSelectDay={(selectedDate) => {
-              if (pending.length) return;
               setMode('day');
               setAnchor(selectedDate);
               setDate(selectedDate);
-              setFilter('');
-              clear();
             }}
             filter={filter}
             selected={selected}
