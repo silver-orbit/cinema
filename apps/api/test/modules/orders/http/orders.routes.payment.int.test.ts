@@ -36,8 +36,7 @@ let recordedCalls: RecordedPaymentCall[] = [];
 let recordedCancels: string[] = [];
 let nextPaymentError: { status: number; code?: string; hangMs?: number } | undefined;
 let cancelHandler:
-  | ((orderId: string) => Promise<{ status?: number; outcome?: PaymentCancelOutcome }>)
-  | undefined;
+  ((orderId: string) => Promise<{ status?: number; outcome?: PaymentCancelOutcome }>) | undefined;
 const issuedLinks = new Map<string, { paymentId: string; checkoutUrl: string }>();
 
 beforeAll(async () => {
@@ -46,7 +45,9 @@ beforeAll(async () => {
   mockPayment.post('/api/v1/internal/payments/cancel', async (req, res) => {
     const { orderId } = req.body as { orderId: string };
     recordedCancels.push(orderId);
-    const decision = cancelHandler ? await cancelHandler(orderId) : { outcome: 'cancelled' as const };
+    const decision = cancelHandler
+      ? await cancelHandler(orderId)
+      : { outcome: 'cancelled' as const };
     if (decision.status && decision.status !== 200) {
       res.status(decision.status).json({
         success: false,
@@ -652,7 +653,10 @@ describe('DELETE /api/v1/orders/:id during pending_payment', () => {
       .set('x-api-key', callbackKey)
       .set('x-event-id', event.eventId)
       .set('x-timestamp', timestamp)
-      .set('x-signature', signPaymentEvent(callbackSecret, timestamp, event.eventId, Buffer.from(raw)))
+      .set(
+        'x-signature',
+        signPaymentEvent(callbackSecret, timestamp, event.eventId, Buffer.from(raw)),
+      )
       .send(raw);
   }
 
@@ -666,7 +670,9 @@ describe('DELETE /api/v1/orders/:id during pending_payment', () => {
       status: 'cancelled',
       version: 3,
     });
-    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(0);
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      0,
+    );
     expect(await db('order_seats').where({ order_id: id })).toHaveLength(1);
 
     // Repeating cancellation returns 204 without contacting Payment again.
@@ -686,17 +692,23 @@ describe('DELETE /api/v1/orders/:id during pending_payment', () => {
       status: 'pending_payment',
       version: 2,
     });
-    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(1);
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
 
     cancelHandler = async () => ({ status: 503 });
     const upstreamFailure = await cancelAsGuest(id, 2).expect(503);
     expect(upstreamFailure.body.code).toBe('ORDER.CANCEL_UNCONFIRMED');
-    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(1);
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
 
     cancelHandler = async () => ({ outcome: 'paid' });
     const paid = await cancelAsGuest(id, 2).expect(409);
     expect(paid.body.code).toBe('ORDER.ALREADY_PAID');
-    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(1);
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
   });
 
   it('settles as paid without losing tickets or seats when money arrives while Payment cancel is in flight', async () => {
@@ -721,7 +733,9 @@ describe('DELETE /api/v1/orders/:id during pending_payment', () => {
     const res = await cancelAsGuest(id, 2).expect(409);
     expect(res.body.code).toBe('ORDER.ALREADY_PAID');
     expect(await db('orders').where({ id }).first()).toMatchObject({ status: 'paid' });
-    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(1);
+    expect(await db('order_seats').where({ order_id: id }).whereNull('released_at')).toHaveLength(
+      1,
+    );
     expect(await db('tickets').where({ order_id: id })).toHaveLength(1);
   });
 

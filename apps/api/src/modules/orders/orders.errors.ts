@@ -34,11 +34,9 @@ export class OrderException extends AppException {
     readonly code: OrderErrorCode,
     message: string,
     details?: ErrorDetail[] | string,
-    options?: { retryAfterSeconds?: number },
   ) {
     super(message, {
       details: typeof details === 'string' ? [{ field: details, code, message }] : details,
-      retryAfterSeconds: options?.retryAfterSeconds,
     });
   }
 }
@@ -47,5 +45,13 @@ export class OrderException extends AppException {
 export class OrderNotFoundException extends OrderException {
   constructor() {
     super('ORDER.NOT_FOUND', 'Order not found');
+  }
+}
+
+export class OrderCancelUnconfirmedException extends AppException {
+  readonly code = 'ORDER.CANCEL_UNCONFIRMED' as const;
+
+  constructor(retryAfterSeconds: number) {
+    super('Payment gateway did not confirm cancellation', { retryAfterSeconds });
   }
 }

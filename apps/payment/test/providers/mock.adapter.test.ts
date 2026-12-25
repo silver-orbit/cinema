@@ -33,7 +33,8 @@ describe('MockAdapter', () => {
         provider: 'mock',
         providerOrderCode: 'mock-pending',
         providerRef: '0195f1b2-0000-7000-8000-000000000011',
-        checkoutUrl: 'http://localhost:3001/api/v1/mock/payments/0195f1b2-0000-7000-8000-000000000011',
+        checkoutUrl:
+          'http://localhost:3001/api/v1/mock/payments/0195f1b2-0000-7000-8000-000000000011',
         qr: null,
         status: 'pending',
         expiresAt,
@@ -48,7 +49,8 @@ describe('MockAdapter', () => {
         provider: 'mock',
         providerOrderCode: 'mock-paid',
         providerRef: '0195f1b2-0000-7000-8000-000000000012',
-        checkoutUrl: 'http://localhost:3001/api/v1/mock/payments/0195f1b2-0000-7000-8000-000000000012',
+        checkoutUrl:
+          'http://localhost:3001/api/v1/mock/payments/0195f1b2-0000-7000-8000-000000000012',
         qr: null,
         status: 'succeeded',
         expiresAt,

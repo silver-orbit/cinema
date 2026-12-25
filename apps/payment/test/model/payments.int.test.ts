@@ -1107,10 +1107,12 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
       }),
     );
     const handled = await eventsService.handleVerifiedWebhook(lateWebhook);
-    expect(handled.kind).toBe('processed');
-    expect(handled.event).toMatchObject({
-      reconciliationStatus: 'needs_reconciliation',
-      reconciliationReason: 'late_payment_after_terminal',
+    expect(handled).toMatchObject({
+      kind: 'processed',
+      event: {
+        reconciliationStatus: 'needs_reconciliation',
+        reconciliationReason: 'late_payment_after_terminal',
+      },
     });
     expect((await paymentsRepo.findById(created.paymentId))?.status).toBe('expired');
   });

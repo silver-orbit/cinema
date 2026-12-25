@@ -2,7 +2,11 @@ import type { Db } from '@repo/backend/database';
 import type { EditOrder } from '@repo/contracts';
 import type { OrderOwner } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
-import { OrderException, OrderNotFoundException } from '../orders.errors';
+import {
+  OrderCancelUnconfirmedException,
+  OrderException,
+  OrderNotFoundException,
+} from '../orders.errors';
 import { billChanged, priceBill } from './bill.policy';
 import {
   lockOrderScreening,
@@ -106,12 +110,7 @@ export class EditOrderService {
       throw new OrderException('ORDER.ALREADY_PAID', 'Order has already been paid');
     }
     if (outcome !== 'cancelled') {
-      throw new OrderException(
-        'ORDER.CANCEL_UNCONFIRMED',
-        'Payment gateway did not confirm cancellation',
-        undefined,
-        { retryAfterSeconds: CANCEL_RETRY_AFTER_SECONDS },
-      );
+      throw new OrderCancelUnconfirmedException(CANCEL_RETRY_AFTER_SECONDS);
     }
 
     await this.db.transaction(async (trx) => {

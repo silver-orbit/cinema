@@ -39,7 +39,7 @@ function makeOrderDetail(
     idempotencyKey: randomUUID(),
     requestHash: 'hash-1',
     expiresAt: minutesFromNow(6),
-    timingPolicy: 'reconciled',
+    timingPolicy: 'legacy',
     confirmedAt: minutesFromNow(-1),
     paymentExpiresAt: minutesFromNow(5),
     paidAt: null,
@@ -69,7 +69,7 @@ function createCancelHarness(options?: {
   initialOrder?: OrderDetail;
   onPaymentCancel?: (state: {
     inTransaction: boolean;
-    mutateOrder: (patch: Partial<OrderDetail>) => void;
+    mutateOrder: (patch: Pick<Partial<OrderDetail>, 'status' | 'version'>) => void;
   }) => Promise<PaymentCancelOutcome>;
 }) {
   const trx = {} as Knex.Transaction;

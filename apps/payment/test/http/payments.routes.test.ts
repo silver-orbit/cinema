@@ -272,7 +272,11 @@ describe('POST /api/v1/internal/payments/cancel', () => {
     await request(app)
       .post('/api/v1/internal/payments')
       .set('authorization', `Bearer ${createToken}`)
-      .send({ orderId, amount: 150_000, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() })
+      .send({
+        orderId,
+        amount: 150_000,
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      })
       .expect(200);
 
     const unknownRes = await request(app)
