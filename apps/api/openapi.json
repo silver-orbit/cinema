@@ -202,6 +202,7 @@
           "TICKET.OUTSIDE_CHECK_IN_WINDOW",
           "REFUND.NOT_FOUND",
           "REFUND.INVALID_STATUS",
+          "REFUND.ACCOUNT_CHANGED",
           "REFUND.TRANSFER_NOTE_MISMATCH",
           "RECONCILIATION.NOT_FOUND",
           "RECONCILIATION.ALREADY_CLOSED",
@@ -6843,6 +6844,25 @@
       "CompleteRefundRequest": {
         "type": "object",
         "properties": {
+          "sentTo": {
+            "type": "object",
+            "properties": {
+              "bankBin": {
+                "type": "string",
+                "pattern": "^\\d{6}$"
+              },
+              "accountNumberLast4": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{4}$"
+              }
+            },
+            "required": [
+              "bankBin",
+              "accountNumberLast4"
+            ],
+            "additionalProperties": false,
+            "description": "The account the money went to, as shown when staff opened the refund."
+          },
           "transactionRef": {
             "type": "string",
             "minLength": 1,
@@ -6857,6 +6877,7 @@
           }
         },
         "required": [
+          "sentTo",
           "transactionRef"
         ],
         "additionalProperties": false
@@ -19871,7 +19892,7 @@
       "post": {
         "operationId": "completeRefund",
         "summary": "Record that the money was sent",
-        "description": "An unknown refund and a refund of another cinema return the same 404 REFUND.NOT_FOUND. Call after the bank transfer. The amount always comes from the refund. When two staff members send it together, one gets 200 and the other 409 REFUND.INVALID_STATUS. Queues the refund-completed mail.",
+        "description": "An unknown refund and a refund of another cinema return the same 404 REFUND.NOT_FOUND. Call after the bank transfer. The amount always comes from the refund. When two staff members send it together, one gets 200 and the other 409 REFUND.INVALID_STATUS. When the customer entered another account in the meantime, 409 REFUND.ACCOUNT_CHANGED records nothing: read the refund again. Queues the refund-completed mail.",
         "tags": [
           "Refunds"
         ],

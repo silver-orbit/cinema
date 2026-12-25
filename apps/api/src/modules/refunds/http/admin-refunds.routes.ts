@@ -64,7 +64,8 @@ export function adminRefundsRoutes(controller: AdminRefundsController, store?: R
       summary: 'Record that the money was sent',
       description:
         HIDDEN +
-        'Call after the bank transfer. The amount always comes from the refund. When two staff members send it together, one gets 200 and the other 409 REFUND.INVALID_STATUS. Queues the refund-completed mail.',
+        'Call after the bank transfer. The amount always comes from the refund. When two staff members send it together, one gets 200 and the other 409 REFUND.INVALID_STATUS. ' +
+        'When the customer entered another account in the meantime, 409 REFUND.ACCOUNT_CHANGED records nothing: read the refund again. Queues the refund-completed mail.',
       status: 200,
       request: { params: lowercaseIdParamsSchema, body: completeRefundBodySchema },
       errors: [404, 409],

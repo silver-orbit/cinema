@@ -29,7 +29,9 @@ export type StaffRefundRow = { refund: Refund; order: RefundedOrder };
 export type StaffRefund = StaffRefundRow & { processedBy: string | null };
 export type StaffRefundQuery = PageQuery &
   Omit<RefundListFilter, 'orderId'> & { bookingCode?: string };
-export type CompleteRefund = { transactionRef: string; note: string | null };
+/** The account the staff member sent the money to, as their page showed it. */
+export type SentTo = { bankBin: string; accountNumberLast4: string };
+export type CompleteRefund = { sentTo: SentTo; transactionRef: string; note: string | null };
 
 /** Cinema staff send the money themselves and record the result here. */
 export class StaffRefundsService {
@@ -72,14 +74,26 @@ export class StaffRefundsService {
     );
   }
 
-  /** The row lock lets only one of two staff members record the transfer. */
-  complete(id: string, input: CompleteRefund, operator: Operator): Promise<StaffRefund> {
-    return this.change(id, 'requested', 'refund.complete', operator, async (trx) => {
+  /**
+   * The row lock lets only one of two staff members record the transfer. The account may have
+   * changed since the page was opened, so it is compared under the same lock.
+   */
+  complete(
+    id: string,
+    { sentTo, transactionRef, note }: CompleteRefund,
+    operator: Operator,
+  ): Promise<StaffRefund> {
+    return this.change(id, 'requested', 'refund.complete', operator, async (trx, { account }) => {
+      if (!account || !isSentTo(account, sentTo))
+        throw new RefundException(
+          'REFUND.ACCOUNT_CHANGED',
+          'The customer entered another account after this page was opened',
+        );
       const refund = await this.refunds.complete(trx, id, {
-        ...input,
+        transactionRef,
+        note,
         processedBy: operator.actor.actorId,
       });
-      const { transactionRef } = input;
       await this.mail.enqueueRefund(
         trx,
         refundMail(refund, 'refund-completed', { transactionRef }),
@@ -92,9 +106,7 @@ export class StaffRefundsService {
   reportWrongAccount(id: string, reason: string, operator: Operator): Promise<StaffRefund> {
     return this.change(id, 'requested', 'refund.fail', operator, async (trx, { account }) => {
       // The reason goes to the audit log and the mail, which never hold the full number.
-      const safe = account
-        ? reason.replaceAll(account.accountNumber, maskAccountNumber(account.accountNumber))
-        : reason;
+      const safe = account ? hideAccountNumber(reason, account.accountNumber) : reason;
       const refund = await this.refunds.reportWrongAccount(trx, id, safe);
       await this.mail.enqueueRefund(trx, refundMail(refund, 'refund-account-needed'));
       return refund;
@@ -181,6 +193,16 @@ function auditFacts({ status, account, transactionRef }: Refund) {
     accountNumberMasked: account && maskAccountNumber(account.accountNumber),
     transactionRef,
   };
+}
+
+function isSentTo({ bankBin, accountNumber }: BankAccount, sentTo: SentTo) {
+  return bankBin === sentTo.bankBin && accountNumber.slice(-4) === sentTo.accountNumberLast4;
+}
+
+/** Finds the number in any letter case, and with spaces, dots or dashes between its digits. */
+function hideAccountNumber(text: string, accountNumber: string) {
+  const typed = new RegExp([...accountNumber].join('[^\\p{L}\\p{N}]*'), 'giu');
+  return text.replace(typed, maskAccountNumber(accountNumber));
 }
 
 function requireStatus(refund: Refund, status: RefundStatus) {

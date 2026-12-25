@@ -59,8 +59,17 @@ const call = (
   const req = request(app)[method](`${BASE}${path}`).set('authorization', auth);
   return body ? req.send(body) : req;
 };
-const complete = (id: string, auth?: string) =>
-  call('post', `/${id}/complete`, { transactionRef: 'FT26358123456', note: 'Bank app' }, auth);
+const sentTo = ({ bankBin, accountNumber } = account) => ({
+  bankBin,
+  accountNumberLast4: accountNumber.slice(-4),
+});
+const complete = (id: string, auth?: string, to = account) =>
+  call(
+    'post',
+    `/${id}/complete`,
+    { transactionRef: 'FT26358123456', note: 'Bank app', sentTo: sentTo(to) },
+    auth,
+  );
 const fail = (id: string, reason = 'Account not found', auth?: string) =>
   call('post', `/${id}/fail`, { reason }, auth);
 const enterAccount = (id: string, body: object = {}, auth?: string) =>
@@ -137,7 +146,7 @@ it('runs from a cancelled booking, through a wrong account, to a completed refun
   await complete(refundId).expect(409);
 
   await asGuest('put', `/${refundId}/account`, other).expect(200);
-  const done = await complete(refundId).expect(200);
+  const done = await complete(refundId, undefined, other).expect(200);
   expect(done.body.data).toMatchObject({
     status: 'succeeded',
     amount: 168_000,
@@ -289,17 +298,38 @@ describe('POST /admin/refunds/:id/complete', () => {
     expect(await audits()).toHaveLength(1);
   });
 
-  it('rejects an amount, and an empty or too long reference', async () => {
+  it.each([
+    ['another number at the same bank', { ...account, accountNumber: other.accountNumber }],
+    ['the same number at another bank', { ...account, bankBin: other.bankBin }],
+  ])('refuses a transfer to the old account after the customer entered %s', async (_, next) => {
     const id = await requested();
-    for (const body of [
-      { transactionRef: 'FT1', amount: 1 },
+    await fail(id).expect(200);
+    await enterAccount(id, next).expect(200);
+    const before = { mails: await mails(), audits: await audits() };
+
+    const late = await complete(id).expect(409);
+    expect(late.body.code).toBe('REFUND.ACCOUNT_CHANGED');
+    expect(late.text).not.toContain(next.accountNumber);
+    expect(await saved(id)).toMatchObject({ status: 'requested', transaction_ref: null });
+    expect({ mails: await mails(), audits: await audits() }).toEqual(before);
+
+    await complete(id, undefined, next).expect(200);
+  });
+
+  it('rejects an amount, a bad reference and a missing or full account number', async () => {
+    const id = await requested();
+    const valid = { transactionRef: 'x'.repeat(100), sentTo: sentTo() };
+    for (const change of [
+      { amount: 1 },
       { transactionRef: '   ' },
       { transactionRef: 'x'.repeat(101) },
-      { note: 'No reference' },
+      { transactionRef: undefined },
+      { sentTo: undefined },
+      { sentTo: { ...sentTo(), accountNumberLast4: NUMBER } },
     ])
-      await call('post', `/${id}/complete`, body).expect(400);
+      await call('post', `/${id}/complete`, { ...valid, ...change }).expect(400);
     expect(await saved(id)).toMatchObject({ status: 'requested' });
-    await call('post', `/${id}/complete`, { transactionRef: 'x'.repeat(100) }).expect(200);
+    await call('post', `/${id}/complete`, valid).expect(200);
   });
 
   it('changes nothing when the audit log cannot be written', async () => {
@@ -329,6 +359,15 @@ describe('POST /admin/refunds/:id/fail', () => {
     expect(JSON.stringify([queued, logs])).not.toContain(NUMBER);
     expect((await fail(id).expect(409)).body.code).toBe('REFUND.INVALID_STATUS');
   });
+
+  it.each(['0123 456 789', '0123-456-789', '01 23.45 67\u00a089'])(
+    'hides the account number typed as %s',
+    async (typed) => {
+      const id = await requested();
+      const res = await fail(id, `Account ${typed} is closed since 2025`).expect(200);
+      expect(res.body.data.accountIssue).toBe('Account ******6789 is closed since 2025');
+    },
+  );
 
   it('rejects an empty or too long reason', async () => {
     const id = await requested();
@@ -447,7 +486,7 @@ it('never logs an account number or a transfer note', async () => {
   await enterAccount(id, { transferNote: 'DH0000000' }).expect(422);
   await enterAccount(id).expect(200);
   await call('get', `/${id}`).expect(200);
-  await complete(id).expect(200);
+  await complete(id, undefined, other).expect(200);
   await vi.waitFor(() => expect(lines.length).toBeGreaterThanOrEqual(4));
   expect(lines.join('')).not.toMatch(/9988776655|DH\d{7}/);
 });

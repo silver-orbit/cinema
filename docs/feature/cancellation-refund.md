@@ -254,10 +254,16 @@ Trong API của staff, chỉ chi tiết và ba thao tác bên dưới trả số
 #### `POST /admin/refunds/{id}/complete`
 
 ```json
-{ "transactionRef": "FT26358123456", "note": "Vietcombank app" }
+{
+  "sentTo": { "bankBin": "970436", "accountNumberLast4": "6789" },
+  "transactionRef": "FT26358123456",
+  "note": "Vietcombank app"
+}
 ```
 
-`transactionRef` 1 đến 100 ký tự, bắt buộc. `note` tùy chọn, tối đa 500. **200** trả như `GET /admin/refunds/{id}` với `status: "succeeded"`. Ghi người, giờ, audit và xếp email `refund-completed`.
+`sentTo` là tài khoản staff vừa chuyển tiền tới, lấy từ `account` đang hiện trên trang, bắt buộc. `transactionRef` 1 đến 100 ký tự, bắt buộc. `note` tùy chọn, tối đa 500. **200** trả như `GET /admin/refunds/{id}` với `status: "succeeded"`. Ghi người, giờ, audit và xếp email `refund-completed`.
+
+Core so `sentTo` với tài khoản đang lưu dưới khóa. Ví dụ staff A mở yêu cầu và chuyển tiền vào `0123456789`. Trong lúc đó staff B báo sai tài khoản và khách nhập `9988776655`. Khi A bấm đã chuyển thì nhận 409 `REFUND.ACCOUNT_CHANGED` và không có gì được ghi. Màn hình cần tải lại yêu cầu và báo tài khoản đã đổi, để A kiểm tra khoản vừa chuyển trước khi chuyển lại.
 
 #### `POST /admin/refunds/{id}/fail`
 
@@ -265,7 +271,7 @@ Trong API của staff, chỉ chi tiết và ba thao tác bên dưới trả số
 { "reason": "Account number does not exist" }
 ```
 
-`reason` 1 đến 300 ký tự, khách sẽ đọc được. **200** trả như `GET /admin/refunds/{id}` với `status: "awaiting_account"`, `accountIssue` là lý do. Ghi audit, xếp email `refund-account-needed`. Nếu lý do có số tài khoản của yêu cầu thì hệ thống tự che trước khi lưu.
+`reason` 1 đến 300 ký tự, khách sẽ đọc được. **200** trả như `GET /admin/refunds/{id}` với `status: "awaiting_account"`, `accountIssue` là lý do. Ghi audit, xếp email `refund-account-needed`. Nếu lý do có số tài khoản của yêu cầu, kể cả viết cách quãng như `0123 456 789`, thì hệ thống tự che trước khi lưu.
 
 Lỗi chung của `complete` và `fail`: 404 `REFUND.NOT_FOUND`, 409 `REFUND.INVALID_STATUS` khi không ở `requested`.
 

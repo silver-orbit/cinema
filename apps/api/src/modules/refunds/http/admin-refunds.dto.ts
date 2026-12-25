@@ -41,6 +41,15 @@ export type ListAdminRefundsQuery = z.infer<typeof listAdminRefundsQuerySchema>;
 
 export const completeRefundBodySchema = z
   .strictObject({
+    sentTo: z
+      .strictObject({
+        bankBin: bankAccountSchema.shape.bankBin,
+        accountNumberLast4: z
+          .string()
+          .regex(/^[A-Za-z0-9]{4}$/)
+          .toUpperCase(),
+      })
+      .describe('The account the money went to, as shown when staff opened the refund.'),
     transactionRef: line(100).describe('Reference the bank app shows after the transfer.'),
     note: z
       .string()

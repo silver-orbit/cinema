@@ -25,10 +25,8 @@ export class AdminRefundsController {
     return respond(await this.refunds.get(id, auth));
   }
 
-  async complete(id: string, { transactionRef, note }: CompleteRefundBody, operator: Operator) {
-    return respond(
-      await this.refunds.complete(id, { transactionRef, note: note || null }, operator),
-    );
+  async complete(id: string, { note, ...body }: CompleteRefundBody, operator: Operator) {
+    return respond(await this.refunds.complete(id, { ...body, note: note || null }, operator));
   }
 
   async fail(id: string, { reason }: FailRefundBody, operator: Operator) {
