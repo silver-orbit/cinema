@@ -79,15 +79,19 @@ export class ProviderEventsService {
     );
   }
 
-  async settleMock(id: string, status: 'succeeded' | 'failed') {
+  async settleMock(id: string, status: 'succeeded' | 'failed', occurredAt?: Date) {
     return this.eventsRepository.transaction(this.paymentsRepository, async (ctx) => {
       const payment = await ctx.payments.mockForUpdate(id);
       if (!payment) throw new ResourceNotFoundException();
-      if (payment.status === status) return payment;
       const now = await ctx.payments.now();
-      if (payment.status !== 'pending' || now >= payment.providerExpiresAt)
-        throw new ConflictException({ message: 'Mock payment has expired or already settled' });
+      // An explicit time simulates a transfer that can land after the attempt has closed.
+      if (!occurredAt) {
+        if (payment.status === status) return payment;
+        if (payment.status !== 'pending' || now >= payment.providerExpiresAt)
+          throw new ConflictException({ message: 'Mock payment has expired or already settled' });
+      }
       const amount = status === 'succeeded' ? payment.amount : 0;
+      const paidAt = occurredAt ?? now;
       const event = normalizeProviderEventInput({
         provider: 'mock',
         providerEventId: 'mock:' + id,
@@ -97,19 +101,19 @@ export class ProviderEventsService {
         amount,
         currency: 'VND',
         state: status === 'succeeded' ? 'paid' : 'failed',
-        occurredAt: now,
+        occurredAt: paidAt,
         payload: {
           source: 'mock',
           paymentId: id,
           status,
           amount,
-          occurredAt: now.toISOString(),
+          occurredAt: paidAt.toISOString(),
         },
       });
       const result = await this.persist(ctx, event, now);
-      if (result.payment?.status !== status)
+      if (result.kind === 'conflict' || result.event.reconciliationStatus !== 'verified')
         throw new ConflictException({ message: 'Mock payment could not be settled' });
-      return result.payment;
+      return result.payment ?? payment;
     });
   }
 

@@ -210,6 +210,31 @@ export class OrdersRepository<T extends Db = Db> {
     return query.orderBy('seat_id').pluck<string[]>('seat_id');
   }
 
+  /** Seats sold or still on hold at `now`, even when the cleanup job is late. */
+  activeOccupiedSeats(
+    this: OrdersRepository<Knex.Transaction>,
+    showtimeId: string,
+    now: Date,
+    excludeOrderId?: string,
+  ) {
+    const query = this.db('order_seats as os')
+      .join('orders as o', 'o.id', 'os.order_id')
+      .where('os.showtime_id', showtimeId)
+      .where('o.showtime_id', showtimeId)
+      .whereNull('os.released_at')
+      .where((claim) =>
+        claim
+          .where('o.status', 'paid')
+          .orWhere((open) =>
+            open
+              .whereIn('o.status', ['pending', 'pending_payment'])
+              .where('o.expires_at', '>', now),
+          ),
+      );
+    if (excludeOrderId) query.whereNot('os.order_id', excludeOrderId);
+    return query.orderBy('os.seat_id').pluck<string[]>('os.seat_id');
+  }
+
   findRetry(this: OrdersRepository<Knex.Transaction>, owner: OrderOwner, key: string) {
     return owned(this.db, owner).where({ idempotency_key: key }).first<Order | undefined>(columns);
   }
@@ -455,12 +480,13 @@ export class OrdersRepository<T extends Db = Db> {
   private pendingWrite(
     this: OrdersRepository<Knex.Transaction>,
     order: OrderOwner & Pick<Order, 'id' | 'version'>,
+    status: OrderStatus = 'pending',
   ) {
     const { query, now } = timedWrite(this.db, 'orders');
     query
       .where({
         id: order.id,
-        status: 'pending',
+        status,
         version: order.version,
         user_id: order.userId,
         guest_session_hash: order.guestSessionHash,
@@ -469,8 +495,9 @@ export class OrdersRepository<T extends Db = Db> {
     return { query, now };
   }
 
-  async cancelPending(this: OrdersRepository<Knex.Transaction>, order: Order) {
-    const { query, now } = this.pendingWrite(order);
+  /** The caller has checked under lock that the order is still unpaid. */
+  async cancelUnpaid(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const { query, now } = this.pendingWrite(order, order.status);
     const changed = await query.update({
       status: 'cancelled',
       cancelled_at: now,

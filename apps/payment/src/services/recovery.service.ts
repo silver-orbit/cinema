@@ -36,11 +36,20 @@ export class RecoveryService implements PaymentGateway {
   async findLink(reference: string) {
     const payment = await this.payments.findByReference(this.provider, reference);
     if (!payment) throw new GatewayError('unavailable', 'Unmatched payment');
-    return this.lookup(payment, reference);
+    return (await this.verify(payment, reference, await this.gateway.findLink(reference))).link;
   }
-  private async lookup(payment: Payment, reference: string) {
-    const link = await this.gateway.findLink(reference);
-    if (!link) return null;
+  async cancelLink(reference: string, reason?: string) {
+    const payment = await this.payments.findByReference(this.provider, reference);
+    if (!payment) throw new GatewayError('unavailable', 'Unmatched payment');
+    const link = await this.gateway.cancelLink(reference, reason);
+    return (await this.verify(payment, reference, link)).link;
+  }
+  private async verify(
+    payment: Payment,
+    reference: string,
+    link: GatewayLink | null,
+  ): Promise<{ link: GatewayLink | null; verifiedReceipt: boolean }> {
+    if (!link) return { link: null, verifiedReceipt: false };
     if (
       link.reference !== reference ||
       link.amount !== payment.amount ||
@@ -54,21 +63,20 @@ export class RecoveryService implements PaymentGateway {
     if (!receipt) {
       if (link.state === 'paid' || (link.amountPaid ?? 0) > 0) {
         await this.review(payment, link, 'missing');
-        return { ...link, state: 'unknown' as const };
+        return { link: { ...link, state: 'unknown' as const }, verifiedReceipt: false };
       }
-      return link;
+      return { link, verifiedReceipt: false };
     }
     if (
       receipts.length !== 1 ||
-      link.state !== 'paid' ||
       receipt.amount !== payment.amount ||
-      link.amountPaid !== payment.amount ||
-      link.amountRemaining !== 0 ||
+      (link.amountPaid !== undefined && link.amountPaid !== payment.amount) ||
+      (link.amountRemaining !== undefined && link.amountRemaining !== 0) ||
       !receipt.transactionRef ||
       !receipt.occurredAt
     ) {
       await this.review(payment, link, 'ambiguous');
-      return { ...link, state: 'in_progress' as const };
+      return { link: { ...link, state: 'in_progress' as const }, verifiedReceipt: false };
     }
     const result = await this.events.ingest({ ...receipt, payload: { source: 'lookup' } });
     if (
@@ -76,8 +84,27 @@ export class RecoveryService implements PaymentGateway {
       result.kind === 'conflict' ||
       result.event.paymentId !== payment.id
     )
-      return { ...link, state: 'unknown' as const };
-    return link;
+      return { link: { ...link, state: 'unknown' as const }, verifiedReceipt: false };
+    if (result.payment?.status === 'succeeded') {
+      return {
+        link: {
+          ...link,
+          state: 'paid' as const,
+          amountPaid: payment.amount,
+          amountRemaining: 0,
+        },
+        verifiedReceipt: true,
+      };
+    }
+    return {
+      link: {
+        ...link,
+        state: 'unknown' as const,
+        amountPaid: undefined,
+        amountRemaining: undefined,
+      },
+      verifiedReceipt: true,
+    };
   }
 
   private review(payment: Payment, link: GatewayLink | null, kind: string) {
@@ -106,8 +133,13 @@ export class RecoveryService implements PaymentGateway {
           await this.review(payment, null, 'missing_reference');
           delay = null;
         } else {
-          const link = await this.lookup(payment, payment.providerOrderCode);
+          const { link, verifiedReceipt } = await this.verify(
+            payment,
+            payment.providerOrderCode,
+            await this.gateway.findLink(payment.providerOrderCode),
+          );
           if (
+            verifiedReceipt ||
             link?.state === 'paid' ||
             (link &&
               ['failed', 'expired'].includes(link.state) &&

@@ -1,5 +1,5 @@
 import { FakeGateway } from './fakes/gateway';
-import { paymentsEndpoint } from '@/http/payments.routes';
+import { cancelPaymentEndpoint, paymentsEndpoint } from '@/http/payments.routes';
 import { PaymentsController } from '@/http/payments.controller';
 import { WebhooksController } from '@/http/webhooks.controller';
 import { payosWebhookRoute } from '@/http/webhooks.routes';
@@ -50,5 +50,10 @@ export function createTestApp(overrides: Record<string, string> = {}, deps: Test
     ? [payosWebhookRoute(new WebhooksController(deps.webhookVerifier, eventsService, logger))]
     : [];
 
-  return createApp({ env, logger, endpoints: [paymentsEndpoint(payments)], webhooks });
+  return createApp({
+    env,
+    logger,
+    endpoints: [paymentsEndpoint(payments), cancelPaymentEndpoint(payments)],
+    webhooks,
+  });
 }

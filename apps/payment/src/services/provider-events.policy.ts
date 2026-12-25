@@ -74,37 +74,6 @@ export function reconcileProviderEvent({
       return hold('needs_reconciliation', 'amount_mismatch');
     }
 
-    // An expired checkout can still receive a valid payment during provider grace.
-    if (event.occurredAt! >= payment.providerExpiresAt) {
-      return hold('needs_reconciliation', 'paid_after_expiry');
-    }
-
-    if (
-      payment.status === 'pending' &&
-      priorEvents.some(
-        (previous) =>
-          previous.transactionRef &&
-          previous.transactionRef !== event.transactionRef &&
-          previous.amount !== null &&
-          previous.amount > 0 &&
-          (previous.eventState === 'paid' || previous.eventState === 'in_progress'),
-      )
-    ) {
-      return hold('needs_reconciliation', 'multiple_receipts');
-    }
-    if (payment.status === 'pending') {
-      return {
-        paymentTransition: {
-          status: 'succeeded',
-          providerRef: event.providerRef,
-        },
-        reconciliationStatus: 'verified',
-        reconciliationReason: null,
-        nextPaymentStatus: 'succeeded',
-        relayStatus: 'pending',
-      };
-    }
-
     if (payment.status === 'succeeded') {
       const hasPriorVerifiedSettlement = priorEvents.some(
         (prior) => prior.reconciliationStatus === 'verified' && prior.eventState === 'paid',
@@ -121,7 +90,50 @@ export function reconcileProviderEvent({
       };
     }
 
-    return hold('needs_reconciliation', 'late_payment_after_terminal');
+    if (
+      priorEvents.some(
+        (previous) =>
+          previous.transactionRef &&
+          previous.transactionRef !== event.transactionRef &&
+          previous.amount !== null &&
+          previous.amount > 0 &&
+          (previous.eventState === 'paid' || previous.eventState === 'in_progress'),
+      )
+    ) {
+      return hold('needs_reconciliation', 'multiple_receipts');
+    }
+
+    // Forward full-amount late payments to Core without reopening or transitioning closed attempts.
+    if (event.occurredAt! >= payment.providerExpiresAt) {
+      return {
+        paymentTransition: null,
+        reconciliationStatus: 'verified',
+        reconciliationReason: 'paid_after_expiry',
+        nextPaymentStatus: 'succeeded',
+        relayStatus: 'pending',
+      };
+    }
+
+    if (payment.status === 'pending') {
+      return {
+        paymentTransition: {
+          status: 'succeeded',
+          providerRef: event.providerRef,
+        },
+        reconciliationStatus: 'verified',
+        reconciliationReason: null,
+        nextPaymentStatus: 'succeeded',
+        relayStatus: 'pending',
+      };
+    }
+
+    return {
+      paymentTransition: null,
+      reconciliationStatus: 'verified',
+      reconciliationReason: 'late_payment_after_terminal',
+      nextPaymentStatus: 'succeeded',
+      relayStatus: 'pending',
+    };
   }
 
   if (event.state === 'in_progress') {

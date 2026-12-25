@@ -175,7 +175,10 @@ describe('GET /admin/orders/:id', () => {
     await db('tickets')
       .where({ seat_id: order.seatIds[0] })
       .update({ checked_in_at: now, checked_in_by: staff.id });
-    await change(order.id, { concessions_collected_at: now, concessions_collected_by: manager.id });
+    await change(order.id, {
+      concessions_collected_at: db.raw("clock_timestamp()+interval '1 second'"),
+      concessions_collected_by: manager.id,
+    });
 
     const res = await get(order.id).expect(200);
     const { data } = res.body;

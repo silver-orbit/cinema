@@ -307,4 +307,62 @@ describe('PaymentClient', () => {
       }),
     ).rejects.toBeInstanceOf(GatewayTimeoutException);
   });
+
+  it.each(['cancelled', 'paid', 'unknown'] as const)(
+    'signs POST /internal/payments/cancel with payments:cancel, uses a longer timeout than default, and maps %s',
+    async (outcome) => {
+      const keys = createKeys();
+      const orderId = '0195f1b2-0000-7000-8000-000000000001';
+      let received: { body: unknown; requestId: string | undefined } | undefined;
+
+      const app = express();
+      app.use(express.json());
+      app.post(
+        '/api/v1/internal/payments/cancel',
+        requireServiceToken({
+          audience: 'payment',
+          scope: 'payments:cancel',
+          trustedKeys: { api: importServicePublicKey(keys.publicBase64) },
+        }),
+        async (req, res) => {
+          // Delay longer than default timeoutMs (50ms) to verify dedicated 15s cancel timeout.
+          await new Promise((resolve) => setTimeout(resolve, 90));
+          received = { body: req.body, requestId: req.header('x-request-id') };
+          res.json({
+            success: true,
+            data: { outcome },
+            message: 'OK',
+            timestamp: '2026-12-19T10:00:00.000Z',
+          });
+        },
+      );
+      const server = createServer(app);
+      servers.push(server);
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const { port } = server.address() as AddressInfo;
+
+      const client = new PaymentClient({
+        baseUrl: `http://127.0.0.1:${port}/api/v1`,
+        timeoutMs: 50,
+        qrEnabled: false,
+        servicePrivateKey: keys.privateBase64,
+      });
+
+      await expect(client.cancel(orderId, 'req-cancel-1')).resolves.toBe(outcome);
+      expect(received).toEqual({ body: { orderId }, requestId: 'req-cancel-1' });
+    },
+  );
+
+  it('returns unknown when POST /internal/payments/cancel fails or is unreachable', async () => {
+    const keys = createKeys();
+    const client = new PaymentClient({
+      baseUrl: 'http://127.0.0.1:1/api/v1',
+      timeoutMs: 50,
+      qrEnabled: false,
+      servicePrivateKey: keys.privateBase64,
+    });
+
+    await expect(client.cancel('0195f1b2-0000-7000-8000-000000000001')).resolves.toBe('unknown');
+  });
 });

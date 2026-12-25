@@ -55,6 +55,9 @@ try {
         createLink: async () => {
           throw new Error('Unexpected payment call during OpenAPI generation');
         },
+        cancel: async () => {
+          throw new Error('Unexpected payment call during OpenAPI generation');
+        },
       },
       chats: {
         open: unexpectedChat,
