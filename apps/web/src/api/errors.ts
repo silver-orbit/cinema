@@ -146,6 +146,10 @@ const MESSAGES: Record<string, string> = {
     'This order was updated elsewhere. Reloading your latest bill.',
   [ErrorCode.ORDERINVALID_STATUS]:
     'This order can no longer be changed or paid in its current status. Reloading your bill.',
+  [ErrorCode.ORDERALREADY_PAID]:
+    'This order has already been paid, so it was not cancelled. Reloading your order status.',
+  [ErrorCode.ORDERCANCEL_UNCONFIRMED]:
+    'The payment provider has not confirmed the cancellation. Your seats are still held. Please try again in a moment.',
   [ErrorCode.ORDERPRICE_CHANGED]:
     'Prices changed since this bill was created. We reloaded your updated bill. Please review the new total before paying.',
   [ErrorCode.ORDEREXPIRED]: 'This reservation has expired. Reloading your order status.',
@@ -153,6 +157,8 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.ORDERSALES_CLOSED]: 'Ticket sales for this screening have closed.',
   [ErrorCode.ORDERINVALID_SEAT]:
     'One or more selected seats are no longer valid for this screening.',
+  [ErrorCode.ORDERORPHAN_SEAT]:
+    'These seats would leave a single seat empty on its own. Choose other seats.',
   [ErrorCode.ORDERCONCESSION_UNAVAILABLE]:
     'One or more selected concessions are no longer available.',
   [ErrorCode.ORDERINVALID_TOTAL]:

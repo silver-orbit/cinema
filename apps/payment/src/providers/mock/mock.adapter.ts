@@ -36,6 +36,18 @@ export class MockAdapter implements PaymentGateway {
     return this.link(row.id, reference, row.amount, state);
   }
 
+  async cancelLink(reference: string): Promise<GatewayLink | null> {
+    const row = await this.repository.findByReference(this.provider, reference);
+    if (!row) return null;
+    if (row.status === 'succeeded') {
+      return this.link(row.id, reference, row.amount, 'paid');
+    }
+    if (row.status === 'failed' || row.status === 'expired') {
+      return this.link(row.id, reference, row.amount, row.status);
+    }
+    return this.link(row.id, reference, row.amount, 'expired');
+  }
+
   async find(id: string) {
     const row = await this.repository.findById(id);
     if (!row || row.provider !== this.provider) throw new ResourceNotFoundException();

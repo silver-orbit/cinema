@@ -409,7 +409,11 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       });
       return;
     }
-    if (isOrderError(error, ErrorCode.ORDERINVALID_SEAT)) {
+    if (
+      isOrderError(error, ErrorCode.ORDERINVALID_SEAT) ||
+      isOrderError(error, ErrorCode.ORDERORPHAN_SEAT)
+    ) {
+      seatsQuery.refetch();
       setActionError({ message: wizardErrorMessage(error), changeSeats: true });
       return;
     }

@@ -16,6 +16,7 @@ export const ORDER_ERROR_HTTP_STATUS = {
   'ORDER.PAYMENT_EXPIRED': 409,
   'ORDER.SALES_CLOSED': 422,
   'ORDER.INVALID_SEAT': 422,
+  'ORDER.ORPHAN_SEAT': 422,
   'ORDER.CONCESSION_UNAVAILABLE': 422,
   'ORDER.INVALID_TOTAL': 422,
   'ORDER.CANCELLATION_CLOSED': 422,
@@ -45,5 +46,13 @@ export class OrderException extends AppException {
 export class OrderNotFoundException extends OrderException {
   constructor() {
     super('ORDER.NOT_FOUND', 'Order not found');
+  }
+}
+
+export class OrderCancelUnconfirmedException extends AppException {
+  readonly code = 'ORDER.CANCEL_UNCONFIRMED' as const;
+
+  constructor(retryAfterSeconds: number) {
+    super('Payment gateway did not confirm cancellation', { retryAfterSeconds });
   }
 }

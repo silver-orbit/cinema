@@ -130,7 +130,7 @@ export function ordersRoutes(
       operationId: 'createOrder',
       summary: 'Create a pending bill and reserve its seats',
       description:
-        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
+        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order. Selections that newly isolate a single empty seat return 422 ORDER.ORPHAN_SEAT with errors[].resourceId for each orphaned seat.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
@@ -152,7 +152,7 @@ export function ordersRoutes(
       operationId: 'editPendingOrder',
       summary: 'Edit my pending order without extending its deadline',
       description:
-        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections or totals above 10,000,000 VND roll back the entire edit. The response timestamp is the database time used to evaluate status.',
+        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections, totals above 10,000,000 VND, or changes that newly isolate a single empty seat (422 ORDER.ORPHAN_SEAT with errors[].resourceId) roll back the entire edit. The response timestamp is the database time used to evaluate status.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
@@ -166,18 +166,24 @@ export function ordersRoutes(
       method: 'delete',
       path: '/:id',
       operationId: 'cancelPendingOrder',
-      summary: 'Cancel my pending order and release its seats',
+      summary: 'Cancel my unpaid order and release its seats',
       description:
-        'Requires an allowed Origin and version query parameter. Repeating cancellation for the same owner returns 204. Stale, expired, paid or payment-in-progress orders return 409.',
+        'Requires an allowed Origin and version query parameter. Supports both pending and pending_payment orders. For pending_payment orders, cancels the active payment link first and only cancels the order when the gateway confirms zero payment. Repeating cancellation for the same owner returns 204. Returns 409 for stale version, expired, or already paid orders, and 503 with Retry-After when the payment gateway cannot confirm cancellation.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
       rateLimit: mutationLimits(MUTATIONS.CANCEL),
       request: { ...orderRequest, query: orderVersionQuerySchema },
       status: 204,
-      errors: [403, 404, 409],
-      handler: ({ params, query, auth, cookies }) =>
-        controller.cancel(params.id, query.version, auth, cookies),
+      errors: [403, 404, 409, 503],
+      handler: ({ params, query, auth, cookies, req }) =>
+        controller.cancel(
+          params.id,
+          query.version,
+          auth,
+          cookies,
+          typeof req.id === 'string' ? req.id : undefined,
+        ),
     }),
     route({
       method: 'post',

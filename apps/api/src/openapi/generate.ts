@@ -41,6 +41,10 @@ const lookupSessions: BookingLookupSessions = {
   end: async () => undefined,
 };
 
+const unexpectedChat = async () => {
+  throw new Error('Unexpected chat during OpenAPI generation');
+};
+
 try {
   const document = buildOpenApiDocument(
     composeApi({
@@ -51,6 +55,21 @@ try {
         createLink: async () => {
           throw new Error('Unexpected payment call during OpenAPI generation');
         },
+        cancel: async () => {
+          throw new Error('Unexpected payment call during OpenAPI generation');
+        },
+      },
+      chats: {
+        open: unexpectedChat,
+        isReady: async () => false,
+        list: unexpectedChat,
+        get: unexpectedChat,
+        rename: unexpectedChat,
+        delete: unexpectedChat,
+      },
+      chatQuota: {
+        take: async () => undefined,
+        giveBack: async () => undefined,
       },
       otp,
       mailer,

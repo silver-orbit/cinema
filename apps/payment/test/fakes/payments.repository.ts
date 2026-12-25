@@ -220,6 +220,23 @@ export function createFakePaymentsRepository(
       target.updatedAt = new Date(params.updatedAt);
       return clonePayment(target);
     },
+
+    async cancelActiveForOrder(orderId, paymentId, updatedAt) {
+      if (await fake.hasUnresolvedReceipt()) return 'unknown';
+      const target = payments.find(
+        (item) =>
+          item.orderId === orderId && (item.status === 'pending' || item.status === 'succeeded'),
+      );
+      if (!target) return 'cancelled';
+      if (target.status === 'succeeded') return 'paid';
+      if (target.id !== paymentId) return 'unknown';
+      target.status = 'expired';
+      target.checkoutUrl = null;
+      target.qr = null;
+      target.revision = String(Number(target.revision) + 1);
+      target.updatedAt = new Date(updatedAt);
+      return 'cancelled';
+    },
   } satisfies Pick<FakePaymentsRepository, keyof FakePaymentsRepository>;
   return fake as unknown as FakePaymentsRepository;
 }
