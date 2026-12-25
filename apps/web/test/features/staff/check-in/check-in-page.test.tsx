@@ -2,12 +2,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { CheckInPage } from '@/features/staff/check-in/check-in-page';
 import {
+  CheckInTimeoutError,
   checkInTicket,
   verifyTicket,
-  type TicketSummary,
+  type ScannedTicket,
   type VerifyResult,
 } from '@/features/staff/check-in/check-in.api';
 import { CameraError, type TicketScanner } from '@/features/staff/check-in/scanner';
@@ -28,19 +30,26 @@ vi.mock('@/features/auth/session', () => ({
 
 const useSessionMock = vi.mocked(useSession);
 
-const TICKET: TicketSummary = {
+const TICKET: ScannedTicket = {
   ticketId: 't-1',
-  ticketCodeSuffix: '0001',
-  seatLabel: 'H7',
-  seatType: 'STANDARD',
-  movieTitle: 'Stellar Odyssey',
-  roomName: 'Hall 1',
-  showtimeId: '33333333-3333-4333-8333-333333333333',
-  showtimeStartAt: '2026-12-20T19:30:00+07:00',
-  guestName: 'Demo Guest',
+  ticketCodeSuffix: 'DEFG',
+  seatLabel: 'D5',
+  seatTypeCode: 'COUPLE',
+  maxOccupancy: 2,
+  screening: {
+    showtimeId: '33333333-3333-4333-8333-333333333333',
+    movieTitle: 'Stellar Odyssey',
+    cinemaName: 'Cinema Q1',
+    roomName: 'Room 2',
+    startAt: '2026-12-20T19:30:00+07:00',
+  },
 };
 
-const validResult: VerifyResult = { status: 'valid', ticket: TICKET };
+const validResult: VerifyResult = {
+  result: 'valid',
+  ticket: TICKET,
+  checkedInAt: null,
+};
 
 function makeFakeScanner() {
   const state = { start: 0, stop: 0, onCode: (_: string) => {} };
@@ -77,8 +86,10 @@ function renderPage({
   cameraSupported = () => true,
   verifyTicketFn = vi.fn<typeof verifyTicket>(async () => validResult),
   checkInTicketFn = vi.fn<typeof checkInTicket>(async () => ({
+    ticketId: TICKET.ticketId,
     status: 'checked_in' as const,
     checkedInAt: '2026-12-20T19:00:00+07:00',
+    checkedInBy: { id: 'u-1', fullName: 'Le Thi Hoa' },
   })),
   fetchMap = {},
 }: {
@@ -140,30 +151,35 @@ describe('CheckInPage', () => {
     const scanner = makeFakeScanner();
     renderPage({ scanner, verifyTicketFn });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
-    scanner.emit('CTS-VALID-0001');
-    scanner.emit('CTS-VALID-0001');
-    scanner.emit('CTS-USED-0002');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
+    scanner.emit('OTHERCODE');
     expect(verifyTicketFn).toHaveBeenCalledTimes(1);
     d.resolve(validResult);
     expect(await screen.findByText('Valid ticket')).toBeInTheDocument();
   });
 
-  it('checks in a valid ticket, shows success, and resumes scanning on Scan next', async () => {
+  it('checks in a valid ticket, shows occupancy and resumes scanning on Scan next', async () => {
     const scanner = makeFakeScanner();
     const checkInTicketFn = vi.fn<typeof checkInTicket>(async () => ({
+      ticketId: TICKET.ticketId,
       status: 'checked_in' as const,
       checkedInAt: '2026-12-20T19:00:00+07:00',
+      checkedInBy: { id: 'u-1', fullName: 'Le Thi Hoa' },
     }));
     renderPage({ scanner, checkInTicketFn });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
 
-    scanner.emit('CTS-VALID-0001');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
     expect(await screen.findByText('Valid ticket')).toBeInTheDocument();
+    expect(screen.getByText(/Admits 2/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
     expect(await screen.findByText('Checked in')).toBeInTheDocument();
-    expect(checkInTicketFn).toHaveBeenCalledTimes(1);
-    expect(checkInTicketFn.mock.calls[0][0].idempotencyKey).toBeTruthy();
+    expect(checkInTicketFn).toHaveBeenCalledWith({
+      ticketId: TICKET.ticketId,
+      showtimeId: undefined,
+    });
 
     const startsBefore = scanner.state.start;
     fireEvent.click(screen.getByRole('button', { name: 'Scan next ticket' }));
@@ -173,18 +189,20 @@ describe('CheckInPage', () => {
   it.each([
     ['already_used', 'Already checked in'],
     ['cancelled', 'Ticket cancelled'],
-    ['wrong_cinema', 'Wrong cinema'],
-    ['invalid', 'Invalid code'],
-  ] as const)('renders the %s result', async (status, title) => {
-    const result =
-      status === 'wrong_cinema' || status === 'invalid'
-        ? { status }
+    ['too_early', 'Too early'],
+    ['ended', 'Screening ended'],
+    ['not_a_ticket', 'Booking code, not a ticket'],
+    ['not_found', 'Ticket not found'],
+  ] as const)('renders the %s verify result', async (resultKind, title) => {
+    const result: VerifyResult =
+      resultKind === 'not_a_ticket' || resultKind === 'not_found'
+        ? { result: resultKind, ticket: null, checkedInAt: null }
         : {
-            status,
+            result: resultKind,
             ticket: TICKET,
-            ...(status === 'already_used' ? { checkedInAt: '2026-12-20T18:00:00+07:00' } : {}),
+            checkedInAt: resultKind === 'already_used' ? '2026-12-20T18:00:00+07:00' : null,
           };
-    const verifyTicketFn = vi.fn<typeof verifyTicket>(async () => result as VerifyResult);
+    const verifyTicketFn = vi.fn<typeof verifyTicket>(async () => result);
     const scanner = makeFakeScanner();
     renderPage({ scanner, verifyTicketFn });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
@@ -194,54 +212,95 @@ describe('CheckInPage', () => {
 
   it('shows which showtime a wrong_showtime ticket is for', async () => {
     const verifyTicketFn = vi.fn<typeof verifyTicket>(async () => ({
-      status: 'wrong_showtime' as const,
+      result: 'wrong_showtime' as const,
       ticket: TICKET,
+      checkedInAt: null,
     }));
     const scanner = makeFakeScanner();
     renderPage({ scanner, verifyTicketFn });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
-    scanner.emit('CTS-WRONGSHOW-0005');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
     expect(await screen.findByText('Wrong showtime')).toBeInTheDocument();
-    expect(screen.getByText(/Stellar Odyssey/)).toBeInTheDocument();
+    expect(screen.getByText(/This ticket is for Stellar Odyssey/)).toBeInTheDocument();
   });
 
-  it('shows "No response from server" on timeout and Check again re-sends the same request', async () => {
+  it('shows "No response from server" on verify timeout and Check again re-sends verify', async () => {
     const verifyTicketFn = vi
       .fn<typeof verifyTicket>()
-      .mockRejectedValueOnce(new Error('timeout'))
+      .mockRejectedValueOnce(new CheckInTimeoutError())
       .mockResolvedValueOnce(validResult);
     const scanner = makeFakeScanner();
     renderPage({ scanner, verifyTicketFn });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
-    scanner.emit('CTS-TIMEOUT-0006');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
     expect(await screen.findByText('No response from server')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(await screen.findByText('Valid ticket')).toBeInTheDocument();
     expect(verifyTicketFn).toHaveBeenCalledTimes(2);
   });
 
-  it('maps a check-in conflict to Already checked in with the server time', async () => {
-    const checkInTicketFn = vi.fn<typeof checkInTicket>(async () => ({
-      status: 'already_used' as const,
-      checkedInAt: '2026-12-20T19:02:00+07:00',
-    }));
+  it('re-verifies on check-in 409 TICKET.ALREADY_USED to display checkedInAt', async () => {
+    const verifyTicketFn = vi
+      .fn<typeof verifyTicket>()
+      .mockResolvedValueOnce(validResult)
+      .mockResolvedValueOnce({
+        result: 'already_used',
+        ticket: TICKET,
+        checkedInAt: '2026-12-20T19:02:00+07:00',
+      });
+    const checkInTicketFn = vi.fn<typeof checkInTicket>(async () => {
+      throw new ApiError(409, 'TICKET.ALREADY_USED', 'Already checked in');
+    });
     const scanner = makeFakeScanner();
-    renderPage({ scanner, checkInTicketFn });
+    renderPage({ scanner, verifyTicketFn, checkInTicketFn });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
-    scanner.emit('CTS-RACE-0007');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
     fireEvent.click(await screen.findByRole('button', { name: 'Check in' }));
     expect(await screen.findByText('Already checked in')).toBeInTheDocument();
-    expect(screen.queryByText('Checked in')).not.toBeInTheDocument();
+    expect(screen.getByText(/This ticket was checked in at/)).toBeInTheDocument();
+    expect(verifyTicketFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('on check-in network drop, warns status is uncertain and Check status calls verify first', async () => {
+    const verifyTicketFn = vi
+      .fn<typeof verifyTicket>()
+      .mockResolvedValueOnce(validResult)
+      .mockResolvedValueOnce({
+        result: 'already_used',
+        ticket: TICKET,
+        checkedInAt: '2026-12-20T19:03:00+07:00',
+      });
+    const checkInTicketFn = vi.fn<typeof checkInTicket>(async () => {
+      throw new CheckInTimeoutError();
+    });
+    const scanner = makeFakeScanner();
+    renderPage({ scanner, verifyTicketFn, checkInTicketFn });
+    await screen.findByRole('heading', { name: 'Ticket check-in' });
+    scanner.emit('K7M2P9XQ4TBCDEFG');
+    fireEvent.click(await screen.findByRole('button', { name: 'Check in' }));
+
+    expect(await screen.findByText('No response from server')).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was marked/)).not.toBeInTheDocument();
+    expect(screen.getByText(/may have been recorded on the server/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Already checked in')).toBeInTheDocument();
+    expect(screen.getByText(/This ticket was checked in at/)).toBeInTheDocument();
+    expect(checkInTicketFn).toHaveBeenCalledTimes(1);
+    expect(verifyTicketFn).toHaveBeenCalledTimes(2);
   });
 
   it('verifies a manually entered code on submit', async () => {
     const verifyTicketFn = vi.fn<typeof verifyTicket>(async () => validResult);
     renderPage({ cameraSupported: () => false, verifyTicketFn });
     const input = await screen.findByLabelText('Ticket code');
-    fireEvent.change(input, { target: { value: '  cts-valid-0001 ' } });
+    fireEvent.change(input, { target: { value: '  k7m2-p9xq-4tbc-defg ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     expect(await screen.findByText('Valid ticket')).toBeInTheDocument();
-    expect(verifyTicketFn).toHaveBeenCalledWith(expect.objectContaining({ code: 'CTSVALID0001' }));
+    expect(verifyTicketFn).toHaveBeenCalledWith({
+      code: 'K7M2P9XQ4TBCDEFG',
+      showtimeId: undefined,
+    });
   });
 
   it('falls back to manual mode with a message when BarcodeDetector is missing', async () => {
@@ -281,7 +340,6 @@ describe('CheckInPage', () => {
 
     const stopsBefore = scanner.state.stop;
     unmount();
-    // Already stopped on tab switch; a second unmount stop is acceptable.
     expect(scanner.state.stop).toBeGreaterThanOrEqual(stopsBefore);
   });
 
@@ -289,9 +347,9 @@ describe('CheckInPage', () => {
     const scanner = makeFakeScanner();
     const { router } = renderPage({ scanner });
     await screen.findByRole('heading', { name: 'Ticket check-in' });
-    scanner.emit('CTS-VALID-0001');
+    scanner.emit('K7M2P9XQ4TBCDEFG');
     await screen.findByText('Valid ticket');
-    expect(router.state.location.search).not.toContain('CTS');
+    expect(router.state.location.search).not.toContain('K7M2');
     expect(router.state.location.pathname).toBe('/staff/check-in');
   });
 });

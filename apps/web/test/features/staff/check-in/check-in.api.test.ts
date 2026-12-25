@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CheckInTimeoutError,
   checkInTicket,
@@ -6,130 +6,126 @@ import {
   parseScannedPayload,
   verifyTicket,
 } from '@/features/staff/check-in/check-in.api';
-import { DEMO_CINEMA_ID, resetCheckInFixture } from '@/features/staff/check-in/check-in.fixture';
 
-const OTHER_CINEMA = '00000000-0000-4000-8000-000000000099';
-const OTHER_SHOWTIME = '00000000-0000-4000-8000-000000000098';
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('normalizeTicketCode', () => {
   it('trims, uppercases and strips spaces and dashes', () => {
-    expect(normalizeTicketCode('  cts-valid-0001 ')).toBe('CTSVALID0001');
-    expect(normalizeTicketCode('cts valid 0001')).toBe('CTSVALID0001');
-    expect(normalizeTicketCode('CTS-VALID-0001')).toBe('CTSVALID0001');
+    expect(normalizeTicketCode('  k7m2-p9xq-4tbc-defg ')).toBe('K7M2P9XQ4TBCDEFG');
+    expect(normalizeTicketCode('k7m2 p9xq 4tbc defg')).toBe('K7M2P9XQ4TBCDEFG');
+    expect(normalizeTicketCode('K7M2-P9XQ-4TBC-DEFG')).toBe('K7M2P9XQ4TBCDEFG');
   });
 });
 
 describe('parseScannedPayload', () => {
   it('returns a plain code unchanged (normalized)', () => {
-    expect(parseScannedPayload(' cts-valid-0001 ')).toBe('CTSVALID0001');
+    expect(parseScannedPayload(' k7m2-p9xq-4tbc-defg ')).toBe('K7M2P9XQ4TBCDEFG');
   });
 
   it('extracts the code field from a JSON payload', () => {
-    expect(parseScannedPayload('{"code":"cts-valid-0001"}')).toBe('CTSVALID0001');
-    expect(parseScannedPayload('{"t":"cts-cxl-0003"}')).toBe('CTSCXL0003');
+    expect(parseScannedPayload('{"code":"k7m2-p9xq-4tbc-defg"}')).toBe('K7M2P9XQ4TBCDEFG');
+    expect(parseScannedPayload('{"t":"k7m2-p9xq-4tbc-defg"}')).toBe('K7M2P9XQ4TBCDEFG');
   });
 
   it('extracts the code param from a URL payload', () => {
-    expect(parseScannedPayload('https://tickets.example.com/check?code=CTS-VALID-0001')).toBe(
-      'CTSVALID0001',
+    expect(parseScannedPayload('https://tickets.example.com/check?code=K7M2-P9XQ-4TBC-DEFG')).toBe(
+      'K7M2P9XQ4TBCDEFG',
     );
-    expect(parseScannedPayload('https://t.example.com/?t=cts-used-0002')).toBe('CTSUSED0002');
+    expect(parseScannedPayload('https://t.example.com/?t=k7m2-p9xq')).toBe('K7M2P9XQ');
   });
 
   it('falls back to the last URL path segment', () => {
-    expect(parseScannedPayload('https://t.example.com/t/cts-race-0007')).toBe('CTSRACE0007');
+    expect(parseScannedPayload('https://t.example.com/t/k7m2-p9xq')).toBe('K7M2P9XQ');
   });
 });
 
-describe('fixture verify/check-in', () => {
-  it('returns valid with ticket details for a known code', async () => {
-    resetCheckInFixture();
-    const result = await verifyTicket({ code: 'CTSVALID0001', cinemaId: DEMO_CINEMA_ID });
-    expect(result.status).toBe('valid');
-    if (result.status === 'valid') {
-      expect(result.ticket.ticketCodeSuffix).toBe('0001');
-      expect(result.ticket.seatLabel).toBe('H7');
-    }
-  });
+describe('verifyTicket / checkInTicket API wrappers', () => {
+  it('calls POST /admin/tickets/verify with only code and optional showtimeId', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            timestamp: '2026-12-26T12:00:00.000Z',
+            data: {
+              result: 'valid',
+              ticket: {
+                ticketId: 't-1',
+                ticketCodeSuffix: 'DEFG',
+                seatLabel: 'D5',
+                seatTypeCode: 'COUPLE',
+                maxOccupancy: 2,
+                screening: {
+                  showtimeId: 's-1',
+                  movieTitle: 'Dune',
+                  cinemaName: 'Cinema Q1',
+                  roomName: 'Room 2',
+                  startAt: '2026-12-26T13:00:00.000Z',
+                },
+              },
+              checkedInAt: null,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
-  it('reports already_used for a code that was checked in', async () => {
-    resetCheckInFixture();
-    const result = await verifyTicket({ code: 'CTSUSED0002', cinemaId: DEMO_CINEMA_ID });
-    expect(result.status).toBe('already_used');
-  });
-
-  it('turns a checked-in code into already_used on a second verify (in-memory state)', async () => {
-    resetCheckInFixture();
-    const first = await verifyTicket({ code: 'CTSVALID0009', cinemaId: DEMO_CINEMA_ID });
-    expect(first.status).toBe('valid');
-    if (first.status !== 'valid') return;
-    const checkIn = await checkInTicket({
-      ticketId: first.ticket.ticketId,
-      idempotencyKey: 'k1',
+    const result = await verifyTicket({ code: 'K7M2P9XQ4TBCDEFG', showtimeId: 's-1' });
+    expect(result.result).toBe('valid');
+    expect(result.ticket?.seatLabel).toBe('D5');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/v1/admin/tickets/verify');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({
+      code: 'K7M2P9XQ4TBCDEFG',
+      showtimeId: 's-1',
     });
-    expect(checkIn.status).toBe('checked_in');
-    const second = await verifyTicket({ code: 'CTSVALID0009', cinemaId: DEMO_CINEMA_ID });
-    expect(second.status).toBe('already_used');
   });
 
-  it('reports cancelled', async () => {
-    const result = await verifyTicket({ code: 'CTSCXL0003', cinemaId: DEMO_CINEMA_ID });
-    expect(result.status).toBe('cancelled');
+  it('calls POST /admin/tickets/:id/check-in with optional showtimeId only', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            timestamp: '2026-12-26T12:31:05.000Z',
+            data: {
+              ticketId: 't-1',
+              status: 'checked_in',
+              checkedInAt: '2026-12-26T12:31:05.000Z',
+              checkedInBy: { id: 'u-1', fullName: 'Le Thi Hoa' },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await checkInTicket({ ticketId: 't-1' });
+    expect(result.status).toBe('checked_in');
+    expect(result.checkedInBy.fullName).toBe('Le Thi Hoa');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/v1/admin/tickets/t-1/check-in');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({});
   });
 
-  it('reports wrong_cinema without leaking ticket details', async () => {
-    const result = await verifyTicket({ code: 'CTSOTHER0004', cinemaId: DEMO_CINEMA_ID });
-    expect(result.status).toBe('wrong_cinema');
-    expect(result).not.toHaveProperty('ticket');
-  });
-
-  it('reports wrong_cinema when the gate cinema differs', async () => {
-    const result = await verifyTicket({ code: 'CTSVALID0001', cinemaId: OTHER_CINEMA });
-    expect(result.status).toBe('wrong_cinema');
-  });
-
-  it('reports wrong_showtime when a showtime is selected and differs', async () => {
-    const result = await verifyTicket({
-      code: 'CTSWRONGSHOW0005',
-      cinemaId: DEMO_CINEMA_ID,
-      showtimeId: OTHER_SHOWTIME,
-    });
-    expect(result.status).toBe('wrong_showtime');
-    if (result.status === 'wrong_showtime') {
-      expect(result.ticket.showtimeStartAt).toBeTruthy();
-    }
-  });
-
-  it('reports invalid for unknown codes', async () => {
-    const result = await verifyTicket({ code: 'NOPE', cinemaId: DEMO_CINEMA_ID });
-    expect(result.status).toBe('invalid');
-  });
-
-  it('times out on the timeout code', async () => {
+  it('rejects with CheckInTimeoutError when verify exceeds timeoutMs', async () => {
     vi.useFakeTimers();
-    try {
-      const pending = verifyTicket(
-        { code: 'CTSTIMEOUT0006', cinemaId: DEMO_CINEMA_ID },
-        { timeoutMs: 100 },
-      );
-      const assertion = expect(pending).rejects.toBeInstanceOf(CheckInTimeoutError);
-      await vi.advanceTimersByTimeAsync(200);
-      await assertion;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('maps a check-in conflict to already_used (RACE code)', async () => {
-    resetCheckInFixture();
-    const verified = await verifyTicket({ code: 'CTSRACE0007', cinemaId: DEMO_CINEMA_ID });
-    expect(verified.status).toBe('valid');
-    if (verified.status !== 'valid') return;
-    const result = await checkInTicket({
-      ticketId: verified.ticket.ticketId,
-      idempotencyKey: 'k2',
-    });
-    expect(result.status).toBe('already_used');
-    expect(result.checkedInAt).toBeTruthy();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const pending = verifyTicket({ code: 'K7M2P9XQ4TBCDEFG' }, { timeoutMs: 100 });
+    const assertion = expect(pending).rejects.toBeInstanceOf(CheckInTimeoutError);
+    await vi.advanceTimersByTimeAsync(150);
+    await assertion;
   });
 });

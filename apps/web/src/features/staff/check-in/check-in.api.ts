@@ -1,14 +1,14 @@
 import {
-  fixtureCheckIn,
-  fixtureVerify,
-  type CheckInResult,
-  type TicketSummary,
-  type VerifyResult,
-} from './check-in.fixture';
+  checkInTicket as apiCheckInTicket,
+  verifyTicket as apiVerifyTicket,
+} from '@/api/generated/endpoints/tickets/tickets';
+import type { ScannedTicketDto, TicketCheckInDto, VerifyTicketDto } from '@/api/generated/model';
 
-export type { CheckInResult, TicketSummary, VerifyResult };
+export type ScannedTicket = NonNullable<ScannedTicketDto>;
+export type VerifyResult = VerifyTicketDto;
+export type CheckInResult = TicketCheckInDto;
 
-/** Client-side read timeout — slow or hung servers must not wedge the gate. */
+/** Client-side read timeout so slow or hung servers do not wedge the gate. */
 export const CHECK_IN_CLIENT_TIMEOUT_MS = 8_000;
 
 export class CheckInTimeoutError extends Error {
@@ -18,7 +18,7 @@ export class CheckInTimeoutError extends Error {
   }
 }
 
-/** Trim, uppercase, drop spaces and dashes — codes arrive typed or camera-scanned. */
+/** Trim, uppercase, drop spaces and dashes; codes arrive typed or camera-scanned. */
 export function normalizeTicketCode(raw: string): string {
   return raw
     .trim()
@@ -27,8 +27,8 @@ export function normalizeTicketCode(raw: string): string {
 }
 
 /**
- * QR payloads are opaque per #222. Extract a `code`/`t` field from JSON or a
- * URL; anything else is treated as the code itself.
+ * QR payloads are opaque. Extract a `code`/`t` field from JSON or a URL;
+ * anything else is treated as the code itself.
  */
 export function parseScannedPayload(text: string): string {
   const raw = text.trim();
@@ -58,10 +58,14 @@ export function parseScannedPayload(text: string): string {
   return normalizeTicketCode(raw);
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
+  const controller = new AbortController();
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new CheckInTimeoutError()), timeoutMs);
-    promise.then(
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new CheckInTimeoutError());
+    }, timeoutMs);
+    run(controller.signal).then(
       (value) => {
         clearTimeout(timer);
         resolve(value);
@@ -75,16 +79,25 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 }
 
 export function verifyTicket(
-  input: { code: string; cinemaId: string; showtimeId?: string },
+  input: { code: string; showtimeId?: string },
   opts: { timeoutMs?: number } = {},
 ): Promise<VerifyResult> {
-  return withTimeout(fixtureVerify(input), opts.timeoutMs ?? CHECK_IN_CLIENT_TIMEOUT_MS);
+  const body = input.showtimeId
+    ? { code: input.code, showtimeId: input.showtimeId }
+    : { code: input.code };
+  return withTimeout(
+    (signal) => apiVerifyTicket(body, { signal }).then((res) => res.data),
+    opts.timeoutMs ?? CHECK_IN_CLIENT_TIMEOUT_MS,
+  );
 }
 
 export function checkInTicket(
-  input: { ticketId: string; idempotencyKey: string },
+  input: { ticketId: string; showtimeId?: string },
   opts: { timeoutMs?: number } = {},
 ): Promise<CheckInResult> {
-  // The fixture ignores the key; the real API must make check-in idempotent on it.
-  return withTimeout(fixtureCheckIn(input), opts.timeoutMs ?? CHECK_IN_CLIENT_TIMEOUT_MS);
+  const body = input.showtimeId ? { showtimeId: input.showtimeId } : {};
+  return withTimeout(
+    (signal) => apiCheckInTicket(input.ticketId, body, { signal }).then((res) => res.data),
+    opts.timeoutMs ?? CHECK_IN_CLIENT_TIMEOUT_MS,
+  );
 }
