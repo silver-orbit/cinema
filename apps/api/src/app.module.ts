@@ -118,7 +118,7 @@ export function composeApi({
   const tickets = createTicketsModule(db, orders.ticketHolders);
   const ticketsModule = tickets.wire({
     screenings: showtimes.screenings,
-    staff: users.ticketStaff,
+    staff: users.staffNames,
     rateLimitStore: http.rateLimitStore,
   });
   const ordersModule = orders.wire({
@@ -126,6 +126,7 @@ export function composeApi({
     delivery: delivery.requests,
     refunds: refunds.latePayments,
     orderRefunds: refunds.orderRefunds,
+    staff: users.staffNames,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,

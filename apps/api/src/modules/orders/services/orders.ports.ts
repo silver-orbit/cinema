@@ -100,6 +100,12 @@ export interface OrderTickets {
   ): Promise<IssuedSeat[]>;
   forOrder(trx: Knex.Transaction, orderId: string): Promise<IssuedSeat[]>;
 }
+
+/** Full names of the staff who handed over concessions. Implemented by Users. */
+export interface OrderStaff {
+  names(trx: Knex.Transaction, userIds: readonly string[]): Promise<Map<string, string>>;
+}
+
 export type TicketEmailRequestKind = 'initial' | 'resend';
 export type TicketEmailRequest = { id: string; orderId: string; kind: TicketEmailRequestKind };
 

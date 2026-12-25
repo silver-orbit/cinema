@@ -27,6 +27,7 @@ export type {
   OrderPricing,
   OrderProducts,
   OrderScreenings,
+  OrderStaff,
   OrderVenues,
   SelectedSeat,
   VenueKeys,

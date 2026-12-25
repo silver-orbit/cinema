@@ -1,6 +1,6 @@
 # Vận hành tại rạp
 
-Đã có API [soát vé](#soát-vé) (#276) và [danh sách khán giả](#danh-sách-khán-giả) (#277). Phần còn lại là contract để làm #278 (quầy) và #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
+Đã có API [soát vé](#soát-vé) (#276), [danh sách khán giả](#danh-sách-khán-giả) (#277) và [quầy](#quầy) (#278). Phần còn lại là contract để làm #280 (quản lý đơn). Dữ liệu và quyền đã có từ #267.
 
 **Ví dụ.** Khách mua A1 và ghế đôi D5 cho suất 20:00. Khách đưa hai QR ở cửa phòng, nhân viên quét hai lần, ba người vào. Nếu muốn, khách ghé quầy lấy bắp nước hoặc in vé giấy trước đó.
 
@@ -94,7 +94,7 @@ Nhân viên tìm đơn theo mã đặt chỗ trong rạp mình. Không hỏi tê
 
 #### `POST /admin/orders/lookup` · `counter:serve`
 
-Dùng POST để mã đặt chỗ không nằm trong URL và log. Có giới hạn lượt.
+Dùng POST để mã đặt chỗ không nằm trong URL và log. Giới hạn 60 lượt mỗi phút theo nhân viên và 300 lượt mỗi phút theo IP.
 
 ```json
 { "bookingCode": "K7M2P9XQ4T" }
@@ -120,7 +120,7 @@ Dùng POST để mã đặt chỗ không nằm trong URL và log. Có giới h�
 }
 ```
 
-404 `ORDER.NOT_FOUND` khi mã lạ hoặc đơn rạp khác. Không trả tên, email khách.
+404 `ORDER.NOT_FOUND` khi mã lạ hoặc đơn rạp khác, áp dụng cho cả ba API. Không trả tên, email khách. `canPrintTickets` đúng khi đơn đã trả và còn vé chưa quét. `canCollectConcessions` đúng khi bấm giao lúc này sẽ thành công. Đơn quá hạn mà job chưa dọn hiện `expired`.
 
 #### `GET /admin/orders/{id}/tickets` · `counter:serve`
 
@@ -136,7 +136,7 @@ Lấy mã để in vé giấy, gọi bao nhiêu lần cũng được.
 }
 ```
 
-Dùng lại `ticketSchema`: vé đã quét có `ticketCode` và `qrPayload` là `null`, không in lại được. 409 `ORDER.INVALID_STATUS` khi đơn không ở `paid`. Không log mã vé.
+Dùng lại `ticketSchema`: vé đã quét có `ticketCode` và `qrPayload` là `null`, không in lại được. 409 `ORDER.INVALID_STATUS` khi đơn không ở `paid`, 409 `ORDER.TICKETS_NOT_ISSUED` khi đơn đã trả nhưng thiếu vé. Không log mã vé.
 
 #### `POST /admin/orders/{id}/concessions/collect` · `counter:serve`
 
