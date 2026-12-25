@@ -21,7 +21,7 @@ Dịch vụ chỉ nhận token do API ký. Lệnh sau ký token bằng `SERVICE_
 npm run ask -- "Sáng mai ở Sài Gòn có suất nào?"
 ```
 
-Mã như `[s1]` là chỗ giao diện sẽ hiện thẻ. Đặt `AI_URL` nếu dịch vụ không chạy ở `http://localhost:3003/api/v1`.
+Mã như `[s1]` là chỗ giao diện sẽ hiện thẻ. Thêm `--full` trước câu hỏi để xem hàm đã gọi và dữ liệu của các thẻ. Đặt `AI_URL` nếu dịch vụ không chạy ở `http://localhost:3003/api/v1`.
 
 ## Cấu trúc
 
