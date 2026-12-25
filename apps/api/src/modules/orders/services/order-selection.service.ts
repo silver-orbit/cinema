@@ -1,12 +1,11 @@
 import { isOnSale, ShowtimeException, type Showtime } from '@/modules/showtimes';
-import type { CreateOrder, Dimension, Experience } from '@repo/contracts';
+import { newOrphanSeats, type CreateOrder, type Dimension, type Experience } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { Order } from '../model/orders.model';
+import type { Order, OrderDetail } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { effectiveStatus } from './order.policy';
 import { OrderNotFoundException, OrderException } from '../orders.errors';
 import { invalidTotal } from './bill.policy';
-import { findOrphanSeatViolations } from './orphan-seat.policy';
 import type { OrderCatalog } from './orders.ports';
 
 type LockedScreening = {
@@ -81,44 +80,18 @@ export class OrderSelectionService {
     screening: LockedScreening,
     input: Pick<CreateOrder, 'seatIds' | 'concessions'>,
     excludeOrderId?: string,
-    orphanCheck?: { ownSeatIds?: readonly string[] },
   ) {
     const { show, dimension, experience } = screening;
     const seats = await this.catalog.venues.lockSeats(trx, show.layoutId, input.seatIds);
     if (seats.length !== input.seatIds.length)
       throw new OrderException('ORDER.INVALID_SEAT', 'Select active seats from this screening');
-    const orders = this.orders.with(trx);
-    const taken = await orders.occupiedSeats(show.id, input.seatIds, excludeOrderId);
+    const taken = await this.orders.with(trx).occupiedSeats(show.id, input.seatIds, excludeOrderId);
     if (taken.length)
       throw new OrderException(
         'ORDER.SEAT_UNAVAILABLE',
         'Selected seats are no longer available',
         taken.map((resourceId) => ({ field: 'seatIds', message: 'Seat unavailable', resourceId })),
       );
-    if (orphanCheck) {
-      const layoutSeats = await this.catalog.venues.listLayoutSeats(trx, show.layoutId);
-      const otherOccupied = await orders.activeOccupiedSeats(
-        show.id,
-        await orders.now(),
-        excludeOrderId,
-      );
-      const orphans = findOrphanSeatViolations({
-        seats: layoutSeats,
-        otherOccupied: new Set(otherOccupied),
-        ownSeatIds: orphanCheck.ownSeatIds ? new Set(orphanCheck.ownSeatIds) : undefined,
-        selectedSeatIds: new Set(input.seatIds),
-      });
-      if (orphans.length)
-        throw new OrderException(
-          'ORDER.ORPHAN_SEAT',
-          'Selected seats leave an isolated single seat',
-          orphans.map((resourceId) => ({
-            field: 'seatIds',
-            message: 'Seat would be left isolated',
-            resourceId,
-          })),
-        );
-    }
     const products = await this.catalog.products.lockAvailable(
       trx,
       show.cinemaId,
@@ -154,6 +127,30 @@ export class OrderSelectionService {
         return { ...seat, unitAmount };
       }),
     };
+  }
+
+  /** For an edit, pass the locked order so gaps are judged against the seats it holds now. */
+  async rejectOrphanSeats(
+    trx: Knex.Transaction,
+    show: Showtime,
+    seatIds: readonly string[],
+    current?: OrderDetail,
+  ) {
+    const orders = this.orders.with(trx);
+    const layout = await this.catalog.venues.activeSeats(trx, show.layoutId);
+    const others = await orders.activeOccupiedSeats(show.id, await orders.now(), current?.id);
+    const held = current?.seats.map((seat) => seat.seatId) ?? [];
+    const orphans = newOrphanSeats(
+      layout,
+      new Set([...others, ...held]),
+      new Set([...others, ...seatIds]),
+    );
+    if (orphans.length)
+      throw new OrderException(
+        'ORDER.ORPHAN_SEAT',
+        'Selected seats leave a single seat on its own',
+        orphans.map((resourceId) => ({ field: 'seatIds', message: 'Seat left alone', resourceId })),
+      );
   }
 }
 

@@ -210,10 +210,7 @@ export class OrdersRepository<T extends Db = Db> {
     return query.orderBy('seat_id').pluck<string[]>('seat_id');
   }
 
-  /**
-   * All seat IDs currently occupied on a screening as of DB `now` (sold tickets and
-   * unexpired holds), excluding `excludeOrderId` when editing an existing order.
-   */
+  /** Seats sold or still on hold at `now`, even when the cleanup job is late. */
   activeOccupiedSeats(
     this: OrdersRepository<Knex.Transaction>,
     showtimeId: string,

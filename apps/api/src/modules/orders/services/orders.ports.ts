@@ -1,6 +1,6 @@
 import type { Showtime } from '@/modules/showtimes';
 import type { LatePaymentReason, PaymentCancelOutcome } from '@repo/backend';
-import type { Dimension, Experience, PaymentQr, RefundView } from '@repo/contracts';
+import type { Dimension, Experience, PaymentQr, RefundView, SeatPosition } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
 
@@ -29,15 +29,6 @@ export interface OrderPayments {
 }
 
 export type SelectedSeat = Omit<OrderSeat, 'unitAmount'>;
-export type VenueLayoutSeat = {
-  id: string;
-  x: number;
-  y: number;
-  width: number;
-  maxOccupancy: number;
-  seatTypeCode: string;
-  active: boolean;
-};
 export type VenueKeys = Pick<Showtime, 'cinemaId' | 'roomId' | 'layoutId'>;
 export interface OrderVenues {
   lockVenue(
@@ -49,7 +40,7 @@ export interface OrderVenues {
     layoutId: string,
     ids: readonly string[],
   ): Promise<SelectedSeat[]>;
-  listLayoutSeats(trx: Knex.Transaction, layoutId: string): Promise<VenueLayoutSeat[]>;
+  activeSeats(trx: Knex.Transaction, layoutId: string): Promise<SeatPosition[]>;
 }
 
 export interface OrderProducts {

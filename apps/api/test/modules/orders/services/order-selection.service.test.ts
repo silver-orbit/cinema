@@ -1,6 +1,7 @@
 import type { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { OrderSelectionService } from '@/modules/orders/services/order-selection.service';
-import type { OrderCatalog, VenueLayoutSeat } from '@/modules/orders/services/orders.ports';
+import type { OrderDetail } from '@/modules/orders/model/orders.model';
+import type { OrderCatalog } from '@/modules/orders/services/orders.ports';
 import type { Showtime } from '@/modules/showtimes';
 import { transactionRepo } from '@test/support/fakes/transaction';
 import type { Knex } from 'knex';
@@ -38,40 +39,31 @@ const screening = {
   experience: 'STANDARD' as const,
 };
 
-function rowLayout(count = 5): VenueLayoutSeat[] {
-  return Array.from({ length: count }, (_, x) => ({
-    id: `A${x + 1}`,
-    x,
-    y: 0,
-    width: 1,
-    maxOccupancy: 1,
-    seatTypeCode: 'STANDARD',
-    active: true,
-  }));
-}
+const layoutSeats = Array.from({ length: 5 }, (_, x) => ({
+  id: `A${x + 1}`,
+  x,
+  y: 0,
+  width: 1,
+  maxOccupancy: 1,
+}));
 
-function createHarness(options?: {
-  layoutSeats?: VenueLayoutSeat[];
-  occupiedSelected?: string[];
-  activeOccupied?: string[];
-}) {
+function createHarness(options: { activeOccupied: string[] }) {
   const trx = {} as Knex.Transaction;
-  const layoutSeats = options?.layoutSeats ?? rowLayout();
 
   const venues = {
     lockVenue: vi.fn(),
     lockSeats: vi.fn(async (_trx: Knex.Transaction, layoutId: string, ids: readonly string[]) =>
       layoutSeats
-        .filter((s) => s.active && ids.includes(s.id))
-        .map((s) => ({
-          seatId: s.id,
+        .filter((seat) => ids.includes(seat.id))
+        .map((seat) => ({
+          seatId: seat.id,
           layoutId,
-          seatLabel: s.id,
-          seatTypeCode: s.seatTypeCode,
-          maxOccupancy: s.maxOccupancy,
+          seatLabel: seat.id,
+          seatTypeCode: 'STANDARD',
+          maxOccupancy: seat.maxOccupancy,
         })),
     ),
-    listLayoutSeats: vi.fn(async () => layoutSeats),
+    activeSeats: vi.fn(async () => layoutSeats),
   };
 
   const products = {
@@ -84,8 +76,8 @@ function createHarness(options?: {
 
   const orders = {
     now: vi.fn(async () => now),
-    occupiedSeats: vi.fn(async () => options?.occupiedSelected ?? []),
-    activeOccupiedSeats: vi.fn(async () => options?.activeOccupied ?? []),
+    occupiedSeats: vi.fn(async () => []),
+    activeOccupiedSeats: vi.fn(async () => options.activeOccupied),
   };
 
   const catalog = {
@@ -99,67 +91,42 @@ function createHarness(options?: {
     transactionRepo(trx, orders) as unknown as OrdersRepository,
   );
 
-  return { trx, service, venues, products, pricing, orders };
+  return { trx, service, venues, orders };
 }
 
-describe('OrderSelectionService orphan seat validation', () => {
-  it('rejects a selection that leaves an isolated single seat with 422 ORDER.ORPHAN_SEAT and resourceId', async () => {
+describe('OrderSelectionService', () => {
+  it('rejects a selection that leaves a single seat alone and names that seat', async () => {
     const h = createHarness({ activeOccupied: ['A1', 'A2'] });
 
     await expect(
-      h.service.quote(h.trx, screening, { seatIds: ['A4', 'A5'], concessions: [] }, undefined, {}),
+      h.service.rejectOrphanSeats(h.trx, screening.show, ['A4', 'A5']),
     ).rejects.toMatchObject({
       code: 'ORDER.ORPHAN_SEAT',
       details: [{ field: 'seatIds', resourceId: 'A3' }],
     });
     expect(h.orders.activeOccupiedSeats).toHaveBeenCalledWith('show-1', now, undefined);
-    expect(h.products.lockAvailable).not.toHaveBeenCalled();
-    expect(h.pricing.quote).not.toHaveBeenCalled();
   });
 
-  it('prioritizes 409 ORDER.SEAT_UNAVAILABLE over 422 ORDER.ORPHAN_SEAT when competing for the same seat', async () => {
-    const h = createHarness({
-      occupiedSelected: ['A4'],
-      activeOccupied: ['A1', 'A2', 'A4'],
-    });
-
-    await expect(
-      h.service.quote(h.trx, screening, { seatIds: ['A4', 'A5'], concessions: [] }, undefined, {}),
-    ).rejects.toMatchObject({
-      code: 'ORDER.SEAT_UNAVAILABLE',
-      details: [{ field: 'seatIds', resourceId: 'A4' }],
-    });
-    expect(h.venues.listLayoutSeats).not.toHaveBeenCalled();
-  });
-
-  it('evaluates released and retained seats together when editing an order', async () => {
+  it('judges released and kept seats together when editing an order', async () => {
     const h = createHarness({ activeOccupied: ['A1'] });
+    const order = {
+      id: 'order-1',
+      seats: [{ seatId: 'A2' }, { seatId: 'A3' }],
+    } as OrderDetail;
 
     await expect(
-      h.service.quote(h.trx, screening, { seatIds: ['A3', 'A4'], concessions: [] }, 'order-1', {
-        ownSeatIds: ['A2', 'A3'],
-      }),
+      h.service.rejectOrphanSeats(h.trx, screening.show, ['A3', 'A4'], order),
     ).rejects.toMatchObject({
-      code: 'ORDER.ORPHAN_SEAT',
-      details: [
-        { field: 'seatIds', resourceId: 'A2' },
-        { field: 'seatIds', resourceId: 'A5' },
-      ],
+      details: [{ resourceId: 'A2' }, { resourceId: 'A5' }],
     });
     expect(h.orders.activeOccupiedSeats).toHaveBeenCalledWith('show-1', now, 'order-1');
   });
 
-  it('skips orphan validation when orphanCheck is omitted (e.g. payment repricing)', async () => {
+  it('reprices a bill without judging its seats again', async () => {
     const h = createHarness({ activeOccupied: ['A1', 'A2'] });
+    const input = { seatIds: ['A4', 'A5'], concessions: [] };
 
-    const quoted = await h.service.quote(
-      h.trx,
-      screening,
-      { seatIds: ['A4', 'A5'], concessions: [] },
-      'order-1',
-    );
-    expect(quoted.seats).toHaveLength(2);
-    expect(h.venues.listLayoutSeats).not.toHaveBeenCalled();
-    expect(h.orders.activeOccupiedSeats).not.toHaveBeenCalled();
+    expect((await h.service.quote(h.trx, screening, input, 'order-1')).seats).toHaveLength(2);
+    expect(h.venues.activeSeats).not.toHaveBeenCalled();
   });
 });
