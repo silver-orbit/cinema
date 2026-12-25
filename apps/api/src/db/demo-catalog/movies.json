@@ -9,7 +9,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=cdx31ak4KbQ",
-    "genres": ["Action", "Science Fiction", "Crime"],
+    "genres": ["Action", "Sci-Fi", "Crime"],
     "director_names": ["Christopher Nolan"],
     "cast_names": [
       "Leonardo DiCaprio",
@@ -30,7 +30,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=LY19rHKAaAg",
-    "genres": ["Adventure", "Drama", "Science Fiction"],
+    "genres": ["Adventure", "Drama", "Sci-Fi"],
     "director_names": ["Christopher Nolan"],
     "cast_names": [
       "Matthew McConaughey",
@@ -72,7 +72,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/tlm8UkiQsitc8rSuIAscQDCnP8d.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=FVI84Dfx2-I",
-    "genres": ["Action", "Science Fiction"],
+    "genres": ["Action", "Sci-Fi"],
     "director_names": ["Lana Wachowski", "Lilly Wachowski"],
     "cast_names": [
       "Keanu Reeves",
@@ -93,7 +93,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/gKY6q7SjCkAU6FqvqWybDYgUKIF.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/vL5LR6WdxWPjLPFRLe133jXWsh5.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=jm2sNLIPPvA",
-    "genres": ["Science Fiction", "Action", "Adventure"],
+    "genres": ["Sci-Fi", "Action", "Adventure"],
     "director_names": ["James Cameron"],
     "cast_names": [
       "Sam Worthington",
@@ -114,7 +114,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/7WsyChQLEftFiDOVTGkv3hFpyyt.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/mDfJG3LC3Dqb67AZ52x3Z0jU0uB.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=QwievZ1Tx-8",
-    "genres": ["Adventure", "Action", "Science Fiction"],
+    "genres": ["Adventure", "Action", "Sci-Fi"],
     "director_names": ["Joe Russo", "Anthony Russo"],
     "cast_names": [
       "Robert Downey Jr.",
@@ -135,7 +135,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/jtDv3lCnST0fZRvdYFwR5CVwK2x.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/7RyHsO4yDXtBv1zUU3mTpHeQ0d5.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=L2NAh3CIdig",
-    "genres": ["Adventure", "Science Fiction", "Action"],
+    "genres": ["Adventure", "Sci-Fi", "Action"],
     "director_names": ["Joe Russo", "Anthony Russo"],
     "cast_names": [
       "Robert Downey Jr.",
@@ -156,7 +156,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/1g0dhYtq4irTY1GPXvft6k4YLjm.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/iQFcwSGbZXMkeyKrxbPnwnRo5fl.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=1mTjfMFyPi8",
-    "genres": ["Action", "Adventure", "Science Fiction"],
+    "genres": ["Action", "Adventure", "Sci-Fi"],
     "director_names": ["Jon Watts"],
     "cast_names": [
       "Tom Holland",
@@ -198,7 +198,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/fAccm71iLrz8MTZ5ite2hgWV7I4.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=w0HgHet0sxg",
-    "genres": ["Science Fiction", "Adventure"],
+    "genres": ["Sci-Fi", "Adventure"],
     "director_names": ["Denis Villeneuve"],
     "cast_names": [
       "Timothée Chalamet",
@@ -219,7 +219,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/24Ov8wnusgnzXwjV1eDm0Lzo5da.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=U2Qp5pL3ovA",
-    "genres": ["Science Fiction", "Adventure"],
+    "genres": ["Sci-Fi", "Adventure"],
     "director_names": ["Denis Villeneuve"],
     "cast_names": [
       "Timothée Chalamet",
@@ -345,7 +345,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/iiZZdoQBEYBv6id8su7ImL0oCbD.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/1ntePsIqeklfmrQJqZPncCydsqY.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=tg52up16eq0",
-    "genres": ["Animation", "Action", "Adventure", "Science Fiction"],
+    "genres": ["Animation", "Action", "Adventure", "Sci-Fi"],
     "director_names": ["Bob Persichetti", "Peter Ramsey", "Rodney Rothman"],
     "cast_names": [
       "Shameik Moore",
@@ -366,7 +366,7 @@
     "poster_url": "https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg",
     "backdrop_url": "https://image.tmdb.org/t/p/w1280/kVd3a9YeLGkoeR50jGEXM6EqseS.jpg",
     "trailer_url": "https://www.youtube.com/watch?v=yFrxzaBLDQM",
-    "genres": ["Animation", "Action", "Adventure", "Science Fiction"],
+    "genres": ["Animation", "Action", "Adventure", "Sci-Fi"],
     "director_names": ["Kemp Powers", "Justin K. Thompson", "Joaquim Dos Santos"],
     "cast_names": [
       "Shameik Moore",

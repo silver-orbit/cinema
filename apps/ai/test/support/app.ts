@@ -5,6 +5,7 @@ import type { LanguageModel } from 'ai';
 import { pino } from 'pino';
 import { createApp } from '@/app';
 import { createAppModule } from '@/app.module';
+import { CatalogClient } from '@/clients/catalog.client';
 import { loadEnv } from '@/config';
 
 const apiKeys = generateKeyPairSync('ed25519');
@@ -13,7 +14,7 @@ const strangerKeys = generateKeyPairSync('ed25519');
 export const signAsApi = createServiceTokenSigner('api', apiKeys.privateKey);
 export const signAsStranger = createServiceTokenSigner('api', strangerKeys.privateKey);
 
-export function createTestApp(model: LanguageModel) {
+export function createTestApp(model: LanguageModel, coreUrl = 'http://127.0.0.1:1/api/v1') {
   const env = loadEnv({
     NODE_ENV: 'test',
     API_SERVICE_PUBLIC_KEY: apiKeys.publicKey
@@ -31,6 +32,10 @@ export function createTestApp(model: LanguageModel) {
       },
     }),
   );
-  const endpoints = createAppModule({ model });
+  const endpoints = createAppModule({
+    model,
+    catalog: new CatalogClient(coreUrl),
+    clock: () => new Date('2026-12-25T08:00:00.000Z'),
+  });
   return { app: createApp({ env, logger, endpoints }), logs: () => lines.join('') };
 }

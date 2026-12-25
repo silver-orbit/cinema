@@ -149,6 +149,7 @@ services:
     environment:
       PORT: 3003
       DATABASE_URL: postgres://ai:${AI_DB_PASSWORD:-ai}@postgres:5432/${POSTGRES_DB:-cinema}
+      CORE_URL: http://api:3000/api/v1
       API_SERVICE_PUBLIC_KEY: ${API_SERVICE_PUBLIC_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-missing}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
