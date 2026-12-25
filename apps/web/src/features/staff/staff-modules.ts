@@ -28,7 +28,7 @@ export const staffModules: StaffModule[] = [
     icon: ScanLineIcon,
     roles: STAFF_ROLES,
     lazy: () =>
-      import('@/features/staff/staff-placeholder-page').then((m) => ({
+      import('@/features/staff/check-in/check-in-page').then((m) => ({
         Component: m.CheckInPage,
       })),
   },

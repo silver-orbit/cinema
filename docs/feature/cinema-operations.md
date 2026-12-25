@@ -12,6 +12,8 @@ Staff và manager chỉ thao tác tại rạp mình, admin thao tác mọi rạp
 2. Nhân viên quét hoặc gõ mã, xem phim, giờ, ghế rồi xác nhận cho vào.
 3. Mỗi ghế quét một lần. Ghế đôi quét một lần cho cả hai người.
 
+Trang `/staff/check-in` (#228) quét bằng `BarcodeDetector` có sẵn của trình duyệt. Trình duyệt chưa hỗ trợ, ví dụ Safari trên iPhone, thì nhân viên gõ mã.
+
 | Quét ra | Kết quả |
 | --- | --- |
 | Đúng suất, từ 60 phút trước giờ chiếu tới khi hết suất | Cho vào |
