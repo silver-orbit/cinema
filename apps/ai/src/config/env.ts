@@ -9,6 +9,7 @@ const envSchema = databaseEnvSchema.extend({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   API_SERVICE_PUBLIC_KEY: apiPublicKeySchema,
+  CORE_URL: z.url().default('http://localhost:3000/api/v1'),
   OPENAI_API_KEY: z.string().min(1),
   OPENAI_PROJECT_ID: z.string().min(1).optional(),
   OPENAI_BASE_URL: z.url().optional(),

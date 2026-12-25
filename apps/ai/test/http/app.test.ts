@@ -1,9 +1,9 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from '../support/app';
-import { wordsModel } from '../support/model';
+import { scriptedModel } from '../support/model';
 
-const { app } = createTestApp(wordsModel([]));
+const { app } = createTestApp(scriptedModel([]));
 
 describe('app', () => {
   it('GET /health returns ok', async () => {
