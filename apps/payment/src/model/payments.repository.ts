@@ -1,4 +1,8 @@
-import { ServiceUnavailableException, type PaymentStatus } from '@repo/backend';
+import {
+  ServiceUnavailableException,
+  type PaymentCancelOutcome,
+  type PaymentStatus,
+} from '@repo/backend';
 import { paymentQrSchema } from '@repo/contracts';
 import type { Db } from '@repo/backend/database';
 
@@ -377,6 +381,41 @@ export class PaymentsRepository {
       .returning<PaymentRow[]>(PAYMENT_COLUMNS);
 
     return updated ? toPayment(updated) : null;
+  }
+
+  /** Expires the attempt whose link was just closed, unless money or a newer link arrived. */
+  async cancelActiveForOrder(
+    orderId: string,
+    paymentId: string,
+    updatedAt: Date,
+  ): Promise<PaymentCancelOutcome> {
+    return this.db.transaction(async (trx) => {
+      await trx.raw(
+        "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':payment'), hashtext(?))",
+        [orderId.toLowerCase()],
+      );
+      const repo = new PaymentsRepository(trx);
+      const active = await repo
+        .paymentRows()
+        .where({ order_id: orderId })
+        .whereIn('status', ACTIVE_STATUSES)
+        .forUpdate()
+        .first<Pick<PaymentRow, 'id' | 'status'>>('id', 'status');
+      // Receipts are written under the row lock, so read them only after taking it.
+      if (await repo.hasUnresolvedReceipt(orderId)) return 'unknown';
+      if (!active) return 'cancelled';
+      if (active.status === 'succeeded') return 'paid';
+      if (active.id !== paymentId) return 'unknown';
+
+      await repo.paymentRows().where({ id: active.id }).update({
+        status: 'expired',
+        checkout_url: null,
+        qr: null,
+        next_lookup_at: null,
+        updated_at: updatedAt,
+      });
+      return 'cancelled';
+    });
   }
 }
 

@@ -124,7 +124,7 @@ Trả email đầy đủ vì admin phải liên hệ khách. Không trả chữ 
 
 ## Hủy link thanh toán
 
-Chưa có, thuộc #270. Core gọi trước khi [hủy đơn đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán).
+Core gọi trước khi [hủy đơn đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán).
 
 ### `POST /internal/payments/cancel` · scope `payments:cancel`
 
@@ -142,7 +142,7 @@ Chưa có, thuộc #270. Core gọi trước khi [hủy đơn đang thanh toán]
 | --- | --- |
 | `cancelled` | Link đã hủy và xác nhận nhận 0 đồng, hoặc chưa từng có link |
 | `paid` | Đã nhận tiền |
-| `unknown` | Cổng lỗi, timeout, hoặc có dấu hiệu tiền chưa rõ |
+| `unknown` | Cổng lỗi, timeout, có dấu hiệu tiền chưa rõ, link đã cấp nhưng cổng báo không có, hoặc link mới vừa được cấp trong lúc hủy |
 
 Khóa theo đơn. Gọi payOS hủy link rồi tra lại trước khi trả lời. Gọi lặp cho cùng kết quả. Lần thanh toán đã hủy lưu `expired`. Mock làm theo cùng quy tắc.
 

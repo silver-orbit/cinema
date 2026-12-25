@@ -98,6 +98,18 @@ export class PayosAdapter implements PaymentGateway, PaymentWebhookVerifier {
     return raw === null ? null : mapLink(raw, 'GET', this.config.checkoutBaseUrl);
   }
 
+  async cancelLink(reference: string, reason?: string) {
+    const orderCode = parseCode(reference);
+    const body = reason ? { cancellationReason: reason } : undefined;
+    try {
+      await this.request('POST', '/v2/payment-requests/' + orderCode + '/cancel', body);
+    } catch (error) {
+      // PayOS rejects cancel when a link is already paid, cancelled, or absent; always re-fetch.
+      if (!(error instanceof GatewayError) || error.kind !== 'rejected') throw error;
+    }
+    return this.findLink(reference);
+  }
+
   private async request(method: 'POST' | 'GET', url: string, data?: unknown) {
     let response;
     try {

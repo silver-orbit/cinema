@@ -73,10 +73,29 @@ export function checkoutBill(order: OrderDetail, now: Date) {
 export type CheckoutBill = ReturnType<typeof checkoutBill>;
 
 export function requirePending(order: OrderDetail, version: number, now: Date) {
-  if (effectiveStatus(order, now) === 'expired')
-    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+  requireLive(order, now);
   if (order.status !== 'pending')
     throw new OrderException('ORDER.INVALID_STATUS', 'Only pending bills can be changed');
+  requireVersion(order, version);
+}
+
+/** Accepts a pending bill or one that is waiting for payment. */
+export function requireUnpaid(order: OrderDetail, version: number, now: Date) {
+  requireLive(order, now);
+  if (order.status === 'paid') throw alreadyPaid();
+  requireVersion(order, version);
+}
+
+export function alreadyPaid() {
+  return new OrderException('ORDER.ALREADY_PAID', 'Order has already been paid');
+}
+
+function requireLive(order: OrderDetail, now: Date) {
+  if (effectiveStatus(order, now) === 'expired')
+    throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+}
+
+function requireVersion(order: OrderDetail, version: number) {
   if (order.version !== version)
     throw new OrderException('ORDER.VERSION_CONFLICT', 'Reload the updated bill');
 }

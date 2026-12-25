@@ -36,13 +36,19 @@ export class RecoveryService implements PaymentGateway {
   async findLink(reference: string) {
     const payment = await this.payments.findByReference(this.provider, reference);
     if (!payment) throw new GatewayError('unavailable', 'Unmatched payment');
-    return (await this.lookup(payment, reference)).link;
+    return (await this.verify(payment, reference, await this.gateway.findLink(reference))).link;
   }
-  private async lookup(
+  async cancelLink(reference: string, reason?: string) {
+    const payment = await this.payments.findByReference(this.provider, reference);
+    if (!payment) throw new GatewayError('unavailable', 'Unmatched payment');
+    const link = await this.gateway.cancelLink(reference, reason);
+    return (await this.verify(payment, reference, link)).link;
+  }
+  private async verify(
     payment: Payment,
     reference: string,
+    link: GatewayLink | null,
   ): Promise<{ link: GatewayLink | null; verifiedReceipt: boolean }> {
-    const link = await this.gateway.findLink(reference);
     if (!link) return { link: null, verifiedReceipt: false };
     if (
       link.reference !== reference ||
@@ -127,7 +133,11 @@ export class RecoveryService implements PaymentGateway {
           await this.review(payment, null, 'missing_reference');
           delay = null;
         } else {
-          const { link, verifiedReceipt } = await this.lookup(payment, payment.providerOrderCode);
+          const { link, verifiedReceipt } = await this.verify(
+            payment,
+            payment.providerOrderCode,
+            await this.gateway.findLink(payment.providerOrderCode),
+          );
           if (
             verifiedReceipt ||
             link?.state === 'paid' ||

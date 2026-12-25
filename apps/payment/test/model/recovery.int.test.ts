@@ -45,6 +45,7 @@ async function setup() {
     prepareAttempt: vi.fn(),
     createLink: vi.fn(),
     findLink,
+    cancelLink: vi.fn(),
   };
   const worker = new RecoveryService(gateway, repo, events, logger);
   const receipt = (await findLink()).receipts![0]!;

@@ -2,6 +2,7 @@ import { SERVICE_NAME, type PaymentConfig } from '@/config';
 import type { OrderPaymentLink, OrderPaymentRequest, OrderPayments } from '@/modules/orders';
 import type { OrderTransferNotes } from '@/modules/refunds';
 import {
+  cancelPaymentDtoSchema,
   createPaymentDtoSchema,
   createServiceClient,
   createServiceTokenSigner,
@@ -9,10 +10,15 @@ import {
   PAYMENT_ERROR_CODE,
   paymentAttemptSchema,
   ServiceCallException,
+  type CancelPaymentBody,
   type CreatePaymentBody,
+  type PaymentCancelOutcome,
   type ServiceClient,
 } from '@repo/backend';
 import { z } from 'zod';
+
+// PayOS cancel requires two calls (cancel + lookup), each up to 5s.
+const CANCEL_PAYMENT_TIMEOUT_MS = 15_000;
 
 /** Client for the internal `payment` service. */
 export class PaymentClient implements OrderPayments, OrderTransferNotes {
@@ -72,6 +78,24 @@ export class PaymentClient implements OrderPayments, OrderTransferNotes {
         }
       }
       throw error;
+    }
+  }
+
+  async cancel(orderId: string, requestId?: string): Promise<PaymentCancelOutcome> {
+    try {
+      const token = await this.signToken('payment', 'payments:cancel');
+      const data: CancelPaymentBody = { orderId };
+      const result = await this.call(cancelPaymentDtoSchema, {
+        method: 'POST',
+        url: '/internal/payments/cancel',
+        headers: { Authorization: `Bearer ${token}` },
+        data,
+        timeout: CANCEL_PAYMENT_TIMEOUT_MS,
+        requestId,
+      });
+      return result.outcome;
+    } catch {
+      return 'unknown';
     }
   }
 

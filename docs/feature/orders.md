@@ -156,7 +156,7 @@ Khi hủy suất, Showtimes đã gọi [OrderClaimsReader](../../apps/api/src/mo
 | POST | `/orders` | Nhận `createOrderSchema` và Idempotency-Key. Tạo đơn cùng các dòng, giữ ghế một lần. 201 khi tạo mới |
 | GET | `/orders/:id` | **Đã có (#150).** Đọc đúng owner, trả `checkoutSchema` với trạng thái hiệu lực và `Cache-Control: no-store` |
 | PATCH | `/orders/:id` | Nhận `editOrderSchema` gồm version, toàn bộ seatIds, concessions và contact tùy chọn. Bỏ contact để giữ thông tin cũ. Không cho đổi suất |
-| DELETE | `/orders/:id?version=2` | Hủy đơn pending và nhả ghế. Giữ lịch sử đơn |
+| DELETE | `/orders/:id?version=2` | Hủy đơn `pending` hoặc `pending_payment` và nhả ghế. Giữ lịch sử đơn |
 | POST | `/orders/:id/payment` | Xác nhận hóa đơn đúng phiên bản, dùng số tiền và hạn link từ server. Tiếp tục link cũ khi retry. Response có thể kèm `qr` (null khi provider không trả) |
 
 ### Sửa và hủy đơn (#149)
@@ -165,7 +165,7 @@ Hai route dùng cùng phiên customer hoặc guest với bước tạo đơn, b�
 
 - `PATCH /orders/:id` gửi version hiện tại cùng **toàn bộ** seatIds và concessions. Gửi [] để bỏ hết bắp nước. Bỏ contact nếu giữ thông tin cũ. Server tính lại giá dưới khóa và trả 200 theo checkoutSchema. Giữ nguyên ID, khóa retry và hạn đơn. Một thay đổi thực tế tăng version một lần. Đổi thứ tự danh sách không làm tăng version.
 - `DELETE /orders/:id?version=2` lấy version từ hóa đơn đang hiển thị. Hủy thành công trả 204, giữ lịch sử và nhả toàn bộ ghế. Chủ đơn gửi lại yêu cầu hủy đã thành công vẫn nhận 204.
-- Thiếu version trả 400. Sai chủ đơn trả 404. Nếu nhận 409 ORDER.VERSION_CONFLICT, tải lại hóa đơn và yêu cầu khách xác nhận thao tác mới. Không tự retry hủy với version mới. Đơn hết hạn hoặc đã chuyển thanh toán trả 409.
+- Thiếu version trả 400. Sai chủ đơn trả 404. Nếu nhận 409 ORDER.VERSION_CONFLICT, tải lại hóa đơn và yêu cầu khách xác nhận thao tác mới. Không tự retry hủy với version mới. Đơn `pending_payment` được hủy qua Payment (`POST /internal/payments/cancel`, timeout 15 giây): chỉ hủy và nhả ghế khi cổng xác nhận nhận 0 đồng; nếu tiền đã vào trả `409 ORDER.ALREADY_PAID`, cổng chưa trả lời trả `503 ORDER.CANCEL_UNCONFIRMED` kèm `Retry-After` (xem [Hủy khi đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán)). Đơn hết hạn hoặc đã trả tiền trả 409.
 - Nếu đổi A1 thành B1 mà B1 đã bị chiếm, toàn bộ thay đổi rollback. Chỉ sau commit thì khách khác mới đặt lại được A1.
 
 ### Tạo đơn (#148)

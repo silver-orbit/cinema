@@ -47,3 +47,11 @@ export class OrderNotFoundException extends OrderException {
     super('ORDER.NOT_FOUND', 'Order not found');
   }
 }
+
+export class OrderCancelUnconfirmedException extends AppException {
+  readonly code = 'ORDER.CANCEL_UNCONFIRMED' as const;
+
+  constructor(retryAfterSeconds: number) {
+    super('Payment gateway did not confirm cancellation', { retryAfterSeconds });
+  }
+}

@@ -9,7 +9,7 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Dữ liệu, quyền, mã lỗi, contract, chính sách hủy trên hóa đơn | Đã có (#267) |
 | Khách hủy vé, nhập lại tài khoản | API đã có (#272). Màn hình chưa có, #283 |
 | Tiền về muộn | Đã có ở Core (#271) và Payment (#268) |
-| Hủy khi đang thanh toán | Chưa có, #270 |
+| Hủy khi đang thanh toán | API đã có (#270). Màn hình chưa có, #281 |
 | Staff hoàn tiền, nhập hộ tài khoản | API đã có (#279). Màn hình chưa có, #282 |
 | Email hoàn tiền | Chưa có, #269 |
 
@@ -139,7 +139,7 @@ Quyền như `POST /orders/{id}/refunds`. Dùng khi tiền về muộn hoặc st
 
 ## Hủy khi đang thanh toán
 
-Chưa có, thuộc #270. Hiện đơn `pending_payment` không hủy được và tự hết hạn sau tối đa 7 phút.
+API đã có ở Payment và Core (#270). Khách không hủy thì đơn `pending_payment` tự hết hạn sau tối đa 7 phút.
 
 | Khách đang ở | Kết quả |
 | --- | --- |

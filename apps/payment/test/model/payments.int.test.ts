@@ -955,6 +955,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
           checkoutUrl: 'https://pay.payos.vn/web/payos-link-timeout-pg',
         };
       },
+      cancelLink: async () => null,
     };
 
     const paymentsService = new PaymentsService(paymentsRepo, flakyPayosGateway, TEST_LOGGER);
@@ -1032,5 +1033,141 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     const marked = await restartedEventsService.markRelayed(targetRelay.id);
     expect(marked).toMatchObject({ relayStatus: 'relayed', relayOutcome: 'applied' });
     expect(await restartedEventsService.markRelayed(targetRelay.id)).toBeNull();
+  });
+
+  it('preserves succeeded state when webhook commits while cancelLink is in flight on PostgreSQL', async () => {
+    const paymentsRepo = new PaymentsRepository(db);
+    const eventsRepo = new ProviderEventsRepository(db);
+    const eventsService = new ProviderEventsService(paymentsRepo, eventsRepo, TEST_LOGGER);
+    const orderId = randomUUID();
+    const expiresAt = futureIso(15);
+    const entered = createDeferred();
+    const release = createDeferred();
+
+    const adapter = new PayosAdapter({
+      clientId: 'test-client-id',
+      apiKey: 'test-api-key',
+      checksumKey: TEST_PAYOS_CHECKSUM_KEY,
+      baseUrl: 'https://api-merchant.payos.vn',
+      checkoutBaseUrl: 'https://pay.payos.vn/web',
+      timeoutMs: 5000,
+      returnUrl: 'https://cinema.local/return',
+      cancelUrl: 'https://cinema.local/cancel',
+    });
+
+    const gateway: PaymentGateway = {
+      provider: 'payos',
+      prepareAttempt: (input) => adapter.prepareAttempt(input),
+      createLink: async (input) => ({
+        providerRef: 'payos-link-race-cancel',
+        reference: input.reference,
+        amount: input.amount,
+        state: 'pending',
+        checkoutUrl: 'https://pay.payos.vn/web/payos-link-race-cancel',
+      }),
+      findLink: async () => null,
+      cancelLink: async (reference) => {
+        entered.resolve();
+        await release.promise;
+        return {
+          providerRef: 'payos-link-race-cancel',
+          reference,
+          amount: 160_000,
+          state: 'expired',
+          amountPaid: 0,
+          amountRemaining: 160_000,
+          checkoutUrl: 'https://pay.payos.vn/web/payos-link-race-cancel',
+        };
+      },
+    };
+
+    const service = new PaymentsService(paymentsRepo, gateway, TEST_LOGGER);
+    const created = await service.createCheckout({ orderId, amount: 160_000, expiresAt });
+    const row = await paymentsRepo.findById(created.paymentId);
+
+    const cancelling = service.cancelOrderPayment(orderId);
+    await entered.promise;
+
+    const verified = adapter.verifyWebhook(
+      buildSanitizedPayosWebhook({
+        orderCode: Number(row!.providerOrderCode),
+        amount: 160_000,
+        reference: 'TF-RACE-CANCEL-01',
+        paymentLinkId: 'payos-link-race-cancel',
+      }),
+    );
+    await eventsService.handleVerifiedWebhook(verified);
+    release.resolve();
+
+    expect(await cancelling).toEqual({ outcome: 'paid' });
+    expect((await paymentsRepo.findById(created.paymentId))?.status).toBe('succeeded');
+  });
+
+  it('forwards the full payment to Core when money arrives after cancelOrderPayment expires the attempt', async () => {
+    const paymentsRepo = new PaymentsRepository(db);
+    const eventsRepo = new ProviderEventsRepository(db);
+    const eventsService = new ProviderEventsService(paymentsRepo, eventsRepo, TEST_LOGGER);
+    const orderId = randomUUID();
+    const expiresAt = futureIso(15);
+
+    const adapter = new PayosAdapter({
+      clientId: 'test-client-id',
+      apiKey: 'test-api-key',
+      checksumKey: TEST_PAYOS_CHECKSUM_KEY,
+      baseUrl: 'https://api-merchant.payos.vn',
+      checkoutBaseUrl: 'https://pay.payos.vn/web',
+      timeoutMs: 5000,
+      returnUrl: 'https://cinema.local/return',
+      cancelUrl: 'https://cinema.local/cancel',
+    });
+
+    const gateway: PaymentGateway = {
+      provider: 'payos',
+      prepareAttempt: (input) => adapter.prepareAttempt(input),
+      createLink: async (input) => ({
+        providerRef: 'payos-link-late-after-cancel',
+        reference: input.reference,
+        amount: input.amount,
+        state: 'pending',
+        checkoutUrl: 'https://pay.payos.vn/web/payos-link-late-after-cancel',
+      }),
+      findLink: async () => null,
+      cancelLink: async (reference) => ({
+        providerRef: 'payos-link-late-after-cancel',
+        reference,
+        amount: 180_000,
+        state: 'expired',
+        amountPaid: 0,
+        amountRemaining: 180_000,
+        checkoutUrl: 'https://pay.payos.vn/web/payos-link-late-after-cancel',
+      }),
+    };
+
+    const service = new PaymentsService(paymentsRepo, gateway, TEST_LOGGER);
+    const created = await service.createCheckout({ orderId, amount: 180_000, expiresAt });
+    const row = await paymentsRepo.findById(created.paymentId);
+
+    expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'cancelled' });
+    expect((await paymentsRepo.findById(created.paymentId))?.status).toBe('expired');
+
+    const lateWebhook = adapter.verifyWebhook(
+      buildSanitizedPayosWebhook({
+        orderCode: Number(row!.providerOrderCode),
+        amount: 180_000,
+        reference: 'TF-LATE-AFTER-CANCEL-01',
+        paymentLinkId: 'payos-link-late-after-cancel',
+      }),
+    );
+    const handled = await eventsService.handleVerifiedWebhook(lateWebhook);
+    expect(handled).toMatchObject({
+      kind: 'processed',
+      event: {
+        reconciliationStatus: 'verified',
+        reconciliationReason: 'late_payment_after_terminal',
+        nextPaymentStatus: 'succeeded',
+        relayStatus: 'pending',
+      },
+    });
+    expect((await paymentsRepo.findById(created.paymentId))?.status).toBe('expired');
   });
 });

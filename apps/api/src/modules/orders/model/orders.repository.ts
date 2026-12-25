@@ -455,12 +455,13 @@ export class OrdersRepository<T extends Db = Db> {
   private pendingWrite(
     this: OrdersRepository<Knex.Transaction>,
     order: OrderOwner & Pick<Order, 'id' | 'version'>,
+    status: OrderStatus = 'pending',
   ) {
     const { query, now } = timedWrite(this.db, 'orders');
     query
       .where({
         id: order.id,
-        status: 'pending',
+        status,
         version: order.version,
         user_id: order.userId,
         guest_session_hash: order.guestSessionHash,
@@ -469,8 +470,9 @@ export class OrdersRepository<T extends Db = Db> {
     return { query, now };
   }
 
-  async cancelPending(this: OrdersRepository<Knex.Transaction>, order: Order) {
-    const { query, now } = this.pendingWrite(order);
+  /** The caller has checked under lock that the order is still unpaid. */
+  async cancelUnpaid(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const { query, now } = this.pendingWrite(order, order.status);
     const changed = await query.update({
       status: 'cancelled',
       cancelled_at: now,
