@@ -51,7 +51,7 @@ export class CounterService {
       const screening = await this.screeningOf(trx, order);
       const now = await repo.now();
       const issued = await this.tickets.forOrder(trx, order.id);
-      const { tickets } = await this.ticketReader.read(trx, order);
+      const { tickets } = await this.ticketReader.read(trx, order, issued);
       const collectedBy = order.concessionsCollectedBy;
       return {
         order: { ...order, status: effectiveStatus(order, now) },
