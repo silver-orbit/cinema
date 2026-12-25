@@ -1,23 +1,13 @@
 import { FIXTURE_CINEMAS } from '@/features/orders-admin/orders.fixture';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
-import { DEFAULT_MOVIE_PAGE, DEFAULT_MOVIE_SORT, type MovieReportSort } from './reports.search';
 
-// Shapes mirror #273 and #274 (docs/feature/reports.md) until backend endpoints merge to OpenAPI.
+// Shapes mirror #273 (GET /admin/reports/overview, docs/feature/reports.md)
+// until backend endpoints merge to OpenAPI.
 export type ReportFilterQuery = {
   from: string;
   to: string;
   cinemaId?: string;
   movieId?: string;
-};
-
-export type MovieReportQuery = ReportFilterQuery & {
-  sort?: MovieReportSort;
-  page?: number;
-  limit?: number;
-};
-
-export type ConcessionReportQuery = ReportFilterQuery & {
-  limit?: number;
 };
 
 export type OverviewSummary = {
@@ -54,55 +44,6 @@ export type OverviewReportResponse = {
   byDay: OverviewDay[];
 };
 
-export type MovieReportItem = {
-  movieId: string;
-  movieTitle: string;
-  posterUrl: string | null;
-  showtimeCount: number;
-  revenue: number;
-  ticketsSold: number;
-  occupancyRate: number | null;
-};
-
-export type MovieReportResponse = {
-  data: MovieReportItem[];
-  meta: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
-};
-
-export type CinemaReportItem = {
-  cinemaId: string;
-  cinemaName: string;
-  showtimeCount: number;
-  revenue: number;
-  ticketsSold: number;
-  occupancyRate: number | null;
-};
-
-export const TIME_SLOTS = ['morning', 'afternoon', 'evening', 'night'] as const;
-export type TimeSlot = (typeof TIME_SLOTS)[number];
-
-export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
-
-export type TimeSlotReportItem = {
-  weekday: Weekday;
-  slot: TimeSlot;
-  showtimeCount: number;
-  ticketsSold: number;
-  occupancyRate: number | null;
-};
-
-export type ConcessionReportItem = {
-  concessionId: string;
-  name: string;
-  quantity: number;
-  revenue: number;
-};
-
 export const REPORT_MOVIES = [
   { id: 'aa000000-0000-4000-8000-000000000001', title: 'Stellar Odyssey', posterUrl: null },
   { id: 'aa000000-0000-4000-8000-000000000002', title: 'Midnight Circuit', posterUrl: null },
@@ -110,25 +51,10 @@ export const REPORT_MOVIES = [
   { id: 'aa000000-0000-4000-8000-000000000004', title: 'The Last Reel', posterUrl: null },
 ] as const;
 
-export const REPORT_CONCESSIONS = [
-  { id: 'cc000000-0000-4000-8000-000000000001', name: 'Caramel Popcorn L', unitPrice: 65000 },
-  { id: 'cc000000-0000-4000-8000-000000000002', name: 'Couple Combo', unitPrice: 135000 },
-  { id: 'cc000000-0000-4000-8000-000000000003', name: 'Soft Drink L', unitPrice: 38000 },
-  { id: 'cc000000-0000-4000-8000-000000000004', name: 'Cheese Nachos', unitPrice: 55000 },
-  { id: 'cc000000-0000-4000-8000-000000000005', name: 'Mineral Water', unitPrice: 22000 },
-] as const;
-
 /** Reports cover business dates up to today and 120 days back — outside that there is no data. */
 export const REPORT_HISTORY_DAYS = 120;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MOVIE_WEIGHTS = [0.4, 0.3, 0.2, 0.1];
-const CONCESSION_WEIGHTS = [0.34, 0.28, 0.18, 0.13, 0.07];
-const SLOT_WEIGHTS: Record<TimeSlot, number> = {
-  morning: 0.14,
-  afternoon: 0.26,
-  evening: 0.42,
-  night: 0.18,
-};
 
 function mulberry32(seed: number) {
   return () => {
@@ -144,11 +70,6 @@ const seedOf = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) / DA
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
-function isoWeekday(date: string): Weekday {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return (day === 0 ? 7 : day) as Weekday;
-}
-
 function roundRate(seatsSold: number, capacity: number): number | null {
   if (capacity <= 0) return null;
   return Math.min(1, Number((seatsSold / capacity).toFixed(4)));
@@ -163,7 +84,6 @@ type RawDay = {
   capacity: number;
   paidOrders: number;
   cancelledOrders: number;
-  showtimeCount: number;
 };
 
 /** A date exists in the dataset when screenings ran that day. */
@@ -182,17 +102,14 @@ function rawDay(date: string, today: string): RawDay | null {
       capacity: 80 + Math.floor(rng() * 120),
       paidOrders: 0,
       cancelledOrders: 0,
-      showtimeCount: 4 + Math.floor(rng() * 4),
     };
   }
   const ticketsSold = 40 + Math.floor(rng() * 260);
-  // Couple seats count as 1 ticket but 2 seats of occupancy.
   const coupleSeats = Math.floor(ticketsSold * (0.08 + rng() * 0.08));
   const seatsSold = ticketsSold + coupleSeats;
   const ticketRevenue = ticketsSold * (85000 + Math.floor(rng() * 30000));
   const concessionRevenue = Math.round(ticketRevenue * (0.18 + rng() * 0.12));
   const cancelledOrders = Math.floor(rng() * 5);
-  // 20% retained on cancelled paid orders.
   const retainedRevenue = cancelledOrders * 36000;
   const paidOrders = Math.max(1, Math.floor(ticketsSold / (1.6 + rng())));
   const capacity = Math.max(seatsSold, Math.round(seatsSold / (0.22 + rng() * 0.6)));
@@ -205,11 +122,9 @@ function rawDay(date: string, today: string): RawDay | null {
     capacity,
     paidOrders,
     cancelledOrders,
-    showtimeCount: 8 + Math.floor(rng() * 10),
   };
 }
 
-/** Deterministic pseudo-share for entity ids the fixture doesn't know (e.g. real API cinemas). */
 function hashShare(id: string, lo: number, hi: number): number {
   let h = 0;
   for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -267,9 +182,7 @@ function resolveScale(query: ReportFilterQuery, options?: ReportFixtureOptions) 
 
   const cWeights = cinemaWeights(cinemas.length);
   const cinemaIdx = query.cinemaId ? cinemas.findIndex((c) => c.id === query.cinemaId) : -1;
-  if (query.cinemaId && options?.cinemas?.length && cinemaIdx < 0) {
-    return null;
-  }
+  if (query.cinemaId && options?.cinemas?.length && cinemaIdx < 0) return null;
   const cinemaShare = query.cinemaId
     ? cinemaIdx >= 0
       ? cWeights[cinemaIdx]
@@ -278,13 +191,11 @@ function resolveScale(query: ReportFilterQuery, options?: ReportFixtureOptions) 
 
   const mWeights = movieWeights(movies.length);
   const movieIdx = query.movieId ? movies.findIndex((m) => m.id === query.movieId) : -1;
-  if (query.movieId && options?.movies?.length && movieIdx < 0) {
-    return null;
-  }
+  if (query.movieId && options?.movies?.length && movieIdx < 0) return null;
   const movieShare =
     movieIdx >= 0 ? mWeights[movieIdx] : query.movieId ? hashShare(query.movieId, 0.1, 0.4) : 1;
 
-  return { cinemas, movies, cWeights, mWeights, cinemaIdx, movieIdx, cinemaShare, movieShare };
+  return { cinemaShare, movieShare };
 }
 
 function buildPeriod(
@@ -384,273 +295,4 @@ export async function getOverviewReport(
     previous: { from: prev.from, to: prev.to, summary: prior.summary },
     byDay: current.byDay,
   };
-}
-
-export async function getMovieRankingsReport(
-  query: MovieReportQuery,
-  options?: ReportFixtureOptions,
-): Promise<MovieReportResponse> {
-  await delay();
-  const today = businessToday();
-  const page = query.page ?? DEFAULT_MOVIE_PAGE;
-  const limit = query.limit ?? 10;
-  const sort = query.sort ?? DEFAULT_MOVIE_SORT;
-  const resolved = resolveScale(query, options);
-  if (!resolved) {
-    return { data: [], meta: { page, limit, total: 0, totalPages: 0 } };
-  }
-
-  const { movies, mWeights, cinemaShare, movieIdx } = resolved;
-  const totals = new Map<
-    string,
-    {
-      movieTitle: string;
-      posterUrl: string | null;
-      showtimeCount: number;
-      revenue: number;
-      ticketsSold: number;
-      seatsSold: number;
-      capacity: number;
-    }
-  >();
-
-  for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
-    const raw = rawDay(date, today);
-    if (!raw) continue;
-    const totalRevenue = raw.ticketRevenue + raw.concessionRevenue + raw.retainedRevenue;
-
-    if (query.movieId && movieIdx < 0) {
-      const share = cinemaShare * resolved.movieShare;
-      const entry = totals.get(query.movieId) ?? {
-        movieTitle: 'Selected movie',
-        posterUrl: null,
-        showtimeCount: 0,
-        revenue: 0,
-        ticketsSold: 0,
-        seatsSold: 0,
-        capacity: 0,
-      };
-      entry.showtimeCount += Math.max(1, Math.round(raw.showtimeCount * share));
-      entry.revenue += Math.round(totalRevenue * share);
-      entry.ticketsSold += Math.round(raw.ticketsSold * share);
-      entry.seatsSold += Math.round(raw.seatsSold * share);
-      entry.capacity += Math.round(raw.capacity * share);
-      totals.set(query.movieId, entry);
-      continue;
-    }
-
-    movies.forEach((movie, i) => {
-      if (query.movieId && i !== movieIdx) return;
-      const share = cinemaShare * mWeights[i];
-      const entry = totals.get(movie.id) ?? {
-        movieTitle: movie.title,
-        posterUrl: movie.posterUrl ?? null,
-        showtimeCount: 0,
-        revenue: 0,
-        ticketsSold: 0,
-        seatsSold: 0,
-        capacity: 0,
-      };
-      entry.showtimeCount += Math.max(1, Math.round(raw.showtimeCount * share));
-      entry.revenue += Math.round(totalRevenue * share);
-      entry.ticketsSold += Math.round(raw.ticketsSold * share);
-      entry.seatsSold += Math.round(raw.seatsSold * share);
-      entry.capacity += Math.round(raw.capacity * share);
-      totals.set(movie.id, entry);
-    });
-  }
-
-  const items: MovieReportItem[] = [...totals.entries()].map(([movieId, e]) => ({
-    movieId,
-    movieTitle: e.movieTitle,
-    posterUrl: e.posterUrl,
-    showtimeCount: e.showtimeCount,
-    revenue: e.revenue,
-    ticketsSold: e.ticketsSold,
-    occupancyRate: roundRate(e.seatsSold, e.capacity),
-  }));
-
-  items.sort((a, b) => {
-    const av = a[sort] ?? -1;
-    const bv = b[sort] ?? -1;
-    if (bv !== av) return bv - av;
-    return a.movieTitle.localeCompare(b.movieTitle);
-  });
-
-  const total = items.length;
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
-  const start = (page - 1) * limit;
-  return {
-    data: items.slice(start, start + limit),
-    meta: { page, limit, total, totalPages },
-  };
-}
-
-export async function getCinemaComparisonReport(
-  query: ReportFilterQuery,
-  options?: ReportFixtureOptions,
-): Promise<CinemaReportItem[]> {
-  await delay();
-  const today = businessToday();
-  const resolved = resolveScale(query, options);
-  if (!resolved) return [];
-
-  const { cinemas, cWeights, movieShare, cinemaIdx } = resolved;
-  const totals = new Map<
-    string,
-    {
-      cinemaName: string;
-      showtimeCount: number;
-      revenue: number;
-      ticketsSold: number;
-      seatsSold: number;
-      capacity: number;
-    }
-  >();
-
-  for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
-    const raw = rawDay(date, today);
-    if (!raw) continue;
-    const totalRevenue = raw.ticketRevenue + raw.concessionRevenue + raw.retainedRevenue;
-
-    if (query.cinemaId && cinemaIdx < 0) {
-      const share = resolved.cinemaShare * movieShare;
-      const entry = totals.get(query.cinemaId) ?? {
-        cinemaName: 'Selected cinema',
-        showtimeCount: 0,
-        revenue: 0,
-        ticketsSold: 0,
-        seatsSold: 0,
-        capacity: 0,
-      };
-      entry.showtimeCount += Math.max(1, Math.round(raw.showtimeCount * share));
-      entry.revenue += Math.round(totalRevenue * share);
-      entry.ticketsSold += Math.round(raw.ticketsSold * share);
-      entry.seatsSold += Math.round(raw.seatsSold * share);
-      entry.capacity += Math.round(raw.capacity * share);
-      totals.set(query.cinemaId, entry);
-      continue;
-    }
-
-    cinemas.forEach((cinema, i) => {
-      if (query.cinemaId && i !== cinemaIdx) return;
-      const share = cWeights[i] * movieShare;
-      const entry = totals.get(cinema.id) ?? {
-        cinemaName: cinema.name,
-        showtimeCount: 0,
-        revenue: 0,
-        ticketsSold: 0,
-        seatsSold: 0,
-        capacity: 0,
-      };
-      entry.showtimeCount += Math.max(1, Math.round(raw.showtimeCount * share));
-      entry.revenue += Math.round(totalRevenue * share);
-      entry.ticketsSold += Math.round(raw.ticketsSold * share);
-      entry.seatsSold += Math.round(raw.seatsSold * share);
-      entry.capacity += Math.round(raw.capacity * share);
-      totals.set(cinema.id, entry);
-    });
-  }
-
-  return [...totals.entries()]
-    .map(([cinemaId, e]) => ({
-      cinemaId,
-      cinemaName: e.cinemaName,
-      showtimeCount: e.showtimeCount,
-      revenue: e.revenue,
-      ticketsSold: e.ticketsSold,
-      occupancyRate: roundRate(e.seatsSold, e.capacity),
-    }))
-    .sort((a, b) => b.revenue - a.revenue);
-}
-
-export async function getTimeSlotsReport(
-  query: ReportFilterQuery,
-  options?: ReportFixtureOptions,
-): Promise<TimeSlotReportItem[]> {
-  await delay();
-  const today = businessToday();
-  const resolved = resolveScale(query, options);
-  if (!resolved) return [];
-
-  const scale = resolved.cinemaShare * resolved.movieShare;
-  const cells = new Map<
-    string,
-    {
-      weekday: Weekday;
-      slot: TimeSlot;
-      showtimeCount: number;
-      ticketsSold: number;
-      seatsSold: number;
-      capacity: number;
-    }
-  >();
-
-  for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
-    const raw = rawDay(date, today);
-    if (!raw) continue;
-    const weekday = isoWeekday(date);
-    TIME_SLOTS.forEach((slot) => {
-      // Leave weekday morning Mon/Tue empty in fixture so UI exercises no-screening cells.
-      if (slot === 'morning' && (weekday === 1 || weekday === 2)) return;
-      const weight = SLOT_WEIGHTS[slot];
-      const cellScale = scale * weight;
-      const showtimeCount = Math.max(1, Math.round(raw.showtimeCount * cellScale));
-      const key = `${weekday}:${slot}`;
-      const entry = cells.get(key) ?? {
-        weekday,
-        slot,
-        showtimeCount: 0,
-        ticketsSold: 0,
-        seatsSold: 0,
-        capacity: 0,
-      };
-      entry.showtimeCount += showtimeCount;
-      entry.ticketsSold += Math.round(raw.ticketsSold * cellScale);
-      entry.seatsSold += Math.round(raw.seatsSold * cellScale);
-      entry.capacity += Math.round(raw.capacity * cellScale);
-      cells.set(key, entry);
-    });
-  }
-
-  return [...cells.values()].map((c) => ({
-    weekday: c.weekday,
-    slot: c.slot,
-    showtimeCount: c.showtimeCount,
-    ticketsSold: c.ticketsSold,
-    occupancyRate: roundRate(c.seatsSold, c.capacity),
-  }));
-}
-
-export async function getConcessionsReport(
-  query: ConcessionReportQuery,
-  options?: ReportFixtureOptions,
-): Promise<ConcessionReportItem[]> {
-  await delay();
-  const today = businessToday();
-  const limit = Math.min(50, Math.max(1, query.limit ?? 10));
-  const resolved = resolveScale(query, options);
-  if (!resolved) return [];
-
-  const scale = resolved.cinemaShare * resolved.movieShare;
-  let totalConcessionRevenue = 0;
-  for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
-    const raw = rawDay(date, today);
-    if (!raw) continue;
-    totalConcessionRevenue += Math.round(raw.concessionRevenue * scale);
-  }
-  if (totalConcessionRevenue <= 0) return [];
-
-  return REPORT_CONCESSIONS.map((item, i) => {
-    const revenue = Math.round(totalConcessionRevenue * CONCESSION_WEIGHTS[i]);
-    const quantity = Math.max(1, Math.round(revenue / item.unitPrice));
-    return {
-      concessionId: item.id,
-      name: item.name,
-      quantity,
-      revenue,
-    };
-  })
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, limit);
 }
