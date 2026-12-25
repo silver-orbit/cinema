@@ -90,6 +90,14 @@ it('initializes an HttpOnly guest session before the first write and preserves i
   expect(await db('orders').first('guest_session_hash')).not.toEqual({ guest_session_hash: token });
 });
 
+it('saves the cinema and the current refund terms with the order', async () => {
+  await create().expect(201);
+  expect(await db('orders').first('cinema_id', 'cancellation_tiers')).toEqual({
+    cinema_id: fixture.order.cinemaId,
+    cancellation_tiers: [{ hours: 24, percent: 80 }],
+  });
+});
+
 it('uses a live customer session over the cookie, rejects staff and revoked credentials', async () => {
   const user = makeUserRow(),
     admin = makeUserRow();

@@ -99,9 +99,8 @@ export function DataTable<TData, TValue>({
 
   const handleSortingChange: OnChangeFn<SortingState> = (updater) => {
     setSorting(updater);
-    // In client mode TanStack's autoResetPageIndex resets the page; in server mode
-    // manualPagination disables it, so reset explicitly to avoid staying on a stale page.
-    if (serverMode && pagination.pageIndex !== 0) {
+    // TanStack resets the page by itself only while the table owns it.
+    if ((serverMode || paginationProp) && pagination.pageIndex !== 0) {
       setPagination({ ...pagination, pageIndex: 0 });
     }
   };
@@ -120,6 +119,8 @@ export function DataTable<TData, TValue>({
     getPaginationRowModel: getPaginationRowModel(),
     manualSorting: serverMode,
     manualPagination: serverMode,
+    // Loading rows counts as a data change: it would send a page from the URL back to the first one.
+    autoResetPageIndex: !serverMode && !paginationProp,
     sortDescFirst: false,
     rowCount,
     getRowId,

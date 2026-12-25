@@ -152,6 +152,7 @@ it('keeps the old bill when a requested seat is occupied', async () => {
   const other = await db('orders')
     .insert({
       ...(await db('orders').first<Record<string, unknown>>()),
+      cancellation_tiers: JSON.stringify(fixture.order.cancellationTiers),
       id: randomUUID(),
       guest_session_hash: 'a'.repeat(64),
       booking_code: 'OTHER',

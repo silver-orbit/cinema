@@ -1,10 +1,20 @@
 import type { Db } from '@repo/backend/database';
+import { transferNoteOf } from '@/providers/transfer-note';
+import type { PaymentProvider } from './payments.model';
 import {
   paymentAttemptSchema,
   paymentEventHistorySchema,
+  type PaymentAttempt,
   type PaymentAttemptsQuery,
   type PaymentEventsQuery,
 } from '@repo/backend';
+
+type AttemptRow = Omit<PaymentAttempt, 'transferNote' | 'createdAt' | 'expiresAt'> & {
+  provider: PaymentProvider;
+  paymentCode: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+};
 
 export class HistoryRepository {
   constructor(private readonly db: Db) {}
@@ -16,21 +26,23 @@ export class HistoryRepository {
       .orderBy('id', 'desc')
       .limit(limit)
       .offset((page - 1) * limit)
-      .select<Record<string, unknown>[]>(
+      .select<AttemptRow[]>(
         'id as paymentId',
         'order_id as orderId',
         'amount',
         'status',
         'provider',
+        'provider_order_code as paymentCode',
         this.db.raw(`right(nullif(btrim(provider_ref), ''), 6) as "providerRefSuffix"`),
         'created_at as createdAt',
         'expires_at as expiresAt',
       );
-    const items = rows.map((row) =>
+    const items = rows.map(({ paymentCode, ...row }) =>
       paymentAttemptSchema.parse({
         ...row,
-        createdAt: (row.createdAt as Date).toISOString(),
-        expiresAt: (row.expiresAt as Date).toISOString(),
+        transferNote: transferNoteOf(row.provider, paymentCode),
+        createdAt: row.createdAt.toISOString(),
+        expiresAt: row.expiresAt.toISOString(),
       }),
     );
     return { items, page, limit, total: Number(count?.total ?? 0) };

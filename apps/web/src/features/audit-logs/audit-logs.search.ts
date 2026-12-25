@@ -43,6 +43,8 @@ export const TARGET_TYPE_LABELS: Record<AuditLogTargetType, string> = {
   cinema_combo: 'Cinema combo',
   concession: 'Concession',
   cinema_concession: 'Cinema concession',
+  refund: 'Refund',
+  reconciliation: 'Reconciliation',
 };
 
 export type AuditLogsQuery = {

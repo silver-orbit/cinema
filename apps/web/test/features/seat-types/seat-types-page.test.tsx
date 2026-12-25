@@ -141,14 +141,11 @@ describe('SeatTypesPage', () => {
     await screen.findByText('STANDARD');
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'vip' } });
 
-    await waitFor(
-      () => {
-        const params = router.state.location.search;
-        expect(params).toContain('q=vip');
-        expect(params).not.toContain('page=3');
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      const params = router.state.location.search;
+      expect(params).toContain('q=vip');
+      expect(params).not.toContain('page=3');
+    });
   });
 
   it('updates the search box when q changes from outside', async () => {

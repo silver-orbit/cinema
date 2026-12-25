@@ -72,6 +72,8 @@ function startAt(): Date {
   return t;
 }
 
+const movieTitle = (tag: string) => `E2E Smoke Movie ${tag}`;
+const cinemaName = (tag: string) => `E2E Smoke Cinema ${tag}`;
 const slugify = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 // ---- fixtures: find-or-create through the admin API ---------------------------
@@ -81,7 +83,7 @@ async function createMovie(
   tag: string,
 ): Promise<{ movie: Movie; version: MovieVersion }> {
   const movie = await api.post<Movie>('/admin/movies', {
-    title: `E2E Smoke Movie ${tag}`,
+    title: movieTitle(tag),
     slug: slugify(`e2e-smoke-movie-${tag}`),
     synopsis: `E2E ${tag} smoke fixture.`,
     durationMinutes: 100,
@@ -102,15 +104,20 @@ async function createMovie(
   return { movie, version };
 }
 
+/**
+ * Reuses only what an earlier run created. The demo catalog has a full schedule in every room, so
+ * borrowing from it would leave no free slot at most hours.
+ */
 async function pickVersion(api: AdminApi, tag: string) {
   if (!FRESH) {
-    const movies = await api.list<Movie>('/admin/movies?status=published&limit=50');
-    for (const movie of movies) {
-      const versions = await api.list<MovieVersion>(
-        `/admin/movies/${movie.id}/versions?status=active&limit=5`,
-      );
-      if (versions[0]) return { movie, version: versions[0], created: false };
-    }
+    const movies = await api.list<Movie>(
+      `/admin/movies?status=published&limit=50&q=${encodeURIComponent(movieTitle(tag))}`,
+    );
+    const movie = movies.find((m) => m.title === movieTitle(tag));
+    const [version] = movie
+      ? await api.list<MovieVersion>(`/admin/movies/${movie.id}/versions?status=active&limit=5`)
+      : [];
+    if (movie && version) return { movie, version, created: false };
   }
   const created = await createMovie(api, tag);
   return { ...created, created: true };
@@ -124,7 +131,7 @@ async function listConcessions(apiUrl: string, cinemaId: string): Promise<Conces
 
 async function createVenue(api: AdminApi, apiUrl: string, tag: string) {
   const cinema = await api.post<Cinema>('/admin/cinemas', {
-    name: `E2E Smoke Cinema ${tag}`,
+    name: cinemaName(tag),
     slug: slugify(`e2e-smoke-cinema-${tag}`),
     streetAddress: `1 E2E ${tag}`,
     ward: 'E2E',
@@ -177,26 +184,13 @@ async function ensureConcession(api: AdminApi, apiUrl: string, cinema: Cinema, t
 
 async function pickRoom(api: AdminApi, apiUrl: string, tag: string) {
   if (!FRESH) {
-    const cinemas = await api.list<Cinema>('/admin/cinemas?limit=50');
-    let fallback: { cinema: Cinema; room: Room; concessions: Concession[] } | null = null;
-    for (const cinema of cinemas) {
-      const rooms = await api.list<Room>(`/admin/cinemas/${cinema.id}/rooms?limit=50`);
-      const concessions = await listConcessions(apiUrl, cinema.id);
-      // Prefer a cinema with concessions and a room big enough that held seats can't starve the run.
-      const seatCountOf = (r: Room) =>
-        (r.publishedLayout as { seatCount?: number } | null)?.seatCount ?? 0;
-      const room = rooms
-        .filter((r) => r.status === 'active' && r.sellable && r.publishedLayout)
-        .sort((a, b) => seatCountOf(b) - seatCountOf(a))[0];
-      if (!room) continue;
-      const seatCount = seatCountOf(room);
-      if (concessions.length > 0 && seatCount >= 10)
-        return { cinema, room, concessions, created: false };
-      fallback ??= { cinema, room, concessions };
-    }
-    if (fallback) {
-      const concessions = await ensureConcession(api, apiUrl, fallback.cinema, tag);
-      return { ...fallback, concessions, created: false };
+    const cinemas = await api.list<Cinema>('/admin/cinemas?limit=100');
+    const cinema = cinemas.find((c) => c.name === cinemaName(tag) && c.status === 'active');
+    const rooms = cinema ? await api.list<Room>(`/admin/cinemas/${cinema.id}/rooms?limit=50`) : [];
+    const room = rooms.find((r) => r.status === 'active' && r.sellable && r.publishedLayout);
+    if (cinema && room) {
+      const concessions = await ensureConcession(api, apiUrl, cinema, tag);
+      return { cinema, room, concessions, created: false };
     }
   }
   const venue = await createVenue(api, apiUrl, tag);

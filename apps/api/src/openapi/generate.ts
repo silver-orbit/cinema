@@ -3,6 +3,7 @@ import { AccessTokenService } from '@/common/auth';
 import { DB_SCHEMA } from '@/config';
 import { OTP_TTL_MINUTES, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import { TmdbClient } from '@/modules/movies';
+import type { BookingLookupMailer, BookingLookupSessions } from '@/modules/orders';
 import type { EmailChangeMailer } from '@/modules/users';
 import { createDb } from '@repo/backend/database';
 import { writeFileSync } from 'node:fs';
@@ -26,8 +27,23 @@ const otp: AuthOtp = {
   ttlMinutes: OTP_TTL_MINUTES,
   issueCode: async () => '',
   verifyCode: async () => undefined,
+  holdCooldown: async () => undefined,
 };
-const mailer: AuthMailer & EmailChangeMailer = { send: async () => undefined };
+const mailer: AuthMailer & EmailChangeMailer & BookingLookupMailer = {
+  send: async () => undefined,
+};
+const lookupSessions: BookingLookupSessions = {
+  ttlSeconds: 600,
+  create: async () => {
+    throw new Error('Unexpected lookup session during OpenAPI generation');
+  },
+  find: async () => undefined,
+  end: async () => undefined,
+};
+
+const unexpectedChat = async () => {
+  throw new Error('Unexpected chat during OpenAPI generation');
+};
 
 try {
   const document = buildOpenApiDocument(
@@ -35,12 +51,26 @@ try {
       db,
       accessTokens,
       payments: {
+        transferNotes: () => Promise.reject(new Error('Not available while generating OpenAPI')),
         createLink: async () => {
           throw new Error('Unexpected payment call during OpenAPI generation');
         },
       },
+      chats: {
+        open: unexpectedChat,
+        isReady: async () => false,
+        list: unexpectedChat,
+        get: unexpectedChat,
+        rename: unexpectedChat,
+        delete: unexpectedChat,
+      },
+      chatQuota: {
+        take: async () => undefined,
+        giveBack: async () => undefined,
+      },
       otp,
       mailer,
+      lookupSessions,
       http: { allowedOrigins: [] },
       // Without a token the client never calls TMDB.
       tmdb: new TmdbClient({ accessToken: undefined, timeoutMs: 5000 }),

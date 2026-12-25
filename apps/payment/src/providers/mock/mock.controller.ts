@@ -2,6 +2,7 @@ import type { ProviderEventsService } from '@/services/provider-events.service';
 import type { MockAdapter } from './mock.adapter';
 import { SuccessResponse } from '@repo/contracts';
 import type { Payment } from '@/model/payments.model';
+import { transferNoteOf } from '../transfer-note';
 
 export class MockController {
   constructor(
@@ -17,6 +18,13 @@ export class MockController {
   }
 }
 
-function response({ id, amount, status, providerExpiresAt }: Payment) {
-  return SuccessResponse.of({ id, amount, status, expiresAt: providerExpiresAt.toISOString() });
+function response(payment: Payment) {
+  const { id, amount, status, providerExpiresAt, provider, providerOrderCode } = payment;
+  return SuccessResponse.of({
+    id,
+    amount,
+    status,
+    expiresAt: providerExpiresAt.toISOString(),
+    transferNote: transferNoteOf(provider, providerOrderCode),
+  });
 }

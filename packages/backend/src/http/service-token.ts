@@ -5,7 +5,15 @@ import { UnauthorizedException } from '../errors';
 import { SERVICE_NAMES, type ServiceName } from '../service-name';
 import { readBearerToken } from './bearer';
 
-export const SERVICE_SCOPES = ['emails:send', 'payments:create', 'payments:read'] as const;
+export const SERVICE_SCOPES = [
+  'emails:send',
+  'payments:create',
+  'payments:read',
+  'payments:cancel',
+  'reconciliations:close',
+  'chat:create',
+  'conversations:manage',
+] as const;
 export type ServiceScope = (typeof SERVICE_SCOPES)[number];
 
 const ALGORITHM = 'EdDSA';

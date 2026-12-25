@@ -1,160 +1,25 @@
-import { AccessTokenService } from '@/common/auth';
-import { newBookingCode } from '@/modules/orders/services/order-identity';
 import { bookingDetailSchema, bookingSummarySchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
-import { createOrderFixture } from '@test/support/factories/orders';
+import { createHistoryFixture, type HistoryFixture } from '@test/support/factories/history';
 import { makeUserRow } from '@test/support/factories/users';
-import { adminBearer, createTestApp, testConfig } from '@test/support/helpers';
-import { randomInt, randomUUID } from 'node:crypto';
+import { adminBearer, createTestApp } from '@test/support/helpers';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
 const LIST = '/api/v1/me/orders';
-const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MINUTE = 60;
 
-type Fixture = Awaited<ReturnType<typeof createOrderFixture>>;
-let fixture: Fixture;
-let layoutId: string;
-let column = 1;
-/** Database time when the test started; every inserted time is relative to it. */
-let base: number;
-
+let h: HistoryFixture;
 beforeEach(async () => {
-  fixture = await createOrderFixture(db);
-  column = 1;
-  const { rows } = await db.raw<{ rows: { now: Date }[] }>('select now() as now');
-  base = rows[0]!.now.getTime();
-  const showtime = await db('showtimes')
-    .where({ id: fixture.order.showtimeId })
-    .first<{ layout_id: string }>('layout_id');
-  layoutId = showtime.layout_id;
+  h = await createHistoryFixture(db);
 });
-
-/** A throwaway code in the ticket format; never a real one. */
-const fakeTicketCode = () =>
-  Array.from({ length: 16 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
-const at = (seconds: number) => new Date(base + seconds * 1000);
-
-async function customer(sessionState: 'live' | 'logged_out' = 'live') {
-  const user = makeUserRow();
-  await db('users').insert({ ...user, role: 'customer' });
-  const sessionId = randomUUID();
-  const later = new Date(Date.now() + 600_000);
-  await db('auth_sessions').insert({
-    id: sessionId,
-    user_id: user.id,
-    remember: false,
-    last_refreshed_at: new Date(),
-    idle_expires_at: later,
-    absolute_expires_at: later,
-    ...(sessionState === 'logged_out' && { revoked_at: new Date(), revoked_reason: 'logout' }),
-  });
-  const jwt = await new AccessTokenService(testConfig().auth.jwt).issue({
-    userId: user.id,
-    sessionId,
-    role: 'customer',
-  });
-  return { userId: user.id, email: user.email, sessionId, authorization: `Bearer ${jwt}` };
-}
-
-type Kind = 'pending' | 'stale_payment' | 'paid' | 'cancelled';
-type Owner = { userId: string } | { guestSessionHash: string };
-
-/**
- * Inserts an order straight into the tables so one account can hold many orders on one screening.
- * Times are seconds from now; every row satisfies the order constraints.
- */
-async function placeOrder(
-  owner: Owner,
-  kind: Kind,
-  opts: { createdAt?: number; seats?: number; email?: string; id?: string } = {},
-) {
-  const id = opts.id ?? randomUUID();
-  const created = opts.createdAt ?? -10 * MINUTE;
-  const times: Record<Kind, Record<string, unknown>> = {
-    pending: { status: 'pending', version: 1, expires_at: at(3 * MINUTE) },
-    stale_payment: {
-      status: 'pending_payment',
-      version: 2,
-      confirmed_at: at(created + 60),
-      payment_expires_at: at(created + 6 * MINUTE),
-      expires_at: at(created + 7 * MINUTE),
-    },
-    paid: {
-      status: 'paid',
-      version: 3,
-      confirmed_at: at(created + 60),
-      payment_expires_at: at(created + 6 * MINUTE),
-      expires_at: at(created + 7 * MINUTE),
-      paid_at: at(created + 2 * MINUTE),
-    },
-    cancelled: {
-      status: 'cancelled',
-      version: 2,
-      expires_at: at(created + 3 * MINUTE),
-      cancelled_at: at(created + 60),
-    },
-  };
-  const seatCount = opts.seats ?? 1;
-  await db('orders').insert({
-    id,
-    booking_code: newBookingCode(),
-    showtime_id: fixture.order.showtimeId,
-    user_id: 'userId' in owner ? owner.userId : null,
-    guest_session_hash: 'guestSessionHash' in owner ? owner.guestSessionHash : null,
-    contact_name: 'Test Customer',
-    contact_email: opts.email ?? 'customer@example.com',
-    cinema_name: 'Cinema',
-    room_name: 'Room',
-    movie_title: 'Movie',
-    start_at: fixture.order.startAt,
-    total_amount: 80000 * seatCount,
-    idempotency_key: randomUUID(),
-    request_hash: 'a'.repeat(64),
-    created_at: at(created),
-    ...times[kind],
-  });
-  const seatIds: string[] = [];
-  for (let i = 0; i < seatCount; i++) {
-    const seatId = randomUUID();
-    const n = column++;
-    await db('seats').insert({
-      id: seatId,
-      layout_id: layoutId,
-      seat_type_code: 'COUPLE',
-      row_label: 'C',
-      column_number: n,
-      x: n,
-      y: 2,
-    });
-    await db('order_seats').insert({
-      order_id: id,
-      seat_id: seatId,
-      showtime_id: fixture.order.showtimeId,
-      layout_id: layoutId,
-      seat_label: `C${n}`,
-      seat_type_code: 'COUPLE',
-      max_occupancy: 2,
-      unit_amount: 80000,
-      released_at: kind === 'paid' || kind === 'pending' ? null : at(created + 3 * MINUTE),
-    });
-    seatIds.push(seatId);
-  }
-  return { id, seatIds };
-}
-
-async function issueTickets(orderId: string, seatIds: string[]) {
-  const rows = seatIds.map((seatId) => ({
-    order_id: orderId,
-    seat_id: seatId,
-    ticket_code: fakeTicketCode(),
-  }));
-  await db('tickets').insert(rows);
-  return rows.map((r) => r.ticket_code);
-}
+const customer = (...args: Parameters<HistoryFixture['customer']>) => h.customer(...args);
+const placeOrder = (...args: Parameters<HistoryFixture['placeOrder']>) => h.placeOrder(...args);
+const issueTickets = (...args: Parameters<HistoryFixture['issueTickets']>) =>
+  h.issueTickets(...args);
 
 const list = (authorization: string, query = '') =>
   request(app)

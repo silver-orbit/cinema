@@ -16,18 +16,19 @@ cp docker/.env.example docker/.env
 cp apps/api/.env.example apps/api/.env
 cp apps/payment/.env.example apps/payment/.env
 cp apps/notification/.env.example apps/notification/.env
+cp apps/ai/.env.example apps/ai/.env
 cp apps/web/.env.example apps/web/.env
 ```
 
 Compose dùng `docker/.env`. Khi chạy trực tiếp trên máy, mỗi ứng dụng đọc file `.env` trong thư mục riêng. Backend mặc định dùng chế độ `development` khi chưa đặt `NODE_ENV`. Khi chạy API trên máy, điền `JWT_SECRET` và `AUTH_OTP_SECRET` trong `apps/api/.env` theo [file mẫu](../../apps/api/.env.example). Khi chạy API trong Compose, điền `API_JWT_SECRET` và `API_AUTH_OTP_SECRET` theo [file mẫu của Compose](../../docker/.env.example).
 
-Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi Payment và Notification. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env` và `apps/payment/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi các dịch vụ khác. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env`, `apps/payment/.env` và `apps/ai/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
 
 ## Chạy app trên máy
 
-Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy cả bốn app. Mỗi khi pull về có migration mới, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (ba backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.
+Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy tất cả app. Mỗi khi pull về có migration mới hoặc khi hết lịch chiếu mẫu, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (các backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.
 
-Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
+Trợ lý AI cần `OPENAI_API_KEY`, xem [README của ai](../../apps/ai/README.md). Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
 
 ## Dev trong Docker
 
@@ -59,10 +60,23 @@ Khi muốn thử image dùng để publish, dừng các app đang chạy trực 
 
 Xem thêm [Docker](docker.md) và [CI](../workflow/ci.md).
 
+## Dữ liệu mẫu
+
+`npm run db:setup` nạp 3 rạp Cinova, 9 phòng, 20 phim, bắp nước và lịch chiếu 10 ngày khi có `SEED_DEMO_PASSWORD` (đã có sẵn trong [file mẫu](../../apps/api/.env.example)). Không cần key TMDB, chỉ cần mạng để tải poster. Giá bằng 1/10 giá thường để tiện thử thanh toán.
+
+| Lệnh | Khi nào dùng |
+| --- | --- |
+| `npm run db:setup` | Lần đầu, sau khi pull, hoặc để nối thêm lịch chiếu. Chỉ thêm dòng còn thiếu, giữ nguyên dữ liệu đang có |
+| `npm run db:reset` | Muốn làm lại từ đầu. **Xóa hết** dữ liệu của mọi backend, gồm tài khoản và đơn tự tạo, rồi chạy như `db:setup` |
+
+- `db:reset` chỉ chạy với database trên máy (`localhost`, `127.0.0.1`, `::1`) và từ chối khi `NODE_ENV=production`. Dừng các backend trước khi chạy, xong thì đăng nhập lại.
+- Database tạo trước khi có dữ liệu mẫu này thì staff và manager demo vẫn thuộc "Rạp Demo" không có suất. Bắp nước mẫu cũng giữ giá cũ. Chạy `db:reset` một lần để có rạp và giá mới.
+- Chạy cả hệ thống bằng Compose thì làm lại từ đầu bằng `docker compose down -v` trong thư mục `docker/`.
+
 ## Tài khoản demo và Google sign-in
 
 - Seed admin đọc `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_ADMIN_NAME`. Tài khoản trùng email được giữ nguyên.
-- Đặt `SEED_DEMO_PASSWORD` để tạo bốn tài khoản `demo-<role>@cinema.local` với role là customer, staff, manager hoặc admin. Seed bắp nước cũng dùng biến này. Staging phải dùng mật khẩu riêng. **Không đặt biến này ở production.**
+- Đặt `SEED_DEMO_PASSWORD` để tạo bốn tài khoản `demo-<role>@cinema.local` với role là customer, staff, manager hoặc admin. Staff và manager thuộc rạp Cinova Sài Gòn. [Dữ liệu mẫu](#dữ-liệu-mẫu) cũng dùng biến này. Staging phải dùng mật khẩu riêng. **Không đặt biến này ở production.**
 - Để thử đăng nhập Google, tạo OAuth client loại Web application trong Google Cloud Console. Khi ứng dụng ở trạng thái Testing, thêm email thử vào Test users. Khai báo JavaScript origins `http://localhost:5173` và `http://localhost:8080` nếu chạy Docker. Nút đăng nhập dùng ID token, không cần redirect URI.
 - Dùng cùng Client ID cho `GOOGLE_CLIENT_ID` phía API và `VITE_GOOGLE_CLIENT_ID` phía web. Không đưa client secret vào web. Thiếu Client ID thì nút Google bị vô hiệu hóa và API Google trả 503.
 

@@ -19,6 +19,8 @@
     "db:rollback": "tsx --env-file-if-exists=.env src/db/cli.ts rollback",
     "db:seed": "tsx --env-file-if-exists=.env src/db/cli.ts seed",
     "db:setup": "tsx --env-file-if-exists=.env src/db/cli.ts setup",
+    "db:reset": "tsx --env-file-if-exists=.env src/db/cli.ts reset",
+    "db:reset-check": "tsx --env-file-if-exists=.env src/db/cli.ts reset-check",
     "mail:test": "tsx --env-file-if-exists=.env src/mail/send-test.ts",
     "openapi:generate": "tsx src/openapi/generate.ts",
     "openapi:lint": "redocly lint openapi.json"

@@ -32,6 +32,15 @@ services:
       - ../packages/backend/src:/repo/packages/backend/src:ro
       - ../packages/contracts/src:/repo/packages/contracts/src:ro
 
+  ai:
+    build:
+      target: dev
+    image: cinema-ai:local
+    volumes:
+      - ../apps/ai/src:/repo/apps/ai/src:ro
+      - ../packages/backend/src:/repo/packages/backend/src:ro
+      - ../packages/contracts/src:/repo/packages/contracts/src:ro
+
   web:
     image: cinema-web:local
     init: true

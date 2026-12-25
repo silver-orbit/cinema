@@ -1,3 +1,4 @@
+import { CANCELLATION_TIERS } from '@/modules/orders/services/cancellation.policy';
 import {
   guestOwner,
   newBookingCode,
@@ -159,6 +160,7 @@ export async function insertOrderForSeat(
     id: orderId,
     booking_code: newBookingCode(),
     showtime_id: showtimeId,
+    cinema_id: db('showtimes').where({ id: showtimeId }).select('cinema_id'),
     user_id: null,
     guest_session_hash: guestSessionHash,
     contact_name: 'Private Guest',
@@ -169,6 +171,7 @@ export async function insertOrderForSeat(
     start_at: new Date('2099-01-01T12:00:00Z'),
     status: options.status,
     total_amount: 100000,
+    cancellation_tiers: JSON.stringify(CANCELLATION_TIERS),
     idempotency_key: randomUUID(),
     request_hash: requestHash,
     created_at: createdAt,

@@ -2,6 +2,9 @@ import type { RouteGroup } from '@/common/http';
 import type { AuditActors, AuditWriter } from '@/modules/audit-logs';
 import type { AccessScopes, AuthUsers } from '@/modules/auth';
 import type { CinemaEmployees } from '@/modules/cinemas';
+import type { OrderStaff } from '@/modules/orders';
+import type { RefundStaff } from '@/modules/refunds';
+import type { TicketStaff } from '@/modules/tickets';
 import type { Db } from '@repo/backend/database';
 import { AdminUsersController } from './http/admin-users.controller';
 import { adminUsersRoutes } from './http/admin-users.routes';
@@ -10,6 +13,7 @@ import { meRoutes } from './http/me.routes';
 import { AccessScopesReader } from './model/access-scopes.reader';
 import { AuditActorsReader } from './model/audit-actors.reader';
 import { CinemaEmployeesReader } from './model/cinema-employees.reader';
+import { StaffNamesReader } from './model/staff-names.reader';
 import { UsersRepository } from './model/users.repository';
 import {
   EmailChangeService,
@@ -46,6 +50,7 @@ export type UsersModuleFactory = {
   scopes: AccessScopes;
   actors: AuditActors;
   employees: CinemaEmployees;
+  staffNames: TicketStaff & OrderStaff & RefundStaff;
   wire(deps: UsersModuleDeps): UsersModule;
 };
 
@@ -56,6 +61,7 @@ export function createUsersModule(db: Db): UsersModuleFactory {
     scopes: new AccessScopesReader(db),
     actors: new AuditActorsReader(db),
     employees: new CinemaEmployeesReader(),
+    staffNames: new StaffNamesReader(),
     wire({
       cinemas,
       signInMethods,
