@@ -42,16 +42,16 @@ Khi `PAYMENT_PROVIDER=payos`, Payment mở route ngoài `POST /webhooks/payos` (
 - **Chống phát lại & đối soát:** `ProviderEventsService.ingest` thực hiện trong một transaction PostgreSQL (không gọi mạng trong transaction):
   - Cùng `(provider, provider_event_id)` và cùng `fingerprint`: trả `200` (`kind: "duplicate"`), không tạo hiệu ứng lặp.
   - Cùng `(provider, provider_event_id)` nhưng khác `fingerprint`: tăng `conflict_count`, lưu `last_conflict_fingerprint`/`last_conflict_payload` và trả `409`.
-  - Đối chiếu `provider`, `provider_order_code`/`provider_ref`, `amount`, `currency=VND` để phân loại `reconciliation_status` (`verified`, `missing_data`, `partial_payment`, `needs_reconciliation`, `ignored_stale`) và mở hồ sơ `reconciliations` (`openReconciliation`) trong cùng transaction cho các ca cần xử lý. Không hạ `succeeded` bởi sự kiện cũ; tiền đến muộn sau `succeeded`/`expired` vẫn lưu dấu vết `needs_reconciliation`.
-  - Web ngừng mở link ở phút thứ 5. Khoản thu đủ tiền trong phút dung sai vẫn hợp lệ. Từ đúng hạn nhận tiền của provider, lưu hồ sơ `paid_after_expiry` và không xếp gửi sự kiện thành công cho Core.
-  - Giao dịch hợp lệ chuyển `payments.status` sang `succeeded` và đặt `relay_status='pending'` cùng `next_payment_status` để bộ chuyển tiếp xử lý sau restart.
+  - Đối chiếu `provider`, `provider_order_code`/`provider_ref`, `amount`, `currency=VND` để phân loại `reconciliation_status` (`verified`, `missing_data`, `partial_payment`, `needs_reconciliation`, `ignored_stale`) và mở hồ sơ `reconciliations` (`openReconciliation`) trong cùng transaction cho các ca cần xử lý. Không hạ `succeeded` bởi sự kiện cũ; khoản chuyển thứ hai trên cùng link đã `succeeded` (`late_payment_after_succeeded`) hoặc sai tiền/sai mã vẫn mở hồ sơ `needs_reconciliation`.
+  - Web ngừng mở link ở phút thứ 5. Khoản thu đủ tiền trong phút dung sai vẫn hợp lệ. Từ đúng hạn nhận tiền của provider (`paid_after_expiry`) hoặc khi lần thanh toán đã ở `expired`/`failed` (`late_payment_after_terminal`), nếu đủ tiền, đúng mã và đúng loại tiền thì giữ nguyên trạng thái đã đóng của dòng `payments` (không vi phạm `payments_active_order_id_idx`), đánh dấu `verified`, xếp gửi sự kiện `succeeded` sang Core (để Core quyết định nhận vào đơn hay hoàn 100% và trả `refund_pending`), đồng thời chặn cấp thêm link mới cho đơn đó (`hasUnresolvedReceipt`).
+  - Giao dịch hợp lệ trên lần thanh toán `pending` còn hạn chuyển `payments.status` sang `succeeded` và đặt `relay_status='pending'` cùng `next_payment_status` để bộ chuyển tiếp xử lý sau restart.
   - Chỉ trả `200` sau khi commit DB; lỗi ghi DB trả `500` và rollback toàn bộ để PayOS gửi lại an toàn.
 
 | Kết quả tra cứu | Hành vi |
 | --- | --- |
 | Pending còn hạn, mã và số tiền khớp | Trả link sau khi kiểm tra lại hạn hiệu lực |
 | Chưa rõ hoặc đang xử lý | Chặn cấp link và tạo giao dịch mới |
-| Paid hợp lệ | Lưu succeeded. Core dừng mở link và chờ xác nhận tiền qua luồng tích hợp |
+| Paid hợp lệ (hoặc link `EXPIRED`/`CANCELLED` nhưng đã nhận đủ tiền) | Giữ `succeeded` nếu còn hạn hoặc giữ trạng thái đóng nếu đã quá hạn/terminal, gửi sự kiện `succeeded` sang Core và chặn cấp link mới cho đơn đó |
 | Failed hoặc expired, xác minh đã nhận 0 đồng | Chỉ tạo lần thử mới khi còn trong hạn gốc |
 | Provider xác nhận chưa có link và chưa lưu ref | Gửi lại cùng mã khi còn hạn |
 | Có ref nhưng không tra được, sai mã, sai tiền hoặc phản hồi không đáng tin | Dừng để đối soát |
@@ -124,7 +124,7 @@ Trả email đầy đủ vì admin phải liên hệ khách. Không trả chữ 
 
 ## Hủy link thanh toán
 
-Chưa có, thuộc #270. Core gọi trước khi [hủy đơn đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán).
+Core gọi trước khi [hủy đơn đang thanh toán](cancellation-refund.md#hủy-khi-đang-thanh-toán).
 
 ### `POST /internal/payments/cancel` · scope `payments:cancel`
 
@@ -142,7 +142,7 @@ Chưa có, thuộc #270. Core gọi trước khi [hủy đơn đang thanh toán]
 | --- | --- |
 | `cancelled` | Link đã hủy và xác nhận nhận 0 đồng, hoặc chưa từng có link |
 | `paid` | Đã nhận tiền |
-| `unknown` | Cổng lỗi, timeout, hoặc có dấu hiệu tiền chưa rõ |
+| `unknown` | Cổng lỗi, timeout, có dấu hiệu tiền chưa rõ, link đã cấp nhưng cổng báo không có, hoặc link mới vừa được cấp trong lúc hủy |
 
 Khóa theo đơn. Gọi payOS hủy link rồi tra lại trước khi trả lời. Gọi lặp cho cùng kết quả. Lần thanh toán đã hủy lưu `expired`. Mock làm theo cùng quy tắc.
 
@@ -175,7 +175,7 @@ curl -sS "$url/result" -H "Authorization: Bearer $SERVICE_JWT" \
 curl -sS "$url"
 ```
 
-Dùng `failed` trên một giao dịch mới để thử thất bại. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Mock chỉ mount ở `development`/`test` (bị chặn trên `production`), lưu kết quả và sự kiện cùng transaction. Khi có cấu hình callback, worker gửi sang Core. Dùng đơn đã xác nhận qua Core để kiểm tra vé. Giao dịch thử với UUID đơn tự tạo sẽ nhận ACK review nếu báo thành công.
+Dùng `failed` trên một giao dịch mới để thử thất bại. Với `succeeded`, có thể truyền thêm `occurredAt` (ISO 8601, tùy chọn; không đi cùng `failed`) để giả lập tiền về trước hoặc sau hạn nhận tiền của provider — khi sau hạn hoặc trên giao dịch đã `expired`/`failed`, Payment giữ nguyên trạng thái đóng của dòng `payments` và vẫn xếp sự kiện `succeeded` gửi sang Core. Gửi lại cùng kết quả trả 200. Đổi kết quả đã chốt hoặc chốt khi quá hạn (không kèm `occurredAt`) trả 409. ID không tồn tại hoặc thuộc cổng khác trả 404. Mock chỉ mount ở `development`/`test` (bị chặn trên `production`), lưu kết quả và sự kiện cùng transaction. Khi có cấu hình callback, worker gửi sang Core. Dùng đơn đã xác nhận qua Core để kiểm tra vé. Giao dịch thử với UUID đơn tự tạo sẽ nhận ACK review nếu báo thành công.
 
 ### Chạy xuyên Payment → Core giả
 

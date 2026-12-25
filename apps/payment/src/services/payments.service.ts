@@ -5,6 +5,7 @@ import {
   type CancelPaymentDto,
   type CreatePaymentBody,
   type CreatePaymentDto,
+  type PaymentCancelOutcome,
 } from '@repo/backend';
 import type { Logger } from 'pino';
 import type { Payment } from '../model/payments.model';
@@ -139,53 +140,40 @@ export class PaymentsService {
 
   async cancelOrderPayment(orderId: string): Promise<CancelPaymentDto> {
     const history = await this.repository.attempts(orderId);
-    if (history.length === 0) return { outcome: 'cancelled' };
     if (history.some((p) => p.status === 'succeeded')) return { outcome: 'paid' };
     if (await this.repository.hasUnresolvedReceipt(orderId)) return { outcome: 'unknown' };
-
     const active = history.find((p) => p.status === 'pending');
     if (!active) return { outcome: 'cancelled' };
-    if (active.provider !== this.gateway.provider) {
+
+    const outcome = await this.closeLink(active);
+    if (outcome !== 'cancelled') {
       this.logger.warn(
-        { orderId, provider: active.provider, activeGateway: this.gateway.provider },
-        'Cannot cancel payment for mismatched provider',
+        { orderId, paymentId: active.id, provider: active.provider, outcome },
+        'Payment link was not cancelled',
       );
-      return { outcome: 'unknown' };
+      return { outcome };
     }
+    return {
+      outcome: await this.repository.cancelActiveForOrder(orderId, active.id, this.clock()),
+    };
+  }
 
-    if (active.providerOrderCode !== null) {
-      let link;
-      try {
-        link = await this.gateway.cancelLink(active.providerOrderCode, 'Order cancelled');
-      } catch (error) {
-        this.logger.warn(
-          {
-            orderId,
-            paymentId: active.id,
-            provider: active.provider,
-            kind: error instanceof GatewayError ? error.kind : 'unexpected',
-          },
-          'Payment cancel gateway call failed',
-        );
-        return { outcome: 'unknown' };
-      }
-
-      if (link !== null) {
-        if (link.state === 'paid') return { outcome: 'paid' };
-        const isConfirmedZeroCancelled =
-          (link.state === 'failed' || link.state === 'expired') && link.amountPaid === 0;
-        if (!isConfirmedZeroCancelled) {
-          this.logger.warn(
-            { orderId, paymentId: active.id, state: link.state },
-            'Payment cancel returned non-terminal or ambiguous state',
-          );
-          return { outcome: 'unknown' };
-        }
-      }
+  private async closeLink(payment: Payment): Promise<PaymentCancelOutcome> {
+    if (payment.provider !== this.gateway.provider) return 'unknown';
+    if (payment.providerOrderCode === null) return 'cancelled';
+    let link;
+    try {
+      link = await this.gateway.cancelLink(payment.providerOrderCode, 'Order cancelled');
+    } catch (error) {
+      // Only the log matters here; the caller needs an outcome, not an exception.
+      this.gatewayFailure(error, payment.orderId);
+      return 'unknown';
     }
-
-    const outcome = await this.repository.cancelActiveForOrder(orderId, active.id, this.clock());
-    return { outcome };
+    // A link that was issued but can no longer be found does not prove that no money arrived.
+    if (!link) return payment.providerRef === null ? 'cancelled' : 'unknown';
+    if (link.state === 'paid') return 'paid';
+    const closed = link.state === 'failed' || link.state === 'expired';
+    return closed && link.amountPaid === 0 ? 'cancelled' : 'unknown';
   }
 
   private requireLive(expiresAt: Date) {

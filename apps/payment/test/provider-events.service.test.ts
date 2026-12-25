@@ -366,8 +366,8 @@ it.each([
   ['10:16:00.000', false],
   ['10:16:00.001', false],
 ] as const)(
-  'checks the provider deadline at %s even after checkout closes',
-  async (time, accepted) => {
+  'forwards full-amount payment at %s to Core and keeps pending status once past provider deadline',
+  async (time, onTime) => {
     const payment = buildPendingPayment();
     const payments = createFakePaymentsRepository([payment]);
     const events = createFakeProviderEventsRepository();
@@ -388,8 +388,133 @@ it.each([
       state: 'paid',
       occurredAt: new Date(`2026-12-21T${time}Z`),
     });
-    expect(event.relayStatus).toBe(accepted ? 'pending' : 'not_required');
-    expect(event.reconciliationReason).toBe(accepted ? null : 'paid_after_expiry');
-    expect(events.reconciliations).toHaveLength(accepted ? 0 : 1);
+    expect(event.reconciliationStatus).toBe('verified');
+    expect(event.reconciliationReason).toBe(onTime ? null : 'paid_after_expiry');
+    expect(event.nextPaymentStatus).toBe('succeeded');
+    expect(event.relayStatus).toBe('pending');
+    expect(events.reconciliations).toHaveLength(0);
+    expect(payments.payments[0]?.status).toBe(onTime ? 'succeeded' : 'pending');
   },
 );
+
+it.each([
+  ['expired', '2026-12-21T10:14:00.000Z', 'late_payment_after_terminal'],
+  ['failed', '2026-12-21T10:14:00.000Z', 'late_payment_after_terminal'],
+  ['expired', '2026-12-21T10:20:00.000Z', 'paid_after_expiry'],
+] as const)(
+  'forwards full-amount late payment on a closed %s attempt while a newer attempt is pending and deduplicates replays',
+  async (closedStatus, occurredAt, expectedReason) => {
+    const orderId = randomUUID();
+    const closed = buildPendingPayment({
+      orderId,
+      status: closedStatus,
+      providerOrderCode: '1234567890001',
+      providerRef: 'payos-link-old',
+    });
+    const active = buildPendingPayment({
+      orderId,
+      status: 'pending',
+      providerOrderCode: '1234567890002',
+      providerRef: 'payos-link-new',
+    });
+    const payments = createFakePaymentsRepository([closed, active]);
+    const events = createFakeProviderEventsRepository();
+    const service = new ProviderEventsService(payments, events, TEST_LOGGER);
+
+    const payload = {
+      provider: 'payos' as const,
+      providerEventId: '1234567890001:FT-LATE',
+      reference: closed.providerOrderCode,
+      providerRef: closed.providerRef,
+      transactionRef: 'FT-LATE',
+      amount: closed.amount,
+      currency: 'VND',
+      state: 'paid' as const,
+      occurredAt: new Date(occurredAt),
+    };
+
+    const first = await service.ingest(payload);
+    expect(first.kind).toBe('processed');
+    expect(first.event).toMatchObject({
+      paymentId: closed.id,
+      orderId,
+      reconciliationStatus: 'verified',
+      reconciliationReason: expectedReason,
+      nextPaymentStatus: 'succeeded',
+      relayStatus: 'pending',
+    });
+    expect(payments.payments[0]?.status).toBe(closedStatus);
+    expect(payments.payments[1]?.status).toBe('pending');
+    expect(events.reconciliations).toHaveLength(0);
+
+    const replay = await service.ingest(payload);
+    expect(replay.kind).toBe('duplicate');
+    expect(events.events).toHaveLength(1);
+    expect(await service.listPendingRelay()).toHaveLength(1);
+  },
+);
+
+it('still opens reconciliation for a second transfer on a succeeded or closed link and for wrong amounts on closed links', async () => {
+  const succeeded = buildPendingPayment({
+    providerOrderCode: '1234567890010',
+    providerRef: 'payos-link-ok',
+  });
+  const expired = buildPendingPayment({
+    status: 'expired',
+    providerOrderCode: '1234567890011',
+    providerRef: 'payos-link-exp',
+  });
+  const payments = createFakePaymentsRepository([succeeded, expired]);
+  const events = createFakeProviderEventsRepository();
+  const service = new ProviderEventsService(payments, events, TEST_LOGGER);
+
+  await service.ingest({
+    provider: 'payos',
+    providerEventId: '1234567890010:FT-1',
+    reference: succeeded.providerOrderCode,
+    providerRef: succeeded.providerRef,
+    transactionRef: 'FT-1',
+    amount: succeeded.amount,
+    currency: 'VND',
+    state: 'paid',
+    occurredAt: new Date('2026-12-21T10:04:00.000Z'),
+  });
+
+  // Second transfer on the succeeded link arriving after providerExpiresAt must still go to reconciliation
+  const secondAfterExpiry = await service.ingest({
+    provider: 'payos',
+    providerEventId: '1234567890010:FT-2',
+    reference: succeeded.providerOrderCode,
+    providerRef: succeeded.providerRef,
+    transactionRef: 'FT-2',
+    amount: succeeded.amount,
+    currency: 'VND',
+    state: 'paid',
+    occurredAt: new Date('2026-12-21T10:25:00.000Z'),
+  });
+  expect(secondAfterExpiry.event).toMatchObject({
+    reconciliationStatus: 'needs_reconciliation',
+    reconciliationReason: 'late_payment_after_succeeded',
+    relayStatus: 'not_required',
+  });
+
+  // Underpayment on a closed link still opens reconciliation
+  const shortOnExpired = await service.ingest({
+    provider: 'payos',
+    providerEventId: '1234567890011:FT-SHORT',
+    reference: expired.providerOrderCode,
+    providerRef: expired.providerRef,
+    transactionRef: 'FT-SHORT',
+    amount: 50_000,
+    currency: 'VND',
+    state: 'paid',
+    occurredAt: new Date('2026-12-21T10:25:00.000Z'),
+  });
+  expect(shortOnExpired.event).toMatchObject({
+    reconciliationStatus: 'needs_reconciliation',
+    reconciliationReason: 'late_payment_after_terminal',
+    relayStatus: 'not_required',
+  });
+
+  expect(events.reconciliations).toHaveLength(2);
+});

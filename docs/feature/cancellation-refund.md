@@ -8,8 +8,8 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | --- | --- |
 | Dữ liệu, quyền, mã lỗi, contract, chính sách hủy trên hóa đơn | Đã có (#267) |
 | Khách hủy vé, nhập lại tài khoản | API đã có (#272). Màn hình chưa có, #283 |
-| Tiền về muộn | Core đã có (#271). Payment chưa gửi khoản về sau hạn cổng, #268 |
-| Hủy khi đang thanh toán | Đã có (#270). Màn hình chưa có, #281 |
+| Tiền về muộn | Đã có ở Core (#271) và Payment (#268) |
+| Hủy khi đang thanh toán | API đã có (#270). Màn hình chưa có, #281 |
 | Staff hoàn tiền, nhập hộ tài khoản | API đã có (#279). Màn hình chưa có, #282 |
 | Email hoàn tiền | Chưa có, #269 |
 
@@ -139,7 +139,7 @@ Quyền như `POST /orders/{id}/refunds`. Dùng khi tiền về muộn hoặc st
 
 ## Hủy khi đang thanh toán
 
-Đã có (#270) trên cả Payment (`POST /internal/payments/cancel`) và Core (`DELETE /orders/{id}`). Nếu không hủy, đơn `pending_payment` tự hết hạn sau tối đa 7 phút.
+API đã có ở Payment và Core (#270). Khách không hủy thì đơn `pending_payment` tự hết hạn sau tối đa 7 phút.
 
 | Khách đang ở | Kết quả |
 | --- | --- |
@@ -171,7 +171,7 @@ API nội bộ của Payment nằm ở [Hủy link thanh toán](payment.md#hủy
 
 Core quyết định mọi khoản tiền được nhận vào đơn hay phải hoàn. Quy tắc nằm ở [payment-outcome.policy.ts](../../apps/api/src/modules/orders/services/payment-outcome.policy.ts), luồng ghi ở [payment-events.service.ts](../../apps/api/src/modules/orders/services/payment-events.service.ts).
 
-Payment chưa gửi khoản về sau hạn cổng mà vẫn mở [hồ sơ đối soát](payment.md#hồ-sơ-đối-soát), chờ #268. Vì vậy hiện Core chỉ hoàn những khoản trả đúng hạn cổng nhưng tới Core khi đơn đã đóng.
+Payment gửi mọi khoản đủ tiền, đúng mã sang Core, kể cả khoản về sau hạn cổng. Khoản sai số tiền, sai mã hoặc trả lần hai trên cùng một link thì mở [hồ sơ đối soát](payment.md#hồ-sơ-đối-soát).
 
 **Ví dụ.** Khách xác nhận lúc 19:02, Web ngừng mở link lúc 19:07, cổng nhận tiền tới 19:08, Core giữ ghế tới 19:09. Tiền về lúc 19:08:30 vẫn được nhận vào đơn. Tiền về lúc 19:12 thì đơn đã hết hạn, khách được hoàn đủ 100%.
 
@@ -195,7 +195,7 @@ Payment chưa gửi khoản về sau hạn cổng mà vẫn mở [hồ sơ đố
 
 Khách nhập tài khoản ở `PUT /orders/{id}/refunds/{refundId}/account` (#272), hoặc nhờ staff [nhập hộ](#put-adminrefundsidaccount) (#279).
 
-Phần còn lại của Payment (#268):
+Phía Payment (#268):
 
 - Gửi mọi khoản đủ tiền sang Core, kể cả khi về sau hạn cổng.
 - Link đã đóng mà vẫn có tiền về thì không cấp thêm link cho đơn đó, để khách không trả hai lần.

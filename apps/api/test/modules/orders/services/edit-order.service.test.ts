@@ -97,13 +97,8 @@ function createCancelHarness(options?: {
       if (id !== stored.id || caller.userId !== stored.userId) return undefined;
       return stored;
     }),
-    cancelPending: vi.fn(async (current: Order) => {
-      if (stored.status !== 'pending' || stored.version !== current.version) return 0;
-      stored = { ...stored, status: 'cancelled', version: stored.version + 1 };
-      return 1;
-    }),
-    cancelPendingPayment: vi.fn(async (current: Order) => {
-      if (stored.status !== 'pending_payment' || stored.version !== current.version) return 0;
+    cancelUnpaid: vi.fn(async (current: Order) => {
+      if (stored.status !== current.status || stored.version !== current.version) return 0;
       stored = { ...stored, status: 'cancelled', version: stored.version + 1 };
       return 1;
     }),
@@ -151,14 +146,13 @@ describe('EditOrderService.cancel', () => {
   });
 
   it('calls payments.cancel outside DB transactions and cancels pending_payment when confirmed', async () => {
-    const { service, orders, screenings, cancelCalls, getStored } = createCancelHarness();
+    const { service, orders, cancelCalls, getStored } = createCancelHarness();
     const orderId = getStored().id;
 
     await service.cancel(owner, orderId, 2, 'req-99');
 
     expect(cancelCalls).toEqual([{ orderId, requestId: 'req-99', inTransaction: false }]);
-    expect(screenings.lockById).toHaveBeenCalledTimes(1);
-    expect(orders.cancelPendingPayment).toHaveBeenCalledTimes(1);
+    expect(orders.cancelUnpaid).toHaveBeenCalledTimes(1);
     expect(getStored()).toMatchObject({ status: 'cancelled', version: 3 });
 
     // Repeating cancellation on an already cancelled order is a no-op without calling Payment.
@@ -175,7 +169,7 @@ describe('EditOrderService.cancel', () => {
     ).rejects.toMatchObject({
       code: 'ORDER.ALREADY_PAID',
     } satisfies Partial<OrderException>);
-    expect(paidFromGateway.orders.cancelPendingPayment).not.toHaveBeenCalled();
+    expect(paidFromGateway.orders.cancelUnpaid).not.toHaveBeenCalled();
 
     const settledMidFlight = createCancelHarness({
       onPaymentCancel: async ({ mutateOrder }) => {
@@ -188,7 +182,7 @@ describe('EditOrderService.cancel', () => {
     ).rejects.toMatchObject({
       code: 'ORDER.ALREADY_PAID',
     } satisfies Partial<OrderException>);
-    expect(settledMidFlight.orders.cancelPendingPayment).not.toHaveBeenCalled();
+    expect(settledMidFlight.orders.cancelUnpaid).not.toHaveBeenCalled();
     expect(settledMidFlight.getStored().status).toBe('paid');
   });
 
@@ -201,7 +195,30 @@ describe('EditOrderService.cancel', () => {
       code: 'ORDER.CANCEL_UNCONFIRMED',
       retryAfterSeconds: 5,
     } satisfies Partial<OrderException>);
-    expect(orders.cancelPendingPayment).not.toHaveBeenCalled();
+    expect(orders.cancelUnpaid).not.toHaveBeenCalled();
     expect(getStored().status).toBe('pending_payment');
+  });
+
+  it('cancels a pending bill without contacting Payment', async () => {
+    const { service, cancelCalls, getStored } = createCancelHarness({
+      initialOrder: makeOrderDetail({ status: 'pending' }),
+    });
+    await service.cancel(owner, getStored().id, 2);
+    expect(cancelCalls).toHaveLength(0);
+    expect(getStored().status).toBe('cancelled');
+  });
+
+  it('rejects a stale version or an expired order before contacting Payment', async () => {
+    const stale = createCancelHarness();
+    await expect(stale.service.cancel(owner, stale.getStored().id, 1)).rejects.toMatchObject({
+      code: 'ORDER.VERSION_CONFLICT',
+    });
+    const expired = createCancelHarness({
+      initialOrder: makeOrderDetail({ expiresAt: minutesFromNow(-1) }),
+    });
+    await expect(expired.service.cancel(owner, expired.getStored().id, 2)).rejects.toMatchObject({
+      code: 'ORDER.EXPIRED',
+    });
+    expect([...stale.cancelCalls, ...expired.cancelCalls]).toHaveLength(0);
   });
 });

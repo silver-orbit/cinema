@@ -798,10 +798,13 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     );
     expect(lateOnExpired.kind).toBe('processed');
     if (lateOnExpired.kind === 'processed') {
-      expect(lateOnExpired.event.reconciliationStatus).toBe('needs_reconciliation');
+      expect(lateOnExpired.event.reconciliationStatus).toBe('verified');
       expect(lateOnExpired.event.reconciliationReason).toBe('late_payment_after_terminal');
+      expect(lateOnExpired.event.nextPaymentStatus).toBe('succeeded');
+      expect(lateOnExpired.event.relayStatus).toBe('pending');
     }
     expect((await paymentsRepo.findById(firstAttempt.payment.id))?.status).toBe('expired');
+    expect(await paymentsRepo.hasUnresolvedReceipt(multiOrderId)).toBe(true);
 
     // 3. Partial payment, overpayment, and unmatched payment
     const mismatchOrderCode = 4_444_555_666_777;
@@ -870,10 +873,59 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     expect(openCases.map((c) => c.reason).sort()).toEqual([
       'amount_mismatch',
       'late_payment_after_succeeded',
-      'late_payment_after_terminal',
       'partial_amount',
       'payment_not_found',
     ]);
+  });
+
+  it('refuses to issue a new checkout link once a closed or expired link has received a late payment', async () => {
+    const paymentsRepo = new PaymentsRepository(db);
+    const eventsRepo = new ProviderEventsRepository(db);
+    const eventsService = new ProviderEventsService(paymentsRepo, eventsRepo, TEST_LOGGER);
+    const gateway = new FakeGateway();
+    const createSpy = vi.spyOn(gateway, 'createLink');
+    const paymentsService = new PaymentsService(paymentsRepo, gateway, TEST_LOGGER);
+
+    const orderId = randomUUID();
+    const expiresAt = futureIso(15);
+    const first = await paymentsService.createCheckout({ orderId, amount: 180_000, expiresAt });
+    const saved = (await paymentsRepo.findById(first.paymentId))!;
+    await paymentsRepo.updateStatus({
+      id: saved.id,
+      revision: saved.revision,
+      status: 'expired',
+      updatedAt: new Date(),
+    });
+
+    // Late full-amount payment arrives on the closed link and is queued for Core
+    const late = await eventsService.ingest({
+      provider: 'mock',
+      providerEventId: `mock:${saved.id}:late`,
+      reference: saved.providerOrderCode,
+      providerRef: saved.providerRef,
+      transactionRef: 'FT-CLOSED-LATE',
+      amount: 180_000,
+      currency: 'VND',
+      state: 'paid',
+      occurredAt: new Date(Date.now() + 20 * 60_000),
+    });
+    expect(late.event).toMatchObject({
+      reconciliationStatus: 'verified',
+      reconciliationReason: 'paid_after_expiry',
+      nextPaymentStatus: 'succeeded',
+      relayStatus: 'pending',
+    });
+    expect((await paymentsRepo.findById(saved.id))?.status).toBe('expired');
+
+    // Even after relay completes (e.g. refund_pending), a new link must never be issued
+    await eventsService.markRelayed(late.event.id, 'refund_pending');
+    expect(await paymentsRepo.hasUnresolvedReceipt(orderId)).toBe(true);
+
+    await expect(
+      paymentsService.createCheckout({ orderId, amount: 180_000, expiresAt }),
+    ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(await paymentsRepo.countByOrderId(orderId)).toBe(1);
   });
 
   it('reconciles webhook after createCheckout timeout, rolls back mid-transaction failures cleanly, and preserves pending relay across restart', async () => {
@@ -1051,7 +1103,7 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     expect((await paymentsRepo.findById(created.paymentId))?.status).toBe('succeeded');
   });
 
-  it('holds late payment for reconciliation when money arrives after cancelOrderPayment expires the attempt', async () => {
+  it('forwards the full payment to Core when money arrives after cancelOrderPayment expires the attempt', async () => {
     const paymentsRepo = new PaymentsRepository(db);
     const eventsRepo = new ProviderEventsRepository(db);
     const eventsService = new ProviderEventsService(paymentsRepo, eventsRepo, TEST_LOGGER);
@@ -1110,8 +1162,10 @@ describe('provider events & PayOS webhook reconciliation PostgreSQL integration'
     expect(handled).toMatchObject({
       kind: 'processed',
       event: {
-        reconciliationStatus: 'needs_reconciliation',
+        reconciliationStatus: 'verified',
         reconciliationReason: 'late_payment_after_terminal',
+        nextPaymentStatus: 'succeeded',
+        relayStatus: 'pending',
       },
     });
     expect((await paymentsRepo.findById(created.paymentId))?.status).toBe('expired');

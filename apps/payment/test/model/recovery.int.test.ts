@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createLogger } from '@repo/backend';
 import { PaymentsRepository } from '@/model/payments.repository';
 import { ProviderEventsRepository } from '@/model/provider-events.repository';
+import { PaymentsService } from '@/services/payments.service';
 import { ProviderEventsService } from '@/services/provider-events.service';
 import { RecoveryService } from '@/services/recovery.service';
 import { mapLink } from '@/providers/payos/payos.mapper';
@@ -138,3 +139,58 @@ it('holds split transfers for review even when their sum matches the order', asy
   expect(await db('reconciliations')).toHaveLength(1);
   expect(await repo.hasUnresolvedReceipt(payment.orderId)).toBe(true);
 });
+
+it.each(['EXPIRED', 'CANCELLED'] as const)(
+  'forwards a full-amount receipt discovered on a closed %s PayOS link once and blocks new links',
+  async (providerStatus) => {
+    const { worker, data, payment, repo, events, findLink } = await setup();
+    const lateOccurredAt = new Date(payment.providerExpiresAt.getTime() + 120_000);
+    data.status = providerStatus;
+    data.transactions = [
+      {
+        amount: 280000,
+        reference: 'FT-LATE-CLOSED',
+        transactionDateTime: lateOccurredAt.toISOString(),
+      },
+    ];
+    await db('payments').where({ id: payment.id }).update({ status: 'expired' });
+
+    await Promise.all([worker.runBatch(), worker.runBatch()]);
+
+    const rows = await db('provider_events').select(
+      'reconciliation_status',
+      'reconciliation_reason',
+      'next_payment_status',
+      'relay_status',
+    );
+    expect(rows).toEqual([
+      {
+        reconciliation_status: 'verified',
+        reconciliation_reason: 'paid_after_expiry',
+        next_payment_status: 'succeeded',
+        relay_status: 'pending',
+      },
+    ]);
+    expect(await db('reconciliations')).toHaveLength(0);
+    expect(await db('payments').pluck('status')).toEqual(['expired']);
+    expect(await db('payments').pluck('next_lookup_at')).toEqual([null]);
+    expect(await repo.hasUnresolvedReceipt(payment.orderId)).toBe(true);
+
+    // Late webhook for the same transaction is deduplicated cleanly
+    const receipt = (await findLink()).receipts![0]!;
+    const replay = await events.ingest({ ...receipt, fingerprint: 'c'.repeat(64) });
+    expect(replay.kind).toBe('duplicate');
+    expect(await db('provider_events')).toHaveLength(1);
+
+    // Requesting another checkout link for the order is blocked
+    const paymentsService = new PaymentsService(repo, worker, logger);
+    await expect(
+      paymentsService.createCheckout({
+        orderId: payment.orderId,
+        amount: payment.amount,
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect(await repo.countByOrderId(payment.orderId)).toBe(1);
+  },
+);

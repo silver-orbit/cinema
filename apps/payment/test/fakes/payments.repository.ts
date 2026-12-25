@@ -223,15 +223,13 @@ export function createFakePaymentsRepository(
 
     async cancelActiveForOrder(orderId, paymentId, updatedAt) {
       if (await fake.hasUnresolvedReceipt()) return 'unknown';
-      const active = payments.filter(
+      const target = payments.find(
         (item) =>
           item.orderId === orderId && (item.status === 'pending' || item.status === 'succeeded'),
       );
-      if (active.some((item) => item.status === 'succeeded')) return 'paid';
-      const target =
-        active.find((item) => item.id === paymentId) ??
-        active.find((item) => item.status === 'pending');
       if (!target) return 'cancelled';
+      if (target.status === 'succeeded') return 'paid';
+      if (target.id !== paymentId) return 'unknown';
       target.status = 'expired';
       target.checkoutUrl = null;
       target.qr = null;

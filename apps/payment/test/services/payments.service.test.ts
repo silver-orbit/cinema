@@ -900,5 +900,42 @@ describe('PaymentsService', () => {
       expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'unknown' });
       expect(repository.payments[0]?.status).toBe('pending');
     });
+
+    it('returns unknown when an issued link can no longer be found on the gateway', async () => {
+      const repository = createFakePaymentsRepository();
+      const gateway = new FakeGateway();
+      const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+      const orderId = randomUUID();
+      await service.createCheckout({
+        orderId,
+        amount: 150_000,
+        expiresAt: '2026-12-17T03:15:00.000Z',
+      });
+      vi.spyOn(gateway, 'cancelLink').mockResolvedValue(null);
+
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'unknown' });
+      expect(repository.payments[0]?.status).toBe('pending');
+    });
+
+    it('returns unknown and keeps a newer link that another checkout issued mid-cancel', async () => {
+      const repository = createFakePaymentsRepository();
+      const gateway = new FakeGateway();
+      const service = new PaymentsService(repository, gateway, TEST_LOGGER);
+      const orderId = randomUUID();
+      const input = { orderId, amount: 150_000, expiresAt: '2026-12-17T03:15:00.000Z' };
+      await service.createCheckout(input);
+      const { cancelLink } = gateway;
+      vi.spyOn(gateway, 'cancelLink').mockImplementation(async (reference) => {
+        const link = await cancelLink.call(gateway, reference);
+        await service.createCheckout(input);
+        return link;
+      });
+
+      expect(await service.cancelOrderPayment(orderId)).toEqual({ outcome: 'unknown' });
+      expect(repository.payments.map((payment) => payment.status).sort()).toEqual([
+        'expired',
+        'pending',
+      ]);
+    });
   });
 });
