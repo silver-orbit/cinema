@@ -1,126 +1,92 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createScanner } from '@/features/staff/check-in/scanner';
 
-function fakeTrack() {
-  return { stop: vi.fn(), kind: 'video', readyState: 'live' } as unknown as MediaStreamTrack;
-}
+const detect = vi.fn<() => Promise<{ rawValue: string }[]>>();
+const getSupportedFormats = vi.fn<() => Promise<string[]>>();
+const getUserMedia = vi.fn<() => Promise<MediaStream>>();
+const track = { stop: vi.fn() };
+const stream = { getTracks: () => [track] } as unknown as MediaStream;
+const callbacks = { onCode: vi.fn(), onBroken: vi.fn() };
+const video = () =>
+  ({ srcObject: null, play: vi.fn(async () => {}) }) as unknown as HTMLVideoElement;
 
-function fakeStream(tracks: MediaStreamTrack[]) {
-  return { getTracks: () => tracks } as unknown as MediaStream;
-}
-
-function fakeVideo() {
-  return {
-    srcObject: null,
-    play: vi.fn(async () => {}),
-  } as unknown as HTMLVideoElement;
-}
-
-function deferred<T>() {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-function stubDetector(results: { rawValue: string }[][]) {
-  const detect = vi.fn();
-  let call = 0;
-  detect.mockImplementation(() => Promise.resolve(results[Math.min(call++, results.length - 1)]));
+beforeEach(() => {
+  vi.useFakeTimers();
+  detect.mockResolvedValue([{ rawValue: 'CODE1' }]);
+  getSupportedFormats.mockResolvedValue(['qr_code']);
+  getUserMedia.mockResolvedValue(stream);
   vi.stubGlobal(
     'BarcodeDetector',
     class {
-      constructor() {}
+      static getSupportedFormats = getSupportedFormats;
       detect = detect;
     },
   );
-  return detect;
-}
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+});
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
 });
 
 describe('createScanner', () => {
-  it('releases tracks granted after stop() during a pending getUserMedia', async () => {
-    vi.useFakeTimers();
-    const track = fakeTrack();
-    const gum = deferred<MediaStream>();
-    vi.stubGlobal('navigator', {
-      mediaDevices: { getUserMedia: vi.fn(() => gum.promise) },
-    });
-    stubDetector([]);
+  it('reports codes until it is stopped, then releases the camera', async () => {
+    const scanner = createScanner(video(), callbacks);
+    await scanner.start();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(callbacks.onCode.mock.calls).toEqual([['CODE1'], ['CODE1']]);
 
-    const video = fakeVideo();
-    const onCode = vi.fn();
-    const scanner = createScanner(video, onCode);
-
-    const started = scanner.start();
     scanner.stop();
-    gum.resolve(fakeStream([track]));
-    await started;
-
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(callbacks.onCode).toHaveBeenCalledTimes(2);
     expect(track.stop).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(1000);
-    expect(onCode).not.toHaveBeenCalled();
   });
 
-  it('ignores detect() results that resolve after stop()', async () => {
-    vi.useFakeTimers();
-    const detectPromise = deferred<{ rawValue: string }[]>();
-    const detect = vi.fn(() => detectPromise.promise);
-    vi.stubGlobal(
-      'BarcodeDetector',
-      class {
-        constructor() {}
-        detect = detect;
-      },
-    );
-    vi.stubGlobal('navigator', {
-      mediaDevices: {
-        getUserMedia: vi.fn(async () => fakeStream([fakeTrack()])),
-      },
-    });
-
-    const video = fakeVideo();
-    const onCode = vi.fn();
-    const scanner = createScanner(video, onCode);
-    await scanner.start();
-
-    await vi.advanceTimersByTimeAsync(200);
-    expect(detect).toHaveBeenCalled();
+  it('releases a camera that is granted after stop()', async () => {
+    let grant!: (media: MediaStream) => void;
+    getUserMedia.mockReturnValue(new Promise((resolve) => (grant = resolve)));
+    const scanner = createScanner(video(), callbacks);
+    const started = scanner.start();
+    await vi.advanceTimersByTimeAsync(0);
     scanner.stop();
-    detectPromise.resolve([{ rawValue: 'CODE1' }]);
-    await vi.advanceTimersByTimeAsync(10);
-
-    expect(onCode).not.toHaveBeenCalled();
+    grant(stream);
+    await started;
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(detect).not.toHaveBeenCalled();
   });
 
-  it('dedupes the same code within 3s and accepts it again afterwards', async () => {
-    vi.useFakeTimers();
-    stubDetector([[{ rawValue: 'CODE1' }]]);
-    vi.stubGlobal('navigator', {
-      mediaDevices: {
-        getUserMedia: vi.fn(async () => fakeStream([fakeTrack()])),
-      },
-    });
-
-    const video = fakeVideo();
-    const onCode = vi.fn();
-    const scanner = createScanner(video, onCode);
-    await scanner.start();
-
-    await vi.advanceTimersByTimeAsync(200); // first poll
-    await vi.advanceTimersByTimeAsync(400); // same code within 3s
-    expect(onCode).toHaveBeenCalledTimes(1);
-    expect(onCode).toHaveBeenLastCalledWith('CODE1');
-
-    await vi.advanceTimersByTimeAsync(3200); // past the dedupe window
-    expect(onCode).toHaveBeenCalledTimes(2);
+  it('ignores a frame that finishes after stop()', async () => {
+    let finish!: (codes: { rawValue: string }[]) => void;
+    detect.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const scanner = createScanner(video(), callbacks);
+    const started = scanner.start();
+    await vi.advanceTimersByTimeAsync(0);
     scanner.stop();
+    finish([{ rawValue: 'CODE1' }]);
+    await started;
+    expect(callbacks.onCode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['denied', () => getUserMedia.mockRejectedValue(new DOMException('', 'NotAllowedError'))],
+    ['unavailable', () => getUserMedia.mockRejectedValue(new DOMException('', 'NotFoundError'))],
+    ['unavailable', () => getSupportedFormats.mockResolvedValue([])],
+  ])('rejects as %s when the camera or QR support is missing', async (reason, arrange) => {
+    arrange();
+    await expect(createScanner(video(), callbacks).start()).rejects.toMatchObject({ reason });
+  });
+
+  it('gives up after frames keep failing, but forgives a short glitch', async () => {
+    detect.mockRejectedValueOnce(new Error('not ready'));
+    const scanner = createScanner(video(), callbacks);
+    await scanner.start();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(callbacks.onCode).toHaveBeenCalledTimes(1);
+
+    detect.mockRejectedValue(new Error('no service'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(callbacks.onBroken).toHaveBeenCalledTimes(1);
   });
 });

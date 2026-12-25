@@ -1,10 +1,15 @@
-/** Camera QR scanning on the native BarcodeDetector — no extra dependency. */
-
 export type TicketScanner = {
-  /** Requests the camera and starts polling frames. Rejects on camera errors. */
+  /** Asks for the camera and starts reading frames. Rejects with a `CameraError`. */
   start: () => Promise<void>;
-  /** Stops polling and releases every media track. Safe to call twice. */
+  /** Releases the camera. Safe to call twice, or while `start` is still pending. */
   stop: () => void;
+};
+
+export type ScannerCallbacks = {
+  /** Runs for every frame that shows a code, so the same code repeats while it stays in view. */
+  onCode: (rawValue: string) => void;
+  /** Runs once when the camera works but the browser keeps failing to read frames. */
+  onBroken: () => void;
 };
 
 export class CameraError extends Error {
@@ -20,51 +25,46 @@ type BarcodeDetectorLike = {
 
 declare global {
   interface Window {
-    BarcodeDetector?: new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+    BarcodeDetector?: {
+      new (options?: { formats?: string[] }): BarcodeDetectorLike;
+      getSupportedFormats: () => Promise<string[]>;
+    };
   }
 }
 
 export function isBarcodeDetectorSupported(): boolean {
-  return typeof window !== 'undefined' && typeof window.BarcodeDetector === 'function';
+  return typeof window.BarcodeDetector === 'function';
 }
 
 const POLL_MS = 150;
-/** The same code within this window counts as the same physical ticket. */
-const DEDUPE_MS = 3_000;
+const MAX_FAILED_FRAMES = 20;
+const QR_FORMAT = 'qr_code';
 
 export function createScanner(
   video: HTMLVideoElement,
-  onCode: (rawValue: string) => void,
+  { onCode, onBroken }: ScannerCallbacks,
 ): TicketScanner {
-  let stream: MediaStream | null = null;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let stream: MediaStream | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = true;
-  let lastCode: string | null = null;
-  let lastAt = 0;
 
   const stop = () => {
     stopped = true;
-    if (timer) clearInterval(timer);
-    timer = null;
+    clearTimeout(timer);
     stream?.getTracks().forEach((track) => track.stop());
-    stream = null;
+    stream = undefined;
     video.srcObject = null;
   };
 
   const start = async () => {
-    const Detector = window.BarcodeDetector;
-    if (!Detector) throw new CameraError('unavailable');
     stopped = false;
-    let media: MediaStream;
-    try {
-      media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-      });
-    } catch (error) {
-      const name = error instanceof DOMException ? error.name : '';
-      throw new CameraError(name === 'NotAllowedError' ? 'denied' : 'unavailable');
-    }
-    // stop() may have run while the permission prompt was pending.
+    const Detector = window.BarcodeDetector;
+    // Some browsers ship the API without any QR support behind it.
+    const formats = await Detector?.getSupportedFormats().catch((): string[] => []);
+    if (!Detector || !formats?.includes(QR_FORMAT)) throw new CameraError('unavailable');
+
+    const media = await openCamera();
+    // stop() may have run while the permission prompt was open.
     if (stopped) {
       media.getTracks().forEach((track) => track.stop());
       return;
@@ -72,28 +72,32 @@ export function createScanner(
     stream = media;
     video.srcObject = media;
     await video.play().catch(() => {});
-    if (stopped) {
-      stop();
-      return;
-    }
 
-    const detector = new Detector({ formats: ['qr_code'] });
-    timer = setInterval(() => {
-      void detector
-        .detect(video)
-        .then((codes) => {
-          if (stopped || !timer) return;
-          for (const { rawValue } of codes) {
-            const now = Date.now();
-            if (!rawValue || (rawValue === lastCode && now - lastAt < DEDUPE_MS)) continue;
-            lastCode = rawValue;
-            lastAt = now;
-            onCode(rawValue);
-          }
-        })
-        .catch(() => {});
-    }, POLL_MS);
+    const detector = new Detector({ formats: [QR_FORMAT] });
+    let failedFrames = 0;
+    const readFrame = async () => {
+      try {
+        const [code] = await detector.detect(video);
+        failedFrames = 0;
+        if (!stopped && code?.rawValue) onCode(code.rawValue);
+      } catch {
+        failedFrames += 1;
+      }
+      if (stopped) return;
+      if (failedFrames >= MAX_FAILED_FRAMES) onBroken();
+      else timer = setTimeout(readFrame, POLL_MS);
+    };
+    if (!stopped) await readFrame();
   };
 
   return { start, stop };
+}
+
+async function openCamera() {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch (error) {
+    const denied = error instanceof DOMException && error.name === 'NotAllowedError';
+    throw new CameraError(denied ? 'denied' : 'unavailable');
+  }
 }
