@@ -86,9 +86,10 @@ export class OrdersController {
     version: number,
     auth: AuthContext | undefined,
     cookies: GuestSessionCookies,
+    requestId?: string,
   ): Promise<void> {
     const owner = mutationOwner(auth, cookies);
-    return this.editing.cancel(owner, id, version);
+    return this.editing.cancel(owner, id, version, requestId);
   }
 
   async confirm(

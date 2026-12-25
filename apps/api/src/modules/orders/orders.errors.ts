@@ -34,9 +34,11 @@ export class OrderException extends AppException {
     readonly code: OrderErrorCode,
     message: string,
     details?: ErrorDetail[] | string,
+    options?: { retryAfterSeconds?: number },
   ) {
     super(message, {
       details: typeof details === 'string' ? [{ field: details, code, message }] : details,
+      retryAfterSeconds: options?.retryAfterSeconds,
     });
   }
 }

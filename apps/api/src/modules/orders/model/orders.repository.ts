@@ -481,6 +481,27 @@ export class OrdersRepository<T extends Db = Db> {
     return changed;
   }
 
+  async cancelPendingPayment(this: OrdersRepository<Knex.Transaction>, order: Order) {
+    const { query, now } = timedWrite(this.db, 'orders');
+    const changed = await query
+      .where({
+        id: order.id,
+        status: 'pending_payment',
+        version: order.version,
+        user_id: order.userId,
+        guest_session_hash: order.guestSessionHash,
+      })
+      .where('expires_at', '>', now)
+      .update({
+        status: 'cancelled',
+        cancelled_at: now,
+        updated_at: now,
+        version: order.version + 1,
+      });
+    if (changed) await this.releaseSeats([order.id]);
+    return changed;
+  }
+
   /** The caller holds the screening and order locks and has checked the cancellation policy. */
   async cancelPaid(this: OrdersRepository<Knex.Transaction>, order: Order) {
     const { query, now } = timedWrite(this.db, 'orders');
