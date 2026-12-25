@@ -166,18 +166,24 @@ export function ordersRoutes(
       method: 'delete',
       path: '/:id',
       operationId: 'cancelPendingOrder',
-      summary: 'Cancel my pending order and release its seats',
+      summary: 'Cancel my unpaid order and release its seats',
       description:
-        'Requires an allowed Origin and version query parameter. Repeating cancellation for the same owner returns 204. Stale, expired, paid or payment-in-progress orders return 409.',
+        'Requires an allowed Origin and version query parameter. Supports both pending and pending_payment orders. For pending_payment orders, cancels the active payment link first and only cancels the order when the gateway confirms zero payment. Repeating cancellation for the same owner returns 204. Returns 409 for stale version, expired, or already paid orders, and 503 with Retry-After when the payment gateway cannot confirm cancellation.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
       rateLimit: mutationLimits(MUTATIONS.CANCEL),
       request: { ...orderRequest, query: orderVersionQuerySchema },
       status: 204,
-      errors: [403, 404, 409],
-      handler: ({ params, query, auth, cookies }) =>
-        controller.cancel(params.id, query.version, auth, cookies),
+      errors: [403, 404, 409, 503],
+      handler: ({ params, query, auth, cookies, req }) =>
+        controller.cancel(
+          params.id,
+          query.version,
+          auth,
+          cookies,
+          typeof req.id === 'string' ? req.id : undefined,
+        ),
     }),
     route({
       method: 'post',

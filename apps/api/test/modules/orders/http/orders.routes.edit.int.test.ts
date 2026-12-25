@@ -209,7 +209,7 @@ it('keeps the old selection when an error occurs after seat replacement', async 
   }
 });
 
-it('changes contact without extending the deadline and never releases a confirmed bill', async () => {
+it('changes contact without extending the deadline and never releases a confirmed bill when cancel is unconfirmed', async () => {
   const res = await request(app)
     .patch(url())
     .set('Origin', origin)
@@ -231,7 +231,9 @@ it('changes contact without extending the deadline and never releases a confirme
     confirmed_at: db.fn.now(),
     payment_expires_at: db.raw("now()+interval '2 minutes'"),
   });
-  await cancel(2).expect(409);
+  const unconfirmed = await cancel(2).expect(503);
+  expect(unconfirmed.body.code).toBe('ORDER.CANCEL_UNCONFIRMED');
+  expect(unconfirmed.headers['retry-after']).toBe('5');
   await patch(2).expect(409);
   expect(await db('order_seats').whereNull('released_at')).toHaveLength(1);
 });

@@ -1,5 +1,5 @@
 import type { Showtime } from '@/modules/showtimes';
-import type { LatePaymentReason } from '@repo/backend';
+import type { LatePaymentReason, PaymentCancelOutcome } from '@repo/backend';
 import type { Dimension, Experience, PaymentQr, RefundView } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type { OrderSeat } from '../model/orders.model';
@@ -24,6 +24,8 @@ export type OrderPaymentLink =
 
 export interface OrderPayments {
   createLink(input: OrderPaymentRequest): Promise<OrderPaymentLink>;
+  /** Cancels any active payment link; returns `unknown` on timeout or gateway error. */
+  cancel(orderId: string, requestId?: string): Promise<PaymentCancelOutcome>;
 }
 
 export type SelectedSeat = Omit<OrderSeat, 'unitAmount'>;

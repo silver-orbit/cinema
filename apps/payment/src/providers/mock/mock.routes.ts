@@ -34,7 +34,15 @@ const settle = {
   operationId: 'settleMockPayment',
   summary: 'Simulate a payment result',
   scope: 'payments:create',
-  body: z.object({ status: z.enum(['succeeded', 'failed']) }),
+  body: z
+    .object({
+      status: z.enum(['succeeded', 'failed']),
+      occurredAt: z.iso.datetime().optional(),
+    })
+    .refine((data) => data.occurredAt === undefined || data.status === 'succeeded', {
+      message: 'occurredAt is only allowed when status is succeeded',
+      path: ['occurredAt'],
+    }),
   errors: [404, 409],
 } satisfies InternalRoute;
 export const mockRoutes = [get, settle];
@@ -50,14 +58,10 @@ export function mockEndpoints(controller: MockController): Endpoint[] {
     {
       route: settle,
       handler: async (req, res) => {
+        const { status, occurredAt } = settle.body.parse(req.body);
         res
           .status(settle.status)
-          .json(
-            await controller.settle(
-              settle.params.parse(req.params).id,
-              settle.body.parse(req.body).status,
-            ),
-          );
+          .json(await controller.settle(settle.params.parse(req.params).id, status, occurredAt));
       },
     },
   ];

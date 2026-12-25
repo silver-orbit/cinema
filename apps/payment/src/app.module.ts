@@ -10,7 +10,7 @@ import type { Endpoint } from '@repo/backend/internal-http';
 import type { Logger } from 'pino';
 import { resolveCallbackConfig, type Env } from './config';
 import { PaymentsController } from './http/payments.controller';
-import { paymentsEndpoint } from './http/payments.routes';
+import { cancelPaymentEndpoint, paymentsEndpoint } from './http/payments.routes';
 import { WebhooksController } from './http/webhooks.controller';
 import { payosWebhookRoute, type WebhookRoute } from './http/webhooks.routes';
 import { PaymentsRepository } from './model/payments.repository';
@@ -57,10 +57,13 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
     ? [payosWebhookRoute(new WebhooksController(webhookVerifier, eventsService, logger))]
     : [];
 
+  const controller = new PaymentsController(service);
+
   return {
     jobs,
     endpoints: [
-      paymentsEndpoint(new PaymentsController(service)),
+      paymentsEndpoint(controller),
+      cancelPaymentEndpoint(controller),
       ...historyEndpoints(new HistoryRepository(db)),
       ...endpoints,
     ],

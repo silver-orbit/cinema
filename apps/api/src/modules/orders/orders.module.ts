@@ -116,7 +116,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
       const controller = new OrdersController(
         create,
         new CheckoutService(db, orders, ticketReader),
-        new EditOrderService(db, orders, selection, catalog.screenings),
+        new EditOrderService(db, orders, selection, catalog.screenings, payments),
         payment,
       );
       const history = new BookingHistoryService(db, orders, ticketReader, orderRefunds);
