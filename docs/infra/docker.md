@@ -20,20 +20,21 @@ Postgres có một database `cinema`. Mỗi backend dùng user và schema riêng
 | `api` | `api` | `api` |
 | `payment` | `payment` | `payment` |
 | `notification` | `notification` | `notification` |
+| `ai` | `ai` | `ai` |
 
 - Service `db-init` chạy [`docker/postgres/init.sql`](../../docker/postgres/init.sql) bằng user admin mỗi lần khởi động: tạo các user trên nếu chưa có, đặt mật khẩu và cho quyền tạo schema. Script chạy lại nhiều lần không sao.
 - Mỗi service giữ migration và seed riêng. CLI dùng chung từ `@repo/backend/database` tạo schema rồi chạy migration của service. User của service này không đọc được schema của service khác.
-- `npm run docker:infra` chạy cả `db-init`. Sau đó chạy `npm run db:setup` ở thư mục gốc để migrate và seed cả ba service.
+- `npm run docker:infra` chạy cả `db-init`. Sau đó chạy `npm run db:setup` ở thư mục gốc để migrate và seed mọi service.
 - Image backend chỉ chạy `migrate` khi khởi động. Compose ghi đè thành `setup` (migrate + seed) để có dữ liệu mẫu khi chạy local.
 - Trên Supabase, chạy `init.sql` một lần bằng user admin qua Session pooler (`psql`), truyền mật khẩu qua `-v api_password=…`. User đăng nhập qua pooler có dạng `<user>.<project-ref>`.
 
-Compose đọc `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` và mật khẩu của ba user (`API_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`) từ `docker/.env`. Giá trị mặc định khớp với `.env.example` của từng backend. Nếu đổi các giá trị này, cập nhật `DATABASE_URL` trong `.env` của từng backend chạy trực tiếp trên máy. Với backend trong container, Compose tự tạo URL từ các giá trị đó và dùng tên máy chủ `postgres`. Tránh ký tự cần mã hóa trong URL kết nối.
+Compose đọc `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` và mật khẩu của từng user (`API_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`, `AI_DB_PASSWORD`) từ `docker/.env`. Giá trị mặc định khớp với `.env.example` của từng backend. Nếu đổi các giá trị này, cập nhật `DATABASE_URL` trong `.env` của từng backend chạy trực tiếp trên máy. Với backend trong container, Compose tự tạo URL từ các giá trị đó và dùng tên máy chủ `postgres`. Tránh ký tự cần mã hóa trong URL kết nối.
 
 `npm run docker:down` dừng và gỡ các container, giữ lại volume Postgres. Để reset database local, chạy `docker compose -f docker/compose.yaml down -v` rồi khởi động lại hạ tầng. Tùy chọn `-v` xóa toàn bộ dữ liệu trong volume Postgres. Mở giao diện Mailpit để xem email ứng dụng đã gửi.
 
 API trong Compose kết nối Redis qua địa chỉ `redis://redis:6379`. Điền `API_JWT_SECRET` và `API_AUTH_OTP_SECRET` trong `docker/.env` theo [file mẫu](../../docker/.env.example) trước khi chạy container API. Đặt `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong `docker/.env` để tạo admin khi container chạy `setup`. Có thể đặt thêm `SEED_ADMIN_NAME`.
 
-Tạo cặp khóa bằng `npm run keys:service`. Trong `docker/.env`, đặt khóa riêng vào `API_SERVICE_PRIVATE_KEY` và khóa công khai vào `API_SERVICE_PUBLIC_KEY`. Compose truyền khóa riêng cho API qua `SERVICE_PRIVATE_KEY` và khóa công khai cho notification qua `API_SERVICE_PUBLIC_KEY`.
+Tạo cặp khóa bằng `npm run keys:service`. Trong `docker/.env`, đặt khóa riêng vào `API_SERVICE_PRIVATE_KEY` và khóa công khai vào `API_SERVICE_PUBLIC_KEY`. Compose truyền khóa riêng cho API qua `SERVICE_PRIVATE_KEY` và khóa công khai cho payment, notification và ai qua `API_SERVICE_PUBLIC_KEY`.
 
 ## Chạy cả hệ thống bằng Docker
 

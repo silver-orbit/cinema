@@ -1,6 +1,6 @@
 # @repo/backend
 
-Phần hạ tầng và hợp đồng nội bộ dùng chung cho ba backend (`api`, `payment`, `notification`): logger, exception, middleware lỗi và rate limit, client cùng schema hợp đồng gọi giữa các dịch vụ, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ riêng của từng dịch vụ không nằm ở đây.
+Phần hạ tầng và hợp đồng nội bộ dùng chung cho các backend (`api`, `payment`, `notification`, `ai`): logger, exception, middleware lỗi và rate limit, client cùng schema hợp đồng gọi giữa các dịch vụ, kết nối Knex và lệnh migrate/seed. Code nghiệp vụ riêng của từng dịch vụ không nằm ở đây.
 
 Package xuất thẳng mã TypeScript (`src/`), không có bước build riêng. App chạy dev bằng `tsx`, còn khi build thì tsup gom code của package vào `dist/` của app.
 
@@ -310,7 +310,7 @@ await runDatabaseCommand(DB_SCHEMA, import.meta.dirname, () => createDb(DB_SCHEM
 | `seed` | Chạy file trong `seeds/` (nếu có thư mục) |
 | `setup` | `migrate` rồi `seed` |
 | `reset` | Xóa schema của service rồi chạy như `setup`. Chỉ chạy với database trên máy và ngoài production |
-| `reset-check` | Chỉ kiểm tra có được phép `reset` không. `npm run db:reset` ở gốc kiểm tra cả ba service trước khi xóa |
+| `reset-check` | Chỉ kiểm tra có được phép `reset` không. `npm run db:reset` ở gốc kiểm tra mọi service trước khi xóa |
 
 - Migration và seed đọc từ `<thư mục cli>/migrations` và `/seeds`, chấp nhận `.ts` (dev) và `.js` (image). Tên lưu trong bảng lịch sử bỏ đuôi file, nên chạy bằng `tsx` và bằng image dùng chung một lịch sử.
 - Đặt tên migration `YYYYMMDDHHMMSS_<việc>.ts`, ví dụ `20261129000000_create_users.ts`. Bảng lịch sử nằm trong schema của dịch vụ.
@@ -321,7 +321,7 @@ await runDatabaseCommand(DB_SCHEMA, import.meta.dirname, () => createDb(DB_SCHEM
 
 - Được phép import `@repo/contracts`. `@repo/contracts` không bao giờ import package này, vì web cũng dùng contracts.
 - Không import code trong `apps/`.
-- Sửa package này thì CI kiểm tra lại cả ba backend.
+- Sửa package này thì CI kiểm tra lại mọi backend.
 
 ## Kiểm tra
 

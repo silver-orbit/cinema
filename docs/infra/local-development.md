@@ -16,18 +16,19 @@ cp docker/.env.example docker/.env
 cp apps/api/.env.example apps/api/.env
 cp apps/payment/.env.example apps/payment/.env
 cp apps/notification/.env.example apps/notification/.env
+cp apps/ai/.env.example apps/ai/.env
 cp apps/web/.env.example apps/web/.env
 ```
 
 Compose dùng `docker/.env`. Khi chạy trực tiếp trên máy, mỗi ứng dụng đọc file `.env` trong thư mục riêng. Backend mặc định dùng chế độ `development` khi chưa đặt `NODE_ENV`. Khi chạy API trên máy, điền `JWT_SECRET` và `AUTH_OTP_SECRET` trong `apps/api/.env` theo [file mẫu](../../apps/api/.env.example). Khi chạy API trong Compose, điền `API_JWT_SECRET` và `API_AUTH_OTP_SECRET` theo [file mẫu của Compose](../../docker/.env.example).
 
-Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi Payment và Notification. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env` và `apps/payment/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
+Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed25519 cho API gọi các dịch vụ khác. Chạy trực tiếp trên máy thì đặt giá trị `private` vào `SERVICE_PRIVATE_KEY` của `apps/api/.env` và giá trị `public` vào `API_SERVICE_PUBLIC_KEY` của `apps/notification/.env`, `apps/payment/.env` và `apps/ai/.env`. Khi chạy bằng Compose, đặt hai giá trị tương ứng vào `API_SERVICE_PRIVATE_KEY` và `API_SERVICE_PUBLIC_KEY` của `docker/.env`. Xem [cách dùng token dịch vụ](../../packages/backend/README.md#token-giữa-các-dịch-vụ).
 
 ## Chạy app trên máy
 
-Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy cả bốn app. Mỗi khi pull về có migration mới hoặc khi hết lịch chiếu mẫu, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (ba backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.
+Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy tất cả app. Mỗi khi pull về có migration mới hoặc khi hết lịch chiếu mẫu, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (các backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.
 
-Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
+Trợ lý AI cần `OPENAI_API_KEY`, xem [README của ai](../../apps/ai/README.md). Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
 
 ## Dev trong Docker
 
@@ -66,7 +67,7 @@ Xem thêm [Docker](docker.md) và [CI](../workflow/ci.md).
 | Lệnh | Khi nào dùng |
 | --- | --- |
 | `npm run db:setup` | Lần đầu, sau khi pull, hoặc để nối thêm lịch chiếu. Chỉ thêm dòng còn thiếu, giữ nguyên dữ liệu đang có |
-| `npm run db:reset` | Muốn làm lại từ đầu. **Xóa hết** dữ liệu của cả ba backend, gồm tài khoản và đơn tự tạo, rồi chạy như `db:setup` |
+| `npm run db:reset` | Muốn làm lại từ đầu. **Xóa hết** dữ liệu của mọi backend, gồm tài khoản và đơn tự tạo, rồi chạy như `db:setup` |
 
 - `db:reset` chỉ chạy với database trên máy (`localhost`, `127.0.0.1`, `::1`) và từ chối khi `NODE_ENV=production`. Dừng các backend trước khi chạy, xong thì đăng nhập lại.
 - Database tạo trước khi có dữ liệu mẫu này thì staff và manager demo vẫn thuộc "Rạp Demo" không có suất. Bắp nước mẫu cũng giữ giá cũ. Chạy `db:reset` một lần để có rạp và giá mới.

@@ -70,6 +70,11 @@ jobs:
           service: cinema-notification
           image: ${{ env.IMAGE_PREFIX }}/notification:${{ inputs.version }}
           api-key: ${{ secrets.RENDER_API_KEY }}
+      - uses: ./.github/actions/render-deploy
+        with:
+          service: cinema-ai
+          image: ${{ env.IMAGE_PREFIX }}/ai:${{ inputs.version }}
+          api-key: ${{ secrets.RENDER_API_KEY }}
 
       - uses: docker/login-action@v4
         with:
@@ -79,7 +84,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - name: Tag the images as production
         run: |
-          for app in api payment notification; do
+          for app in api payment notification ai; do
             docker buildx imagetools create --tag "$IMAGE_PREFIX/$app:production" "$IMAGE_PREFIX/$app:$VERSION"
           done
 
