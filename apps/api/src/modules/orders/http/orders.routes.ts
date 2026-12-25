@@ -130,7 +130,7 @@ export function ordersRoutes(
       operationId: 'createOrder',
       summary: 'Create a pending bill and reserve its seats',
       description:
-        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
+        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order. Selections that newly isolate a single empty seat return 422 ORDER.ORPHAN_SEAT with errors[].resourceId for each orphaned seat.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
@@ -152,7 +152,7 @@ export function ordersRoutes(
       operationId: 'editPendingOrder',
       summary: 'Edit my pending order without extending its deadline',
       description:
-        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections or totals above 10,000,000 VND roll back the entire edit. The response timestamp is the database time used to evaluate status.',
+        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections, totals above 10,000,000 VND, or changes that newly isolate a single empty seat (422 ORDER.ORPHAN_SEAT with errors[].resourceId) roll back the entire edit. The response timestamp is the database time used to evaluate status.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,

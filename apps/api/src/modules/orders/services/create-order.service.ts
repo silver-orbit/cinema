@@ -63,7 +63,7 @@ export class CreateOrderService {
             [{ field: 'orderId', resourceId: open.id, message: 'Open order' }],
           );
 
-        const lines = await this.selection.quote(trx, screening, input);
+        const lines = await this.selection.quote(trx, screening, input, undefined, {});
         const now = await orders.now();
         requireSales(show, now);
 

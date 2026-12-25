@@ -6,6 +6,7 @@ import type { OrdersRepository } from '../model/orders.repository';
 import { effectiveStatus } from './order.policy';
 import { OrderNotFoundException, OrderException } from '../orders.errors';
 import { invalidTotal } from './bill.policy';
+import { findOrphanSeatViolations } from './orphan-seat.policy';
 import type { OrderCatalog } from './orders.ports';
 
 type LockedScreening = {
@@ -80,18 +81,44 @@ export class OrderSelectionService {
     screening: LockedScreening,
     input: Pick<CreateOrder, 'seatIds' | 'concessions'>,
     excludeOrderId?: string,
+    orphanCheck?: { ownSeatIds?: readonly string[] },
   ) {
     const { show, dimension, experience } = screening;
     const seats = await this.catalog.venues.lockSeats(trx, show.layoutId, input.seatIds);
     if (seats.length !== input.seatIds.length)
       throw new OrderException('ORDER.INVALID_SEAT', 'Select active seats from this screening');
-    const taken = await this.orders.with(trx).occupiedSeats(show.id, input.seatIds, excludeOrderId);
+    const orders = this.orders.with(trx);
+    const taken = await orders.occupiedSeats(show.id, input.seatIds, excludeOrderId);
     if (taken.length)
       throw new OrderException(
         'ORDER.SEAT_UNAVAILABLE',
         'Selected seats are no longer available',
         taken.map((resourceId) => ({ field: 'seatIds', message: 'Seat unavailable', resourceId })),
       );
+    if (orphanCheck) {
+      const layoutSeats = await this.catalog.venues.listLayoutSeats(trx, show.layoutId);
+      const otherOccupied = await orders.activeOccupiedSeats(
+        show.id,
+        await orders.now(),
+        excludeOrderId,
+      );
+      const orphans = findOrphanSeatViolations({
+        seats: layoutSeats,
+        otherOccupied: new Set(otherOccupied),
+        ownSeatIds: orphanCheck.ownSeatIds ? new Set(orphanCheck.ownSeatIds) : undefined,
+        selectedSeatIds: new Set(input.seatIds),
+      });
+      if (orphans.length)
+        throw new OrderException(
+          'ORDER.ORPHAN_SEAT',
+          'Selected seats leave an isolated single seat',
+          orphans.map((resourceId) => ({
+            field: 'seatIds',
+            message: 'Seat would be left isolated',
+            resourceId,
+          })),
+        );
+    }
     const products = await this.catalog.products.lockAvailable(
       trx,
       show.cinemaId,

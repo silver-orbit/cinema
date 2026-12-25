@@ -34,7 +34,9 @@ export class EditOrderService {
       requirePending(order, input.version, lockedAt);
       requireSales(screening.show, lockedAt);
       await orders.expireForShowtime(screening.show.id);
-      const lines = await this.selection.quote(trx, screening, input, id);
+      const lines = await this.selection.quote(trx, screening, input, id, {
+        ownSeatIds: order.seats.map((seat) => seat.seatId),
+      });
       const bill = priceBill(lines);
       const now = await orders.now();
       requirePending(order, input.version, now);
