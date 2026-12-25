@@ -83,43 +83,15 @@ export class ProviderEventsService {
     return this.eventsRepository.transaction(this.paymentsRepository, async (ctx) => {
       const payment = await ctx.payments.mockForUpdate(id);
       if (!payment) throw new ResourceNotFoundException();
-      if (occurredAt) {
-        if (status !== 'succeeded')
-          throw new BadRequestException({
-            message: 'occurredAt is only allowed when status is succeeded',
-          });
-        const event = normalizeProviderEventInput({
-          provider: 'mock',
-          providerEventId: 'mock:' + id,
-          reference: payment.providerOrderCode,
-          providerRef: payment.providerRef ?? id,
-          transactionRef: id,
-          amount: payment.amount,
-          currency: 'VND',
-          state: 'paid',
-          occurredAt,
-          payload: {
-            source: 'mock',
-            paymentId: id,
-            status,
-            amount: payment.amount,
-            occurredAt: occurredAt.toISOString(),
-          },
-        });
-        const result = await this.persist(ctx, event, await ctx.payments.now());
-        if (result.kind === 'conflict')
-          throw new ConflictException({
-            message: 'Mock payment result conflicts with an existing event',
-          });
-        if (result.event.reconciliationStatus !== 'verified')
-          throw new ConflictException({ message: 'Mock payment could not be settled' });
-        return result.payment ?? payment;
-      }
-      if (payment.status === status) return payment;
       const now = await ctx.payments.now();
-      if (payment.status !== 'pending' || now >= payment.providerExpiresAt)
-        throw new ConflictException({ message: 'Mock payment has expired or already settled' });
+      // An explicit time simulates a transfer that can land after the attempt has closed.
+      if (!occurredAt) {
+        if (payment.status === status) return payment;
+        if (payment.status !== 'pending' || now >= payment.providerExpiresAt)
+          throw new ConflictException({ message: 'Mock payment has expired or already settled' });
+      }
       const amount = status === 'succeeded' ? payment.amount : 0;
+      const paidAt = occurredAt ?? now;
       const event = normalizeProviderEventInput({
         provider: 'mock',
         providerEventId: 'mock:' + id,
@@ -129,19 +101,19 @@ export class ProviderEventsService {
         amount,
         currency: 'VND',
         state: status === 'succeeded' ? 'paid' : 'failed',
-        occurredAt: now,
+        occurredAt: paidAt,
         payload: {
           source: 'mock',
           paymentId: id,
           status,
           amount,
-          occurredAt: now.toISOString(),
+          occurredAt: paidAt.toISOString(),
         },
       });
       const result = await this.persist(ctx, event, now);
-      if (result.payment?.status !== status)
+      if (result.kind === 'conflict' || result.event.reconciliationStatus !== 'verified')
         throw new ConflictException({ message: 'Mock payment could not be settled' });
-      return result.payment;
+      return result.payment ?? payment;
     });
   }
 
