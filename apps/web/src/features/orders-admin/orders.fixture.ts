@@ -27,6 +27,34 @@ export type AdminOrderList = {
   meta: { page: number; pageSize: number; total: number };
 };
 
+/** Who handed over a group at the counter — staff display name from the server. */
+export type OrderCollectionEntry = { collectedAt: string; collectedBy: string } | null;
+
+export type OrderTicket = {
+  ticketCodeSuffix: string;
+  seatLabel: string;
+  seatType: string;
+  /** Counter hand-over — independent of QR check-in. */
+  handedOverAt: string | null;
+  checkedInAt: string | null;
+};
+
+export type OrderActivity = {
+  at: string;
+  type:
+    | 'created'
+    | 'payment_started'
+    | 'paid'
+    | 'expired'
+    | 'cancelled'
+    | 'tickets_collected'
+    | 'concessions_collected'
+    | 'ticket_checked_in';
+  /** 'Customer' | 'System' | staff display name */
+  actor: string;
+  summary: string;
+};
+
 export type AdminOrderDetail = AdminOrderRow & {
   roomName: string;
   items: CheckoutResponseDataItemsItem[];
@@ -35,8 +63,13 @@ export type AdminOrderDetail = AdminOrderRow & {
     provider: 'PAYOS' | 'MOCK' | null;
     paidAt: string | null;
   };
-  ticketsCollectedAt: string | null;
-  concessionsCollectedAt: string | null;
+  collection: {
+    tickets: OrderCollectionEntry;
+    concessions: OrderCollectionEntry;
+  };
+  tickets: OrderTicket[];
+  /** Ascending by time, derived from the same fixture data. */
+  activity: OrderActivity[];
   cancelledAt: string | null;
 };
 
@@ -61,6 +94,7 @@ export const FIXTURE_CINEMAS: readonly FixtureCinema[] = [
 
 const MOVIES = ['Stellar Odyssey', 'Midnight Circuit', 'Paper Lanterns', 'The Last Reel'];
 const CUSTOMERS = ['An Nguyen', 'Binh Tran', 'Chi Le', 'Dung Pham', 'Hao Vo', 'Linh Do'];
+const COUNTER_STAFF = ['Mai Tran', 'Huy Dang', 'Lan Vo'];
 const STATUSES: AdminOrderStatus[] = ['pending', 'pending_payment', 'paid', 'expired', 'cancelled'];
 const SEAT_TYPES = ['STANDARD', 'VIP', 'COUPLE'] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -129,6 +163,104 @@ function makeDetail(index: number, cinemas: readonly FixtureCinema[]): AdminOrde
   }
 
   const paid = status === 'paid';
+  const paidAt = paid ? new Date(createdMs + 8 * 60 * 1000).toISOString() : null;
+  const cancelledAt =
+    status === 'cancelled' ? new Date(createdMs + 30 * 60 * 1000).toISOString() : null;
+
+  // Collection only happens on paid orders, always after paidAt.
+  const collector = COUNTER_STAFF[index % COUNTER_STAFF.length];
+  const ticketsAt = createdMs + 2 * DAY_MS;
+  const ticketsCollected = paid && index % 3 === 0;
+  const concessionsCollected = paid && concessionLines > 0 && index % 6 === 0;
+  const collection: AdminOrderDetail['collection'] = {
+    tickets: ticketsCollected
+      ? { collectedAt: new Date(ticketsAt).toISOString(), collectedBy: collector }
+      : null,
+    concessions: concessionsCollected
+      ? { collectedAt: new Date(ticketsAt + 15 * 60 * 1000).toISOString(), collectedBy: collector }
+      : null,
+  };
+
+  const tickets: AdminOrderDetail['tickets'] = items
+    .filter((item) => item.kind === 'seat')
+    .map((item, s) => ({
+      ticketCodeSuffix: Math.floor(rng() * 36 ** 4)
+        .toString(36)
+        .toUpperCase()
+        .padStart(4, '0'),
+      seatLabel: item.label ?? '',
+      seatType: item.seatTypeCode ?? 'STANDARD',
+      handedOverAt: ticketsCollected ? new Date(ticketsAt).toISOString() : null,
+      // check-in is independent of hand-over: either can exist without the other
+      checkedInAt:
+        paid && (index + s) % 2 === 1
+          ? new Date(ticketsAt + (s + 1) * 25 * 60 * 1000).toISOString()
+          : null,
+    }));
+
+  const activity: AdminOrderDetail['activity'] = [
+    {
+      at: createdAt,
+      type: 'created',
+      actor: isGuest ? 'Guest' : 'Customer',
+      summary: `Order placed for ${seatCount} ticket${seatCount > 1 ? 's' : ''}`,
+    },
+  ];
+  if (paid || status === 'pending_payment' || status === 'expired') {
+    activity.push({
+      at: new Date(createdMs + 60 * 1000).toISOString(),
+      type: 'payment_started',
+      actor: 'Customer',
+      summary: 'Payment attempt started (PAYOS)',
+    });
+  }
+  if (paidAt) {
+    activity.push({ at: paidAt, type: 'paid', actor: 'System', summary: 'Payment confirmed' });
+  }
+  if (status === 'expired') {
+    activity.push({
+      at: new Date(createdMs + 30 * 60 * 1000).toISOString(),
+      type: 'expired',
+      actor: 'System',
+      summary: 'Payment window expired — order expired',
+    });
+  }
+  if (cancelledAt) {
+    activity.push({
+      at: cancelledAt,
+      type: 'cancelled',
+      actor: 'Customer',
+      summary: 'Order cancelled',
+    });
+  }
+  if (collection.tickets) {
+    activity.push({
+      at: collection.tickets.collectedAt,
+      type: 'tickets_collected',
+      actor: collection.tickets.collectedBy,
+      summary: `${tickets.length} ticket${tickets.length > 1 ? 's' : ''} handed over at the counter`,
+    });
+  }
+  if (collection.concessions) {
+    activity.push({
+      at: collection.concessions.collectedAt,
+      type: 'concessions_collected',
+      actor: collection.concessions.collectedBy,
+      summary: `${concessionLines} concession item${concessionLines > 1 ? 's' : ''} handed over`,
+    });
+  }
+  tickets.forEach((t) => {
+    if (t.checkedInAt) {
+      activity.push({
+        at: t.checkedInAt,
+        type: 'ticket_checked_in',
+        actor: 'System',
+        summary: `Ticket …${t.ticketCodeSuffix} checked in`,
+      });
+    }
+  });
+  activity.sort((a, b) => (a.at < b.at ? -1 : 1));
+
   return {
     orderId: `0d000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     bookingCode: `BK${Math.floor(rng() * 36 ** 6)
@@ -147,27 +279,24 @@ function makeDetail(index: number, cinemas: readonly FixtureCinema[]): AdminOrde
     concessionCount: concessionLines,
     totalAmount: items.reduce((sum, item) => sum + item.lineAmount, 0),
     createdAt,
-    paidAt: paid ? new Date(createdMs + 8 * 60 * 1000).toISOString() : null,
+    paidAt,
     roomName: `Room ${(index % 4) + 1}`,
     items,
     payment: paid
       ? {
           status: 'succeeded',
           provider: 'PAYOS',
-          paidAt: new Date(createdMs + 8 * 60 * 1000).toISOString(),
+          paidAt,
         }
       : status === 'pending_payment'
         ? { status: 'pending', provider: 'PAYOS', paidAt: null }
         : status === 'expired'
           ? { status: 'failed', provider: 'PAYOS', paidAt: null }
           : { status: 'none', provider: null, paidAt: null },
-    ticketsCollectedAt:
-      paid && index % 3 === 0 ? new Date(createdMs + 2 * DAY_MS).toISOString() : null,
-    concessionsCollectedAt:
-      paid && concessionLines > 0 && index % 3 === 0
-        ? new Date(createdMs + 2 * DAY_MS).toISOString()
-        : null,
-    cancelledAt: status === 'cancelled' ? new Date(createdMs + 30 * 60 * 1000).toISOString() : null,
+    collection,
+    tickets,
+    activity,
+    cancelledAt,
   };
 }
 
@@ -183,6 +312,18 @@ function resolveDetails(cinemas?: readonly FixtureCinema[]): AdminOrderDetail[] 
 
 /** First fixture order — stable id for detail-page tests. */
 export const KNOWN_ORDER_ID = DEFAULT_DETAILS[0].orderId;
+
+/** Demo orders for collection states — paid orders picked deterministically. */
+export const DEMO_ORDER_IDS = {
+  /** Paid, nothing collected yet. */
+  notCollected: DEFAULT_DETAILS[2].orderId,
+  /** Tickets handed over, concessions still pending. */
+  partial: DEFAULT_DETAILS[57].orderId,
+  /** Tickets + concessions both handed over. */
+  full: DEFAULT_DETAILS[42].orderId,
+  /** Paid order with no concession items. */
+  noConcessions: DEFAULT_DETAILS[12].orderId,
+} as const;
 
 export type AdminOrdersFixtureOptions = {
   cinemas?: readonly FixtureCinema[];
