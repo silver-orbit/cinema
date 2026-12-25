@@ -23,7 +23,7 @@ export function ConcessionPicker({
   onChange,
 }: {
   items: PublicCinemaConcession[];
-  /** Concessions the server rejected — shown as unavailable, not selectable. */
+  /** Concessions the server rejected. Shown as unavailable and not selectable. */
   unavailableIds: ReadonlySet<string>;
   quantities: ReadonlyMap<string, number>;
   portionsUsed: number;

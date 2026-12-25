@@ -140,7 +140,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
   // newer data moves it only while the form is clean.
   const [baseline, setBaseline] = useState<PriceListDetail | undefined>(detail);
   const baselineValues = useMemo(() => priceListDefaults(baseline), [baseline]);
-  // Updated only inside effects and submit handlers — never read during render.
+  // Updated only inside effects and submit handlers, never read during render.
   const saved = useRef<PriceListFormValues>(baselineValues);
 
   const form = useForm<PriceListFormValues>({
@@ -163,7 +163,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
     if (!detail || detail === baseline || dirty) return;
     if (detail.updatedAt === baseline?.updatedAt) return;
     const next = priceListDefaults(detail);
-    // Syncs the form store with refetched server data — cannot be derived in render.
+    // Syncs the form store with refetched server data, which cannot be derived in render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBaseline(detail);
     saved.current = next;
@@ -247,7 +247,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
       weekdaySurcharges: 'weekday',
     };
     const setGroupRow = (field: string, message: string) => {
-      // 'seatPrices.0' points at the row actually sent — map it back to its key.
+      // 'seatPrices.0' points at the row actually sent, so map it back to its key.
       const match = /^(\w+)\.(\d+)$/.exec(field);
       if (!match) return false;
       const group = match[1] as GroupField;

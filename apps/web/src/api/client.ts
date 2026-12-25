@@ -68,7 +68,7 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | undefined)
   unauthorizedHandler = handler;
 }
 
-/** Endpoints where a 401 is an answer (or a non-Bearer session check), not an expired Bearer token — never retry them. */
+/** Endpoints where a 401 is an answer (or a non-Bearer session check), not an expired Bearer token. Never retry them. */
 const NO_RETRY_PATHS = new Set(['/auth/login', '/auth/google', '/auth/refresh', '/auth/logout']);
 
 function isNoRetryPath(path: string): boolean {

@@ -17,7 +17,7 @@ import { parseReleaseYear } from '@/lib/format';
 
 export const HERO_MIN_HEIGHT_CLASS = 'min-h-[720px] sm:min-h-[660px] lg:min-h-[640px]';
 
-const HERO_AUTOPLAY_MS = 15_000;
+const HERO_AUTOPLAY_MS = 7_000;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** Backdrop first, then poster; URLs that already failed are skipped. */
@@ -68,7 +68,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
     return () => media.removeEventListener('change', onChange);
   }, []);
 
-  // APG: autoplay also stops on user pause, focus inside, and hover; dep changes restart the 15s timer.
+  // APG: autoplay also stops on user pause, focus inside, and control hover; dep changes restart the 7s timer.
   const isAutoplaying =
     canNavigate &&
     isTabVisible &&
@@ -160,8 +160,6 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
           setIsFocusInside(false);
         }
       }}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
     >
       {/* One backdrop layer per slide so switching slides cross-fades; the first loads eagerly for LCP. */}
       {movies.map((movie, index) => {
@@ -209,7 +207,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
         )}
       >
         <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between xl:gap-12">
-          {/* Movie details — always visible on 360, 768, and 1280+ */}
+          {/* Movie details, always visible on 360, 768, and 1280+ */}
           <div className="flex max-w-[672px] min-w-0 flex-col items-start gap-3.5">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/15 px-3 py-1 text-xs leading-4 font-semibold text-primary">
               <FilmIcon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -248,7 +246,11 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               {releaseYear != null && <span>{releaseYear}</span>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2 sm:gap-4">
+            <div
+              className="flex flex-wrap items-center gap-3 pt-2 sm:gap-4"
+              onMouseEnter={() => setIsHovered(true)}
+              onMouseLeave={() => setIsHovered(false)}
+            >
               <Button asChild size="lg" className="h-11 px-6 sm:h-13 sm:px-8">
                 <Link to={`/movies/${active.slug}`}>
                   <TicketIcon className="size-5" aria-hidden="true" />
@@ -267,6 +269,8 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               role="region"
               aria-label="Featured movie selector"
               className="flex max-w-full min-w-0 items-center gap-2.5"
+              onMouseEnter={() => setIsHovered(true)}
+              onMouseLeave={() => setIsHovered(false)}
             >
               <button
                 type="button"

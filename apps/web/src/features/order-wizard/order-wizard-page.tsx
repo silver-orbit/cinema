@@ -707,7 +707,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
               <ul className="flex flex-col gap-1.5 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-5">
                 <li className="flex items-center gap-1.5">
                   <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  {showtime!.cinema.name} · {showtime!.room.name}
+                  {showtime!.cinema.name}, {showtime!.room.name}
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Calendar className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
@@ -973,7 +973,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">
-              {effective.size} seat{effective.size === 1 ? '' : 's'} · {formatCurrency(total)}
+              {effective.size} seat{effective.size === 1 ? '' : 's'}, {formatCurrency(total)}
             </p>
             <p className="truncate text-xs text-subtle-foreground">Estimated total</p>
           </div>

@@ -42,7 +42,7 @@ const validDateFmt = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 });
 
-/** '2026-12-01' → '1 Dec 2026' */
+/** Shows '2026-12-01' as '1 Dec 2026'. */
 const formatValidDate = (d: string) => validDateFmt.format(new Date(`${d}T00:00:00Z`));
 
 const formatRange = (list: PriceList) =>

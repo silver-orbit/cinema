@@ -10,9 +10,6 @@ export const passwordSchema = z
   .string()
   .refine(
     (value) => utf8ByteLength(value) >= PASSWORD_MIN_BYTES,
-    `Password must be at least ${PASSWORD_MIN_BYTES} bytes`,
+    `Password must be at least ${PASSWORD_MIN_BYTES} characters`,
   )
-  .refine(
-    (value) => utf8ByteLength(value) <= PASSWORD_MAX_BYTES,
-    `Password must be at most ${PASSWORD_MAX_BYTES} bytes`,
-  );
+  .refine((value) => utf8ByteLength(value) <= PASSWORD_MAX_BYTES, 'Password is too long');

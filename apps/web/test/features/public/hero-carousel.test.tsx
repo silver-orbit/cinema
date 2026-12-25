@@ -53,16 +53,16 @@ afterEach(() => {
 });
 
 describe('HeroCarousel autoplay', () => {
-  it('advances to the next slide every 15 seconds', () => {
+  it('advances to the next slide every 7 seconds', () => {
     renderCarousel();
     expect(activeHeading()).toBe('Slide One');
 
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide Two');
 
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide Three');
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide One');
   });
 
@@ -83,7 +83,7 @@ describe('HeroCarousel autoplay', () => {
 
     hiddenSpy.mockReturnValue(false);
     act(() => document.dispatchEvent(new Event('visibilitychange')));
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide Two');
   });
 
@@ -109,7 +109,7 @@ describe('HeroCarousel autoplay', () => {
     expect(activeHeading()).toBe('Slide One');
 
     fireEvent.click(screen.getByRole('button', { name: 'Play slideshow' }));
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide Two');
   });
 
@@ -122,7 +122,7 @@ describe('HeroCarousel autoplay', () => {
     expect(activeHeading()).toBe('Slide One');
 
     fireEvent.focusOut(hero.querySelector('a')!, { relatedTarget: document.body });
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide Two');
   });
 
@@ -137,15 +137,24 @@ describe('HeroCarousel autoplay', () => {
     expect(activeHeading()).toBe('Slide One');
   });
 
-  it('stops advancing on hover and resumes when the pointer leaves', () => {
+  it('stops advancing when hovering controls and resumes when the pointer leaves', () => {
+    renderCarousel();
+    const controls = screen.getByRole('region', { name: 'Featured movie selector' });
+    fireEvent.mouseEnter(controls);
+
+    act(() => vi.advanceTimersByTime(21_000));
+    expect(activeHeading()).toBe('Slide One');
+
+    fireEvent.mouseLeave(controls);
+    act(() => vi.advanceTimersByTime(7_000));
+    expect(activeHeading()).toBe('Slide Two');
+  });
+
+  it('keeps advancing when the pointer sits on the hero backdrop', () => {
     renderCarousel();
     fireEvent.mouseEnter(heroSection());
 
-    act(() => vi.advanceTimersByTime(45_000));
-    expect(activeHeading()).toBe('Slide One');
-
-    fireEvent.mouseLeave(heroSection());
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(7_000));
     expect(activeHeading()).toBe('Slide Two');
   });
 
@@ -157,14 +166,14 @@ describe('HeroCarousel autoplay', () => {
 
   it('resets the autoplay timer after manual navigation', () => {
     renderCarousel();
-    act(() => vi.advanceTimersByTime(10_000));
+    act(() => vi.advanceTimersByTime(4_000));
     fireEvent.click(screen.getByRole('button', { name: 'Next featured movie' }));
     expect(activeHeading()).toBe('Slide Two');
 
-    // The interval restarted at the click: 10s later we are still on slide two.
-    act(() => vi.advanceTimersByTime(10_000));
+    // The interval restarted at the click: 4s later we are still on slide two.
+    act(() => vi.advanceTimersByTime(4_000));
     expect(activeHeading()).toBe('Slide Two');
-    act(() => vi.advanceTimersByTime(5_000));
+    act(() => vi.advanceTimersByTime(3_000));
     expect(activeHeading()).toBe('Slide Three');
   });
 });

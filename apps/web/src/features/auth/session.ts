@@ -139,7 +139,7 @@ export function initSession({ navigate, queryClient: client }: InitOptions) {
   });
 
   // Bootstrap: turn the refresh cookie into an in-memory token and load /me.
-  // Any failure just means "signed out" — public pages stay usable, so no redirect.
+  // Any failure just means "signed out". Public pages stay usable, so no redirect.
   const v = version;
   void (async () => {
     try {

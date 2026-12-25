@@ -8,7 +8,7 @@ export type SeatVisualState = 'selected' | 'own' | 'held' | 'sold' | 'unavailabl
 
 const STATE_CLASSES: Record<Exclude<SeatVisualState, 'available'>, string> = {
   selected:
-    'bg-seat-selected text-seat-selected-foreground border-seat-selected shadow-[0_0_6px_rgba(255,216,117,0.35)]',
+    'bg-seat-selected text-seat-selected-foreground border-seat-selected shadow-[0_0_6px_rgba(232,213,116,0.28)]',
   own: 'bg-seat-own border-seat-own-border text-primary',
   held: 'bg-seat-held border-seat-held-border text-faint-foreground',
   sold: 'bg-seat-sold border-seat-sold-border text-faint-foreground',
@@ -114,7 +114,7 @@ function isOccupied(
 
 /**
  * Orphan violations introduced by the current selection: seats orphaned only
- * AFTER selecting. Gaps already present BEFORE are never penalised — in edit
+ * AFTER selecting. Gaps already present BEFORE are never penalised: in edit
  * mode the order's own seats count as occupied in the baseline, so releasing
  * them can flag an orphan that keeping them never would.
  */

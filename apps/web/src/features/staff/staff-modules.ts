@@ -5,7 +5,7 @@ import type { StaffModule } from '@/features/staff/staff-module';
 const STAFF_ROLES: readonly Role[] = ['staff', 'manager', 'admin'];
 
 /**
- * The only list a new staff page appends to — routes, sidebar and the overview
+ * The only list a new staff page appends to. Routes, sidebar and the overview
  * are built from it. Nest detail pages via `children`.
  */
 export const staffModules: StaffModule[] = [

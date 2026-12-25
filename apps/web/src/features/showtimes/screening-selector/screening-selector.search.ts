@@ -1,7 +1,7 @@
 import { DIMENSIONS, EXPERIENCES, type Dimension, type Experience } from '@repo/contracts';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
-/** Business days run 05:00→05:00 Vietnam time. */
+/** Business days run 05:00 to 05:00 Vietnam time. */
 const CUTOFF_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -57,8 +57,9 @@ export function parseScreeningParams(
   validDates: string[],
   {
     cinemaFilter = true,
+    formatFilter = true,
     timeFilter = false,
-  }: { cinemaFilter?: boolean; timeFilter?: boolean } = {},
+  }: { cinemaFilter?: boolean; formatFilter?: boolean; timeFilter?: boolean } = {},
 ): ScreeningFilters {
   const date = params.get('date');
   const cinema = params.get('cinema');
@@ -68,10 +69,14 @@ export function parseScreeningParams(
   return {
     date: date && DATE_RE.test(date) && validDates.includes(date) ? date : undefined,
     cinema: cinemaFilter && cinema && UUID_RE.test(cinema) ? cinema : undefined,
-    dimension: DIMENSIONS.includes(dimension as Dimension) ? (dimension as Dimension) : undefined,
-    experience: EXPERIENCES.includes(experience as Experience)
-      ? (experience as Experience)
-      : undefined,
+    dimension:
+      formatFilter && DIMENSIONS.includes(dimension as Dimension)
+        ? (dimension as Dimension)
+        : undefined,
+    experience:
+      formatFilter && EXPERIENCES.includes(experience as Experience)
+        ? (experience as Experience)
+        : undefined,
     time: timeFilter && time && time in TIME_PRESETS ? (time as TimePreset) : undefined,
   };
 }

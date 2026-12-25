@@ -37,7 +37,7 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
   );
   const suggestions = suggestQuery.isError ? [] : (suggestQuery.data?.data ?? []);
 
-  // The list only shows results that belong to the currently typed text — while
+  // The list only shows results that belong to the currently typed text, while
   // the input is ahead of the debounce the stale list stays hidden.
   const showList = open && value.trim().length > 0 && value === debounced;
 

@@ -16,7 +16,7 @@ type CinemaFilterProps = {
   value: string | undefined;
   cinemas: CinemaAdmin[];
   onChange: (cinemaId: string | undefined) => void;
-  /** Managers are locked to their cinema — the select is shown disabled. */
+  /** Managers are locked to their cinema, so the select is shown disabled. */
   locked?: boolean;
 };
 

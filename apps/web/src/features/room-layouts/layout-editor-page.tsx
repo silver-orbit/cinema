@@ -132,7 +132,7 @@ export function LayoutEditorPage() {
   const [reloading, setReloading] = useState(false);
   const lastSent = useRef<{ x: number; y: number; seatTypeCode: string }[]>([]);
 
-  // Resolve the initial baseline once the needed data is in (draft → published → new grid).
+  // Resolve the initial baseline once the needed data is in (draft, then published, then a new grid).
   const publishedLayout = publishedQuery.data?.data;
   const source: { key: string; make: () => Baseline } | null = draft
     ? {
@@ -191,7 +191,7 @@ export function LayoutEditorPage() {
     mutation: {
       onSuccess: () => {
         toast.success('Layout published');
-        // Draft refetches as null → the render-phase adoption re-initialises
+        // The draft refetches as null, so the render-phase adoption re-initialises
         // from the newly published layout once it loads.
         invalidateLists();
       },
@@ -295,7 +295,7 @@ export function LayoutEditorPage() {
           expectedUpdatedAt: baseline.expectedUpdatedAt,
         },
       },
-      // Adopt the published layout returned by the server — refetches can lag
+      // Adopt the published layout returned by the server because refetches can lag
       // behind (room.publishedLayout still points at the previous version).
       {
         onSuccess: (response) => adoptBaseline('published', response.data),
@@ -304,7 +304,7 @@ export function LayoutEditorPage() {
     );
   };
 
-  // Fetch room + draft together, then the published layout they point at — the
+  // Fetch room + draft together, then the published layout they point at, the
   // draft query alone can't tell us whether the conflict left a new published v.
   const reloadFromServer = async () => {
     setReloading(true);

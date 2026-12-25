@@ -21,33 +21,33 @@ const timeWithSeconds = new Intl.DateTimeFormat('vi-VN', {
   hour12: false,
 });
 
-/** 95000 → "95.000 ₫" */
+/** Format VND currency, e.g. 95000 becomes "95.000 ₫". */
 export const formatCurrency = (amount: number) => currency.format(amount);
 
-/** ISO string or Date → "20/12/2026" in Vietnam time. */
+/** Format ISO string or Date as "20/12/2026" in Vietnam time. */
 export const formatDate = (value: string | Date) => date.format(new Date(value));
 
-/** ISO string or Date → "19:30" in Vietnam time. */
+/** Format ISO string or Date as "19:30" in Vietnam time. */
 export const formatTime = (value: string | Date) => time.format(new Date(value));
 
-/** ISO string or Date → "20/12/2026 19:30:45" in Vietnam time. */
+/** Format ISO string or Date as "20/12/2026 19:30:45" in Vietnam time. */
 export const formatDateTime = (value: string | Date) => {
   const parsed = new Date(value);
   return `${date.format(parsed)} ${timeWithSeconds.format(parsed)}`;
 };
 
-/** ISO string or Date as "20/12/2026 19:30" in Vietnam time. */
+/** Format ISO string or Date as "20/12/2026 19:30" in Vietnam time. */
 export const formatDateMinute = (value: string | Date) =>
   `${formatDate(value)} ${formatTime(value)}`;
 
-/** Extracts the 4-digit release year from an ISO date (`"2026-06-15"` → `2026`). */
+/** Extracts the 4-digit release year from an ISO date ("2026-06-15" becomes 2026). */
 export function parseReleaseYear(releaseDate: string | null | undefined): number | null {
   if (!releaseDate) return null;
   const match = /^(\d{4})/.exec(releaseDate);
   return match ? Number(match[1]) : null;
 }
 
-/** (145, 2026) → "145 min · 2026"; omits missing parts cleanly. */
+/** Format movie runtime and release year, e.g. "145 min, 2026"; omits missing parts cleanly. */
 export const formatMovieMeta = (
   durationMinutes: number | null | undefined,
   releaseYear: number | null | undefined,
@@ -55,7 +55,7 @@ export const formatMovieMeta = (
   const parts: string[] = [];
   if (durationMinutes != null && durationMinutes > 0) parts.push(`${durationMinutes} min`);
   if (releaseYear != null && !Number.isNaN(releaseYear)) parts.push(String(releaseYear));
-  return parts.join(' · ');
+  return parts.join(', ');
 };
 
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -68,7 +68,7 @@ function languageName(code: string): string {
   }
 }
 
-/** Screening version/format → "2D · IMAX · English audio · Vietnamese subtitles". */
+/** Screening version/format, e.g. "2D, IMAX, English audio, Vietnamese subtitles". */
 export function formatScreeningVersion(version: {
   dimension: string;
   experience: string;
@@ -83,5 +83,5 @@ export function formatScreeningVersion(version: {
   if (version.subtitleLanguageCode) {
     parts.push(`${languageName(version.subtitleLanguageCode)} subtitles`);
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }

@@ -149,7 +149,7 @@ function RoomFormContent({
 
     if (isEdit) {
       const body = diffRoom(room, values);
-      // No-op edits produce an empty diff → skip the PATCH.
+      // No-op edits produce an empty diff to skip the PATCH.
       if (Object.keys(body).length === 0) {
         onOpenChange(false);
         return;

@@ -122,7 +122,7 @@ function NavItems({
 }
 
 const accountPillClass =
-  'h-auto min-w-[115px] rounded-full bg-white px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground shadow-[0_1px_1px_rgba(0,0,0,0.05)] hover:bg-white/90';
+  'h-auto min-w-[115px] rounded-full bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground shadow-[0_1px_1px_rgba(0,0,0,0.08)] hover:bg-primary-strong';
 
 function AccountArea() {
   const { user, status } = useSession();
