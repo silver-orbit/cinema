@@ -80,10 +80,10 @@ export function CheckoutStatusNotice({
         <AlertTitle>Booking confirmed</AlertTitle>
         <AlertDescription className="text-soft-foreground">
           <p>
-            Payment has been verified by our server. Show booking code{' '}
-            <strong className="font-mono text-foreground">{checkout.bookingCode}</strong> at the
-            cinema counter to collect your tickets and concessions. Tickets will be available here
-            once they are issued.
+            Payment has been verified by our server. Your QR tickets for booking code{' '}
+            <strong className="font-mono text-foreground">{checkout.bookingCode}</strong> will
+            appear here once issued so you can head straight to the screening room. Visit the
+            counter only if you need concessions or paper tickets.
           </p>
         </AlertDescription>
       </Alert>
@@ -152,8 +152,9 @@ export function CheckoutStatusNotice({
         <AlertCircle aria-hidden="true" />
         <AlertTitle>Payment was not completed on the payment page</AlertTitle>
         <AlertDescription>
-          Your order is still locked while awaiting payment. You can continue to the payment page
-          before checkout closes, or refresh to check the latest server status.
+          Your order is still open while awaiting payment. You can continue to the payment page
+          before checkout closes, refresh to check the latest server status, or cancel the order to
+          release your seats.
         </AlertDescription>
       </Alert>
     );

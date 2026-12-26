@@ -1,8 +1,17 @@
-import { Clock, CreditCard, ExternalLink, Loader2, Pencil, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  Clock,
+  CreditCard,
+  ExternalLink,
+  Info,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import type { CheckoutResponseData, OrderPaymentResponseDataQr } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
-import { formatCurrency, formatDate, formatTime } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateMinute, formatTime } from '@/lib/format';
 import { buildEditOrderPath, buildReselectSeatsPath } from './checkout.navigation';
 import { PaymentQrPanel } from './payment-qr-panel';
 import { formatRemainingDuration, type ActiveDeadline, type CheckoutPhase } from './checkout.state';
@@ -15,6 +24,8 @@ type CheckoutActionsPanelProps = {
   activeDeadline: ActiveDeadline | null;
   remainingMs: number;
   isConfirming: boolean;
+  isCancelling?: boolean;
+  cancelRetryRemainingSec?: number;
   isMutating: boolean;
   isFetching: boolean;
   confirmLocked?: boolean;
@@ -38,6 +49,8 @@ export function CheckoutActionsPanel({
   activeDeadline,
   remainingMs,
   isConfirming,
+  isCancelling = false,
+  cancelRetryRemainingSec = 0,
   isMutating,
   isFetching,
   confirmLocked = false,
@@ -48,6 +61,16 @@ export function CheckoutActionsPanel({
   onRefreshStatus,
 }: CheckoutActionsPanelProps) {
   const zeroTotalBlocked = phase === 'pending' && checkout.totalAmount <= 0;
+  const cancelBlocked = isMutating || cancelRetryRemainingSec > 0;
+  const policy = checkout.cancellationPolicy;
+  const showCancellationPolicy =
+    (phase === 'pending' || phase === 'pending_payment_active') && policy != null;
+
+  const cancelButtonLabel = isCancelling
+    ? 'Cancelling…'
+    : cancelRetryRemainingSec > 0
+      ? `Try cancelling again in ${cancelRetryRemainingSec}s`
+      : 'Cancel order';
 
   return (
     <aside
@@ -98,6 +121,34 @@ export function CheckoutActionsPanel({
           {formatCurrency(checkout.totalAmount)}
         </span>
       </div>
+
+      {showCancellationPolicy && (
+        <div
+          aria-label="Cancellation policy"
+          className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-panel/70 p-3.5 text-xs leading-5 text-soft-foreground"
+        >
+          <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <p className="font-semibold text-foreground">Cancellation policy</p>
+            {policy.refundable &&
+            policy.deadline &&
+            policy.refundPercent !== null &&
+            policy.refundAmount !== null ? (
+              <p>
+                Cancel before{' '}
+                <strong className="text-foreground">{formatDateMinute(policy.deadline)}</strong>{' '}
+                (Vietnam time) for a {policy.refundPercent}% refund (
+                <strong className="text-foreground">{formatCurrency(policy.refundAmount)}</strong>).
+              </p>
+            ) : (
+              <p>
+                Tickets cannot be cancelled or refunded after payment (less than 24 hours before
+                showtime).
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {phase === 'pending' && (
         <div className="flex flex-col gap-3">
@@ -150,11 +201,16 @@ export function CheckoutActionsPanel({
             type="button"
             variant="outline"
             className="w-full border-error/30 text-error hover:bg-destructive/15"
-            disabled={isMutating}
+            disabled={cancelBlocked}
+            aria-busy={isCancelling || undefined}
             onClick={onRequestCancel}
           >
-            <Trash2 className="size-4" aria-hidden="true" />
-            Cancel order
+            {isCancelling ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Trash2 className="size-4" aria-hidden="true" />
+            )}
+            {cancelButtonLabel}
           </Button>
 
           <p className="text-xs leading-5 text-muted-foreground">
@@ -205,9 +261,26 @@ export function CheckoutActionsPanel({
             Refresh status
           </Button>
 
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full border-error/30 text-error hover:bg-destructive/15"
+            disabled={cancelBlocked}
+            aria-busy={isCancelling || undefined}
+            onClick={onRequestCancel}
+          >
+            {isCancelling ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Trash2 className="size-4" aria-hidden="true" />
+            )}
+            {cancelButtonLabel}
+          </Button>
+
           <p className="text-xs leading-5 text-muted-foreground">
             Seats and concessions are locked while payment is in progress. Continuing reuses your
-            existing payment link without extending the deadline.
+            existing payment link without extending the deadline, or you can cancel the order to
+            release your seats.
           </p>
         </div>
       )}

@@ -18,6 +18,7 @@ type ConfirmDialogProps = {
   /** Extra content between the description and the buttons. */
   children?: ReactNode;
   confirmLabel?: string;
+  pendingLabel?: string;
   cancelLabel?: string;
   /** `destructive` paints the confirm button red, for actions that cannot be undone. */
   variant?: 'default' | 'destructive';
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   description,
   children,
   confirmLabel = 'Confirm',
+  pendingLabel,
   cancelLabel = 'Cancel',
   variant = 'default',
   onConfirm,
@@ -128,7 +130,7 @@ export function ConfirmDialog({
             onClick={handleConfirm}
           >
             {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-            {confirmLabel}
+            {pending && pendingLabel ? pendingLabel : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
