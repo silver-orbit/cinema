@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { ChatWidget } from '@/features/ai-chat/chat-widget';
 import { SiteFooter } from '@/layouts/site-footer';
 import { SiteHeader } from '@/layouts/site-header';
 
@@ -16,6 +17,7 @@ export function MainLayout() {
         <Outlet />
       </main>
       <SiteFooter />
+      <ChatWidget />
     </div>
   );
 }
