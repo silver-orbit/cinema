@@ -1,3 +1,4 @@
+import type { ChatToolName } from '@repo/contracts';
 import { findCinemas } from './find-cinemas.tool';
 import { findMovies } from './find-movies.tool';
 import { findShowtimes } from './find-showtimes.tool';
@@ -11,7 +12,7 @@ export function createToolRegistry(context: ToolContext) {
     findCinemas: findCinemas(context),
     findShowtimes: findShowtimes(context),
     getPrices: getPrices(context),
-  };
+  } satisfies Record<ChatToolName, unknown>;
 }
 
 export type ToolRegistry = ReturnType<typeof createToolRegistry>;

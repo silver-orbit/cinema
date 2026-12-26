@@ -1,14 +1,10 @@
 import { toOrderBy } from '@/common/requests';
 import { foldText, foldTextSql } from '@/common/search-text';
 import { databaseNow, timedWrite } from '@/db/clock';
-import {
-  BILL_HOLD_MINUTES,
-  orderCreationDeadline,
-  PAYMENT_WINDOW_MINUTES,
-} from '@/common/booking-time';
+import { orderCreationDeadline } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes, TIMING_POLICY } from './order-deadlines';
 import type { Db } from '@repo/backend/database';
-import type { OrderStatus } from '@repo/contracts';
+import { BILL_HOLD_MINUTES, PAYMENT_WINDOW_MINUTES, type OrderStatus } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type {
   CinemaScope,

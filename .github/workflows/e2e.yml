@@ -35,6 +35,9 @@ jobs:
             echo "SEED_ADMIN_EMAIL=admin@e2e.local"
             echo "SEED_ADMIN_PASSWORD=$(openssl rand -hex 12)"
             echo "SEED_DEMO_PASSWORD=$(openssl rand -hex 12)"
+            # The chat test plays the model itself.
+            echo "OPENAI_API_KEY=e2e"
+            echo "OPENAI_BASE_URL=http://host.docker.internal:4010/v1"
           } >> "$GITHUB_ENV"
           KEYS="$(npm run keys:service --silent)"
           echo "API_SERVICE_PRIVATE_KEY=$(echo "$KEYS" | awk '/^private:/ {print $2}')" >> "$GITHUB_ENV"
@@ -44,11 +47,12 @@ jobs:
       - name: Install Playwright chromium
         working-directory: apps/web
         run: npx playwright install --with-deps chromium
-      - name: Run the guest booking smoke
+      - name: Run the end-to-end tests
         env:
           E2E_BASE_URL: http://localhost:8080
           E2E_ADMIN_EMAIL: ${{ env.SEED_ADMIN_EMAIL }}
           E2E_ADMIN_PASSWORD: ${{ env.SEED_ADMIN_PASSWORD }}
+          E2E_CUSTOMER_PASSWORD: ${{ env.SEED_DEMO_PASSWORD }}
           E2E_DATABASE_URL: postgres://cinema:cinema@localhost:5432/cinema
           E2E_ISOLATED_REDIS: '1'
           E2E_REDIS_URL: redis://localhost:6379

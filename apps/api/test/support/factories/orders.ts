@@ -1,8 +1,8 @@
+import { CANCELLATION_TIERS } from '@repo/contracts';
 import { GUEST_SESSION_COOKIE } from '@/modules/orders/http/order-session';
 import type { NewOrder } from '@/modules/orders/model/orders.model';
 import { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { priceBill } from '@/modules/orders/services/bill.policy';
-import { CANCELLATION_TIERS } from '@/modules/orders/services/cancellation.policy';
 import {
   guestOwner,
   newBookingCode,

@@ -22,6 +22,7 @@ export type { BookingDetailResponse, BookingLookupSessionResponse, BookingSummar
 const SESSION_CHECK_INTERVAL_MS = 30_000;
 
 export const bookingLookupKeys = {
+  lists: () => getListLookedUpBookingsQueryKey(),
   list: (page: number, limit = LOOKUP_RESULTS_PAGE_SIZE) =>
     getListLookedUpBookingsQueryKey({ page, limit }),
   detail: (orderId: string) => getGetLookedUpBookingQueryKey(orderId),

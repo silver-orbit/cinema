@@ -103,6 +103,116 @@
   }
 }
 
+/* A light sweeps over the text while the assistant works. */
+@utility shimmer {
+  color: transparent;
+  background: linear-gradient(
+      90deg,
+      var(--color-faint-foreground) 35%,
+      var(--color-foreground) 50%,
+      var(--color-faint-foreground) 65%
+    )
+    0 0 / 250% 100%;
+  background-clip: text;
+  animation: shimmer 1.8s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    color: var(--color-body-foreground);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* A new chat message floats up from the input, its cards follow one after another. */
+@utility rise {
+  animation: rise 250ms ease-out both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility rise-items {
+  & li {
+    @apply rise;
+    animation-delay: calc(min(sibling-index() - 1, 5) * 50ms);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.95);
+  }
+}
+
+/* The chat button floats, and sends out a ring of light until the chat was opened once. */
+@utility float {
+  animation: float 3s ease-in-out infinite;
+
+  button:hover &,
+  button:focus-visible & {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility halo {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--color-primary);
+    animation: halo 3s ease-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      display: none;
+    }
+  }
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-0.5rem);
+  }
+}
+
+@keyframes halo {
+  0% {
+    opacity: 0.45;
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+/* A thin bar without a track, brighter while the pointer is over the area. */
+@utility slim-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.12) transparent;
+
+  &:hover {
+    scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+  }
+}
+
 @media print {
   body {
     background: #ffffff;

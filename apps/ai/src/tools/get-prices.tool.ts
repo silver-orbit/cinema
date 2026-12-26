@@ -37,7 +37,7 @@ export function getPrices({ catalog, deck }: ToolContext) {
       const missing = results.find((result) => result.status === 'rejected');
       if (missing && prices.length === 0) throw missing.reason;
       return {
-        items: deck.add(CARD_PREFIX.price, prices, ({ showtimeId }) => showtimeId),
+        ...deck.add(CARD_PREFIX.price, prices, ({ showtimeId }) => showtimeId),
         note: missing && 'The prices of the other screenings could not be read.',
       };
     },

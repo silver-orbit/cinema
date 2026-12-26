@@ -29,7 +29,8 @@ export const chatShowtimeSchema = z.object({
   id: z.string(),
   startAt: z.string(),
   endAt: z.string(),
-  isOnSale: z.boolean(),
+  salesOpenAt: z.string().nullable(),
+  orderCreationDeadline: z.string(),
   cinema: z.object({ id: z.string(), name: z.string() }),
   movie: z.object({
     id: z.string(),
@@ -50,11 +51,28 @@ export type ChatSeatPrices = z.infer<typeof chatSeatPricesSchema>;
 
 export type ChatPrices = ChatSeatPrices & { showtime: ChatShowtime };
 
-/** `ref` is a short name such as `s2`. The answer asks for a card by writing `[s2]`. */
+/** `ref` is a short name such as `s2`. The answer asks for its card by writing `[s2]`. */
 export type Referenced<T> = T & { ref: string };
 
 export type ChatToolResult<T> = {
   items: Referenced<T>[];
-  /** Tells the model why the list is empty or cut. */
+  /** Stands for all items at once, such as `l1`. Missing when nothing was found. */
+  listRef?: string;
+  /** Tells the model the total, or why the list is empty or cut. */
   note?: string;
 };
+
+/** The registry of `ai` and the chat panel are both checked against these names. */
+export type ChatToolOutputs = {
+  findMovies: ChatToolResult<ChatMovie>;
+  findCinemas: ChatToolResult<ChatCinema>;
+  findShowtimes: ChatToolResult<ChatShowtime>;
+  getPrices: ChatToolResult<ChatPrices>;
+};
+export type ChatToolName = keyof ChatToolOutputs;
+
+export type ChatCard =
+  | { kind: 'movie'; item: Referenced<ChatMovie> }
+  | { kind: 'cinema'; item: Referenced<ChatCinema> }
+  | { kind: 'showtime'; item: Referenced<ChatShowtime> }
+  | { kind: 'price'; item: Referenced<ChatPrices> };

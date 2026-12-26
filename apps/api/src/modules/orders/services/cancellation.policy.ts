@@ -1,10 +1,7 @@
 import type { CancellationBlock } from '@repo/contracts';
-import type { CancellationTier, Order } from '../model/orders.model';
+import type { Order } from '../model/orders.model';
 
 const HOUR = 3_600_000;
-
-/** Tiers for new orders, most notice first. Each order keeps the tiers it was created with. */
-export const CANCELLATION_TIERS: readonly CancellationTier[] = [{ hours: 24, percent: 80 }];
 
 export type CancellationTerms = Pick<Order, 'startAt' | 'totalAmount' | 'cancellationTiers'>;
 export type RefundQuote = { deadline: Date; percent: number; amount: number };
