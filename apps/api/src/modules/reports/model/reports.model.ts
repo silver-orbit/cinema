@@ -1,8 +1,6 @@
 export const MAX_REPORT_DAYS = 31;
 export const DEFAULT_REPORT_DAYS = 7;
 
-/** Business day starts at 05:00 in Vietnam, matching the generated `showtimes.show_date` column. */
-export const BUSINESS_DAY_OFFSET_HOURS = 5;
 export const OCCUPANCY_RATE_SCALE = 10_000;
 
 export type ReportDateRange = {
@@ -12,7 +10,7 @@ export type ReportDateRange = {
   to: string;
 };
 
-/** Common filter shared across report endpoints (#273, #274). */
+/** Shared by every report endpoint. */
 export type ReportFilter = ReportDateRange & {
   cinemaId?: string;
   movieId?: string;

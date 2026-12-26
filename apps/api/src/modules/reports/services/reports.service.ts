@@ -12,7 +12,6 @@ import {
   defaultReportDateRange,
   previousDateRange,
   summarizeDailyRows,
-  validateReportDateRange,
 } from './reports.policy';
 
 const READ_ONLY_SNAPSHOT = { isolationLevel: 'repeatable read', readOnly: true } as const;
@@ -31,10 +30,7 @@ export class ReportsService {
     private readonly clock: DatabaseClock = databaseNow,
   ) {}
 
-  /**
-   * Shared filter and cinema-scope guard for overview (#273) and breakdown reports (#274).
-   * Managers are locked to their own cinema; another cinema returns the same 404 as an unknown ID.
-   */
+  /** Managers are locked to their own cinema; another one gives the same 404 as an unknown ID. */
   async withResolvedFilter<T>(
     input: ReportFilterInput,
     auth: AuthContext,
@@ -42,7 +38,6 @@ export class ReportsService {
   ): Promise<T> {
     if (!can(auth.role, 'reports:read')) throw new ForbiddenException();
     const assignedCinemaId = scopeToCinema(auth);
-    const explicitRange = validateReportDateRange(input.from, input.to);
 
     if (input.cinemaId !== undefined && !inCinemaScope(auth, input.cinemaId)) {
       throw new ResourceNotFoundException({ message: 'Cinema not found' });
@@ -54,7 +49,9 @@ export class ReportsService {
         throw new ResourceNotFoundException({ message: 'Cinema not found' });
       }
       const range =
-        explicitRange ?? defaultReportDateRange(currentBusinessDate(await this.clock(trx)));
+        input.from && input.to
+          ? { from: input.from, to: input.to }
+          : defaultReportDateRange(currentBusinessDate(await this.clock(trx)));
       const filter: ReportFilter = {
         ...range,
         cinemaId: input.cinemaId ?? assignedCinemaId,

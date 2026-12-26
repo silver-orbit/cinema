@@ -27,6 +27,12 @@ describe('reportQuerySchema', () => {
     );
   });
 
+  it('rejects dates that are not on the calendar', () => {
+    expect(reportQuerySchema.safeParse({ from: '2026-02-30', to: '2026-03-01' }).success).toBe(
+      false,
+    );
+  });
+
   it('requires from and to to be sent together', () => {
     expect(reportQuerySchema.safeParse({ from: '2026-12-01' }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ to: '2026-12-07' }).success).toBe(false);

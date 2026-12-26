@@ -33,11 +33,7 @@ function toDailyReportRow(row: RawDailyReportRow): DailyReportRow {
   };
 }
 
-/**
- * Read-only reporting queries across `showtimes`, `orders`, `refunds` and catalog seat tables.
- * Order seat lines, concession lines and cancellation refunds are aggregated per order before
- * joining back to screenings so multi-seat, multi-concession orders never multiply revenue.
- */
+/** Seat, concession and refund lines are summed per order before joining, so revenue never multiplies. */
 export class ReportsRepository<T extends Db = Db> {
   constructor(private readonly db: T) {}
 
@@ -53,12 +49,7 @@ export class ReportsRepository<T extends Db = Db> {
     return Boolean(await this.db('cinemas').where({ id: cinemaId }).first('id'));
   }
 
-  /**
-   * Per-screening rollup CTE shared by overview (#273) and breakdown reports (#274).
-   * Query `showtime_rollups` on the returned builder (`showtime_id`, `cinema_id`, `movie_id`,
-   * `show_date`, `start_at`, `is_published`, `capacity`, `ticket_revenue`, `concession_revenue`,
-   * `retained_revenue`, `revenue`, `tickets_sold`, `seats_sold`, `paid_orders`, `cancelled_orders`).
-   */
+  /** One row per screening in `showtime_rollups`, for every report to group its own way. */
   showtimeRollups(filter: ReportFilter): Knex.QueryBuilder {
     const filteredShowtimes = this.db('showtimes as s')
       .whereBetween('s.show_date', [filter.from, filter.to])

@@ -6,10 +6,8 @@ import {
   listBusinessDates,
   previousDateRange,
   summarizeDailyRows,
-  validateReportDateRange,
 } from '@/modules/reports/services/reports.policy';
 import type { DailyReportRow } from '@/modules/reports/model/reports.model';
-import { ValidationException } from '@repo/backend';
 import { describe, expect, it } from 'vitest';
 
 function makeDailyRow(overrides: Partial<DailyReportRow> & { showDate: string }): DailyReportRow {
@@ -38,36 +36,6 @@ describe('reports policy', () => {
 
     it('rolls over to the new business date at 05:00 in Vietnam', () => {
       expect(currentBusinessDate(new Date('2026-12-20T05:00:00+07:00'))).toBe('2026-12-20');
-    });
-  });
-
-  describe('validateReportDateRange', () => {
-    it('returns undefined when both bounds are omitted', () => {
-      expect(validateReportDateRange(undefined, undefined)).toBeUndefined();
-    });
-
-    it('rejects when only one bound is provided', () => {
-      expect(() => validateReportDateRange('2026-12-01', undefined)).toThrow(ValidationException);
-      expect(() => validateReportDateRange(undefined, '2026-12-07')).toThrow(ValidationException);
-    });
-
-    it('accepts an inclusive 31-day range and rejects 32 days or reversed bounds', () => {
-      expect(validateReportDateRange('2026-12-01', '2026-12-31')).toEqual({
-        from: '2026-12-01',
-        to: '2026-12-31',
-      });
-      expect(() => validateReportDateRange('2026-11-30', '2026-12-31')).toThrow(
-        ValidationException,
-      );
-      expect(() => validateReportDateRange('2026-12-10', '2026-12-09')).toThrow(
-        ValidationException,
-      );
-    });
-
-    it('rejects invalid calendar dates', () => {
-      expect(() => validateReportDateRange('2026-02-30', '2026-03-01')).toThrow(
-        ValidationException,
-      );
     });
   });
 

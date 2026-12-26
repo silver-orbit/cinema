@@ -15,7 +15,7 @@ const businessDateSchema = z.iso
   .refine((value) => !value.startsWith('0000'), 'Year must be 0001 or later')
   .optional();
 
-/** Shared query schema for overview (#273) and breakdown report endpoints (#274). */
+/** Shared by every report endpoint; the only place the date range is checked. */
 export const reportQuerySchema = z
   .object({
     from: businessDateSchema.describe('First business date (YYYY-MM-DD), inclusive. Send with to.'),

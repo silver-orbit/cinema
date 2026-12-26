@@ -1,9 +1,7 @@
 import { todayInVietnam } from '@/common/calendar';
-import { ValidationException } from '@repo/backend';
+import { BUSINESS_DAY_START_MINUTES } from '@/modules/showtimes';
 import {
-  BUSINESS_DAY_OFFSET_HOURS,
   DEFAULT_REPORT_DAYS,
-  MAX_REPORT_DAYS,
   OCCUPANCY_RATE_SCALE,
   type DailyReportRow,
   type ReportDateRange,
@@ -11,79 +9,30 @@ import {
   type ReportOverviewDay,
 } from '../model/reports.model';
 
-const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function formatUtcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function parseBusinessDateMs(value: string, field: 'from' | 'to'): number {
-  if (!ISO_DATE_PATTERN.test(value) || value.startsWith('0000')) {
-    throw new ValidationException({
-      details: [{ field, message: 'Invalid ISO date (YYYY-MM-DD)' }],
-    });
-  }
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms) || formatUtcDate(ms) !== value) {
-    throw new ValidationException({
-      details: [{ field, message: 'Invalid ISO date (YYYY-MM-DD)' }],
-    });
-  }
-  return ms;
-}
-
-/**
- * Current business date (`YYYY-MM-DD`) in Vietnam, where each business day starts at 05:00
- * (so 00:30 Sunday still belongs to Saturday, matching `showtimes.show_date`).
- */
+/** Matches `showtimes.show_date`: 00:30 on Sunday still belongs to Saturday. */
 export function currentBusinessDate(now: Date): string {
-  return todayInVietnam(new Date(now.getTime() - BUSINESS_DAY_OFFSET_HOURS * HOUR_MS));
-}
-
-export function validateReportDateRange(from?: string, to?: string): ReportDateRange | undefined {
-  if (from === undefined && to === undefined) return undefined;
-  if (from === undefined || to === undefined) {
-    throw new ValidationException({
-      details: [{ field: 'to', message: 'Send from and to together' }],
-    });
-  }
-  const fromMs = parseBusinessDateMs(from, 'from');
-  const toMs = parseBusinessDateMs(to, 'to');
-  const spanDays = Math.round((toMs - fromMs) / DAY_MS) + 1;
-  if (spanDays < 1 || spanDays > MAX_REPORT_DAYS) {
-    throw new ValidationException({
-      details: [
-        {
-          field: 'to',
-          message: `to must be on or after from and within ${MAX_REPORT_DAYS} days`,
-        },
-      ],
-    });
-  }
-  return { from, to };
+  return todayInVietnam(new Date(now.getTime() - BUSINESS_DAY_START_MINUTES * MINUTE_MS));
 }
 
 export function defaultReportDateRange(todayBusinessDate: string): ReportDateRange {
-  const todayMs = parseBusinessDateMs(todayBusinessDate, 'to');
+  const todayMs = Date.parse(todayBusinessDate);
   return {
     from: formatUtcDate(todayMs - (DEFAULT_REPORT_DAYS - 1) * DAY_MS),
     to: todayBusinessDate,
   };
 }
 
-export function resolveReportDateRange(
-  input: { from?: string; to?: string },
-  todayBusinessDate: string,
-): ReportDateRange {
-  return validateReportDateRange(input.from, input.to) ?? defaultReportDateRange(todayBusinessDate);
-}
-
 /** Preceding contiguous period with the exact same inclusive day count. */
 export function previousDateRange({ from, to }: ReportDateRange): ReportDateRange {
-  const fromMs = parseBusinessDateMs(from, 'from');
-  const toMs = parseBusinessDateMs(to, 'to');
+  const fromMs = Date.parse(from);
+  const toMs = Date.parse(to);
   const spanDays = Math.round((toMs - fromMs) / DAY_MS) + 1;
   return {
     from: formatUtcDate(fromMs - spanDays * DAY_MS),
@@ -92,16 +41,13 @@ export function previousDateRange({ from, to }: ReportDateRange): ReportDateRang
 }
 
 export function listBusinessDates({ from, to }: ReportDateRange): string[] {
-  const fromMs = parseBusinessDateMs(from, 'from');
-  const toMs = parseBusinessDateMs(to, 'to');
+  const fromMs = Date.parse(from);
+  const toMs = Date.parse(to);
   const spanDays = Math.round((toMs - fromMs) / DAY_MS) + 1;
   return Array.from({ length: spanDays }, (_, index) => formatUtcDate(fromMs + index * DAY_MS));
 }
 
-/**
- * `seatsSold / capacity` rounded to 4 decimal places and clamped to `[0, 1]`.
- * Null when `capacity` is 0; clamped to 1 if seats were deactivated after tickets were sold.
- */
+/** Seats retired after they were sold can push the rate above 1, so it is capped. */
 export function calculateOccupancyRate(seatsSold: number, capacity: number): number | null {
   if (capacity <= 0) return null;
   if (seatsSold >= capacity) return 1;
