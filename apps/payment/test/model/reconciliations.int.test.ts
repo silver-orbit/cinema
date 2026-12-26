@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import * as migration from '@/db/migrations/20261222000200_create_reconciliations';
-import { openReconciliation } from '@/model/reconciliations.repository';
+import { openReconciliation, ReconciliationsRepository } from '@/model/reconciliations.repository';
+import {
+  ReconciliationAlreadyClosedException,
+  ReconciliationNotFoundException,
+} from '@/payments.errors';
+import { ReconciliationsService } from '@/services/reconciliations.service';
+import { createLogger } from '@repo/backend';
+import { loadEnv, SERVICE_NAME } from '@/config';
+import { TEST_API_SERVICE_PUBLIC_KEY } from '../helpers';
 import { useTestDb } from '../support/database';
 
 const { db } = useTestDb();
@@ -157,4 +165,102 @@ it('rejects a mismatched payment even when the order matches', async () => {
       reason: 'amount_mismatch',
     }),
   ).rejects.toMatchObject({ code: '23503' });
+});
+
+it('serializes concurrent closes so only one admin succeeds and the second gets already closed', async () => {
+  const logger = createLogger(
+    loadEnv({
+      NODE_ENV: 'test',
+      PAYMENT_PROVIDER: 'mock',
+      DATABASE_URL: 'postgres://payment:payment@localhost:5432/cinema_test',
+      API_SERVICE_PUBLIC_KEY: TEST_API_SERVICE_PUBLIC_KEY,
+    }),
+    SERVICE_NAME,
+  );
+  const service = new ReconciliationsService(new ReconciliationsRepository(db), logger);
+  const event = await seed(200000);
+  const id = await open(event.id, 'partial_amount');
+  const adminA = randomUUID();
+  const adminB = randomUUID();
+
+  const results = await Promise.allSettled([
+    service.close(id, {
+      status: 'resolved',
+      resolution: 'refunded',
+      note: 'Transferred 200,000 VND back, ref FT1',
+      resolvedBy: adminA,
+    }),
+    service.close(id, {
+      status: 'dismissed',
+      resolution: 'no_action',
+      note: 'Attempted concurrent close',
+      resolvedBy: adminB,
+    }),
+  ]);
+
+  const fulfilled = results.filter((item) => item.status === 'fulfilled');
+  const rejected = results.filter((item) => item.status === 'rejected');
+  expect(fulfilled).toHaveLength(1);
+  expect(rejected).toHaveLength(1);
+  expect(rejected[0]?.reason).toBeInstanceOf(ReconciliationAlreadyClosedException);
+
+  const winner = fulfilled[0]!.value;
+  const persisted = await service.getById(id);
+  expect(persisted).toEqual(winner);
+  expect([adminA, adminB]).toContain(persisted.resolvedBy);
+});
+
+it('reads and closes an unlinked case and throws not found for unknown ids', async () => {
+  const logger = createLogger(
+    loadEnv({
+      NODE_ENV: 'test',
+      PAYMENT_PROVIDER: 'mock',
+      DATABASE_URL: 'postgres://payment:payment@localhost:5432/cinema_test',
+      API_SERVICE_PUBLIC_KEY: TEST_API_SERVICE_PUBLIC_KEY,
+    }),
+    SERVICE_NAME,
+  );
+  const service = new ReconciliationsService(new ReconciliationsRepository(db), logger);
+  const event = await seed(150000, false);
+  const id = await open(event.id, 'payment_not_found');
+  const adminId = randomUUID();
+
+  const pending = await service.getById(id);
+  expect(pending).toMatchObject({
+    id,
+    orderId: null,
+    paymentId: null,
+    expectedAmount: null,
+    receivedAmount: 150000,
+    status: 'pending',
+  });
+
+  const closed = await service.close(id, {
+    status: 'resolved',
+    resolution: 'customer_contacted',
+    note: 'Verified bank statement with payer',
+    resolvedBy: adminId,
+  });
+  expect(closed).toMatchObject({
+    id,
+    orderId: null,
+    paymentId: null,
+    status: 'resolved',
+    resolution: 'customer_contacted',
+    note: 'Verified bank statement with payer',
+    resolvedBy: adminId,
+  });
+  expect(closed.resolvedAt).not.toBeNull();
+
+  await expect(service.getById(randomUUID())).rejects.toBeInstanceOf(
+    ReconciliationNotFoundException,
+  );
+  await expect(
+    service.close(randomUUID(), {
+      status: 'dismissed',
+      resolution: 'no_action',
+      note: 'Missing case',
+      resolvedBy: adminId,
+    }),
+  ).rejects.toBeInstanceOf(ReconciliationNotFoundException);
 });

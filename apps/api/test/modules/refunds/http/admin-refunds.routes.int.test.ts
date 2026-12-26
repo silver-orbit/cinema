@@ -32,7 +32,15 @@ function createRefundApp(logger = createLogger(testEnv(), 'api')) {
     accessTokens: new AccessTokenService(config.auth.jwt),
     otp: {} as never,
     mailer: {} as never,
-    payments: { createLink: vi.fn(), cancel: vi.fn(), transferNotes },
+    payments: {
+      createLink: vi.fn(),
+      cancel: vi.fn(),
+      listAttempts: vi.fn(),
+      transferNotes,
+      listReconciliations: vi.fn(),
+      getReconciliation: vi.fn(),
+      closeReconciliation: vi.fn(),
+    },
     chats: {
       open: vi.fn(),
       isReady: vi.fn(),

@@ -22,9 +22,11 @@ import {
   RedisBookingLookupSessions,
   type BookingLookupMailer,
   type BookingLookupSessions,
+  type OrderPaymentHistory,
   type OrderPayments,
 } from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
+import { createReconciliationsModule, type ReconciliationClient } from '@/modules/reconciliations';
 import { createRefundsModule, type OrderTransferNotes } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
@@ -42,7 +44,7 @@ export type ApiDependencies = {
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
-  payments: OrderPayments & OrderTransferNotes;
+  payments: OrderPayments & OrderPaymentHistory & OrderTransferNotes & ReconciliationClient;
   chats: ChatStreams & ChatConversations;
   chatQuota: ChatQuota;
 };
@@ -148,6 +150,7 @@ export function composeApi({
     },
     ...http,
     payments,
+    paymentHistory: payments,
     screenings: showtimes.expiration,
     lookup: {
       // Auth's OTP store under its own purpose, apart from account codes.
@@ -173,6 +176,12 @@ export function composeApi({
     audit,
     ...http,
   });
+  const reconciliationsModule = createReconciliationsModule(db, {
+    client: payments,
+    orders: orders.reconciledOrders,
+    staff: users.staffNames,
+    audit,
+  });
   const aiModule = createAiModule({ chats, conversations: chats, quota: chatQuota });
   const routeGroups = [
     cinemasModule,
@@ -181,6 +190,7 @@ export function composeApi({
     showtimesModule,
     ordersModule,
     refundsModule,
+    reconciliationsModule,
     ticketsModule,
     pricingModule,
     usersModule,

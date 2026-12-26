@@ -23,4 +23,9 @@ export class AdminOrdersController {
   async get(id: string, auth: AuthContext) {
     return SuccessResponse.of(toAdminOrderDto(await this.orders.get(scopeOf(auth), id)));
   }
+
+  async listPayments(id: string, auth: AuthContext, requestId?: string) {
+    const attempts = await this.orders.listPayments(scopeOf(auth), id, requestId);
+    return SuccessResponse.of(attempts);
+  }
 }

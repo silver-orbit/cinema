@@ -12,7 +12,14 @@ import type { OrdersRepository } from '../model/orders.repository';
 import { OrderNotFoundException } from '../orders.errors';
 import { adminTicketStatus, orderTimeline, type TimelineEvent } from './admin-orders.policy';
 import { effectiveStatus } from './order.policy';
-import type { ProcessedRefund, OrderRefunds, OrderStaff, OrderTickets } from './orders.ports';
+import type { PaymentAttempt } from '@repo/backend';
+import type {
+  ProcessedRefund,
+  OrderPaymentHistory,
+  OrderRefunds,
+  OrderStaff,
+  OrderTickets,
+} from './orders.ports';
 
 const READ_ONLY = { isolationLevel: 'repeatable read', readOnly: true } as const;
 
@@ -42,6 +49,7 @@ export class AdminOrdersService {
     private readonly tickets: OrderTickets,
     private readonly refunds: OrderRefunds,
     private readonly staff: OrderStaff,
+    private readonly paymentHistory: OrderPaymentHistory,
   ) {}
 
   list(
@@ -102,5 +110,19 @@ export class AdminOrdersService {
         timeline: events.map((event) => ({ ...event, by: nameOf(event.by) })),
       };
     }, READ_ONLY);
+  }
+
+  async listPayments(
+    scope: CinemaScope,
+    id: string,
+    requestId?: string,
+  ): Promise<PaymentAttempt[]> {
+    // Check order existence in a short read-only transaction before calling Payment.
+    const order = await this.db.transaction(
+      (trx) => this.orders.with(trx).findAtCinema(scope, { id }),
+      READ_ONLY,
+    );
+    if (!order) throw new OrderNotFoundException();
+    return this.paymentHistory.listAttempts(id, requestId);
   }
 }

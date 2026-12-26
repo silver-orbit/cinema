@@ -1,6 +1,7 @@
 import { pageQuerySchema, sortQuerySchema } from '@/common/requests';
 import { paginatedResponseSchema, successResponseSchema } from '@/common/responses';
 import { z } from '@/openapi/zod';
+import { paymentAttemptSchema } from '@repo/backend';
 import {
   checkoutSchema,
   ORDER_STATUSES,
@@ -133,6 +134,14 @@ export type AdminOrderDto = z.infer<typeof adminOrderDtoSchema>;
 export const adminOrderResponseSchema = successResponseSchema(
   adminOrderDtoSchema,
   'AdminOrderResponse',
+);
+
+export const adminPaymentAttemptDtoSchema = z
+  .object(paymentAttemptSchema.shape)
+  .openapi('AdminPaymentAttemptDto');
+export const adminOrderPaymentsResponseSchema = successResponseSchema(
+  z.array(adminPaymentAttemptDtoSchema),
+  'AdminOrderPaymentsResponse',
 );
 
 function maskEmail(email: string) {
