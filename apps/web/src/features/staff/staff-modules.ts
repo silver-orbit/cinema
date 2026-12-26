@@ -1,5 +1,5 @@
 import type { Role } from '@repo/contracts';
-import { CalendarCheckIcon, ScanLineIcon, ShoppingBagIcon } from 'lucide-react';
+import { BanknoteIcon, CalendarCheckIcon, ScanLineIcon, ShoppingBagIcon } from 'lucide-react';
 import type { StaffModule } from '@/features/staff/staff-module';
 
 const STAFF_ROLES: readonly Role[] = ['staff', 'manager', 'admin'];
@@ -47,6 +47,26 @@ export const staffModules: StaffModule[] = [
         lazy: () =>
           import('@/features/staff/attendance/attendance-page').then((m) => ({
             Component: m.AttendancePage,
+          })),
+      },
+    ],
+  },
+  {
+    path: 'refunds',
+    label: 'Refunds',
+    description: 'Review and process customer refund requests.',
+    icon: BanknoteIcon,
+    roles: STAFF_ROLES,
+    lazy: () =>
+      import('@/features/staff/refunds/staff-refunds-page').then((m) => ({
+        Component: m.StaffRefundsPage,
+      })),
+    children: [
+      {
+        path: ':refundId',
+        lazy: () =>
+          import('@/features/staff/refunds/staff-refund-detail-page').then((m) => ({
+            Component: m.StaffRefundDetailPage,
           })),
       },
     ],
