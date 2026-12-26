@@ -54,6 +54,13 @@ describe('describeCancellationNow', () => {
     const now = new Date(showAt.getTime() - hours * 60 * 60 * 1000);
     expect(describeCancellationNow(now)).toContain('starts at 2026-12-26 15:00 or later');
   });
+
+  it('spells out which hours left are too late', () => {
+    const [{ hours }] = CANCELLATION_TIERS as [CancellationTier];
+    expect(describeCancellationNow(new Date())).toMatch(
+      new RegExp(`${hours - 1}, .*under ${hours} is too late.*; ${hours}, .*is in time`),
+    );
+  });
 });
 
 describe('buildSystemPrompt', () => {

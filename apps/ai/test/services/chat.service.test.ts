@@ -46,6 +46,20 @@ describe('ChatService', () => {
     close = undefined;
   });
 
+  it('saves only the first answer when the model writes it twice', async () => {
+    const model = scriptedModel([textStep('Dạ, có ạ. [? Giá vé] tulip Dạ, có ạ. [? Giá vé]')]);
+    const { answers, ask } = setup(model);
+
+    await readAll(await ask());
+
+    expect(answers[0]!.parts).toContainEqual(
+      expect.objectContaining({
+        type: 'text',
+        text: expect.stringMatching(/^Dạ, có ạ\. \[\? Giá vé\]\s*$/),
+      }),
+    );
+  });
+
   it('saves the answer with its cards, model and tokens', async () => {
     const catalog = await startCatalog();
     close = catalog.close;

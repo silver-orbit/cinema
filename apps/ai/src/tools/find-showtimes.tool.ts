@@ -19,10 +19,12 @@ import { formatVietnamTime } from './format-time';
 import { describeTitles, matchMovies, movieTitleInput } from './match-movies';
 import { toResultList } from './result-list';
 import { nearestOrShowDateInput, toShowDate } from './show-date';
-import { toTimeRange } from './time-range';
+import { isOver, toTimeRange } from './time-range';
 import { toModel } from './to-model';
 import type { ToolContext } from './tool-context';
 
+const OVER =
+  'Those hours are over and what was on then is not known: say that you cannot see it, not that nothing was on. To show what is left today, search again without a time.';
 const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 const inputSchema = z.object({
@@ -74,6 +76,7 @@ export function findShowtimes({ catalog, deck, now }: ToolContext) {
           ? ((await findNearestDay(context, { filters, matches })).day ?? toShowDate('today', now))
           : toShowDate(date, now);
 
+      if (isOver(timeTo, showDate, now)) return nothing(OVER);
       const { showtimes, isPartial } = await findBookableShowtimes(context, {
         ...filters,
         showDate,

@@ -9,6 +9,7 @@ import { pickMovie } from './pick-movie.cases';
 import { prices } from './prices.cases';
 import { showtimes } from './showtimes.cases';
 import { titleSearch } from './title-search.cases';
+import { tone } from './tone.cases';
 import { typing } from './typing.cases';
 
 export const TOPICS: EvalTopic[] = [
@@ -21,6 +22,7 @@ export const TOPICS: EvalTopic[] = [
   booking,
   cancellation,
   doubt,
+  tone,
   typing,
   offTopic,
 ];

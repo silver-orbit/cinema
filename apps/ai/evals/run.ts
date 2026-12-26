@@ -16,6 +16,7 @@ const { values: options } = parseArgs({
     trials: { type: 'string', default: '1' },
     parallel: { type: 'string', default: '1' },
     follow: { type: 'boolean', default: false },
+    show: { type: 'boolean', default: false },
     retries: { type: 'string', default: '20' },
     delay: { type: 'string', default: '20' },
   },
@@ -57,7 +58,7 @@ await Promise.all(
         retryDelayMs: Number(options.delay) * 1000,
       });
       results.push(result);
-      printResult(result);
+      printResult(result, options.show);
     }
   }),
 );

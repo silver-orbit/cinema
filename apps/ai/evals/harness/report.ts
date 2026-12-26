@@ -4,10 +4,12 @@ import type { EvalAnswer, EvalResult } from './types';
 const PRICE = { input: 0.1, cached: 0.01, output: 0.5 };
 const TARGET = 0.95;
 
-export function printResult({ id, question, isUnanswered, failures, answers }: EvalResult): void {
+/** Answers are printed when they fail, or always to read how they sound. */
+export function printResult(result: EvalResult, isShown: boolean): void {
+  const { id, question, isUnanswered, failures, answers } = result;
   if (isUnanswered) return console.log(`SKIP  ${id}  the provider did not answer`);
   console.log(`${failures.length === 0 ? 'PASS' : 'FAIL'}  ${id}  ${question}`);
-  if (failures.length === 0) return;
+  if (failures.length === 0 && !isShown) return;
   for (const failure of failures) console.log(`        - ${failure}`);
   for (const { text, cards, suggestions, lookups } of answers) {
     for (const { tool, input, cards: found, note } of lookups) {
