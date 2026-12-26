@@ -3,7 +3,7 @@ import { noStore } from '@/common/middlewares';
 import type { AdminReportsController } from './admin-reports.controller';
 import { reportOverviewResponseSchema, reportQuerySchema } from './reports.dto';
 
-export function reportsRoutes(controller: AdminReportsController) {
+export function adminReportsRoutes(controller: AdminReportsController) {
   return defineRoutes('/admin/reports', 'Reports', [
     route({
       method: 'get',

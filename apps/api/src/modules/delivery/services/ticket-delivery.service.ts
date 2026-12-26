@@ -1,4 +1,9 @@
-import type { BookingTicketEmail, SendEmailBody, SendEmailDto } from '@repo/backend';
+import type {
+  BookingTicketEmail,
+  RefundEmailTemplate,
+  SendEmailBody,
+  SendEmailDto,
+} from '@repo/backend';
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import type {
@@ -30,15 +35,12 @@ export interface RefundMailStateReader {
 
 export type DeliveryEmailInput = Extract<
   SendEmailBody,
-  {
-    template: 'booking-ticket' | 'refund-requested' | 'refund-completed' | 'refund-account-needed';
-  }
+  { template: 'booking-ticket' | RefundEmailTemplate }
 >;
 
 export interface DeliveryMailer {
   send(input: DeliveryEmailInput): Promise<SendEmailDto | undefined>;
 }
-export type TicketMailer = DeliveryMailer;
 
 type PreparedEmail =
   { kind: 'ready'; email: DeliveryEmailInput } | { kind: 'drop'; reason: string };

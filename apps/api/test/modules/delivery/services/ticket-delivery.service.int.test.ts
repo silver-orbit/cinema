@@ -1,5 +1,6 @@
 import { createAuditLogsModule, type Operator } from '@/modules/audit-logs';
-import { createDeliveryModule, type DeliveryEmailInput } from '@/modules/delivery';
+import { createDeliveryModule } from '@/modules/delivery';
+import type { DeliveryEmailInput } from '@/modules/delivery/services/ticket-delivery.service';
 import { createOrdersModule, type HistoryScope } from '@/modules/orders';
 import { OrdersRepository } from '@/modules/orders/model/orders.repository';
 import { OrderCancellationService } from '@/modules/orders/services/order-cancellation.service';

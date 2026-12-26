@@ -177,7 +177,7 @@ export function composeApi({
     audit,
     ...http,
   });
-  const reconciliationsModule = createReconciliationsModule(db, {
+  const reconciliationsModule = createReconciliationsModule(db).wire({
     client: payments,
     orders: orders.reconciledOrders,
     staff: users.staffNames,
