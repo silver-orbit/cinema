@@ -66,7 +66,6 @@ const CONFIRM_RELOAD_CODES = new Set<string>([
 ]);
 
 const CANCEL_RELOAD_CODES = new Set<string>([
-  ErrorCode.ORDERALREADY_PAID,
   ErrorCode.ORDERVERSION_CONFLICT,
   ErrorCode.ORDERINVALID_STATUS,
   ErrorCode.ORDEREXPIRED,
@@ -131,6 +130,8 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelRetryUntilMs, setCancelRetryUntilMs] = useState<number | null>(null);
+  const [cancelUnconfirmed, setCancelUnconfirmed] = useState<string | null>(null);
+  const [paymentReceived, setPaymentReceived] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const confirmInFlightRef = useRef(false);
@@ -142,7 +143,12 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   const [ticketPollSlow, setTicketPollSlow] = useState(false);
 
   const checkout = query.data?.data;
-  const phase = checkout ? deriveCheckoutPhase(checkout, nowMs) : null;
+  const orderPhase = checkout ? deriveCheckoutPhase(checkout, nowMs) : null;
+  // The gateway has the money before the order turns paid, so paying or cancelling again is off.
+  const phase =
+    paymentReceived && orderPhase === 'pending_payment_active'
+      ? 'pending_payment_reconciling'
+      : orderPhase;
   const ticketState = checkout ? deriveTicketState(checkout) : 'unknown';
   const ticketsPath = ticketState === 'ready' ? buildTicketsPath(orderId) : null;
   const activeDeadline = checkout && phase ? getActiveDeadline(checkout, phase) : null;
@@ -235,8 +241,12 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     }
   }, [phase, orderId]);
 
+  const isAwaitingPayment = phase === 'pending_payment_active';
+  // An unconfirmed cancel only matters while the order still waits for payment.
+  const shownError = actionError ?? (isAwaitingPayment ? cancelUnconfirmed : null);
+
   // The QR panel belongs to the live payment link only.
-  const activePaymentLink = phase === 'pending_payment_active' ? paymentLink : null;
+  const activePaymentLink = isAwaitingPayment ? paymentLink : null;
 
   // Poll for issued tickets after payment, capped so it cannot run forever.
   useEffect(() => {
@@ -370,42 +380,30 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     if (!checkout || cancelInFlightRef.current || cancelMutation.isPending) return;
     cancelInFlightRef.current = true;
     setActionError(null);
+    setCancelUnconfirmed(null);
     try {
       await cancelMutation.mutateAsync({
         id: orderId,
         params: { version: checkout.version },
       });
-      setPaymentLink(null);
-      setCancelRetryUntilMs(null);
-      forgetPaymentOrder(orderId);
       await query.refetch();
       toast.success('Order cancelled. Your seats have been released.');
     } catch (error) {
       if (error instanceof ApiError && error.code === ErrorCode.ORDERALREADY_PAID) {
-        const message = getErrorMessage(error);
-        setPaymentLink(null);
-        setCancelRetryUntilMs(null);
-        forgetPaymentOrder(orderId);
-        toast.info(message);
-        const refreshed = await query.refetch();
-        if (refreshed.data?.data.status === 'paid') {
-          void navigate(buildTicketsPath(orderId), { replace: true });
-        }
+        setPaymentReceived(true);
+        toast.info(getErrorMessage(error));
+        // The order may turn paid a few seconds later; the tickets then open by themselves.
+        void navigate(buildTicketsPath(orderId), { replace: true });
+        await query.refetch();
         return;
       }
 
       if (error instanceof ApiError && error.code === ErrorCode.ORDERCANCEL_UNCONFIRMED) {
-        const retrySeconds = error.retryAfterSeconds;
-        const message =
-          retrySeconds !== undefined
-            ? `Could not confirm cancellation with the payment gateway yet. Your order is still open. Try again in ${retrySeconds} ${retrySeconds === 1 ? 'second' : 'seconds'}.`
-            : getErrorMessage(error);
-        if (retrySeconds !== undefined && retrySeconds > 0) {
-          const now = Date.now();
-          setLocalNow(now);
-          setCancelRetryUntilMs(now + retrySeconds * 1000);
-        }
-        setActionError(message);
+        const now = Date.now();
+        const message = getErrorMessage(error);
+        setLocalNow(now);
+        setCancelRetryUntilMs(now + (error.retryAfterSeconds ?? 0) * 1000);
+        setCancelUnconfirmed(message);
         toast.error(message);
         return;
       }
@@ -581,11 +579,11 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         </Alert>
       )}
 
-      {actionError && (
+      {shownError && (
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>Action could not be completed</AlertTitle>
-          <AlertDescription>{actionError}</AlertDescription>
+          <AlertDescription>{shownError}</AlertDescription>
         </Alert>
       )}
 
@@ -612,6 +610,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
           onRequestCancel={() => setCancelOpen(true)}
           onRefreshStatus={() => {
             setActionError(null);
+            setCancelUnconfirmed(null);
             setLocalNow(Date.now());
             void query.refetch();
           }}
@@ -623,7 +622,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         onOpenChange={setCancelOpen}
         title="Cancel this order?"
         description={
-          phase === 'pending_payment_active'
+          checkout.status === 'pending_payment'
             ? 'Cancelling closes your payment link and releases your reserved seats. If payment was already received, your order will stay confirmed and your tickets will appear instead.'
             : 'Cancelling immediately releases your reserved seats so other customers can book them. This cannot be undone.'
         }

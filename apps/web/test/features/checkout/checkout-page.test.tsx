@@ -1535,7 +1535,7 @@ describe('CheckoutPage', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
 
-    expect(await screen.findByText(/Try again in 5 seconds/)).toBeInTheDocument();
+    expect(await screen.findByText(/has not confirmed the cancellation/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Complete your payment' })).toBeInTheDocument();
     const cooldownBtn = screen.getByRole('button', { name: /Try cancelling again in 5s/ });
     expect(cooldownBtn).toBeDisabled();
@@ -1544,6 +1544,85 @@ describe('CheckoutPage', () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
     expect(await screen.findByRole('button', { name: 'Cancel order' })).toBeEnabled();
+  });
+
+  it('waits for the order to turn paid when only the gateway has the money, then opens tickets', async () => {
+    const now = Date.now();
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    const paid = makeCheckout({
+      status: 'paid',
+      version: 3,
+      ticketsIssuedAt: new Date(now).toISOString(),
+      availableActions: ['view_tickets'],
+    });
+    let isPaid = false;
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        return Promise.resolve(
+          jsonResponse({ success: false, code: 'ORDER.ALREADY_PAID', message: 'Paid' }, 409),
+        );
+      }
+      if (url.endsWith('/tickets')) return new Promise<Response>(() => {});
+      return Promise.resolve(checkoutSuccess(isPaid ? paid : active));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByText('Verification ends in')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
+
+    isPaid = true;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/tickets'))).toBe(true),
+    );
+  });
+
+  it('drops the unconfirmed cancel message once the order is paid', async () => {
+    const now = Date.now();
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    let current = active;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) =>
+        Promise.resolve(
+          init?.method === 'DELETE'
+            ? jsonResponse(
+                { success: false, code: 'ORDER.CANCEL_UNCONFIRMED', message: 'No answer' },
+                503,
+                { 'Retry-After': '5' },
+              )
+            : checkoutSuccess(current),
+        ),
+      ),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+    expect(await screen.findByText(/has not confirmed the cancellation/)).toBeInTheDocument();
+
+    current = makeCheckout({ status: 'paid', version: 3 });
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    expect(screen.queryByText(/has not confirmed the cancellation/)).not.toBeInTheDocument();
   });
 
   it('reloads the latest bill on 409 ORDER.VERSION_CONFLICT during cancel', async () => {

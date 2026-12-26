@@ -40,17 +40,17 @@ Ví dụ rạp đóng bán lúc 20:15. Từ đúng 20:05, tạo đơn mới tr�
 
 Sau khi khóa tài nguyên, Core kiểm tra lại [thời gian](../../apps/api/src/modules/orders/services/order.policy.ts) và giá. [Repository](../../apps/api/src/modules/orders/model/orders.repository.ts) lấy một mốc `clock_timestamp()` trong từng câu ghi. INSERT dùng cùng mốc cho thời điểm tạo và hạn hóa đơn. UPDATE xác nhận kiểm tra hạn cũ rồi tính cả hai hạn mới từ thời điểm ghi. Đúng deadline là hết hạn.
 
-| Trạng thái thực tế | GET hóa đơn | Sửa hoặc hủy | Mở link |
-| --- | --- | --- | --- |
-| Đang thanh toán, link còn hạn | `pending_payment` | `ORDER.INVALID_STATUS` | Tra cứu lại giao dịch |
-| Hết hạn mở link nhưng còn giữ ghế | `pending_payment` | `ORDER.INVALID_STATUS` | `ORDER.PAYMENT_EXPIRED` |
-| Hết quyền giữ ghế của đơn chưa trả tiền | `expired` | `ORDER.EXPIRED` | `ORDER.EXPIRED` |
+| Trạng thái thực tế | GET hóa đơn | Sửa | Hủy | Mở link |
+| --- | --- | --- | --- | --- |
+| Đang thanh toán, link còn hạn | `pending_payment` | `ORDER.INVALID_STATUS` | [Qua Payment](cancellation-refund.md#hủy-khi-đang-thanh-toán) | Tra cứu lại giao dịch |
+| Hết hạn mở link nhưng còn giữ ghế | `pending_payment` | `ORDER.INVALID_STATUS` | Qua Payment, Web không hiện nút | `ORDER.PAYMENT_EXPIRED` |
+| Hết quyền giữ ghế của đơn chưa trả tiền | `expired` | `ORDER.EXPIRED` | `ORDER.EXPIRED` | `ORDER.EXPIRED` |
 
 Khi đọc hoặc sửa hóa đơn, `timestamp` trong response là giờ PostgreSQL dùng để xét trạng thái đơn. Web lấy mốc này cộng thời gian trôi qua từ lúc nhận hóa đơn để đếm ngược, kiểm tra quyền sửa và mở link. Mỗi lần tải lại hóa đơn sẽ đồng bộ lại giờ. Trước khi chuyển trang, Web kiểm tra cả thời gian đã chờ xác nhận và tải lại hóa đơn để tránh dùng link hết hạn giữa chừng. Không cộng thêm dung sai vào deadline.
 
 Các lỗi trong bảng trả 409 kể cả khi job chưa dọn đơn. Sai chủ đơn luôn trả 404. Hủy lại đơn đã hủy trả 204. Đơn paid tiếp tục giữ ghế. Core kiểm tra lại đơn sau khi gọi Payment, kể cả khi bị timeout. Trước khi chuyển trang, Web đọc lại hóa đơn và kiểm tra thời điểm hiện tại với cả `paymentExpiresAt` và `checkoutExpiresAt` nếu có. Khi chưa tải được hóa đơn mới, Web dừng chuyển trang.
 
-Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên một suất. Đã có đơn thì tiếp tục chỉnh sửa hoặc chủ động hủy khi còn pending. Khi đã xác nhận thì chỉ tiếp tục thanh toán. Không tự hủy đơn cũ khi khách mở tab mới.
+Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên một suất. Đơn còn pending thì sửa hoặc hủy được. Khi đã xác nhận thì chỉ thanh toán tiếp hoặc hủy. Không tự hủy đơn cũ khi khách mở tab mới.
 
 ### Quyền truy cập và retry
 

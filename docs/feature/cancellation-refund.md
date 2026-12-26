@@ -10,7 +10,7 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Khách hủy vé | API đã có (#272). Màn hình chưa có, #283 |
 | Khách theo dõi hoàn tiền, nhập lại tài khoản | Đã có (#272, #302) |
 | Tiền về muộn | Đã có ở Core (#271) và Payment (#268) |
-| Hủy khi đang thanh toán | API đã có (#270). Màn hình chưa có, #281 |
+| Hủy khi đang thanh toán | Đã có (#270, #281) |
 | Staff hoàn tiền, nhập hộ tài khoản | API đã có (#279). Màn hình chưa có, #282 |
 | Email hoàn tiền | Chưa có, #269 |
 

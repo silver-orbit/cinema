@@ -61,16 +61,30 @@ export function CheckoutActionsPanel({
   onRefreshStatus,
 }: CheckoutActionsPanelProps) {
   const zeroTotalBlocked = phase === 'pending' && checkout.totalAmount <= 0;
-  const cancelBlocked = isMutating || cancelRetryRemainingSec > 0;
   const policy = checkout.cancellationPolicy;
-  const showCancellationPolicy =
-    (phase === 'pending' || phase === 'pending_payment_active') && policy != null;
+  const showCancellationPolicy = phase === 'pending' || phase === 'pending_payment_active';
 
-  const cancelButtonLabel = isCancelling
-    ? 'Cancelling…'
-    : cancelRetryRemainingSec > 0
-      ? `Try cancelling again in ${cancelRetryRemainingSec}s`
-      : 'Cancel order';
+  const cancelButton = (
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full border-error/30 text-error hover:bg-destructive/15"
+      disabled={isMutating || cancelRetryRemainingSec > 0}
+      aria-busy={isCancelling || undefined}
+      onClick={onRequestCancel}
+    >
+      {isCancelling ? (
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <Trash2 className="size-4" aria-hidden="true" />
+      )}
+      {isCancelling
+        ? 'Cancelling…'
+        : cancelRetryRemainingSec > 0
+          ? `Try cancelling again in ${cancelRetryRemainingSec}s`
+          : 'Cancel order'}
+    </Button>
+  );
 
   return (
     <aside
@@ -123,7 +137,7 @@ export function CheckoutActionsPanel({
       </div>
 
       {showCancellationPolicy && (
-        <div
+        <section
           aria-label="Cancellation policy"
           className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-panel/70 p-3.5 text-xs leading-5 text-soft-foreground"
         >
@@ -147,7 +161,7 @@ export function CheckoutActionsPanel({
               </p>
             )}
           </div>
-        </div>
+        </section>
       )}
 
       {phase === 'pending' && (
@@ -197,21 +211,7 @@ export function CheckoutActionsPanel({
             </Button>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full border-error/30 text-error hover:bg-destructive/15"
-            disabled={cancelBlocked}
-            aria-busy={isCancelling || undefined}
-            onClick={onRequestCancel}
-          >
-            {isCancelling ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="size-4" aria-hidden="true" />
-            )}
-            {cancelButtonLabel}
-          </Button>
+          {cancelButton}
 
           <p className="text-xs leading-5 text-muted-foreground">
             Confirming locks your seats and concessions and lets you open the payment page for up to
@@ -261,21 +261,7 @@ export function CheckoutActionsPanel({
             Refresh status
           </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full border-error/30 text-error hover:bg-destructive/15"
-            disabled={cancelBlocked}
-            aria-busy={isCancelling || undefined}
-            onClick={onRequestCancel}
-          >
-            {isCancelling ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="size-4" aria-hidden="true" />
-            )}
-            {cancelButtonLabel}
-          </Button>
+          {cancelButton}
 
           <p className="text-xs leading-5 text-muted-foreground">
             Seats and concessions are locked while payment is in progress. Continuing reuses your
