@@ -4,14 +4,14 @@
 
 Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. Trợ lý tra dữ liệu thật rồi trả lời, kèm thẻ để bấm sang trang chọn ghế.
 
-| Phần | Trạng thái |
-| --- | --- |
-| Dịch vụ `ai`, trả lời dần, bảng `conversations` và `messages` | Đã có (#266) |
-| Tra phim, rạp, suất chiếu, giá và chọn thẻ | Đã có (#298) |
-| API cho web, đăng nhập, giới hạn lượt | Đã có (#299) |
-| Lưu cuộc chat, API xem lại, đổi tên, xóa | Đã có (#304) |
-| Khung chat | Chưa có, #300 |
-| Lịch sử trong khung chat | Chưa có, #305 |
+| Phần                                                          | Trạng thái    |
+| ------------------------------------------------------------- | ------------- |
+| Dịch vụ `ai`, trả lời dần, bảng `conversations` và `messages` | Đã có (#266)  |
+| Tra phim, rạp, suất chiếu, giá và chọn thẻ                    | Đã có (#298)  |
+| API cho web, đăng nhập, giới hạn lượt                         | Đã có (#299)  |
+| Lưu cuộc chat, API xem lại, đổi tên, xóa                      | Đã có (#304)  |
+| Khung chat                                                    | Đã có (#300)  |
+| Lịch sử trong khung chat                                      | Chưa có, #305 |
 
 Các sơ đồ mô tả luồng đầy đủ. PR nào làm xong phần nào thì cập nhật bảng trên và phần tương ứng trong file này.
 
@@ -44,25 +44,37 @@ flowchart TD
 
 **Ví dụ.** Khách hỏi "Sáng mai ở Sài Gòn có suất nào?". Trợ lý tìm suất trước 12:00 ngày mai ở rạp Sài Gòn, trả lời một câu và hiện hai thẻ suất. Khách hỏi tiếp "Vé suất đầu bao nhiêu?", trợ lý hiểu suất vừa nói tới và hiện thẻ giá. Khách bấm thẻ suất và sang trang chọn ghế.
 
-| Trợ lý làm được | Trợ lý không làm |
-| --- | --- |
-| Tìm phim theo tên, thể loại, đang chiếu hoặc sắp chiếu | Đặt vé, hủy vé, giữ ghế |
-| Tìm rạp theo thành phố, phường hoặc tên rạp | Xem đơn hay thông tin tài khoản |
-| Tìm suất theo ngày, giờ, phim, rạp, định dạng | Báo ghế còn trống |
-| Báo giá vé theo loại ghế | Giảm giá, tặng mã |
-| Hướng dẫn cách đặt và [chính sách hủy](cancellation-refund.md) | Trả lời chuyện ngoài rạp phim |
+| Trợ lý làm được                                                | Trợ lý không làm                |
+| -------------------------------------------------------------- | ------------------------------- |
+| Tìm phim theo tên, thể loại, đang chiếu hoặc sắp chiếu         | Đặt vé, hủy vé, giữ ghế         |
+| Tìm rạp theo thành phố, phường hoặc tên rạp                    | Xem đơn hay thông tin tài khoản |
+| Tìm suất theo ngày, giờ, phim, rạp, định dạng                  | Báo ghế còn trống               |
+| Báo giá vé theo loại ghế                                       | Giảm giá, tặng mã               |
+| Hướng dẫn cách đặt và [chính sách hủy](cancellation-refund.md) | Trả lời chuyện ngoài rạp phim   |
 
 Quy tắc:
 
 - Phim, rạp, suất và giá phải lấy từ kết quả tra cứu của chính câu hỏi đó. Không tìm thấy thì nói rõ và gợi ý lựa chọn thật gần nhất.
-- Trả lời theo ngôn ngữ của tin nhắn cuối, từ một đến ba câu: nêu tối đa ba phim nổi bật, rồi gợi ý bước tiếp theo.
+- Trả lời theo ngôn ngữ của tin nhắn cuối, từ một đến ba câu: nêu tối đa ba phim nổi bật.
 - "Tối nay" tính từ 18:00. "Cuối tuần" là thứ Bảy và Chủ nhật. Mọi giờ là giờ Việt Nam.
-- Tên phim, tên rạp gõ không dấu hoặc sai nhẹ vẫn tìm được. Hỏi "Dune" thì ra cả các phần sau.
+- Tên phim, tên rạp gõ không dấu hoặc sai nhẹ vẫn tìm được. Hỏi "Dune" thì ra cả các phần sau. Gọi bằng tên Việt như "Người Nhện" thì trợ lý đổi sang tên gốc rồi tìm lại.
+- Chỉ kể và đếm suất còn đặt được. Hỏi phim theo ngày thì chỉ kể phim còn suất như vậy trong ngày đó.
 - Khách bấm dừng hoặc đóng trang thì trợ lý ngừng ngay.
+
+### Khung chat
+
+Nút tròn nằm ở góc các trang của khách, ẩn ở trang chọn ghế, bắp nước và thanh toán.
+
+- **Chat mới:** lời chào và bốn câu hỏi cố định.
+- **Nút gợi ý:** dưới câu trả lời mới nhất có một đến ba nút do trợ lý viết, ví dụ "Giá vé Coco 09:00". Bấm là gửi câu đó.
+- **Hỏi lại:** là một câu hỏi mới, nên tính thêm một lượt và được lưu thêm vào cuộc chat.
+- **Tải lại trang:** mở đúng cuộc chat đang dở. Trình duyệt chỉ nhớ mã theo tab, nội dung lấy từ server.
+- **Đăng xuất:** khung chat đóng và quên mã.
+- **Thẻ:** quá sáu thẻ thì gọn lại. Suất quá hạn đặt vé thì gạch và không bấm được, suất chưa mở bán thì ghi giờ mở bán.
 
 ### Lịch sử chat
 
-Khách bấm History ngay trong khung chat, chọn một cuộc chat cũ rồi hỏi tiếp trên đó. Đổi tên và xóa được cuộc chat, không sửa được tin nhắn đã gửi. 
+Khách bấm History ngay trong khung chat, chọn một cuộc chat cũ rồi hỏi tiếp trên đó. Đổi tên và xóa được cuộc chat, không sửa được tin nhắn đã gửi.
 
 Ví dụ: hôm qua khách hỏi "Sáng mai ở Sài Gòn có suất nào?", hôm nay mở lại và hỏi "vé suất đầu bao nhiêu?". Trợ lý đọc các tin đã lưu nên biết suất đầu là suất nào, rồi tra lại giá.
 
@@ -100,14 +112,25 @@ sequenceDiagram
 
 Model chỉ **yêu cầu** chạy hàm. Code của `ai` mới là bên chạy, nên model không tự gọi được API nào ngoài bốn hàm dưới đây.
 
-| Hàm | Tra gì | API công khai được gọi |
-| --- | --- | --- |
-| `findMovies` | Phim, tối đa 12 | `GET /catalog/movies` |
-| `findCinemas` | Rạp | `GET /catalog/cinemas` |
-| `findShowtimes` | Suất trong một ngày, tối đa 20 | `GET /catalog/showtimes` |
-| `getPrices` | Giá của tối đa 6 suất | `GET /catalog/showtimes/{id}/prices` |
+| Hàm             | Tra gì                         | API công khai được gọi               |
+| --------------- | ------------------------------ | ------------------------------------ |
+| `findMovies`    | Phim, theo tên hoặc theo ngày  | `GET /catalog/movies`                |
+| `findCinemas`   | Rạp và địa chỉ                 | `GET /catalog/cinemas`               |
+| `findShowtimes` | Suất trong một ngày            | `GET /catalog/showtimes`             |
+| `getPrices`     | Giá của tối đa 6 suất          | `GET /catalog/showtimes/{id}/prices` |
 
-**Thẻ.** Mỗi kết quả có một mã ngắn: `m1` phim, `c1` rạp, `s1` suất, `p1` giá. Model viết `[s1]` ở chỗ muốn hiện thẻ, web thay bằng thẻ dựng từ kết quả của hàm. Vì vậy giờ và giá trên thẻ luôn là dữ liệu thật. Mã không có trong kết quả thì web bỏ qua. Mã chỉ dùng trong một câu trả lời.
+**Việc gì chắc chắn được thì để code làm**, prompt chỉ giữ nguyên tắc trả lời:
+
+- **Trả đủ kết quả**, tối đa 50, kèm tổng số và số lượng theo rạp, hoặc theo đang chiếu và sắp chiếu. Model không phải tự đếm hay xin thêm. Quá 50 thì kết quả ghi rõ là bị cắt.
+- **Ngày:** model gửi `today`, `tomorrow` hoặc ngày cụ thể, code đổi theo giờ Việt Nam. OpenAI tự báo cho model ngày theo giờ UTC, trước 07:00 vẫn là hôm qua.
+- **Tên:** code khớp tên thiếu dấu, sai nhẹ và viết tắt như HCM. Model gửi kèm tên tiếng Anh của phim, vì danh mục chỉ có tên gốc.
+- **Quy định đặt và hủy vé:** các con số lấy từ [booking-policy.ts](../../packages/contracts/src/booking-policy.ts), cùng chỗ Core đang dùng. Đổi mức hoàn thì trợ lý tự nói theo.
+
+API vẫn trả suất vừa hết hạn đặt cho tới khi ngừng bán, nên `ai` tự lọc theo `orderCreationDeadline` trước khi đếm. `findMovies` có ngày thì đọc thêm `GET /catalog/showtimes` của ngày đó.
+
+**Thẻ.** Mỗi kết quả có một mã ngắn: `m1` phim, `c1` rạp, `s1` suất, `p1` giá. Cả danh sách cũng có một mã, như `l1`. Model viết `[s1]` để hiện một thẻ hoặc `[l1]` để hiện hết, web thay bằng thẻ dựng từ kết quả của hàm. Vì vậy giờ và giá trên thẻ luôn là dữ liệu thật. Mã không có trong kết quả thì web bỏ qua. Phim được nêu tên mà thiếu mã thì web tự thêm thẻ. Mã chỉ dùng trong một câu trả lời.
+
+**Nút gợi ý.** Cuối câu trả lời, model viết `[? Giá vé Coco 09:00]`. Web tách phần này ra khỏi chữ và vẽ thành nút, bỏ câu trùng và câu quá 60 ký tự, giữ tối đa ba. Model quên viết thì chỉ là không có nút.
 
 ## Dữ liệu
 
@@ -166,11 +189,11 @@ data: {"type":"finish"}
 data: [DONE]
 ```
 
-| Lỗi | Khi nào |
-| --- | --- |
-| 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
-| 401 | Thiếu token, sai khóa, sai `aud` hoặc `scope` |
-| 404 | Cuộc chat của người khác |
+| Lỗi                          | Khi nào                                                 |
+| ---------------------------- | ------------------------------------------------------- |
+| 400                          | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài             |
+| 401                          | Thiếu token, sai khóa, sai `aud` hoặc `scope`           |
+| 404                          | Cuộc chat của người khác                                |
 | Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã bắt đầu trả lời |
 
 ### API cho web
@@ -179,44 +202,44 @@ Mọi route đều cần đăng nhập. Xem [OpenAPI của api](../../apps/api/o
 
 **`POST /ai/chat`** nhận `conversationId` và `text`, trả đúng dạng của `POST /internal/chat` ở trên. `api` kiểm phiên, trừ lượt rồi chuyển từng đoạn về web, không nén và không gom.
 
-| Lỗi | Khi nào |
-| --- | --- |
-| 400 | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài |
-| 401 | Chưa đăng nhập, phiên đã đăng xuất hoặc tài khoản bị khóa |
-| 404 | Cuộc chat của người khác, không tính lượt |
-| 429 | Vượt [giới hạn số câu hỏi](#giới-hạn-số-câu-hỏi). `Retry-After` là số giây phải chờ |
-| 503 | `ai` không phản hồi, hoặc Redis lỗi nên không đếm được lượt |
-| Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã mở stream |
+| Lỗi                          | Khi nào                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| 400                          | Sai dạng dữ liệu, câu hỏi rỗng hoặc quá dài                                         |
+| 401                          | Chưa đăng nhập, phiên đã đăng xuất hoặc tài khoản bị khóa                           |
+| 404                          | Cuộc chat của người khác, không tính lượt                                           |
+| 429                          | Vượt [giới hạn số câu hỏi](#giới-hạn-số-câu-hỏi). `Retry-After` là số giây phải chờ |
+| 503                          | `ai` không phản hồi, hoặc Redis lỗi nên không đếm được lượt                         |
+| Sự kiện `error` trong stream | Model lỗi hoặc hết thời gian sau khi đã mở stream                                   |
 
 **`GET /ai/status`** trả `{ "ready": true }` khi `ai` sẵn sàng. Trên Render, `ai` ngủ sau 15 phút không có request và mất từ 20 giây tới một phút để thức dậy. Web gọi route này khi mở khung chat, và hỏi lại mỗi 3 giây tới khi sẵn sàng.
 
 **Cuộc chat đã lưu.** `api` kiểm phiên rồi gọi `/internal/conversations` của `ai` với `scope=conversations:manage`.
 
-| Route | Việc |
-| --- | --- |
-| `GET /ai/conversations?page=1&limit=20` | Danh sách, cuộc chat vừa hỏi đứng đầu |
-| `GET /ai/conversations/:id` | Tên và 100 tin gần nhất, cũ trước mới sau |
-| `PATCH /ai/conversations/:id` | Đổi tên, từ 1 đến 100 ký tự |
-| `DELETE /ai/conversations/:id` | Xóa cuộc chat và tin nhắn, trả 204 |
+| Route                                   | Việc                                      |
+| --------------------------------------- | ----------------------------------------- |
+| `GET /ai/conversations?page=1&limit=20` | Danh sách, cuộc chat vừa hỏi đứng đầu     |
+| `GET /ai/conversations/:id`             | Tên và 100 tin gần nhất, cũ trước mới sau |
+| `PATCH /ai/conversations/:id`           | Đổi tên, từ 1 đến 100 ký tự               |
+| `DELETE /ai/conversations/:id`          | Xóa cuộc chat và tin nhắn, trả 204        |
 
 ## Giới hạn mỗi câu
 
-| Phạm vi | Giới hạn |
-| --- | --- |
-| Số bước | 5, bước cuối bắt buộc trả lời |
-| Độ dài | 600 token mỗi bước |
+| Phạm vi   | Giới hạn                                                                               |
+| --------- | -------------------------------------------------------------------------------------- |
+| Số bước   | 5, bước cuối bắt buộc trả lời                                                          |
+| Độ dài    | 600 token mỗi bước                                                                     |
 | Thời gian | 10 giây chờ model phản hồi, 30 giây cho cả câu. Hết giờ thì khách nhận sự kiện `error` |
-| Thử lại | 1 lần khi OpenAI báo lỗi tạm thời |
+| Thử lại   | 1 lần khi OpenAI báo lỗi tạm thời                                                      |
 
 ## Giới hạn số câu hỏi
 
 `api` đếm bằng Redis, theo thứ tự trong bảng. Hết mức nào thì trả 429 ở mức đó.
 
-| Mức | Tối đa | Biến môi trường của `api` |
-| --- | --- | --- |
-| Một tài khoản trong một phút | 5 câu | |
-| Một tài khoản trong 24 giờ | 100 câu | `AI_DAILY_LIMIT_PER_USER` |
-| Cả hệ thống trong 24 giờ | 1.000 câu | `AI_DAILY_LIMIT_TOTAL` |
+| Mức                          | Tối đa    | Biến môi trường của `api` |
+| ---------------------------- | --------- | ------------------------- |
+| Một tài khoản trong một phút | 5 câu     |                           |
+| Một tài khoản trong 24 giờ   | 100 câu   | `AI_DAILY_LIMIT_PER_USER` |
+| Cả hệ thống trong 24 giờ     | 1.000 câu | `AI_DAILY_LIMIT_TOTAL`    |
 
 - Mỗi mức tính từ câu đầu tiên, không theo ngày lịch.
 - Trừ lượt trước khi gọi model, nên gửi nhiều câu cùng lúc cũng không vượt được.

@@ -5,71 +5,86 @@ import {
   type ChatShowtime,
   type ChatToolResult,
 } from '@repo/contracts';
-import { MAX_ROWS } from '@/clients/catalog.client';
 import { tool } from 'ai';
 import { z } from 'zod';
+import { findBookableShowtimes, PARTIAL_DAY } from './bookable-showtimes';
 import { describeCinemas, matchCinemas } from './find-cinemas.tool';
 import { formatVietnamTime } from './format-time';
-import { matchName } from './match-name';
+import { describeTitles, matchMovies, movieTitleInput } from './match-movies';
+import { toResultList } from './result-list';
+import { showDateInput, toShowDate } from './show-date';
 import { toTimeRange } from './time-range';
 import { toModel } from './to-model';
 import type { ToolContext } from './tool-context';
 
-const MAX_SHOWTIMES = 20;
 const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 const inputSchema = z.object({
-  date: z.iso.date().describe('YYYY-MM-DD. A show after midnight belongs to the evening before.'),
-  movie: z.string().optional().describe('Part of the title, accents optional'),
+  date: showDateInput,
+  ...movieTitleInput,
   genre: z.enum(MOVIE_GENRES).optional(),
-  place: z.string().optional().describe('City or cinema name, accents optional'),
+  place: z
+    .string()
+    .optional()
+    .describe(
+      'City or cinema the last message names or refers back to, accents optional. Leave out for every cinema, such as for a total',
+    ),
   timeFrom: localTime.optional().describe('Earliest start, HH:MM. Leave out for the whole day'),
   timeTo: localTime.optional().describe('Start before this, HH:MM'),
   dimension: z.enum(DIMENSIONS).optional(),
-  experience: z.enum(EXPERIENCES).optional().describe('Screen type'),
+  experience: z
+    .enum(EXPERIENCES)
+    .optional()
+    .describe('Type of screen, never of seat. Only when the customer names one, such as IMAX'),
 });
 
-export function findShowtimes({ catalog, deck }: ToolContext) {
+export function findShowtimes({ catalog, deck, now }: ToolContext) {
   return tool({
-    description: 'Find screenings on one date. Call it once per date.',
+    description:
+      'Find screenings on one date that can still be booked. Those that have started or ended are not in the catalog, so nothing is known about them. Call it once per date.',
     inputSchema,
-    execute: async ({ date, movie, genre, place, timeFrom, timeTo, ...format }) => {
+    execute: async ({ date, title, englishTitle, genre, place, timeFrom, timeTo, ...format }) => {
       const [movies, cinemas] = await Promise.all([
-        movie || genre ? catalog.movies({ genre }) : undefined,
+        title || englishTitle || genre ? catalog.movies({ genre }) : undefined,
         place ? catalog.cinemas() : undefined,
       ]);
-      const movieIds = movies && idsOf(movie ? matchName(movies, movie, titleOf) : movies);
+      const movieIds = movies && idsOf(matchMovies(movies, { title, englishTitle }));
       const cinemaIds = cinemas && idsOf(matchCinemas(cinemas, place!));
-      if (movieIds?.length === 0) return nothing('CVA has no such movie.');
+      if (movieIds?.length === 0) return nothing(describeTitles(movies!));
       if (cinemaIds?.length === 0) return nothing(describeCinemas(cinemas!));
 
-      const found = await catalog.showtimes({
-        showDate: date,
-        movieId: onlyOne(movieIds),
-        cinemaId: onlyOne(cinemaIds),
-        ...toTimeRange({ timeFrom, timeTo }),
-        ...format,
-      });
-      const matching = found.filter(
+      const { showtimes, isPartial } = await findBookableShowtimes(
+        { catalog, now },
+        {
+          showDate: toShowDate(date, now),
+          movieId: onlyOne(movieIds),
+          cinemaId: onlyOne(cinemaIds),
+          ...toTimeRange({ timeFrom, timeTo }),
+          ...format,
+        },
+      );
+      const matching = showtimes.filter(
         (showtime) =>
           (!movieIds || movieIds.includes(showtime.movie.id)) &&
           (!cinemaIds || cinemaIds.includes(showtime.cinema.id)),
       );
-      return {
-        items: deck.addShowtimes(matching.slice(0, MAX_SHOWTIMES)),
-        note: noteFor(matching.length, found.length >= MAX_ROWS),
-      };
+      if (matching.length === 0) {
+        return nothing(isPartial ? PARTIAL_DAY : 'No screening that can still be booked matches.');
+      }
+      const { items, note } = toResultList(matching, {
+        noun: 'screenings that can still be booked',
+        groupsOf: ({ cinema }) => [cinema.name],
+      });
+      return { ...deck.addShowtimes(items), note: isPartial ? PARTIAL_DAY : note };
     },
-    toModelOutput: toModel(summarizeShowtime),
+    toModelOutput: toModel((showtime: ChatShowtime & { ref: string }) =>
+      summarizeShowtime(showtime, now),
+    ),
   });
 }
 
 function idsOf(items: { id: string }[]): string[] {
   return items.map(({ id }) => id);
-}
-
-function titleOf({ title }: { title: string }): string[] {
-  return [title];
 }
 
 /** One match narrows the query; several are filtered after it. */
@@ -81,24 +96,11 @@ function nothing(note: string): ChatToolResult<ChatShowtime> {
   return { items: [], note };
 }
 
-function noteFor(count: number, isPartial: boolean): string | undefined {
-  if (isPartial) {
-    return `Only part of a long day was searched and ${Math.min(count, MAX_SHOWTIMES)} screenings are listed. Ask for a cinema, a movie or a time.`;
-  }
-  if (count === 0) return 'No screening matches.';
-  if (count > MAX_SHOWTIMES) return `${count} screenings match, only ${MAX_SHOWTIMES} are listed.`;
-  return undefined;
-}
-
-function summarizeShowtime({
-  ref,
-  startAt,
-  endAt,
-  movie,
-  cinema,
-  version,
-  isOnSale,
-}: ChatShowtime & { ref: string }) {
+function summarizeShowtime(
+  { ref, startAt, endAt, movie, cinema, version, salesOpenAt }: ChatShowtime & { ref: string },
+  now: Date,
+) {
+  const isOnSale = salesOpenAt !== null && new Date(salesOpenAt) <= now;
   return {
     ref,
     movie: movie.title,
@@ -106,6 +108,8 @@ function summarizeShowtime({
     start: formatVietnamTime(startAt),
     end: formatVietnamTime(endAt),
     format: `${version.dimension} ${version.experience}`,
-    ...(!isOnSale && { soldOnline: false }),
+    ...(!isOnSale && {
+      onSaleFrom: salesOpenAt ? formatVietnamTime(salesOpenAt) : 'not announced',
+    }),
   };
 }

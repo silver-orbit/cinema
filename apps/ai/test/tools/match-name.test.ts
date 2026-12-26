@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchName } from '@/tools/match-name';
+import { matchInitials, matchName } from '@/tools/match-name';
 
 const titles = [
   'Interstellar',
@@ -44,5 +44,23 @@ describe('matchName', () => {
 
   it.each(['xyz', 'Titanic', '', '!!'])('does not guess for %j', (name) => {
     expect(matchTitle(name)).toEqual([]);
+  });
+});
+
+describe('matchInitials', () => {
+  const byInitials = (name: string) => matchInitials(cities, name, (city) => [city]);
+
+  it.each([
+    ['HCM', 'TP. Hồ Chí Minh'],
+    ['tphcm', 'TP. Hồ Chí Minh'],
+    ['TP.HCM', 'TP. Hồ Chí Minh'],
+    ['hn', 'Hà Nội'],
+    ['ĐN', 'Đà Nẵng'],
+  ])('reads %s as a city', (name, city) => {
+    expect(byInitials(name)).toEqual([city]);
+  });
+
+  it.each(['Huế', 'n', 'ha noi', ''])('does not take %j for initials', (name) => {
+    expect(byInitials(name)).toEqual([]);
   });
 });

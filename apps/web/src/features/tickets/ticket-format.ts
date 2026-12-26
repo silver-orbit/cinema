@@ -1,6 +1,7 @@
 import type { TicketStatus } from '@repo/contracts';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
+import { randomUuid } from '@/lib/uuid';
 
 /** Formats a 16-character ticket code into readable 4-character groups without mutating the payload. */
 export function formatTicketCode(code: string): string {
@@ -9,21 +10,7 @@ export function formatTicketCode(code: string): string {
 
 /** Generates a lowercase RFC 4122 UUID v4 suitable for `Idempotency-Key` headers. */
 export function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID().toLowerCase();
-  }
-  const bytes = new Uint8Array(16);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return randomUuid();
 }
 
 export function getTicketStatusMeta(status: TicketStatus): {

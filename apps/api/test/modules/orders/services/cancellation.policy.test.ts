@@ -1,5 +1,5 @@
+import { CANCELLATION_TIERS } from '@repo/contracts';
 import {
-  CANCELLATION_TIERS,
   cancellationPolicy,
   decideCancellation,
   lastCancellationDeadline,

@@ -27,11 +27,12 @@ export class CinemaAgent {
   run({ turns, signal, logger }: RunInput) {
     const { model, catalog, clock } = this.deps;
     const trace = new RunTrace(logger);
+    const now = clock();
     const { stream } = streamText({
       model,
-      instructions: buildSystemPrompt(clock()),
+      instructions: buildSystemPrompt(now),
       messages: turns.map(({ role, text }) => ({ role, content: text })),
-      tools: createToolRegistry({ catalog, deck: new CardDeck() }),
+      tools: createToolRegistry({ catalog, deck: new CardDeck(), now }),
       stopWhen: isStepCount(LOOP_BUDGET.maxSteps),
       prepareStep: forceFinalAnswer,
       maxOutputTokens: LOOP_BUDGET.maxOutputTokens,

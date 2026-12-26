@@ -15,6 +15,20 @@ export function matchName<T>(items: T[], name: string, namesOf: (item: T) => str
   return new Fuse(entries, NEAR_MISS).search(wanted).map(({ item: entry }) => entry.item);
 }
 
+/** People write `HCM`, `SG` or `TPHCM` for a city, which no spelling check can match. */
+export function matchInitials<T>(items: T[], name: string, namesOf: (item: T) => string[]): T[] {
+  const wanted = toWords(name).replace(/^tp ?/, '');
+  if (!/^[a-z]{2,4}$/.test(wanted)) return [];
+  return items.filter((item) => namesOf(item).some((full) => initialsOf(full).endsWith(wanted)));
+}
+
+function initialsOf(name: string): string {
+  return toWords(name)
+    .split(' ')
+    .map((word) => word[0])
+    .join('');
+}
+
 /** `TP. Đà Nẵng` becomes `tp da nang`. */
 function toWords(name: string): string {
   return name

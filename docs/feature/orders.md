@@ -276,7 +276,7 @@ Cần API (3000), payment (3001, `PAYMENT_PROVIDER=mock`) và web (5173) đang c
 E2E_ADMIN_EMAIL=admin@cinema.local E2E_ADMIN_PASSWORD=... npm run e2e:smoke
 ```
 
-Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~3 phút), `E2E_FRESH_FIXTURES=1` để bỏ tái dùng fixture (xem dưới).
+Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `E2E_API_URL` (mặc định `<base>/api/v1`), `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` (bắt buộc, dùng để seed qua API admin), `E2E_CUSTOMER_PASSWORD` (mật khẩu của `demo-customer@cinema.local`, thiếu thì bỏ qua test khung chat; dịch vụ `ai` phải đặt `OPENAI_BASE_URL` trỏ tới cổng 4010 của suite), `E2E_SLOW=1` để bật test hết hạn thật (chờ đúng hạn giữ ghế ~3 phút), `E2E_FRESH_FIXTURES=1` để bỏ tái dùng fixture (xem dưới).
 
 `E2E_DATABASE_URL` (URL Postgres có quyền UPDATE `api.orders`/`api.showtimes`, SELECT `payment.payments`) và `E2E_REDIS_URL` bật hai nhóm test phụ:
 
