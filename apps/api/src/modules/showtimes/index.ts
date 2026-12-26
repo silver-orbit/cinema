@@ -1,4 +1,8 @@
-export type { Showtime, ShowtimeUsage } from './model/showtimes.model';
+export {
+  BUSINESS_DAY_START_MINUTES,
+  type Showtime,
+  type ShowtimeUsage,
+} from './model/showtimes.model';
 export type {
   CatalogFilm,
   CatalogFilms,

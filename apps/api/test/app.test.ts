@@ -123,6 +123,7 @@ describe('app', () => {
       '/admin/refunds/{id}/account',
       '/admin/refunds/{id}/complete',
       '/admin/refunds/{id}/fail',
+      '/admin/reports/overview',
       '/admin/room-layouts/{id}',
       '/admin/rooms/{id}',
       '/admin/rooms/{id}/layout-draft',
