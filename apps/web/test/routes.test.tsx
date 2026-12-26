@@ -626,6 +626,44 @@ describe('routes', () => {
       user: { ...adminUser, role: 'manager', cinemaId: 'c0000000-0000-4000-8000-000000000001' },
       status: 'authenticated',
     });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              orderId: '0d000000-0000-4000-8000-000000000001',
+              bookingCode: 'BK12345678',
+              status: 'paid',
+              customerName: 'Nguyen Van An',
+              customerEmailMasked: 'n***@gmail.com',
+              isGuest: false,
+              cinemaId: 'c0000000-0000-4000-8000-000000000001',
+              cinemaName: 'CTS Nguyen Hue',
+              roomName: 'Room 1',
+              movieTitle: 'Stellar Odyssey',
+              startAt: '2026-12-26T13:00:00.000Z',
+              seatCount: 1,
+              concessionCount: 0,
+              totalAmount: 120000,
+              createdAt: '2026-12-24T02:50:00.000Z',
+              paidAt: '2026-12-24T02:54:00.000Z',
+              items: [],
+              tickets: [],
+              concessionsCollectedAt: null,
+              concessionsCollectedBy: null,
+              cancelledAt: null,
+              refunds: [],
+              timeline: [],
+            },
+            message: 'OK',
+            timestamp: '2026-12-26T00:00:00Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
     renderAt('/admin/orders/0d000000-0000-4000-8000-000000000001');
 
     expect(await screen.findByRole('heading', { name: /Order BK/ })).toBeInTheDocument();

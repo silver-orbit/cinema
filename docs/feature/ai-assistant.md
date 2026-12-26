@@ -11,7 +11,7 @@ Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. T
 | API cho web, đăng nhập, giới hạn lượt                         | Đã có (#299)  |
 | Lưu cuộc chat, API xem lại, đổi tên, xóa                      | Đã có (#304)  |
 | Khung chat                                                    | Đã có (#300)  |
-| Lịch sử trong khung chat                                      | Chưa có, #305 |
+| Lịch sử trong khung chat                                      | Đã có (#305)  |
 
 Các sơ đồ mô tả luồng đầy đủ. PR nào làm xong phần nào thì cập nhật bảng trên và phần tương ứng trong file này.
 
@@ -74,17 +74,16 @@ Nút tròn nằm ở góc các trang của khách, ẩn ở trang chọn ghế, 
 
 ### Lịch sử chat
 
-Khách bấm History ngay trong khung chat, chọn một cuộc chat cũ rồi hỏi tiếp trên đó. Đổi tên và xóa được cuộc chat, không sửa được tin nhắn đã gửi.
+Khách bấm nút **History** ngay trong khung chat để xem danh sách các cuộc chat cũ (mới nhất ở trên, có nút tải thêm khi danh sách dài), chọn một cuộc chat để xem lại nội dung kèm thẻ rồi hỏi tiếp ngay trên đó. Có nút **New chat** để mở cuộc chat mới, đổi tên trực tiếp và xóa cuộc chat (có bước xác nhận trước khi xóa), không sửa được tin nhắn đã gửi.
 
-Ví dụ: hôm qua khách hỏi "Sáng mai ở Sài Gòn có suất nào?", hôm nay mở lại và hỏi "vé suất đầu bao nhiêu?". Trợ lý đọc các tin đã lưu nên biết suất đầu là suất nào, rồi tra lại giá.
+Ví dụ: hôm qua khách hỏi "Sáng mai ở Sài Gòn có suất nào?", hôm nay mở lại và hỏi "vé suất đầu bao nhiêu?". Trợ lý đọc các tin đã lưu nên biết suất đầu là suất nào, rồi tra lại giá. Khi hỏi tiếp, cuộc chat được đưa lên đầu danh sách lịch sử.
 
 - Cuộc chat được lưu từ câu hỏi đầu tiên, tên là câu hỏi đó, cắt còn 60 ký tự.
 - Mở chat cũ thì thẻ hiện dữ liệu lúc trợ lý trả lời. Bấm vào thẻ, trang chọn ghế hiện giá mới nhất.
+- Câu trả lời bị dừng (`stopped`) hoặc lỗi (`failed`) trong lịch sử hiện rõ thông báo chưa trả lời xong.
 - Trợ lý chỉ đọc 10 tin gần nhất. Khách vẫn xem lại được 100 tin gần nhất.
-- Xóa cuộc chat là xóa hẳn cả tin nhắn.
+- Xóa cuộc chat là xóa hẳn cả tin nhắn; nếu đang mở đúng cuộc chat vừa xóa, khung chat tự chuyển về cuộc chat mới.
 - Khách chỉ thấy cuộc chat của mình. Mã của người khác trả 404, giống mã không có thật.
-
-Giao diện làm ở #305.
 
 ## Một câu hỏi đi qua đâu
 

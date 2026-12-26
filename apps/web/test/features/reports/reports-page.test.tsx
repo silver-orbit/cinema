@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import {
+  FIXTURE_CINEMAS,
   fixtureNoDataRange,
   fixtureZeroRange,
   getReport,
@@ -14,7 +15,6 @@ import { ReportsPage } from '@/features/reports/reports-page';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { createTestQueryClient } from '../../render';
 import { adminUser, managerUser, page, stubFetch } from '../showtimes-admin/showtimes-admin.mocks';
-import { FIXTURE_CINEMAS } from '@/features/orders-admin/orders.fixture';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
