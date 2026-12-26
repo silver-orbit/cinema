@@ -2,6 +2,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCwIcon, SearchIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
+import { ListAdminOrdersStatus, type AdminOrderRowDto } from '@/api/generated/model';
 import { DataTable } from '@/components/data-table/data-table';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,6 @@ import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
-import type { AdminOrderRow, AdminOrderStatus } from './orders.fixture';
 import { useAdminOrders } from './orders.queries';
 import {
   DEFAULT_ORDER_SORT,
@@ -35,12 +35,12 @@ import {
 
 const ALL = '__all__';
 
-const STATUS_OPTIONS: readonly { value: AdminOrderStatus; label: string }[] = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'pending_payment', label: 'Awaiting payment' },
-  { value: 'paid', label: 'Paid' },
-  { value: 'expired', label: 'Expired' },
-  { value: 'cancelled', label: 'Cancelled' },
+const STATUS_OPTIONS: readonly { value: ListAdminOrdersStatus; label: string }[] = [
+  { value: ListAdminOrdersStatus.pending, label: 'Pending' },
+  { value: ListAdminOrdersStatus.pending_payment, label: 'Awaiting payment' },
+  { value: ListAdminOrdersStatus.paid, label: 'Paid' },
+  { value: ListAdminOrdersStatus.expired, label: 'Expired' },
+  { value: ListAdminOrdersStatus.cancelled, label: 'Cancelled' },
 ];
 
 const SORT_LABELS: Record<OrderSort, string> = {
@@ -88,16 +88,11 @@ export function OrdersAdminPage() {
 
   const cinemasQuery = useAllCinemas({}, isAdmin && !missingCinema);
   const cinemas = useMemo(() => cinemasQuery.data ?? [], [cinemasQuery.data]);
-  const fixtureCinemas = useMemo(
-    () =>
-      isAdmin && cinemas.length > 0 ? cinemas.map((c) => ({ id: c.id, name: c.name })) : undefined,
-    [isAdmin, cinemas],
-  );
 
-  const ordersReady = !missingCinema && (!isAdmin || !cinemasQuery.isLoading) && !query.invalid;
+  const ordersReady = !missingCinema && !query.invalid;
   const ordersQuery = useAdminOrders(
     {
-      cinemaId: effectiveCinemaId,
+      cinemaId: isAdmin ? query.cinemaId : undefined,
       status: query.status,
       from: query.from,
       to: query.to,
@@ -107,7 +102,6 @@ export function OrdersAdminPage() {
       limit: ORDERS_PAGE_SIZE,
     },
     ordersReady,
-    fixtureCinemas,
   );
 
   const update = useCallback(
@@ -141,7 +135,7 @@ export function OrdersAdminPage() {
     });
   };
 
-  const columns = useMemo<ColumnDef<AdminOrderRow>[]>(
+  const columns = useMemo<ColumnDef<AdminOrderRowDto>[]>(
     () => [
       {
         id: 'bookingCode',
@@ -279,7 +273,7 @@ export function OrdersAdminPage() {
               <Select
                 value={query.status ?? ALL}
                 onValueChange={(v) =>
-                  update({ status: v === ALL ? undefined : (v as AdminOrderStatus), page: 1 })
+                  update({ status: v === ALL ? undefined : (v as ListAdminOrdersStatus), page: 1 })
                 }
               >
                 <SelectTrigger id="orders-status" className="w-44">
@@ -327,6 +321,7 @@ export function OrdersAdminPage() {
                 <Input
                   id="orders-q"
                   type="search"
+                  maxLength={100}
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search booking code or customer"

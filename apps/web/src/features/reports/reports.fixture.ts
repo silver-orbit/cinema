@@ -1,5 +1,10 @@
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
-import { FIXTURE_CINEMAS } from '@/features/orders-admin/orders.fixture';
+
+export const FIXTURE_CINEMAS = [
+  { id: 'c0000000-0000-4000-8000-000000000001', name: 'CTS Nguyen Hue' },
+  { id: 'c0000000-0000-4000-8000-000000000002', name: 'CTS Landmark' },
+  { id: 'c0000000-0000-4000-8000-000000000003', name: 'CTS Thu Duc' },
+] as const;
 
 // Provisional shapes until #214 publishes the reports API contract.
 export type ReportQuery = { cinemaId?: string; movieId?: string; from: string; to: string };

@@ -1,3 +1,4 @@
+import type { RefundStatus } from '@repo/contracts';
 import {
   ArrowLeftIcon,
   CircleCheckIcon,
@@ -11,10 +12,16 @@ import {
   TicketIcon,
   XCircleIcon,
 } from 'lucide-react';
-import { useMemo } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
+import type {
+  AdminOrderDto,
+  AdminOrderDtoRefundsItemSource,
+  AdminOrderDtoTicketsItem,
+  AdminOrderDtoTicketsItemStatus,
+  AdminOrderDtoTimelineItemType,
+} from '@/api/generated/model';
 import { PageLoading } from '@/components/page-loading';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -27,23 +34,19 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useSession } from '@/features/auth/session';
-import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
-import type {
-  AdminOrderDetail,
-  AdminOrderTicket,
-  KnownTimelineType,
-  OrderTicketStatus,
-} from './orders.fixture';
 import { useAdminOrderDetail } from './orders.queries';
 
 function dateTime(iso: string) {
   return `${formatDate(iso)} · ${formatTime(iso)}`;
 }
 
-const TICKET_STATUS_META: Record<OrderTicketStatus, { label: string; className: string }> = {
+const TICKET_STATUS_META: Record<
+  AdminOrderDtoTicketsItemStatus,
+  { label: string; className: string }
+> = {
   checked_in: {
     label: 'Checked in',
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
@@ -58,18 +61,26 @@ const TICKET_STATUS_META: Record<OrderTicketStatus, { label: string; className: 
   },
 };
 
-const REFUND_SOURCE_LABELS: Record<string, string> = {
+const REFUND_SOURCE_LABELS: Record<AdminOrderDtoRefundsItemSource, string> = {
   cancellation: 'Cancellation refund',
   late_payment: 'Late payment refund',
 };
 
-const REFUND_STATUS_STYLES: Record<string, { label: string; className: string }> = {
+const REFUND_STATUS_STYLES: Record<RefundStatus, { label: string; className: string }> = {
+  awaiting_account: {
+    label: 'Awaiting account',
+    className: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
+  },
   requested: {
     label: 'Requested',
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
-  completed: {
-    label: 'Completed',
+  processing: {
+    label: 'Processing',
+    className: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300',
+  },
+  succeeded: {
+    label: 'Succeeded',
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   failed: {
@@ -78,7 +89,10 @@ const REFUND_STATUS_STYLES: Record<string, { label: string; className: string }>
   },
 };
 
-const TIMELINE_META: Record<KnownTimelineType, { label: string; icon: typeof ShoppingCartIcon }> = {
+const TIMELINE_META: Record<
+  AdminOrderDtoTimelineItemType,
+  { label: string; icon: typeof ShoppingCartIcon }
+> = {
   created: { label: 'Order created', icon: ShoppingCartIcon },
   confirmed: { label: 'Order confirmed', icon: CreditCardIcon },
   paid: { label: 'Payment completed', icon: CircleCheckIcon },
@@ -91,7 +105,7 @@ const TIMELINE_META: Record<KnownTimelineType, { label: string; icon: typeof Sho
 
 function resolveTimelineMeta(type: string): { label: string; icon: typeof ShoppingCartIcon } {
   if (type in TIMELINE_META) {
-    return TIMELINE_META[type as KnownTimelineType];
+    return TIMELINE_META[type as AdminOrderDtoTimelineItemType];
   }
   const readable = type.replaceAll('_', ' ').trim();
   const label = readable ? readable[0].toUpperCase() + readable.slice(1) : 'Order event';
@@ -99,15 +113,15 @@ function resolveTimelineMeta(type: string): { label: string; icon: typeof Shoppi
 }
 
 function effectiveTicketStatus(
-  ticket: AdminOrderTicket,
-  orderStatus: AdminOrderDetail['status'],
-): OrderTicketStatus {
+  ticket: AdminOrderDtoTicketsItem,
+  orderStatus: AdminOrderDto['status'],
+): AdminOrderDtoTicketsItemStatus {
   if (orderStatus === 'cancelled' || ticket.status === 'cancelled') return 'cancelled';
   if (ticket.status === 'checked_in' || ticket.checkedInAt) return 'checked_in';
   return 'issued';
 }
 
-function ItemsTable({ detail }: { detail: AdminOrderDetail }) {
+function ItemsTable({ detail }: { detail: AdminOrderDto }) {
   const total = detail.items.reduce((sum, item) => sum + item.lineAmount, 0);
   return (
     <section
@@ -164,26 +178,11 @@ export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const { user } = useSession();
-  const isAdmin = user?.role === 'admin';
-  const scopeCinemaId = user?.role === 'manager' ? (user.cinemaId ?? undefined) : undefined;
   const missingCinema = user?.role === 'manager' && !user.cinemaId;
   const backSearch = (location.state as { listSearch?: string } | null)?.listSearch ?? '';
 
-  const cinemasQuery = useAllCinemas({}, isAdmin && !missingCinema);
-  const fixtureCinemas = useMemo(
-    () =>
-      isAdmin && cinemasQuery.data?.length
-        ? cinemasQuery.data.map((c) => ({ id: c.id, name: c.name }))
-        : undefined,
-    [isAdmin, cinemasQuery.data],
-  );
-  const detailQuery = useAdminOrderDetail(
-    id ?? '',
-    scopeCinemaId,
-    !missingCinema && (!isAdmin || !cinemasQuery.isLoading),
-    fixtureCinemas,
-  );
-  const detail = detailQuery.data;
+  const detailQuery = useAdminOrderDetail(id ?? '', !missingCinema);
+  const detail = detailQuery.data?.data;
 
   if (missingCinema) {
     return (
@@ -419,7 +418,7 @@ export function OrderDetailPage() {
                       <TableCell>
                         <span
                           className={cn(
-                            'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap capitalize',
+                            'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
                             statusMeta.className,
                           )}
                         >

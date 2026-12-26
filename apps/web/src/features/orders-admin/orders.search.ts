@@ -6,10 +6,18 @@ import {
   validCalendarDate,
 } from '@/features/admin/filters/date-range';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
-import { ADMIN_ORDER_STATUSES, type AdminOrderStatus } from './orders.fixture';
+import { ListAdminOrdersStatus } from '@/api/generated/model';
 
 export { MAX_RANGE_DAYS };
 export const ORDERS_PAGE_SIZE = 20;
+
+export const ADMIN_ORDER_STATUSES = [
+  ListAdminOrdersStatus.pending,
+  ListAdminOrdersStatus.pending_payment,
+  ListAdminOrdersStatus.paid,
+  ListAdminOrdersStatus.expired,
+  ListAdminOrdersStatus.cancelled,
+] as const;
 
 export const ORDER_SORTS = ['createdAt', 'totalAmount'] as const;
 export type OrderSort = (typeof ORDER_SORTS)[number];
@@ -21,7 +29,7 @@ export type OrdersListQuery = {
   from: string;
   to: string;
   cinemaId?: string;
-  status?: AdminOrderStatus;
+  status?: ListAdminOrdersStatus;
   sort: OrderSort;
   page: number;
   /** why the range is rejected — the page shows an inline error and does not query. */
@@ -66,7 +74,8 @@ export function parseOrdersParams(
     to,
     // Managers filter on their own cinema; a URL cinemaId is ignored.
     cinemaId: lockedCinemaId ? undefined : cinemaId,
-    status: rawStatus && STATUS_SET.has(rawStatus) ? (rawStatus as AdminOrderStatus) : undefined,
+    status:
+      rawStatus && STATUS_SET.has(rawStatus) ? (rawStatus as ListAdminOrdersStatus) : undefined,
     sort: parseSort(params.get('sort')),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
     invalid,

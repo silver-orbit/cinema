@@ -1,7 +1,7 @@
+import type { AdminOrderRowDtoStatus } from '@/api/generated/model';
 import { cn } from '@/lib/cn';
-import type { AdminOrderStatus } from './orders.fixture';
 
-const STATUS_STYLES: Record<AdminOrderStatus, { label: string; className: string }> = {
+const STATUS_STYLES: Record<AdminOrderRowDtoStatus, { label: string; className: string }> = {
   pending: {
     label: 'Pending',
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
@@ -28,7 +28,7 @@ export function OrderStatusBadge({
   status,
   className,
 }: {
-  status: AdminOrderStatus;
+  status: AdminOrderRowDtoStatus;
   className?: string;
 }) {
   const cfg = STATUS_STYLES[status];
