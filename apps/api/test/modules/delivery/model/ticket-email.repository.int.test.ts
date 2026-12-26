@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 
 const { db } = useTestDb();
 
-it('leaves refund mail in the queue for its own templates', async () => {
+it('claims queued refund mail with its refundId and snapshot data', async () => {
   const { orderId, cinemaId } = await seedPaidOrder(db);
   const [refund] = await db('refunds')
     .insert({
@@ -36,12 +36,15 @@ it('leaves refund mail in the queue for its own templates', async () => {
       await queue.enqueueRefund(trx, { orderId, refundId: refund!.id, kind, data });
   });
 
+  const claimed = [];
+  for (let i = 0; i < REFUND_MAIL_KINDS.length; i++) {
+    claimed.push(await queue.claim());
+  }
+  expect(claimed.map((row) => row?.kind)).toEqual([...REFUND_MAIL_KINDS]);
+  for (const row of claimed) {
+    expect(row).toMatchObject({ orderId, refundId: refund!.id, data, attempts: 1 });
+  }
   expect(await queue.claim()).toBeUndefined();
-  expect(
-    await db('ticket_email_requests')
-      .orderBy('created_at')
-      .select('kind', 'data', 'status', 'attempts'),
-  ).toEqual(REFUND_MAIL_KINDS.map((kind) => ({ kind, data, status: 'pending', attempts: 0 })));
 });
 
 it('ties refund mail, and only refund mail, to a refund and its data', async () => {

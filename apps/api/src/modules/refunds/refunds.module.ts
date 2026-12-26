@@ -8,6 +8,7 @@ import { adminRefundsRoutes } from './http/admin-refunds.routes';
 import { RefundsController } from './http/refunds.controller';
 import { refundsRoutes } from './http/refunds.routes';
 import { OrderRefundsReader } from './model/order-refunds.reader';
+import { RefundMailStateReader } from './model/refund-mail-state.reader';
 import { RefundsRepository } from './model/refunds.repository';
 import { LatePaymentRefundsService } from './services/late-payment-refunds.service';
 import { RefundRequestsService } from './services/refund-requests.service';
@@ -34,10 +35,10 @@ export type RefundsModuleDeps = {
 export type RefundsModule = { routes: RouteGroup[] };
 
 export type RefundsModuleFactory = {
-  /** Implement the Orders ports; available before Orders itself is wired. */
-  /** Implement the Orders ports; available before Orders itself is wired. */
+  /** Implement the Orders and Delivery ports; available before Orders itself is wired. */
   latePayments: LatePaymentRefunds;
   orderRefunds: OrderRefunds;
+  mailState: RefundMailStateReader;
   wire(deps: RefundsModuleDeps): RefundsModule;
 };
 
@@ -46,6 +47,7 @@ export function createRefundsModule(db: Db, mail: RefundMailQueue): RefundsModul
   return {
     latePayments: new LatePaymentRefundsService(refunds, mail),
     orderRefunds: new OrderRefundsReader(refunds),
+    mailState: new RefundMailStateReader(refunds),
     wire({
       orders,
       access,

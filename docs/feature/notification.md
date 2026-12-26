@@ -12,6 +12,8 @@ HTTP 202 kèm `data.id` xác nhận đã tiếp nhận yêu cầu. Khi gửi l�
 
 Xem [contract vé và OTP tra cứu](ticket-delivery.md). API nhận thêm `booking-lookup-otp` cho guest với `code` 6 số và `expiresInMinutes` từ 1 đến 10. Không cần họ tên. Worker bỏ qua OTP hết hạn và xóa mã khi kết thúc.
 
+Ba mẫu email hoàn tiền (`refund-requested`, `refund-completed`, `refund-account-needed`) dùng schema strict trong [refund-emails.ts](../../packages/backend/src/refund-emails.ts) (trường thừa trả 400 VALIDATION), hiển thị tiền VND, giờ Việt Nam (`Asia/Ho_Chi_Minh`), luôn dùng số tài khoản đã che và không kèm link. Xem chi tiết dữ liệu từng mẫu ở [Email hoàn tiền](cancellation-refund.md#email-hoàn-tiền).
+
 ## Outbox và retry
 
 1. Dịch vụ ghi `outbox_messages` ở trạng thái pending, giữ quyền xử lý trong 60 giây và thử gửi ngay. Ba pha kết nối, chào và truyền dữ liệu SMTP có timeout 10 giây mỗi pha.

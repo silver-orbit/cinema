@@ -5,14 +5,34 @@ import type {
   TicketEmailRequest,
   TicketEmailRequestKind,
 } from '@/modules/orders';
-import type { RefundMail, RefundMailQueue } from '@/modules/refunds';
+import {
+  REFUND_MAIL_KINDS,
+  type RefundMail,
+  type RefundMailData,
+  type RefundMailKind,
+  type RefundMailQueue,
+} from '@/modules/refunds';
 
-export type EmailClaim = { id: string; orderId: string; key: string; attempts: number };
+type BaseClaim = { id: string; orderId: string; key: string; attempts: number };
+export type TicketEmailClaim = BaseClaim & {
+  kind: TicketEmailRequestKind;
+  refundId: null;
+  data: null;
+};
+export type RefundEmailClaim = BaseClaim & {
+  kind: RefundMailKind;
+  refundId: string;
+  data: RefundMailData;
+};
+export type EmailClaim = TicketEmailClaim | RefundEmailClaim;
 
-/** The ticket worker sends only these; any other kind in the table needs its own template. */
-const TICKET_KINDS: TicketEmailRequestKind[] = ['initial', 'resend'];
+const DELIVERABLE_KINDS: readonly (TicketEmailRequestKind | RefundMailKind)[] = [
+  'initial',
+  'resend',
+  ...REFUND_MAIL_KINDS,
+];
 
-/** Ticket emails, sent by one worker with the key saved here, and refund mail waiting for its own. */
+/** Ticket and refund emails, sent by one worker with the key and snapshot saved here. */
 export class TicketEmailRepository implements OrderTicketDelivery, RefundMailQueue {
   constructor(private readonly db: Db) {}
   async enqueueInitial(trx: Knex.Transaction, orderId: string) {
@@ -62,7 +82,7 @@ export class TicketEmailRepository implements OrderTicketDelivery, RefundMailQue
     return this.db.transaction(async (trx) => {
       const due = await trx('ticket_email_requests')
         .where({ status: 'pending' })
-        .whereIn('kind', TICKET_KINDS)
+        .whereIn('kind', DELIVERABLE_KINDS)
         .whereRaw('next_attempt_at <= now() AND (lease_until IS NULL OR lease_until <= now())')
         .orderBy('next_attempt_at')
         .forUpdate()
@@ -78,6 +98,9 @@ export class TicketEmailRepository implements OrderTicketDelivery, RefundMailQue
         .returning<EmailClaim[]>([
           'id',
           'order_id as orderId',
+          'kind',
+          'refund_id as refundId',
+          'data',
           'idempotency_key as key',
           'attempts',
         ]);
@@ -85,7 +108,12 @@ export class TicketEmailRepository implements OrderTicketDelivery, RefundMailQue
     });
   }
 
-  async finish(claim: EmailClaim, messageId: string | undefined, delay: number | undefined) {
+  async finish(
+    claim: EmailClaim,
+    messageId: string | undefined,
+    delay: number | undefined,
+    error = 'delivery_unconfirmed',
+  ) {
     await this.db('ticket_email_requests')
       .where({ id: claim.id, attempts: claim.attempts, status: 'pending' })
       .update({
@@ -99,7 +127,7 @@ export class TicketEmailRepository implements OrderTicketDelivery, RefundMailQue
             }
           : {
               status: delay ? 'pending' : 'failed',
-              last_error: 'delivery_unconfirmed',
+              last_error: error,
               next_attempt_at: this.db.raw('now()+make_interval(secs => ?)', [delay ?? 0]),
             }),
       });
