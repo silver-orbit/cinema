@@ -292,7 +292,14 @@ describe('delivering a resend', () => {
 
     const send = vi.fn().mockResolvedValue({ id: randomUUID() });
     send.mockResolvedValueOnce({ id: randomUUID() });
-    await createDeliveryModule(db).wire(reader(), { send }).runBatch();
+    await createDeliveryModule(db)
+      .wire({
+        tickets: reader(),
+        refundOrders: { forRefundMail: async () => undefined },
+        refunds: { isAwaitingAccount: async () => false },
+        mailer: { send },
+      })
+      .ticketDelivery.runBatch();
 
     expect(send).toHaveBeenCalledTimes(2);
     const calls = send.mock.calls.map(
@@ -313,7 +320,14 @@ describe('delivering a resend', () => {
 
     // Retrying the same resend after it was accepted sends nothing new.
     await resend(order.id, { cookie, key }).expect(202);
-    await createDeliveryModule(db).wire(reader(), { send }).runBatch();
+    await createDeliveryModule(db)
+      .wire({
+        tickets: reader(),
+        refundOrders: { forRefundMail: async () => undefined },
+        refunds: { isAwaitingAccount: async () => false },
+        mailer: { send },
+      })
+      .ticketDelivery.runBatch();
     expect(send).toHaveBeenCalledTimes(2);
     expect(await db('tickets').where({ order_id: order.id })).toHaveLength(3);
   });
@@ -337,7 +351,14 @@ describe('delivering a resend', () => {
     await resend(order.id, { auth: me.authorization }).expect(202);
 
     const send = vi.fn().mockResolvedValue({ id: randomUUID() });
-    await createDeliveryModule(db).wire(reader(), { send }).runBatch();
+    await createDeliveryModule(db)
+      .wire({
+        tickets: reader(),
+        refundOrders: { forRefundMail: async () => undefined },
+        refunds: { isAwaitingAccount: async () => false },
+        mailer: { send },
+      })
+      .ticketDelivery.runBatch();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0].data.tickets).toMatchObject([{ ticketCode: order.codes[1] }]);
 
@@ -357,9 +378,23 @@ describe('delivering a resend', () => {
     await resend(order.id, { auth: me.authorization }).expect(202);
 
     const send = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue({ id: randomUUID() });
-    await createDeliveryModule(db).wire(reader(), { send }).runBatch();
+    await createDeliveryModule(db)
+      .wire({
+        tickets: reader(),
+        refundOrders: { forRefundMail: async () => undefined },
+        refunds: { isAwaitingAccount: async () => false },
+        mailer: { send },
+      })
+      .ticketDelivery.runBatch();
     await db('ticket_email_requests').update({ next_attempt_at: db.raw("now()-interval '1s'") });
-    await createDeliveryModule(db).wire(reader(), { send }).runBatch();
+    await createDeliveryModule(db)
+      .wire({
+        tickets: reader(),
+        refundOrders: { forRefundMail: async () => undefined },
+        refunds: { isAwaitingAccount: async () => false },
+        mailer: { send },
+      })
+      .ticketDelivery.runBatch();
 
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);

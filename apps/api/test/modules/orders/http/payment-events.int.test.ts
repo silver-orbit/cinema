@@ -113,7 +113,13 @@ it('keeps the original email key through an uncertain acceptance and restart', a
     .fn()
     .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce({ id: randomUUID() });
-  const worker = () => createDeliveryModule(db).wire(reader, { send: sendEmail });
+  const worker = () =>
+    createDeliveryModule(db).wire({
+      tickets: reader,
+      refundOrders: { forRefundMail: async () => undefined },
+      refunds: { isAwaitingAccount: async () => false },
+      mailer: { send: sendEmail },
+    }).ticketDelivery;
   await worker().runBatch();
   await db('ticket_email_requests').update({ next_attempt_at: at(-1) });
   await Promise.all([worker().runBatch(), worker().runBatch()]);
