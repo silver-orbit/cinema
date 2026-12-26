@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { ChatAnswer } from './chat-answer';
 import { ChatComposer } from './chat-composer';
 import { ChatError, ChatNotice } from './chat-error-notice';
-import { ChatHeader, ChatStatusLine, NewChatButton } from './chat-header';
+import { ChatHeader, ChatStatusLine, HistoryButton, NewChatButton } from './chat-header';
 import { textOf } from './chat-message';
 import { ChatThinking } from './chat-steps';
 import { chatTransport } from './chat-transport';
@@ -20,7 +20,9 @@ type ChatConversationProps = {
   user: SessionUser;
   savedMessages: ChatUiMessage[];
   controls: ReactNode;
+  onOpenHistory: () => void;
   onAsk: () => void;
+  onAnswerFinish?: () => void;
   onNewChat: () => void;
 };
 
@@ -29,7 +31,9 @@ export function ChatConversation({
   user,
   savedMessages,
   controls,
+  onOpenHistory,
   onAsk,
+  onAnswerFinish,
   onNewChat,
 }: ChatConversationProps) {
   const [savedIds] = useState(() => new Set(savedMessages.map((message) => message.id)));
@@ -38,6 +42,7 @@ export function ChatConversation({
     id,
     messages: savedMessages,
     transport: chatTransport,
+    onFinish: () => onAnswerFinish?.(),
   });
   const { ref, atBottom, onScroll, scrollToBottom } = useStickToBottom(messages, status);
 
@@ -58,6 +63,7 @@ export function ChatConversation({
   return (
     <>
       <ChatHeader busy={busy} subtitle={<ChatStatusLine {...service} />}>
+        <HistoryButton disabled={busy} onClick={onOpenHistory} />
         <NewChatButton disabled={busy || messages.length === 0} onClick={onNewChat} />
         {controls}
       </ChatHeader>
