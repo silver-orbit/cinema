@@ -5,7 +5,7 @@ import {
   sendEmailBodySchema,
 } from '@repo/backend';
 import { describe, expect, it } from 'vitest';
-import { renderEmailTemplate } from './emails.templates';
+import { renderEmailTemplate } from '@/services/emails.templates';
 
 const screening = {
   movieTitle: 'Dune: Part Two <IMAX>',
