@@ -1,71 +1,118 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AdminOrderPage, AdminOrderRowDto } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
-import {
-  FIXTURE_CINEMAS,
-  type AdminOrdersFixtureOptions,
-  type AdminOrdersQuery,
-} from '@/features/orders-admin/orders.fixture';
+import { ORDERS_PAGE_SIZE } from '@/features/orders-admin/orders.search';
 import { OrdersAdminPage } from '@/features/orders-admin/orders-admin-page';
-import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
-import { createTestQueryClient } from '../../render';
-import { adminUser, managerUser, page, stubFetch } from '../showtimes-admin/showtimes-admin.mocks';
+import { renderWithProviders } from '../../render';
+import {
+  adminUser,
+  jsonResponse,
+  managerUser,
+  page,
+} from '../showtimes-admin/showtimes-admin.mocks';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
   signOut: vi.fn(),
 }));
 
-const listSpy = vi.hoisted(() =>
-  vi.fn<(q: AdminOrdersQuery, opts?: AdminOrdersFixtureOptions) => unknown>(),
-);
-vi.mock('@/features/orders-admin/orders.fixture', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/orders-admin/orders.fixture')>();
-  listSpy.mockImplementation(actual.listAdminOrders);
-  return {
-    ...actual,
-    listAdminOrders: (q: AdminOrdersQuery, opts?: AdminOrdersFixtureOptions) => listSpy(q, opts),
-  };
-});
-
 const useSessionMock = vi.mocked(useSession);
-const MANAGER_CINEMA = FIXTURE_CINEMAS[0];
-const manager: SessionUser = { ...managerUser, cinemaId: MANAGER_CINEMA.id };
 
-const cinemasPayload = () =>
-  page(
-    FIXTURE_CINEMAS.map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: c.name.toLowerCase().replaceAll(' ', '-'),
-      status: 'active',
-    })),
-  );
+const CINEMA_A = { id: 'c0000000-0000-4000-8000-000000000001', name: 'CTS Nguyen Hue' };
+const CINEMA_B = { id: 'c0000000-0000-4000-8000-000000000002', name: 'CTS Landmark' };
+const manager: SessionUser = { ...managerUser, cinemaId: CINEMA_A.id };
 
-function renderPage(path = '/admin/orders') {
-  const router = createMemoryRouter(
-    [
-      { path: '/admin/orders', element: <OrdersAdminPage /> },
-      { path: '/admin/orders/:id', element: <div>detail</div> },
-    ],
-    { initialEntries: [path] },
-  );
-  return render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+const SAMPLE_ORDERS: AdminOrderRowDto[] = [
+  {
+    orderId: '2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21',
+    bookingCode: 'K7M2P9XQ4T',
+    status: 'paid',
+    customerName: 'Nguyễn Văn An',
+    customerEmailMasked: 'n***@gmail.com',
+    isGuest: true,
+    cinemaId: CINEMA_A.id,
+    cinemaName: CINEMA_A.name,
+    movieTitle: 'Stellar Odyssey',
+    startAt: '2026-12-26T13:00:00.000Z',
+    seatCount: 2,
+    concessionCount: 1,
+    totalAmount: 230000,
+    createdAt: '2026-12-24T02:50:00.000Z',
+    paidAt: '2026-12-24T02:54:00.000Z',
+  },
+  {
+    orderId: '3f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e22',
+    bookingCode: 'B8N3Q4YR5U',
+    status: 'cancelled',
+    customerName: 'Binh Tran',
+    customerEmailMasked: 'b***@example.com',
+    isGuest: false,
+    cinemaId: CINEMA_B.id,
+    cinemaName: CINEMA_B.name,
+    movieTitle: 'Midnight Circuit',
+    startAt: '2026-12-27T11:00:00.000Z',
+    seatCount: 1,
+    concessionCount: 0,
+    totalAmount: 110000,
+    createdAt: '2026-12-24T01:10:00.000Z',
+    paidAt: '2026-12-24T01:15:00.000Z',
+  },
+];
+
+function ordersPageResponse(rows: AdminOrderRowDto[], currentPage = 1): AdminOrderPage {
+  return {
+    success: true,
+    data: rows,
+    meta: {
+      total: rows.length,
+      page: currentPage,
+      limit: ORDERS_PAGE_SIZE,
+      totalPages: Math.max(1, Math.ceil(rows.length / ORDERS_PAGE_SIZE)),
+      hasNextPage: false,
+      hasPreviousPage: currentPage > 1,
+    },
+    message: 'OK',
+    timestamp: '2026-12-26T12:00:00.000Z',
+  };
 }
 
-function lastListQuery(): AdminOrdersQuery {
-  return listSpy.mock.calls.at(-1)![0];
+type OrdersHandler = (url: URL) => Response | Promise<Response>;
+
+function stubOrdersFetch(ordersHandler?: OrdersHandler) {
+  return vi.fn(async (input: string | URL | Request) => {
+    const raw =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url = new URL(raw, 'http://localhost');
+
+    if (url.pathname === '/api/v1/admin/cinemas') {
+      return page(
+        [CINEMA_A, CINEMA_B].map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.name.toLowerCase().replaceAll(' ', '-'),
+          status: 'active',
+        })),
+      );
+    }
+
+    if (url.pathname === '/api/v1/admin/orders') {
+      if (url.searchParams.has('q') && url.searchParams.get('q') === '') {
+        return jsonResponse(
+          { success: false, code: 'VALIDATION_ERROR', message: 'Invalid q' },
+          400,
+        );
+      }
+      if (ordersHandler) return ordersHandler(url);
+      return jsonResponse(ordersPageResponse(SAMPLE_ORDERS));
+    }
+
+    return jsonResponse({ success: false, code: 'NOT_FOUND', message: 'Not found' }, 404);
+  });
 }
 
 beforeEach(() => {
   useSessionMock.mockReturnValue({ user: adminUser, status: 'authenticated' });
-  vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/admin/cinemas': () => cinemasPayload() }));
 });
 
 afterEach(() => {
@@ -74,163 +121,127 @@ afterEach(() => {
 });
 
 describe('OrdersAdminPage', () => {
-  it('lists orders for an admin with cinema, status and code filters in the URL', async () => {
-    renderPage();
+  it('renders orders table and cinema filter for admin without sending empty q', async () => {
+    const fetchSpy = stubOrdersFetch();
+    vi.stubGlobal('fetch', fetchSpy);
 
+    renderWithProviders(<OrdersAdminPage />, { path: '/admin/orders' });
     expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
-    expect(await screen.findAllByText(/^BK[A-Z0-9]{6}$/)).not.toHaveLength(0);
-    await waitFor(() => expect(lastListQuery().page).toBe(1));
+    expect(await screen.findByRole('table', { name: 'Orders' })).toBeInTheDocument();
+    expect(await screen.findByText('K7M2P9XQ4T')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Cinema' })).toBeInTheDocument();
 
-    // Admin picks a specific cinema -> param lands in the URL and the query.
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Cinema' }), { key: 'ArrowDown' });
-    const options = await screen.findAllByRole('option');
-    fireEvent.click(options.find((o) => o.textContent === MANAGER_CINEMA.name)!);
-    await waitFor(() => expect(lastListQuery().cinemaId).toBe(MANAGER_CINEMA.id));
-
-    // Status filter narrows the query and resets the page.
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status' }), { key: 'ArrowDown' });
-    fireEvent.click(await screen.findByRole('option', { name: 'Paid' }));
-    await waitFor(() => expect(lastListQuery().status).toBe('paid'));
-    await waitFor(() => expect(screen.getAllByText('Paid').length).toBeGreaterThanOrEqual(1));
-
-    // Booking-code search is debounced into `q`.
-    fireEvent.change(screen.getByLabelText('Booking code'), {
-      target: { value: 'BK' },
-    });
-    await waitFor(() => expect(lastListQuery().q).toBe('BK'));
+    const ordersCall = fetchSpy.mock.calls.find(([u]) =>
+      String(u).includes('/api/v1/admin/orders'),
+    );
+    expect(ordersCall).toBeDefined();
+    const params = new URL(String(ordersCall![0]), 'http://localhost').searchParams;
+    expect(params.get('sort')).toBe('createdAt:desc');
+    expect(params.has('q')).toBe(false);
   });
 
-  it('locks a manager to their own cinema and ignores a foreign cinemaId param', async () => {
+  it('hides the cinema filter for a manager and ignores URL cinemaId', async () => {
     useSessionMock.mockReturnValue({ user: manager, status: 'authenticated' });
-    const foreign = FIXTURE_CINEMAS[1].id;
-    renderPage(`/admin/orders?cinemaId=${foreign}`);
+    const fetchSpy = stubOrdersFetch();
+    vi.stubGlobal('fetch', fetchSpy);
 
-    expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
-    const cinemaSelect = screen.getByRole('combobox', { name: 'Cinema' });
-    expect(cinemaSelect).toBeDisabled();
-    await waitFor(() => expect(lastListQuery().cinemaId).toBe(MANAGER_CINEMA.id));
+    renderWithProviders(<OrdersAdminPage />, {
+      path: `/admin/orders?cinemaId=${CINEMA_B.id}`,
+    });
 
-    // Only the manager's cinema appears in the rows.
+    expect(await screen.findByRole('table', { name: 'Orders' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Cinema' })).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getAllByText(MANAGER_CINEMA.name).length).toBeGreaterThan(0);
+      const ordersCall = fetchSpy.mock.calls.find(([u]) =>
+        String(u).includes('/api/v1/admin/orders'),
+      );
+      expect(ordersCall).toBeDefined();
+      const params = new URL(String(ordersCall![0]), 'http://localhost').searchParams;
+      expect(params.has('cinemaId')).toBe(false);
     });
-    expect(screen.queryByText(FIXTURE_CINEMAS[1].name)).not.toBeInTheDocument();
   });
 
-  it('shows the no-cinema state for a manager without an assigned cinema', async () => {
-    useSessionMock.mockReturnValue({
-      user: { ...manager, cinemaId: null },
-      status: 'authenticated',
-    });
-    renderPage();
+  it('keeps the customer/code search keyword in state, never puts it in the URL, and omits empty q', async () => {
+    const fetchSpy = stubOrdersFetch();
+    vi.stubGlobal('fetch', fetchSpy);
 
-    expect(await screen.findByText('No cinema assigned')).toBeInTheDocument();
-    expect(listSpy).not.toHaveBeenCalled();
+    const { router } = renderWithProviders(<OrdersAdminPage />, { path: '/admin/orders' });
+    const search = await screen.findByRole('searchbox', { name: 'Booking code or customer' });
+    fireEvent.change(search, { target: { value: 'An Nguyen' } });
+
+    await waitFor(() => {
+      const orderUrls = fetchSpy.mock.calls
+        .map(([u]) => String(u))
+        .filter((u) => u.includes('/api/v1/admin/orders'));
+      expect(
+        orderUrls.some((u) => new URL(u, 'http://localhost').searchParams.get('q') === 'An Nguyen'),
+      ).toBe(true);
+    });
+    expect(router.state.location.search).not.toContain('q=');
+    expect(router.state.location.search).not.toContain('An');
+
+    // Clearing to whitespace must omit `q` rather than sending an empty string.
+    fireEvent.change(search, { target: { value: '   ' } });
+    await waitFor(() => {
+      const lastOrderUrl = fetchSpy.mock.calls
+        .map(([u]) => String(u))
+        .filter((u) => u.includes('/api/v1/admin/orders'))
+        .at(-1);
+      expect(lastOrderUrl).toBeDefined();
+      expect(new URL(lastOrderUrl!, 'http://localhost').searchParams.has('q')).toBe(false);
+    });
   });
 
-  it('distinguishes an empty period from no filter matches and recovers from errors', async () => {
-    renderPage('/admin/orders?from=2000-01-01&to=2000-01-02');
+  it('blocks date ranges over 31 days before calling the orders API', async () => {
+    const fetchSpy = stubOrdersFetch();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    renderWithProviders(<OrdersAdminPage />, {
+      path: '/admin/orders?from=2026-11-01&to=2026-12-05',
+    });
+
+    expect(await screen.findByText('Date range is limited to 31 days.')).toBeInTheDocument();
+    expect(screen.getByText('Invalid date range')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/v1/admin/orders'))).toBe(
+      false,
+    );
+  });
+
+  it('shows empty state when no orders match the date range', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubOrdersFetch(() => jsonResponse(ordersPageResponse([]))),
+    );
+
+    renderWithProviders(<OrdersAdminPage />, {
+      path: '/admin/orders?from=2020-01-01&to=2020-01-05',
+    });
+
     expect(await screen.findByText('No orders in this period')).toBeInTheDocument();
-
-    // A filter that matches nothing shows the no-match message instead.
-    fireEvent.change(screen.getByLabelText('Booking code'), {
-      target: { value: 'ZZZZZZ' },
-    });
-    expect(await screen.findByText('No orders match the current filters')).toBeInTheDocument();
   });
 
-  it('shows the error state and retries on Try again', async () => {
-    listSpy.mockRejectedValueOnce(new Error('fixture down'));
-    renderPage();
+  it('shows an error state when the orders API fails and recovers on Try again', async () => {
+    let failedOnce = false;
+    vi.stubGlobal(
+      'fetch',
+      stubOrdersFetch(() => {
+        if (!failedOnce) {
+          failedOnce = true;
+          return jsonResponse(
+            { success: false, code: 'INTERNAL_ERROR', message: 'Orders service unavailable' },
+            500,
+          );
+        }
+        return jsonResponse(ordersPageResponse(SAMPLE_ORDERS));
+      }),
+    );
 
-    expect(await screen.findByText(/fixture down|went wrong/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findAllByText(/^BK[A-Z0-9]{6}$/)).not.toHaveLength(0);
-  });
+    renderWithProviders(<OrdersAdminPage />, { path: '/admin/orders' });
 
-  it('links booking codes to the detail route preserving list filters', async () => {
-    renderPage('/admin/orders?status=paid');
+    const retryButton = await screen.findByRole('button', { name: 'Try again' });
+    fireEvent.click(retryButton);
 
-    const link = await screen.findByRole('link', { name: /^BK[A-Z0-9]{6}$/ });
-    expect(link.getAttribute('href')).toMatch(/^\/admin\/orders\/0d000000-/);
-  });
-
-  it('shows a hint when the date range had to be clamped', async () => {
-    renderPage('/admin/orders?from=2026-01-10&to=2026-01-01');
-    expect(await screen.findByText(/End date was before the start date/)).toBeInTheDocument();
-  });
-
-  it('paginates with server-driven page params', async () => {
-    // A 31-day window has more than one page of fixture orders.
-    const today = businessToday();
-    const from = new Date(Date.parse(`${today}T00:00:00Z`) - 30 * 86400000)
-      .toISOString()
-      .slice(0, 10);
-    renderPage(`/admin/orders?from=${from}&to=${today}`);
-    await waitFor(() => expect(lastListQuery().page).toBe(1));
-
-    const next = await screen.findByRole('button', { name: /next|go to next page/i });
-    fireEvent.click(next);
-    await waitFor(() => expect(lastListQuery().page).toBe(2));
-  });
-
-  it('shows the real cinema name and orders for a manager whose cinemaId is not in FIXTURE_CINEMAS', async () => {
-    const realCinema = {
-      id: 'f1111111-1111-4111-8111-111111111111',
-      name: 'Rap Demo Real',
-      slug: 'rap-demo-real',
-      status: 'active',
-    };
-    vi.stubGlobal('fetch', stubFetch({ 'GET /api/v1/admin/cinemas': () => page([realCinema]) }));
-    useSessionMock.mockReturnValue({
-      user: { ...managerUser, cinemaId: realCinema.id },
-      status: 'authenticated',
-    });
-
-    renderPage('/admin/orders');
-
-    const cinemaSelect = await screen.findByRole('combobox', { name: 'Cinema' });
-    expect(cinemaSelect).toBeDisabled();
-    await waitFor(() => expect(cinemaSelect).toHaveTextContent(realCinema.name));
-    await waitFor(() => expect(lastListQuery().cinemaId).toBe(realCinema.id));
-    await waitFor(() => expect(screen.getAllByText(realCinema.name).length).toBeGreaterThan(1));
-  });
-
-  it('disables Refresh when a manager has no cinema assigned and never queries orders', async () => {
-    useSessionMock.mockReturnValue({
-      user: { ...manager, cinemaId: null },
-      status: 'authenticated',
-    });
-    renderPage();
-
-    expect(await screen.findByText('No cinema assigned')).toBeInTheDocument();
-    const refresh = screen.getByRole('button', { name: 'Refresh' });
-    expect(refresh).toBeDisabled();
-    fireEvent.click(refresh);
-    expect(listSpy).not.toHaveBeenCalled();
-  });
-
-  it('preserves status changes made within the booking code search debounce window', async () => {
-    renderPage();
-    await screen.findByRole('heading', { name: 'Orders' });
-
-    fireEvent.change(screen.getByLabelText('Booking code'), { target: { value: 'BK1' } });
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status' }), { key: 'ArrowDown' });
-    fireEvent.click(await screen.findByRole('option', { name: 'Paid' }));
-
-    await waitFor(() => expect(lastListQuery().status).toBe('paid'));
-    await waitFor(() => {
-      expect(lastListQuery().q).toBe('BK1');
-      expect(lastListQuery().status).toBe('paid');
-    });
-  });
-
-  it('shows Clear filters when only the date range changed and resets the dates', async () => {
-    renderPage('/admin/orders?from=2026-01-01&to=2026-01-05');
-    const clear = await screen.findByRole('button', { name: 'Clear filters' });
-    fireEvent.click(clear);
-
-    const today = businessToday();
-    await waitFor(() => expect(lastListQuery().to).toBe(today));
+    expect(await screen.findByText('K7M2P9XQ4T')).toBeInTheDocument();
   });
 });

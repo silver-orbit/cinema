@@ -1,48 +1,55 @@
-import { useQuery } from '@tanstack/react-query';
+import { useGetAdminOrder, useListAdminOrders } from '@/api/generated/endpoints/orders/orders';
 import {
-  getAdminOrderDetail,
-  listAdminOrders,
-  type AdminOrderDetail,
-  type AdminOrderList,
-  type AdminOrdersQuery,
-  type FixtureCinema,
-} from './orders.fixture';
+  ListAdminOrdersSortItem,
+  type ListAdminOrdersParams,
+  type ListAdminOrdersStatus,
+} from '@/api/generated/model';
+import { ORDERS_PAGE_SIZE, type OrderSort } from './orders.search';
 
-export const adminOrdersKeys = {
-  list: (query: AdminOrdersQuery, cinemas?: readonly FixtureCinema[]) =>
-    ['orders-admin', 'list', query, cinemas?.map((c) => c.id) ?? null] as const,
-  detail: (orderId: string, scopeCinemaId?: string, cinemas?: readonly FixtureCinema[]) =>
-    ['orders-admin', 'detail', orderId, scopeCinemaId, cinemas?.map((c) => c.id) ?? null] as const,
+export type AdminOrdersQueryInput = {
+  from: string;
+  to: string;
+  cinemaId?: string;
+  status?: ListAdminOrdersStatus;
+  q?: string;
+  sort: OrderSort;
+  page: number;
+  limit?: number;
 };
 
-/** Provisional until #214: reads the orders fixture, not a real endpoint. */
-export function useAdminOrders(
-  query: AdminOrdersQuery,
-  enabled = true,
-  cinemas?: readonly FixtureCinema[],
-) {
-  return useQuery<AdminOrderList>({
-    queryKey: adminOrdersKeys.list(query, cinemas),
-    enabled,
-    placeholderData: (previousData, previousQuery) => {
-      const prevQuery = previousQuery?.queryKey[2] as AdminOrdersQuery | undefined;
-      return prevQuery?.cinemaId === query.cinemaId ? previousData : undefined;
+const SORT_TO_API: Record<OrderSort, ListAdminOrdersSortItem> = {
+  createdAt: ListAdminOrdersSortItem['createdAt:desc'],
+  totalAmount: ListAdminOrdersSortItem['totalAmount:desc'],
+};
+
+export function useAdminOrders(query: AdminOrdersQueryInput, enabled = true) {
+  const trimmedQ = query.q?.trim();
+  const params: ListAdminOrdersParams = {
+    from: query.from,
+    to: query.to,
+    page: query.page,
+    limit: query.limit ?? ORDERS_PAGE_SIZE,
+    sort: [SORT_TO_API[query.sort]],
+    ...(query.cinemaId ? { cinemaId: query.cinemaId } : {}),
+    ...(query.status ? { status: query.status } : {}),
+    ...(trimmedQ ? { q: trimmedQ } : {}),
+  };
+
+  return useListAdminOrders(params, {
+    query: {
+      enabled,
+      placeholderData: (previousData, previousQuery) => {
+        const prevParams = previousQuery?.queryKey[1] as ListAdminOrdersParams | undefined;
+        return prevParams?.cinemaId === params.cinemaId ? previousData : undefined;
+      },
     },
-    queryFn: () => listAdminOrders(query, cinemas?.length ? { cinemas } : undefined),
   });
 }
 
-/** Provisional until #214: `scopeCinemaId` enforces the manager's cinema like the API will. */
-export function useAdminOrderDetail(
-  orderId: string,
-  scopeCinemaId?: string,
-  enabled = true,
-  cinemas?: readonly FixtureCinema[],
-) {
-  return useQuery<AdminOrderDetail>({
-    queryKey: adminOrdersKeys.detail(orderId, scopeCinemaId, cinemas),
-    enabled: enabled && !!orderId,
-    queryFn: () =>
-      getAdminOrderDetail(orderId, scopeCinemaId, cinemas?.length ? { cinemas } : undefined),
+export function useAdminOrderDetail(orderId: string, enabled = true) {
+  return useGetAdminOrder(orderId, {
+    query: {
+      enabled: enabled && Boolean(orderId),
+    },
   });
 }
