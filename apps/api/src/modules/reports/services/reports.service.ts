@@ -107,7 +107,7 @@ export class ReportsService {
     });
   }
 
-  getCinemas(input: ReportFilterInput, auth: AuthContext): Promise<CinemaReportItem[]> {
+  async getCinemas(input: ReportFilterInput, auth: AuthContext): Promise<CinemaReportItem[]> {
     if (auth.role !== 'admin') throw new ForbiddenException();
     return this.withResolvedFilter(input, auth, async (repo, filter) => {
       const rows = await repo.aggregateByCinema(filter);

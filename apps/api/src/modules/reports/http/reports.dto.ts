@@ -26,38 +26,48 @@ const businessDateSchema = z.iso
   .refine((value) => !value.startsWith('0000'), 'Year must be 0001 or later')
   .optional();
 
-/** Shared by every report endpoint; the only place the date range is checked. */
-export const reportQuerySchema = z
-  .object({
-    from: businessDateSchema.describe('First business date (YYYY-MM-DD), inclusive. Send with to.'),
-    to: businessDateSchema.describe(
-      `Last business date (YYYY-MM-DD), inclusive, for at most ${MAX_REPORT_DAYS} days. ` +
-        `Defaults to the last ${DEFAULT_REPORT_DAYS} business days when omitted.`,
+const baseReportQuerySchema = z.object({
+  from: businessDateSchema.describe('First business date (YYYY-MM-DD), inclusive. Send with to.'),
+  to: businessDateSchema.describe(
+    `Last business date (YYYY-MM-DD), inclusive, for at most ${MAX_REPORT_DAYS} days. ` +
+      `Defaults to the last ${DEFAULT_REPORT_DAYS} business days when omitted.`,
+  ),
+  cinemaId: z
+    .uuid()
+    .toLowerCase()
+    .optional()
+    .describe(
+      'Filter by cinema. Managers are restricted to their assigned cinema (404 otherwise).',
     ),
-    cinemaId: z
-      .uuid()
-      .toLowerCase()
-      .optional()
-      .describe(
-        'Filter by cinema. Managers are restricted to their assigned cinema (404 otherwise).',
-      ),
-    movieId: z.uuid().toLowerCase().optional().describe('Filter by movie.'),
-  })
-  .refine(({ from, to }) => (from === undefined) === (to === undefined), {
-    message: 'Send from and to together',
-    path: ['to'],
-  })
-  .refine(
-    ({ from, to }) => {
-      if (!from || !to) return true;
-      const days = (Date.parse(to) - Date.parse(from)) / DAY_MS;
-      return days >= 0 && days < MAX_REPORT_DAYS;
-    },
-    {
-      message: `to must be on or after from and within ${MAX_REPORT_DAYS} days`,
+  movieId: z.uuid().toLowerCase().optional().describe('Filter by movie.'),
+});
+
+function withReportDateRangeRefinements<
+  T extends z.ZodObject<{
+    from: typeof businessDateSchema;
+    to: typeof businessDateSchema;
+  }>,
+>(schema: T): T {
+  return schema
+    .refine(({ from, to }) => (from === undefined) === (to === undefined), {
+      message: 'Send from and to together',
       path: ['to'],
-    },
-  );
+    })
+    .refine(
+      ({ from, to }) => {
+        if (!from || !to) return true;
+        const days = (Date.parse(to) - Date.parse(from)) / DAY_MS;
+        return days >= 0 && days < MAX_REPORT_DAYS;
+      },
+      {
+        message: `to must be on or after from and within ${MAX_REPORT_DAYS} days`,
+        path: ['to'],
+      },
+    );
+}
+
+/** Shared by every report endpoint; the only place the date range is checked. */
+export const reportQuerySchema = withReportDateRangeRefinements(baseReportQuerySchema);
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
 
 export const reportMetricsDtoSchema = z
@@ -113,29 +123,33 @@ export const reportOverviewResponseSchema = successResponseSchema(
 );
 export type ReportOverviewResponse = z.infer<typeof reportOverviewResponseSchema>;
 
-export const movieReportQuerySchema = reportQuerySchema.extend({
-  sort: z
-    .enum(MOVIE_REPORT_SORTS)
-    .default('revenue')
-    .describe('Sort movies descending by metric (ties broken by title, then ID).'),
-  page: z.coerce.number().int().min(1).default(DEFAULT_REPORT_PAGE),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_MOVIE_REPORT_LIMIT)
-    .default(DEFAULT_MOVIE_REPORT_LIMIT),
-});
+export const movieReportQuerySchema = withReportDateRangeRefinements(
+  baseReportQuerySchema.extend({
+    sort: z
+      .enum(MOVIE_REPORT_SORTS)
+      .default('revenue')
+      .describe('Sort movies descending by metric (ties broken by title, then ID).'),
+    page: z.coerce.number().int().min(1).default(DEFAULT_REPORT_PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_MOVIE_REPORT_LIMIT)
+      .default(DEFAULT_MOVIE_REPORT_LIMIT),
+  }),
+);
 export type MovieReportQuery = z.infer<typeof movieReportQuerySchema>;
 
-export const concessionReportQuerySchema = reportQuerySchema.extend({
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_CONCESSION_REPORT_LIMIT)
-    .default(DEFAULT_CONCESSION_REPORT_LIMIT),
-});
+export const concessionReportQuerySchema = withReportDateRangeRefinements(
+  baseReportQuerySchema.extend({
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_CONCESSION_REPORT_LIMIT)
+      .default(DEFAULT_CONCESSION_REPORT_LIMIT),
+  }),
+);
 export type ConcessionReportQuery = z.infer<typeof concessionReportQuerySchema>;
 
 export const movieReportItemDtoSchema = z
