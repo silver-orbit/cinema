@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { matchCinemas } from '@/tools/find-cinemas.tool';
 import { matchInitials, matchName } from '@/tools/match-name';
+import { CINEMAS } from '../../evals/fixtures/cinemas';
 
 const titles = [
   'Interstellar',
@@ -18,6 +20,7 @@ const matchCity = (name: string) => matchName(cities, name, (city) => [city]);
 describe('matchName', () => {
   it('finds every part of a film series', () => {
     expect(matchTitle('dune')).toEqual(['Dune', 'Dune: Part Two']);
+    expect(matchTitle('The Dune')).toEqual(['Dune', 'Dune: Part Two']);
   });
 
   it('prefers whole words at the start over letters inside a title', () => {
@@ -62,5 +65,27 @@ describe('matchInitials', () => {
 
   it.each(['Huế', 'n', 'ha noi', ''])('does not take %j for initials', (name) => {
     expect(byInitials(name)).toEqual([]);
+  });
+});
+
+describe('matchCinemas', () => {
+  it.each([
+    ['SG', 'Cinova Sài Gòn'],
+    ['Cinova SG', 'Cinova Sài Gòn'],
+    ['rạp sg', 'Cinova Sài Gòn'],
+    ['S G', 'Cinova Sài Gòn'],
+    ['TP.HCM', 'Cinova Sài Gòn'],
+    ['Hồ Chí Minh City', 'Cinova Sài Gòn'],
+    ['Cinova Hà Nội', 'Cinova Hà Nội'],
+    ['hoan kiem', 'Cinova Hà Nội'],
+    ['thành phố Đà Nẵng', 'Cinova Đà Nẵng'],
+  ])('finds the one cinema for %s', (place, name) => {
+    const found = matchCinemas(Object.values(CINEMAS), place);
+    expect(found.map((cinema) => cinema.name)).toEqual([name]);
+  });
+
+  it('finds none in another city, and all when only the chain is named', () => {
+    expect(matchCinemas(Object.values(CINEMAS), 'Cần Thơ')).toEqual([]);
+    expect(matchCinemas(Object.values(CINEMAS), 'rạp Cinova')).toHaveLength(3);
   });
 });
