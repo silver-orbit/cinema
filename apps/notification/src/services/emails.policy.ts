@@ -1,5 +1,16 @@
-import { bookingLookupOtpEmailSchema, type BookingLookupOtpEmail } from '@repo/backend';
-import type { BookingTicketEmail, OtpEmailData, OtpEmailTemplate } from '@repo/backend';
+import {
+  bookingLookupOtpEmailSchema,
+  refundAccountNeededEmailSchema,
+  refundCompletedEmailSchema,
+  refundRequestedEmailSchema,
+  type BookingLookupOtpEmail,
+  type BookingTicketEmail,
+  type OtpEmailData,
+  type OtpEmailTemplate,
+  type RefundAccountNeededEmail,
+  type RefundCompletedEmail,
+  type RefundRequestedEmail,
+} from '@repo/backend';
 import type { OutboxMessage } from '../model/emails.model';
 
 const MINUTE_MS = 60 * 1000;
@@ -60,6 +71,9 @@ export function planFailureOutcome(previousAttempts: number, now: Date): Failure
 export type PreparedDelivery =
   | { kind: 'ready'; template: 'booking-lookup-otp'; data: BookingLookupOtpEmail }
   | { kind: 'ready'; template: 'booking-ticket'; data: BookingTicketEmail }
+  | { kind: 'ready'; template: 'refund-requested'; data: RefundRequestedEmail }
+  | { kind: 'ready'; template: 'refund-completed'; data: RefundCompletedEmail }
+  | { kind: 'ready'; template: 'refund-account-needed'; data: RefundAccountNeededEmail }
   | { kind: 'ready'; template: OtpEmailTemplate; data: OtpEmailData }
   | { kind: 'expired' }
   | { kind: 'invalid' };
@@ -68,6 +82,24 @@ export type PreparedDelivery =
 export function prepareDelivery(message: OutboxMessage, now: Date): PreparedDelivery {
   if (message.type === 'booking-ticket') {
     return prepareBookingTicketDelivery(message.payload);
+  }
+  if (message.type === 'refund-requested') {
+    const parsed = refundRequestedEmailSchema.safeParse(message.payload);
+    return parsed.success
+      ? { kind: 'ready', template: message.type, data: parsed.data }
+      : { kind: 'invalid' };
+  }
+  if (message.type === 'refund-completed') {
+    const parsed = refundCompletedEmailSchema.safeParse(message.payload);
+    return parsed.success
+      ? { kind: 'ready', template: message.type, data: parsed.data }
+      : { kind: 'invalid' };
+  }
+  if (message.type === 'refund-account-needed') {
+    const parsed = refundAccountNeededEmailSchema.safeParse(message.payload);
+    return parsed.success
+      ? { kind: 'ready', template: message.type, data: parsed.data }
+      : { kind: 'invalid' };
   }
   if (message.type === 'booking-lookup-otp') {
     const parsed = bookingLookupOtpEmailSchema.safeParse(message.payload);

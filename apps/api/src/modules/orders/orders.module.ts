@@ -36,6 +36,7 @@ import type { Db } from '@repo/backend/database';
 import { OrdersController } from './http/orders.controller';
 import { ordersRoutes } from './http/orders.routes';
 import { OrderClaimsReader } from './model/order-claims.reader';
+import { OrderMailReader } from './model/order-mail.reader';
 import { OrderSeatClaimsReader } from './model/order-seat-claims.reader';
 import { ReconciledOrdersReader } from './model/reconciled-orders.reader';
 import { RefundedOrdersReader } from './model/refunded-orders.reader';
@@ -81,6 +82,7 @@ export type OrdersModuleFactory = {
   ticketHolders: TicketHoldersReader;
   refundedOrders: RefundedOrdersReader;
   reconciledOrders: ReconciledOrdersReader;
+  refundMailOrders: OrderMailReader;
   wire(deps: OrdersModuleDeps): OrdersModule;
 };
 
@@ -92,6 +94,7 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
     ticketHolders: new TicketHoldersReader(),
     refundedOrders: new RefundedOrdersReader(),
     reconciledOrders: new ReconciledOrdersReader(),
+    refundMailOrders: new OrderMailReader(),
     wire({
       catalog,
       payments,

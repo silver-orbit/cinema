@@ -4,6 +4,15 @@ import {
   bookingTicketEmailSchema,
   type BookingTicketEmail,
 } from './booking-emails';
+import {
+  REFUND_EMAIL_TEMPLATES,
+  refundAccountNeededEmailSchema,
+  refundCompletedEmailSchema,
+  refundRequestedEmailSchema,
+  type RefundAccountNeededEmail,
+  type RefundCompletedEmail,
+  type RefundRequestedEmail,
+} from './refund-emails';
 
 export const OTP_EMAIL_TEMPLATES = [
   'email-verification',
@@ -16,6 +25,7 @@ export const EMAIL_TEMPLATES = [
   ...OTP_EMAIL_TEMPLATES,
   'booking-lookup-otp',
   'booking-ticket',
+  ...REFUND_EMAIL_TEMPLATES,
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -36,6 +46,9 @@ export type EmailTemplateDataMap = {
   'email-change': z.infer<typeof emailChangeDataSchema>;
   'booking-lookup-otp': z.infer<typeof bookingLookupOtpEmailSchema>;
   'booking-ticket': BookingTicketEmail;
+  'refund-requested': RefundRequestedEmail;
+  'refund-completed': RefundCompletedEmail;
+  'refund-account-needed': RefundAccountNeededEmail;
 };
 
 export type EmailTemplateData<T extends EmailTemplate = EmailTemplate> = EmailTemplateDataMap[T];
@@ -74,6 +87,21 @@ export const sendEmailBodySchema = z.discriminatedUnion('template', [
     ...baseEmailFields,
     template: z.literal('booking-ticket'),
     data: bookingTicketEmailSchema,
+  }),
+  z.strictObject({
+    ...baseEmailFields,
+    template: z.literal('refund-requested'),
+    data: refundRequestedEmailSchema,
+  }),
+  z.strictObject({
+    ...baseEmailFields,
+    template: z.literal('refund-completed'),
+    data: refundCompletedEmailSchema,
+  }),
+  z.strictObject({
+    ...baseEmailFields,
+    template: z.literal('refund-account-needed'),
+    data: refundAccountNeededEmailSchema,
   }),
 ]);
 export type SendEmailBody = z.infer<typeof sendEmailBodySchema>;

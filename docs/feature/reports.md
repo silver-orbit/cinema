@@ -1,6 +1,6 @@
 # Báo cáo
 
-Chưa có API nào trong trang này. Đây là contract để làm #273 (tổng quan) và #274 (theo phim, rạp, khung giờ, bắp nước).
+Đã triển khai `GET /api/v1/admin/reports/overview` (#273). Các endpoint còn lại trong trang này là contract cho #274 (theo phim, rạp, khung giờ, bắp nước).
 
 **Ví dụ.** Đơn 230.000đ của suất 20:00 thứ Bảy được tính vào thứ Bảy dù khách mua từ thứ Năm. Nếu khách hủy và được hoàn 184.000đ, báo cáo vẫn tính 46.000đ phần rạp giữ lại.
 
@@ -28,7 +28,7 @@ Module `reports` được đọc thẳng bảng của module khác, chỉ SELECT
 
 ## API báo cáo
 
-Query chung: `from`, `to` theo **ngày chiếu** (tối đa 31 ngày, mặc định 7 ngày gần nhất), `cinemaId` (chỉ admin, manager tự khóa theo rạp mình), `movieId`. 400 `VALIDATION` khi `to` trước `from` hoặc quá 31 ngày.
+Query chung: `from`, `to` theo **ngày chiếu** (tối đa 31 ngày, gửi đủ cả hai hoặc bỏ trống cả hai để mặc định 7 ngày kinh doanh gần nhất tính theo mốc 05:00 giờ Việt Nam), `cinemaId` (chỉ admin xem được rạp bất kỳ; manager tự khóa theo rạp mình và trả `404 NOT_FOUND` nếu gửi rạp khác hoặc rạp không tồn tại), `movieId`. Trả `400 VALIDATION` khi gửi thiếu một trong hai `from`/`to`, `to` trước `from` hoặc khoảng quá 31 ngày.
 
 **`GET /admin/reports/overview`**
 

@@ -12,7 +12,7 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Tiền về muộn | Đã có ở Core (#271) và Payment (#268) |
 | Hủy khi đang thanh toán | Đã có (#270, #281) |
 | Staff hoàn tiền, nhập hộ tài khoản | Đã có (#279, #282) |
-| Email hoàn tiền | Chưa có, #269 |
+| Email hoàn tiền | Đã có (#269) |
 
 ## Khách hủy vé
 
@@ -314,11 +314,11 @@ Bước này chặn người ngoài, **không chặn được staff cố tình g
 
 ## Email hoàn tiền
 
-Chưa gửi, thuộc #269. Hàng chờ `ticket_email_requests` đã nhận ba loại thư dưới đây, job gửi vé hiện tại bỏ qua chúng. Tiền về muộn đã xếp thư `refund-account-needed` vào hàng chờ (#271).
+Đã có ở Core và Notification (#269). Hàng chờ `ticket_email_requests` dùng chung một worker [TicketDeliveryService](../../apps/api/src/modules/delivery/services/ticket-delivery.service.ts) cho cả vé và ba loại thư hoàn tiền, không tạo hàng đợi thứ hai.
 
-1. Khách hủy vé, tiền về muộn hoặc staff xử lý xong thì yêu cầu hoàn đổi trạng thái. Thư được xếp vào hàng chờ trong cùng transaction (#271, #272, #279).
+1. Khách hủy vé, tiền về muộn hoặc staff xử lý xong thì yêu cầu hoàn đổi trạng thái. Thư được xếp vào hàng chờ trong cùng transaction (#271, #272, #279), mỗi lần đổi trạng thái có một `idempotency_key` riêng.
 2. Cột `data` lưu [RefundMailData](../../apps/api/src/modules/refunds/services/refund-mail.ts) tại thời điểm đó, vì yêu cầu có thể đổi tiếp trước khi thư được gửi. Trường không dùng để `null`. Tạo bằng `refundMail()`, hàm này tự che số tài khoản.
-3. Job đọc thêm mã đặt chỗ và thông tin suất từ đơn, rồi gọi Notification với `template` cùng tên loại thư (#269).
+3. Worker đọc thêm email lưu trên đơn, mã đặt chỗ và thông tin suất từ đơn qua port `RefundOrderMailReader` ([OrderMailReader](../../apps/api/src/modules/orders/model/order-mail.reader.ts)), rồi gọi Notification với `template` cùng tên loại thư. Retry dùng lại `idempotency_key` và snapshot `data` cũ; gửi lỗi chỉ hẹn thử lại trên outbox, không làm đổi trạng thái yêu cầu hoàn.
 
 | Thư | Khi nào | Lưu trong hàng chờ | Gửi sang Notification |
 | --- | --- | --- | --- |
@@ -336,6 +336,6 @@ Chưa gửi, thuộc #269. Hàng chờ `ticket_email_requests` đã nhận ba lo
 
 `refund-requested` dùng cho cả hủy vé (80%) và tiền về muộn (100%), nên không viết cứng câu "bạn đã hủy vé".
 
-Trước khi gửi `refund-account-needed`, kiểm lại yêu cầu còn ở `awaiting_account`, vì khách có thể đã nhập tài khoản trong lúc thư chờ.
+Trước khi gửi `refund-account-needed`, worker kiểm lại qua port `RefundMailStateReader` ([RefundMailStateReader](../../apps/api/src/modules/refunds/model/refund-mail-state.reader.ts)) xem yêu cầu còn ở `awaiting_account`, vì khách có thể đã nhập tài khoản trong lúc thư chờ. Nếu không còn ở `awaiting_account`, yêu cầu gửi bị đánh dấu `failed` (`refund_not_awaiting_account`) và không gửi thư.
 
-Thư hướng dẫn khách mở mục đơn hàng hoặc tra cứu bằng email và mã đặt chỗ. Không kèm link, vì Core và Notification chưa có biến địa chỉ web. Schema đặt cạnh `packages/backend/src/booking-emails.ts`.
+Thư hướng dẫn khách mở mục đơn hàng hoặc tra cứu bằng email và mã đặt chỗ, hiển thị tiền VND, giờ chiếu theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`) và số tài khoản đã che. Không kèm link, vì Core và Notification chưa có biến địa chỉ web. Schema đặt tại [refund-emails.ts](../../packages/backend/src/refund-emails.ts) (cạnh `packages/backend/src/booking-emails.ts`).
