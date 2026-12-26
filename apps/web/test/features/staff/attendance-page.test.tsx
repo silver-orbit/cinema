@@ -127,11 +127,16 @@ function createFetchStub(overrides: Record<string, FetchHandler> = {}) {
     const override = overrides[url.pathname];
     if (override) return override(url, init);
 
-    const attendanceMatch = url.pathname.match(/^\/api\/v1\/admin\/showtimes\/([^/]+)\/attendance$/);
+    const attendanceMatch = url.pathname.match(
+      /^\/api\/v1\/admin\/showtimes\/([^/]+)\/attendance$/,
+    );
     if (attendanceMatch) {
       // Backend rejects empty q parameter with 400.
       if (url.searchParams.has('q') && url.searchParams.get('q') === '') {
-        return jsonResponse({ success: false, code: 'VALIDATION_ERROR', message: 'Invalid q' }, 400);
+        return jsonResponse(
+          { success: false, code: 'VALIDATION_ERROR', message: 'Invalid q' },
+          400,
+        );
       }
       const rows = attendanceByShowtime[attendanceMatch[1]];
       if (!rows) {
@@ -245,9 +250,9 @@ describe('AttendancePage', () => {
       const urls = fetchSpy.mock.calls
         .map(([u]) => String(u))
         .filter((u) => u.includes('/attendance'));
-      expect(urls.some((u) => new URL(u, 'http://localhost').searchParams.get('q') === 'nguyen an')).toBe(
-        true,
-      );
+      expect(
+        urls.some((u) => new URL(u, 'http://localhost').searchParams.get('q') === 'nguyen an'),
+      ).toBe(true);
     });
     expect(await screen.findByText('Nguyễn Ân')).toBeInTheDocument();
     expect(router.state.location.search).not.toContain('q=');
