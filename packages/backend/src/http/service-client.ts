@@ -1,4 +1,10 @@
-import { errorResponseSchema, REQUEST_ID_HEADER, successResponseSchema } from '@repo/contracts';
+import {
+  errorResponseSchema,
+  paginatedResponseSchema,
+  REQUEST_ID_HEADER,
+  successResponseSchema,
+  type Page,
+} from '@repo/contracts';
 import axios, { isAxiosError, type AxiosRequestConfig } from 'axios';
 import { z } from 'zod';
 import { AppException, GatewayTimeoutException, ServiceUnavailableException } from '../errors';
@@ -32,29 +38,45 @@ export class ServiceCallException extends ServiceUnavailableException {
 
 // The envelope is checked first, then `data` with the caller's schema so its type is inferred.
 const envelopeSchema = successResponseSchema(z.unknown());
+const pageEnvelopeSchema = paginatedResponseSchema(z.unknown());
 
 /**
  * Calls another service and returns `data` of its success envelope, checked against `schema`.
  * Throws ServiceCallException for an error envelope (check `body.code`), GatewayTimeoutException
  * on timeout and ServiceUnavailableException for anything else (unreachable, unexpected shape).
+ * `call.page` does the same for a list, with `schema` checking each item.
  */
 export function createServiceClient({ baseUrl, timeoutMs = 5000, headers }: ServiceClientOptions) {
   const http = axios.create({ baseURL: baseUrl, timeout: timeoutMs, headers });
 
-  return async function call<S extends z.ZodType>(
-    schema: S,
+  async function send<T>(
     { requestId, ...config }: ServiceRequest,
-  ): Promise<z.output<S>> {
+    parse: (body: unknown) => T,
+  ): Promise<T> {
     const headers = requestId
       ? { ...config.headers, [REQUEST_ID_HEADER]: requestId }
       : config.headers;
     try {
       const response = await http.request<unknown>({ ...config, headers });
-      return schema.parse(envelopeSchema.parse(response.data).data);
+      return parse(response.data);
     } catch (error) {
       throw toServiceException(error);
     }
-  };
+  }
+
+  function call<S extends z.ZodType>(schema: S, request: ServiceRequest): Promise<z.output<S>> {
+    return send(request, (body) => schema.parse(envelopeSchema.parse(body).data));
+  }
+
+  function page<S extends z.ZodType>(item: S, request: ServiceRequest): Promise<Page<z.output<S>>> {
+    return send(request, (body) => {
+      const { data, meta } = pageEnvelopeSchema.parse(body);
+      const { page, limit, total } = meta;
+      return { items: z.array(item).parse(data), page, limit, total };
+    });
+  }
+
+  return Object.assign(call, { page });
 }
 
 function toServiceException(error: unknown): AppException {

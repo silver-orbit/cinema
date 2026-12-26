@@ -1,5 +1,5 @@
 import { createTicketsModule } from '@/modules/tickets';
-import { createDeliveryModule } from '@/modules/delivery';
+import { createDeliveryModule, type DeliveryMailer } from '@/modules/delivery';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
@@ -22,9 +22,12 @@ import {
   RedisBookingLookupSessions,
   type BookingLookupMailer,
   type BookingLookupSessions,
+  type OrderPaymentHistory,
   type OrderPayments,
 } from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
+import { createReconciliationsModule, type ReconciliationClient } from '@/modules/reconciliations';
+import { createReportsModule } from '@/modules/reports';
 import { createRefundsModule, type OrderTransferNotes } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
@@ -42,7 +45,7 @@ export type ApiDependencies = {
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
-  payments: OrderPayments & OrderTransferNotes;
+  payments: OrderPayments & OrderPaymentHistory & OrderTransferNotes & ReconciliationClient;
   chats: ChatStreams & ChatConversations;
   chatQuota: ChatQuota;
 };
@@ -148,6 +151,7 @@ export function composeApi({
     },
     ...http,
     payments,
+    paymentHistory: payments,
     screenings: showtimes.expiration,
     lookup: {
       // Auth's OTP store under its own purpose, apart from account codes.
@@ -173,7 +177,14 @@ export function composeApi({
     audit,
     ...http,
   });
+  const reconciliationsModule = createReconciliationsModule(db).wire({
+    client: payments,
+    orders: orders.reconciledOrders,
+    staff: users.staffNames,
+    audit,
+  });
   const aiModule = createAiModule({ chats, conversations: chats, quota: chatQuota });
+  const reportsModule = createReportsModule(db);
   const routeGroups = [
     cinemasModule,
     concessionsModule,
@@ -181,8 +192,10 @@ export function composeApi({
     showtimesModule,
     ordersModule,
     refundsModule,
+    reconciliationsModule,
     ticketsModule,
     pricingModule,
+    reportsModule,
     usersModule,
     authModule,
     auditModule,
@@ -194,8 +207,13 @@ export function composeApi({
     authenticate: createAuthenticate(accessTokens),
     checkAccess: authModule.checkAccess,
     expiration: ordersModule.expiration,
-    ticketDelivery: (client: NotificationClient) =>
-      delivery.wire(ordersModule.ticketReader, client),
+    ticketDelivery: (client: DeliveryMailer) =>
+      delivery.wire({
+        tickets: ordersModule.ticketReader,
+        refundOrders: orders.refundMailOrders,
+        refunds: refunds.mailState,
+        mailer: client,
+      }).ticketDelivery,
   };
 }
 

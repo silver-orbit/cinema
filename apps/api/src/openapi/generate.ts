@@ -51,7 +51,14 @@ try {
       db,
       accessTokens,
       payments: {
+        listAttempts: () => Promise.reject(new Error('Not available while generating OpenAPI')),
         transferNotes: () => Promise.reject(new Error('Not available while generating OpenAPI')),
+        listReconciliations: () =>
+          Promise.reject(new Error('Not available while generating OpenAPI')),
+        getReconciliation: () =>
+          Promise.reject(new Error('Not available while generating OpenAPI')),
+        closeReconciliation: () =>
+          Promise.reject(new Error('Not available while generating OpenAPI')),
         createLink: async () => {
           throw new Error('Unexpected payment call during OpenAPI generation');
         },

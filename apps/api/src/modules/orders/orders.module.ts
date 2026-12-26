@@ -36,7 +36,9 @@ import type { Db } from '@repo/backend/database';
 import { OrdersController } from './http/orders.controller';
 import { ordersRoutes } from './http/orders.routes';
 import { OrderClaimsReader } from './model/order-claims.reader';
+import { OrderMailReader } from './model/order-mail.reader';
 import { OrderSeatClaimsReader } from './model/order-seat-claims.reader';
+import { ReconciledOrdersReader } from './model/reconciled-orders.reader';
 import { RefundedOrdersReader } from './model/refunded-orders.reader';
 import { TicketHoldersReader } from './model/ticket-holders.reader';
 import { OrdersRepository } from './model/orders.repository';
@@ -49,11 +51,12 @@ import {
 } from './services/order-expiration.service';
 import { OrderPaymentService } from './services/order-payment.service';
 import { OrderSelectionService } from './services/order-selection.service';
-import type { OrderCatalog, OrderPayments } from './services/orders.ports';
+import type { OrderCatalog, OrderPaymentHistory, OrderPayments } from './services/orders.ports';
 
 export type OrdersModuleDeps = {
   catalog: OrderCatalog;
   payments: OrderPayments;
+  paymentHistory: OrderPaymentHistory;
   tickets: OrderTickets;
   delivery: OrderTicketDelivery;
   refunds: LatePaymentRefunds;
@@ -78,6 +81,8 @@ export type OrdersModuleFactory = {
   seatClaims: OrderSeatClaims;
   ticketHolders: TicketHoldersReader;
   refundedOrders: RefundedOrdersReader;
+  reconciledOrders: ReconciledOrdersReader;
+  refundMailOrders: OrderMailReader;
   wire(deps: OrdersModuleDeps): OrdersModule;
 };
 
@@ -88,9 +93,12 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
     seatClaims: new OrderSeatClaimsReader(),
     ticketHolders: new TicketHoldersReader(),
     refundedOrders: new RefundedOrdersReader(),
+    reconciledOrders: new ReconciledOrdersReader(),
+    refundMailOrders: new OrderMailReader(),
     wire({
       catalog,
       payments,
+      paymentHistory,
       tickets,
       delivery,
       refunds,
@@ -135,7 +143,14 @@ export function createOrdersModule(db: Db): OrdersModuleFactory {
         ticketReader,
         staff,
       );
-      const adminOrders = new AdminOrdersService(db, orders, tickets, orderRefunds, staff);
+      const adminOrders = new AdminOrdersService(
+        db,
+        orders,
+        tickets,
+        orderRefunds,
+        staff,
+        paymentHistory,
+      );
       const resends = new TicketResendService(db, orders, ticketReader, delivery);
       const access = new BookingAccessService(lookupService);
       return {

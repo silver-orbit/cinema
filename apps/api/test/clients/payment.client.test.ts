@@ -1,6 +1,8 @@
 import { PaymentClient } from '@/clients';
 import {
   GatewayTimeoutException,
+  ReconciliationAlreadyClosedException,
+  ReconciliationNotFoundException,
   ServiceCallException,
   importServicePublicKey,
   requireServiceToken,
@@ -364,5 +366,187 @@ describe('PaymentClient', () => {
     });
 
     await expect(client.cancel('0195f1b2-0000-7000-8000-000000000001')).resolves.toBe('unknown');
+  });
+
+  it('lists, reads and closes reconciliations with the right scopes and maps 404/409 domain errors', async () => {
+    const keys = createKeys();
+    const caseId = randomUUID();
+    const adminId = randomUUID();
+    const orderId = randomUUID();
+    const paymentId = randomUUID();
+    let closePayload: unknown;
+
+    const app = express();
+    app.use(express.json());
+    app.get(
+      '/api/v1/internal/reconciliations',
+      requireServiceToken({
+        audience: 'payment',
+        scope: 'payments:read',
+        trustedKeys: { api: importServicePublicKey(keys.publicBase64) },
+      }),
+      (_req, res) => {
+        res.json({
+          success: true,
+          data: [
+            {
+              id: caseId,
+              eventId: randomUUID(),
+              paymentId,
+              orderId,
+              reason: 'partial_amount',
+              expectedAmount: 230_000,
+              receivedAmount: 200_000,
+              status: 'pending',
+              resolution: null,
+              note: null,
+              resolvedBy: null,
+              resolvedAt: null,
+              createdAt: '2026-12-24T02:58:00.000Z',
+            },
+          ],
+          meta: {
+            page: 1,
+            limit: 20,
+            total: 1,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+          message: 'OK',
+          timestamp: '2026-12-24T02:58:00.000Z',
+        });
+      },
+    );
+    app.get(
+      '/api/v1/internal/reconciliations/:id',
+      requireServiceToken({
+        audience: 'payment',
+        scope: 'payments:read',
+        trustedKeys: { api: importServicePublicKey(keys.publicBase64) },
+      }),
+      (req, res) => {
+        if (req.params.id !== caseId) {
+          res.status(404).json({
+            success: false,
+            code: 'RECONCILIATION.NOT_FOUND',
+            message: 'Reconciliation case not found',
+            timestamp: '2026-12-24T02:58:00.000Z',
+          });
+          return;
+        }
+        res.json({
+          success: true,
+          data: {
+            id: caseId,
+            eventId: randomUUID(),
+            paymentId,
+            orderId,
+            reason: 'partial_amount',
+            expectedAmount: 230_000,
+            receivedAmount: 200_000,
+            status: 'pending',
+            resolution: null,
+            note: null,
+            resolvedBy: null,
+            resolvedAt: null,
+            createdAt: '2026-12-24T02:58:00.000Z',
+            occurredAt: '2026-12-24T02:57:30.000Z',
+            providerRefSuffix: 'a1b2c3',
+          },
+          message: 'OK',
+          timestamp: '2026-12-24T02:58:00.000Z',
+        });
+      },
+    );
+    app.post(
+      '/api/v1/internal/reconciliations/:id/close',
+      requireServiceToken({
+        audience: 'payment',
+        scope: 'reconciliations:close',
+        trustedKeys: { api: importServicePublicKey(keys.publicBase64) },
+      }),
+      (req, res) => {
+        closePayload = req.body;
+        if (req.params.id !== caseId) {
+          res.status(409).json({
+            success: false,
+            code: 'RECONCILIATION.ALREADY_CLOSED',
+            message: 'Reconciliation case is already closed',
+            timestamp: '2026-12-24T02:59:00.000Z',
+          });
+          return;
+        }
+        res.json({
+          success: true,
+          data: {
+            id: caseId,
+            eventId: randomUUID(),
+            paymentId,
+            orderId,
+            reason: 'partial_amount',
+            expectedAmount: 230_000,
+            receivedAmount: 200_000,
+            status: 'resolved',
+            resolution: 'refunded',
+            note: 'Refunded manually',
+            resolvedBy: adminId,
+            resolvedAt: '2026-12-24T03:00:00.000Z',
+            createdAt: '2026-12-24T02:58:00.000Z',
+            occurredAt: '2026-12-24T02:57:30.000Z',
+            providerRefSuffix: 'a1b2c3',
+          },
+          message: 'OK',
+          timestamp: '2026-12-24T03:00:00.000Z',
+        });
+      },
+    );
+
+    const server = createServer(app);
+    servers.push(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+
+    const client = new PaymentClient({
+      baseUrl: `http://127.0.0.1:${port}/api/v1`,
+      timeoutMs: 2000,
+      qrEnabled: false,
+      servicePrivateKey: keys.privateBase64,
+    });
+
+    const page = await client.listReconciliations({ page: 1, limit: 20, status: 'pending' });
+    expect(page.total).toBe(1);
+    expect(page.items[0]?.id).toBe(caseId);
+
+    const detail = await client.getReconciliation(caseId);
+    expect(detail.providerRefSuffix).toBe('a1b2c3');
+
+    await expect(client.getReconciliation(randomUUID())).rejects.toBeInstanceOf(
+      ReconciliationNotFoundException,
+    );
+
+    const closed = await client.closeReconciliation(caseId, {
+      status: 'resolved',
+      resolution: 'refunded',
+      note: 'Refunded manually',
+      resolvedBy: adminId,
+    });
+    expect(closed.status).toBe('resolved');
+    expect(closePayload).toEqual({
+      status: 'resolved',
+      resolution: 'refunded',
+      note: 'Refunded manually',
+      resolvedBy: adminId,
+    });
+
+    await expect(
+      client.closeReconciliation(randomUUID(), {
+        status: 'dismissed',
+        resolution: 'no_action',
+        note: 'Already closed',
+        resolvedBy: adminId,
+      }),
+    ).rejects.toBeInstanceOf(ReconciliationAlreadyClosedException);
   });
 });

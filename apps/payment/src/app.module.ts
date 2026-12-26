@@ -1,7 +1,11 @@
 import { historyEndpoints } from './http/history.routes';
+import { ReconciliationsController } from './http/reconciliations.controller';
+import { reconciliationsEndpoints } from './http/reconciliations.routes';
 import { HistoryRepository } from './model/history.repository';
+import { ReconciliationsRepository } from './model/reconciliations.repository';
 import { RelayRepository } from './model/relay.repository';
 import { CoreCallbackSender } from './services/callback.sender';
+import { ReconciliationsService } from './services/reconciliations.service';
 import { RecoveryService } from './services/recovery.service';
 import { RelayService } from './services/relay.service';
 import type { JobDefinition } from '@repo/backend/jobs';
@@ -58,6 +62,9 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
     : [];
 
   const controller = new PaymentsController(service);
+  const reconciliationsController = new ReconciliationsController(
+    new ReconciliationsService(new ReconciliationsRepository(db), logger),
+  );
 
   return {
     jobs,
@@ -65,6 +72,7 @@ export function createAppModule({ db, env, logger }: AppModuleDeps): AppModule {
       paymentsEndpoint(controller),
       cancelPaymentEndpoint(controller),
       ...historyEndpoints(new HistoryRepository(db)),
+      ...reconciliationsEndpoints(reconciliationsController),
       ...endpoints,
     ],
     webhooks,

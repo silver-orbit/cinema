@@ -70,7 +70,7 @@ Adapter PayOS chỉ coi GET HTTP 200 với mã nghiệp vụ `101` là không t�
 
 ### Admin xem và đóng hồ sơ
 
-Chưa có, thuộc #275. Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền. Nếu lần thanh toán đó đã có khoản được Core xử lý (`applied` hoặc `refund_pending`) thì phải cảnh báo, để admin không hoàn lần hai.
+Admin liên hệ khách, xử lý ngoài hệ thống rồi ghi kết quả và đóng hồ sơ. Đóng hồ sơ không tự đổi đơn và không tự hoàn tiền. Nếu lần thanh toán đó đã có khoản được Core xử lý (`applied` hoặc `refund_pending`) thì trả `settledPaymentOutcome` để cảnh báo admin không hoàn lần hai.
 
 **Sai số tiền** thì khách không có vé, nên trả lại đúng số khách đã chuyển, không trừ phí. Ví dụ đơn 230.000đ mà khách chuyển 200.000đ thì trả 200.000đ, chuyển 250.000đ thì trả 250.000đ. Mức 80% chỉ áp dụng khi khách [tự hủy vé](cancellation-refund.md#khách-hủy-vé).
 
@@ -95,10 +95,10 @@ Core lấy trang từ Payment rồi ghép `bookingCode`, `cinemaName` theo lô. 
 **`GET /admin/reconciliations/{id}`** · các trường trên, thêm:
 
 ```json
-{ "occurredAt": "2026-12-24T02:57:30.000Z", "providerRefSuffix": "a1b2c3", "customerName": "Nguyen Van An", "customerEmail": "an@example.com", "resolution": null, "note": null, "resolvedBy": null, "resolvedAt": null }
+{ "paymentId": "5d7e0b1a-1f55-4b1c-9f58-4f0a5e9f1b22", "occurredAt": "2026-12-24T02:57:30.000Z", "providerRefSuffix": "a1b2c3", "customerName": "Nguyen Van An", "customerEmail": "an@example.com", "settledPaymentOutcome": null, "resolution": null, "note": null, "resolvedBy": null, "resolvedAt": null }
 ```
 
-Trả email đầy đủ vì admin phải liên hệ khách. Không trả chữ ký hay payload gốc.
+Trả email đầy đủ vì admin phải liên hệ khách. `settledPaymentOutcome` là `applied`, `refund_pending` hoặc `null`. `resolvedBy` là tên đầy đủ của admin đã đóng (`null` khi đang chờ). Không trả chữ ký, link thanh toán hay payload gốc.
 
 **`POST /admin/reconciliations/{id}/close`**
 
@@ -111,6 +111,8 @@ Trả email đầy đủ vì admin phải liên hệ khách. Không trả chữ 
 - `note`: 1 đến 1000 ký tự, bắt buộc.
 
 **200** trả như API chi tiết. 404 `RECONCILIATION.NOT_FOUND`, 409 `RECONCILIATION.ALREADY_CLOSED`. Đóng hồ sơ không tự đổi đơn, không tự hoàn tiền. Người xử lý lấy từ phiên đăng nhập. Core ghi audit sau khi Payment xác nhận.
+
+**Gửi lại an toàn.** Payment có thể đóng xong nhưng Core hết giờ chờ, khi đó admin thấy lỗi và nhật ký chưa được ghi. Cùng admin gửi lại đúng nội dung cũ thì nhận 200 và Core ghi bù, mỗi hồ sơ chỉ có một dòng nhật ký. Admin khác hoặc nội dung khác vẫn nhận 409. Nếu admin không gửi lại thì nhật ký thiếu dòng đó, nhưng Payment vẫn lưu người đóng, thời điểm và ghi chú.
 
 **Ca test:** hai admin cùng đóng; khoản không có đơn vẫn mở được; Payment lỗi thì không ghi audit; response không chứa payload.
 

@@ -22,6 +22,7 @@ export type {
   OrderTicketDelivery,
   TicketEmailRequest,
   TicketEmailRequestKind,
+  OrderPaymentHistory,
   OrderPaymentLink,
   OrderPaymentRequest,
   OrderPayments,
