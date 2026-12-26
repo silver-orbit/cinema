@@ -52,6 +52,7 @@ export function adminReconciliationsRoutes(controller: AdminReconciliationsContr
       description:
         'Does not modify the order or initiate an automatic refund. The resolver comes from the signed-in admin session. ' +
         'When two admins close the same case concurrently, one gets 200 and the other 409 RECONCILIATION.ALREADY_CLOSED. ' +
+        'The same admin can send the same decision again after a 504: it returns 200 and the audit is still written once. ' +
         'Writes audit reconciliation.close only after Payment confirms.',
       status: 200,
       access: 'payments:reconcile',

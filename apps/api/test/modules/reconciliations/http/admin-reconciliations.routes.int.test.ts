@@ -5,6 +5,7 @@ import { AuditLogsRepository } from '@/modules/audit-logs/model/audit-logs.repos
 import { TmdbClient } from '@/modules/movies';
 import {
   createLogger,
+  GatewayTimeoutException,
   ReconciliationAlreadyClosedException,
   ReconciliationNotFoundException,
   ServiceUnavailableException,
@@ -428,5 +429,37 @@ describe('Admin reconciliations & order payments routes (integration)', () => {
       cinemaId: order.cinemaId,
       actorId: closedState!.resolvedBy,
     });
+  });
+
+  it('adds the missing audit when the same admin retries after a timeout, and only once', async () => {
+    const caseId = randomUUID();
+    const body = { status: 'resolved', resolution: 'refunded', note: 'Transferred back, ref FT1' };
+    const close = () =>
+      request(app)
+        .post(`${RECONCILIATIONS_BASE}/${caseId}/close`)
+        .set('authorization', admin.authorization)
+        .send(body);
+    const audits = () => new AuditLogsRepository(db).list({ page: 1, limit: 10, targetId: caseId });
+
+    // Payment closed the case, but its answer came too late.
+    closeReconciliation.mockRejectedValueOnce(new GatewayTimeoutException());
+    await close().expect(504);
+    expect((await audits()).total).toBe(0);
+
+    closeReconciliation.mockImplementation(async (id, sent) =>
+      makeDetail({
+        id,
+        orderId: null,
+        paymentId: null,
+        ...sent,
+        resolvedAt: '2026-12-24T03:05:00.000Z',
+      }),
+    );
+    const retries = await Promise.all([close(), close(), close()]);
+    expect(retries.map(({ status }) => status)).toEqual([200, 200, 200]);
+
+    const { total, items } = await audits();
+    expect(total).toBe(1);
+    expect(items[0]).toMatchObject({ action: 'reconciliation.close', actorId: admin.id });
   });
 });

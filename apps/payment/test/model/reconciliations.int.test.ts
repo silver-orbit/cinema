@@ -210,6 +210,45 @@ it('serializes concurrent closes so only one admin succeeds and the second gets 
   expect([adminA, adminB]).toContain(persisted.resolvedBy);
 });
 
+it('accepts the same decision again but rejects another admin or another decision', async () => {
+  const logger = createLogger(
+    loadEnv({
+      NODE_ENV: 'test',
+      PAYMENT_PROVIDER: 'mock',
+      DATABASE_URL: 'postgres://payment:payment@localhost:5432/cinema_test',
+      API_SERVICE_PUBLIC_KEY: TEST_API_SERVICE_PUBLIC_KEY,
+    }),
+    SERVICE_NAME,
+  );
+  const service = new ReconciliationsService(new ReconciliationsRepository(db), logger);
+  const event = await seed(200000);
+  const id = await open(event.id, 'partial_amount');
+  const decision = {
+    status: 'resolved',
+    resolution: 'refunded',
+    note: 'Transferred back, ref FT1',
+    resolvedBy: randomUUID(),
+  } as const;
+
+  const [closed, doubleClick] = await Promise.all([
+    service.close(id, decision),
+    service.close(id, decision),
+  ]);
+  expect(doubleClick).toEqual(closed);
+  expect(await service.close(id, decision)).toEqual(closed);
+
+  for (const change of [
+    { resolvedBy: randomUUID() },
+    { note: 'Another note' },
+    { resolution: 'no_action' as const },
+    { status: 'dismissed' as const },
+  ])
+    await expect(service.close(id, { ...decision, ...change })).rejects.toBeInstanceOf(
+      ReconciliationAlreadyClosedException,
+    );
+  expect(await service.getById(id)).toEqual(closed);
+});
+
 it('reads and closes an unlinked case and throws not found for unknown ids', async () => {
   const logger = createLogger(
     loadEnv({

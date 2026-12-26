@@ -1,4 +1,4 @@
-import type { AuditWriter, Operator } from '@/modules/audit-logs';
+import type { OnceAuditWriter, Operator } from '@/modules/audit-logs';
 import type {
   CloseReconciliation,
   ReconciliationCase,
@@ -37,7 +37,7 @@ export class AdminReconciliationsService {
     private readonly client: ReconciliationClient,
     private readonly orders: ReconciledOrders,
     private readonly staff: ReconciliationStaff,
-    private readonly audit: AuditWriter,
+    private readonly audit: OnceAuditWriter,
   ) {}
 
   async list(
@@ -69,7 +69,7 @@ export class AdminReconciliationsService {
     body: CloseReconciliation,
     { actor }: Operator,
   ): Promise<AdminReconciliation> {
-    // Call Payment outside any DB transaction; write audit only after Payment confirms.
+    // Payment confirms first. If its answer or this audit is lost, the same request adds it later.
     const closed = await this.client.closeReconciliation(
       id,
       {
@@ -81,7 +81,7 @@ export class AdminReconciliationsService {
 
     return this.db.transaction(async (trx) => {
       const described = await this.describe(trx, closed);
-      await this.audit.record(trx, {
+      await this.audit.recordOnce(trx, {
         ...actor,
         action: 'reconciliation.close',
         targetType: 'reconciliation',

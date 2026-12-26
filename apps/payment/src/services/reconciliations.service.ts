@@ -4,7 +4,10 @@ import type {
   ReconciliationDetailDto,
 } from '@repo/backend';
 import type { Logger } from 'pino';
-import type { ReconciliationsRepository } from '../model/reconciliations.repository';
+import type {
+  ReconciliationDecision,
+  ReconciliationsRepository,
+} from '../model/reconciliations.repository';
 import {
   ReconciliationAlreadyClosedException,
   ReconciliationNotFoundException,
@@ -27,23 +30,19 @@ export class ReconciliationsService {
   }
 
   async close(id: string, body: CloseReconciliationBody): Promise<ReconciliationDetailDto> {
-    const detail = await this.repository.transaction(async (repo) => {
-      const existing = await repo.findStatusForUpdate(id);
+    const { detail, replayed } = await this.repository.transaction(async (repo) => {
+      const existing = await repo.lockDecision(id);
       if (!existing) throw new ReconciliationNotFoundException();
-      if (existing.status !== 'pending') throw new ReconciliationAlreadyClosedException();
+      const replayed = existing.status !== 'pending';
+      // Core may have timed out on the first answer, so the same decision succeeds again.
+      if (replayed && !isSameDecision(existing, body))
+        throw new ReconciliationAlreadyClosedException();
+      if (!replayed && !(await repo.markClosed({ id, ...body })))
+        throw new ReconciliationAlreadyClosedException();
 
-      const updated = await repo.markClosed({
-        id,
-        status: body.status,
-        resolution: body.resolution,
-        note: body.note,
-        resolvedBy: body.resolvedBy,
-      });
-      if (!updated) throw new ReconciliationAlreadyClosedException();
-
-      const closed = await repo.findDetailById(id);
-      if (!closed) throw new ReconciliationNotFoundException();
-      return closed;
+      const detail = await repo.findDetailById(id);
+      if (!detail) throw new ReconciliationNotFoundException();
+      return { detail, replayed };
     });
 
     this.logger.info(
@@ -52,10 +51,20 @@ export class ReconciliationsService {
         status: detail.status,
         resolution: detail.resolution,
         resolvedBy: detail.resolvedBy,
+        replayed,
       },
       'Reconciliation case closed',
     );
 
     return detail;
   }
+}
+
+function isSameDecision(closed: ReconciliationDecision, body: CloseReconciliationBody) {
+  return (
+    closed.status === body.status &&
+    closed.resolution === body.resolution &&
+    closed.note === body.note &&
+    closed.resolvedBy === body.resolvedBy
+  );
 }

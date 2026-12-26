@@ -112,6 +112,8 @@ Trả email đầy đủ vì admin phải liên hệ khách. `settledPaymentOutc
 
 **200** trả như API chi tiết. 404 `RECONCILIATION.NOT_FOUND`, 409 `RECONCILIATION.ALREADY_CLOSED`. Đóng hồ sơ không tự đổi đơn, không tự hoàn tiền. Người xử lý lấy từ phiên đăng nhập. Core ghi audit sau khi Payment xác nhận.
 
+**Gửi lại an toàn.** Payment có thể đóng xong nhưng Core hết giờ chờ, khi đó admin thấy lỗi và nhật ký chưa được ghi. Cùng admin gửi lại đúng nội dung cũ thì nhận 200 và Core ghi bù, mỗi hồ sơ chỉ có một dòng nhật ký. Admin khác hoặc nội dung khác vẫn nhận 409. Nếu admin không gửi lại thì nhật ký thiếu dòng đó, nhưng Payment vẫn lưu người đóng, thời điểm và ghi chú.
+
 **Ca test:** hai admin cùng đóng; khoản không có đơn vẫn mở được; Payment lỗi thì không ghi audit; response không chứa payload.
 
 #### Hồ sơ đối soát

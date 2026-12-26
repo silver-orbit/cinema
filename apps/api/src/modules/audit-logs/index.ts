@@ -11,5 +11,6 @@ export type {
   AuditActor,
   AuditActors,
   AuditWriter,
+  OnceAuditWriter,
 } from './services/audit-logs.service';
 export { diffChanges } from './services/diff-changes';

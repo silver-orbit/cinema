@@ -1,5 +1,5 @@
 import type { RouteGroup } from '@/common/http';
-import type { AuditWriter } from '@/modules/audit-logs';
+import type { OnceAuditWriter } from '@/modules/audit-logs';
 import type { Db } from '@repo/backend/database';
 import { AdminReconciliationsController } from './http/admin-reconciliations.controller';
 import { adminReconciliationsRoutes } from './http/admin-reconciliations.routes';
@@ -14,7 +14,7 @@ export type ReconciliationsModuleDeps = {
   client: ReconciliationClient;
   orders: ReconciledOrders;
   staff: ReconciliationStaff;
-  audit: AuditWriter;
+  audit: OnceAuditWriter;
 };
 
 export type ReconciliationsModule = {

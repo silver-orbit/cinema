@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { AuditWriter, Operator } from '@/modules/audit-logs';
+import type { OnceAuditWriter, Operator } from '@/modules/audit-logs';
 import { AdminReconciliationsService } from '@/modules/reconciliations/services/admin-reconciliations.service';
 import type {
   ReconciledOrders,
@@ -102,7 +102,7 @@ describe('AdminReconciliationsService', () => {
       findSettledOutcome: vi.fn(),
     };
     const staff: ReconciliationStaff = { names: vi.fn() };
-    const audit: AuditWriter = { record: vi.fn() };
+    const audit: OnceAuditWriter = { recordOnce: vi.fn() };
 
     const service = new AdminReconciliationsService(fakeDb, client, orders, staff, audit);
     const page = await service.list({ page: 1, limit: 20, status: 'pending' }, 'req-list-1');
@@ -144,7 +144,7 @@ describe('AdminReconciliationsService', () => {
       findSettledOutcome: vi.fn().mockResolvedValue('refund_pending'),
     };
     const staff: ReconciliationStaff = { names: vi.fn() };
-    const audit: AuditWriter = { record: vi.fn() };
+    const audit: OnceAuditWriter = { recordOnce: vi.fn() };
 
     const service = new AdminReconciliationsService(fakeDb, client, orders, staff, audit);
     const linked = await service.get(randomUUID());
@@ -193,7 +193,7 @@ describe('AdminReconciliationsService', () => {
       names: vi.fn().mockResolvedValue(new Map([[adminId, 'Admin One']])),
     };
     const record = vi.fn().mockResolvedValue(undefined);
-    const audit: AuditWriter = { record };
+    const audit: OnceAuditWriter = { recordOnce: record };
 
     const service = new AdminReconciliationsService(fakeDb, client, orders, staff, audit);
 

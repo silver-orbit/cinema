@@ -3,7 +3,6 @@ import {
   reconciliationDetailDtoSchema,
   type CloseReconciliationBody,
   type ReconciliationCase,
-  type ReconciliationCaseStatus,
   type ReconciliationCasesQuery,
   type ReconciliationDetailDto,
 } from '@repo/backend';
@@ -14,6 +13,11 @@ type CaseRow = Omit<ReconciliationCase, 'resolvedAt' | 'createdAt'> & {
   resolvedAt: Date | null;
   createdAt: Date;
 };
+
+export type ReconciliationDecision = Pick<
+  ReconciliationCase,
+  'status' | 'resolution' | 'note' | 'resolvedBy'
+>;
 
 type DetailRow = CaseRow & {
   occurredAt: Date | null;
@@ -117,13 +121,16 @@ export class ReconciliationsRepository {
     return row ? toReconciliationDetail(row) : null;
   }
 
-  async findStatusForUpdate(
-    id: string,
-  ): Promise<{ id: string; status: ReconciliationCaseStatus } | null> {
+  async lockDecision(id: string): Promise<ReconciliationDecision | null> {
     const row = await this.db('reconciliations')
       .where({ id })
       .forUpdate()
-      .first<{ id: string; status: ReconciliationCaseStatus }>(['id', 'status']);
+      .first<ReconciliationDecision | undefined>([
+        'status',
+        'resolution',
+        'note',
+        'resolved_by as resolvedBy',
+      ]);
     return row ?? null;
   }
 

@@ -12,7 +12,6 @@ import {
   createPaymentDtoSchema,
   createServiceClient,
   createServiceTokenSigner,
-  GatewayTimeoutException,
   importServicePrivateKey,
   PAYMENT_ERROR_CODE,
   paymentAttemptSchema,
@@ -21,7 +20,6 @@ import {
   reconciliationDetailDtoSchema,
   ReconciliationNotFoundException,
   ServiceCallException,
-  ServiceUnavailableException,
   type CancelPaymentBody,
   type CloseReconciliationBody,
   type CreatePaymentBody,
@@ -32,18 +30,11 @@ import {
   type ReconciliationDetailDto,
   type ServiceClient,
 } from '@repo/backend';
-import {
-  errorResponseSchema,
-  paginatedResponseSchema,
-  REQUEST_ID_HEADER,
-  type Page,
-} from '@repo/contracts';
-import axios, { isAxiosError, type AxiosInstance } from 'axios';
+import type { Page } from '@repo/contracts';
 import { z } from 'zod';
 
 // PayOS cancel requires two calls (cancel + lookup), each up to 5s.
 const CANCEL_PAYMENT_TIMEOUT_MS = 15_000;
-const reconciliationPageEnvelopeSchema = paginatedResponseSchema(reconciliationCaseSchema);
 
 /** Client for the internal `payment` service. */
 export class PaymentClient
@@ -51,7 +42,6 @@ export class PaymentClient
 {
   private readonly signToken: ReturnType<typeof createServiceTokenSigner>;
   private readonly call: ServiceClient;
-  private readonly http: AxiosInstance;
   private readonly qrEnabled: boolean;
 
   constructor(config: PaymentConfig) {
@@ -61,7 +51,6 @@ export class PaymentClient
       importServicePrivateKey(config.servicePrivateKey),
     );
     this.call = createServiceClient({ baseUrl: config.baseUrl, timeoutMs: config.timeoutMs });
-    this.http = axios.create({ baseURL: config.baseUrl, timeout: config.timeoutMs });
   }
 
   async createLink({
@@ -149,32 +138,13 @@ export class PaymentClient
     requestId?: string,
   ): Promise<Page<ReconciliationCase>> {
     const token = await this.signToken('payment', 'payments:read');
-    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-    if (requestId) headers[REQUEST_ID_HEADER] = requestId;
-    try {
-      const response = await this.http.request<unknown>({
-        method: 'GET',
-        url: '/internal/reconciliations',
-        params: query,
-        headers,
-      });
-      const parsed = reconciliationPageEnvelopeSchema.parse(response.data);
-      return {
-        items: parsed.data,
-        page: parsed.meta.page,
-        limit: parsed.meta.limit,
-        total: parsed.meta.total,
-      };
-    } catch (error) {
-      if (isAxiosError(error)) {
-        if (error.code === 'ECONNABORTED') throw new GatewayTimeoutException({ cause: error });
-        const body = errorResponseSchema.safeParse(error.response?.data);
-        if (error.response && body.success) {
-          throw new ServiceCallException(error.response.status, body.data, error);
-        }
-      }
-      throw new ServiceUnavailableException({ cause: error });
-    }
+    return this.call.page(reconciliationCaseSchema, {
+      method: 'GET',
+      url: '/internal/reconciliations',
+      params: query,
+      headers: { Authorization: `Bearer ${token}` },
+      requestId,
+    });
   }
 
   async getReconciliation(id: string, requestId?: string): Promise<ReconciliationDetailDto> {
