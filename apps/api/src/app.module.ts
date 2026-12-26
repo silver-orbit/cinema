@@ -1,5 +1,5 @@
 import { createTicketsModule } from '@/modules/tickets';
-import { createDeliveryModule } from '@/modules/delivery';
+import { createDeliveryModule, type DeliveryMailer } from '@/modules/delivery';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
@@ -194,8 +194,13 @@ export function composeApi({
     authenticate: createAuthenticate(accessTokens),
     checkAccess: authModule.checkAccess,
     expiration: ordersModule.expiration,
-    ticketDelivery: (client: NotificationClient) =>
-      delivery.wire(ordersModule.ticketReader, client),
+    ticketDelivery: (client: DeliveryMailer) =>
+      delivery.wire({
+        tickets: ordersModule.ticketReader,
+        refundOrders: orders.refundMailOrders,
+        refunds: refunds.mailState,
+        mailer: client,
+      }),
   };
 }
 

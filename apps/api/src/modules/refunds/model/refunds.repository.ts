@@ -1,4 +1,4 @@
-import type { BankAccount } from '@repo/contracts';
+import type { BankAccount, RefundStatus } from '@repo/contracts';
 import type { Knex } from 'knex';
 import type {
   NewCancellationRefund,
@@ -79,6 +79,13 @@ export class RefundsRepository {
       .where({ order_id: orderId, source: 'cancellation' })
       .first<RefundRow | undefined>(columns);
     return row && toRefund(row);
+  }
+
+  async findStatus(trx: Knex.Transaction, id: string): Promise<RefundStatus | undefined> {
+    const row = await trx('refunds')
+      .where({ id })
+      .first<{ status: RefundStatus } | undefined>('status');
+    return row?.status;
   }
 
   async lock(trx: Knex.Transaction, id: string, orderId: string): Promise<Refund | undefined> {
