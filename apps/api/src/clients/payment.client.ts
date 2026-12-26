@@ -133,7 +133,7 @@ export class PaymentClient
     return this.call(z.array(paymentAttemptSchema), {
       method: 'GET',
       url: '/internal/payments',
-      params: { orderId, page: 1, limit: 100 },
+      params: { orderId, limit: 100 },
       headers: { Authorization: `Bearer ${token}` },
       requestId,
     });
