@@ -492,4 +492,109 @@ describe('ChatWidget', () => {
       '/cinemas/cinova-saigon',
     );
   });
+
+  describe('chat history', () => {
+    const page = (...titles: string[]) =>
+      Response.json({
+        success: true,
+        data: titles.map((title, i) => ({
+          id: i === 0 ? SAVED_ID : `other-${i}`,
+          title,
+          updatedAt: '2026-12-25T07:00:00.000Z',
+        })),
+        meta: { page: 1, limit: 20, total: titles.length, totalPages: 1, hasNextPage: false },
+      });
+    const listMock = vi.fn<() => Response>();
+    const toggle = (chat: Chat) =>
+      fireEvent.click(chat.getByRole('button', { name: 'Chat history' }));
+
+    beforeEach(() => {
+      listMock.mockReset().mockImplementation(() => page('Old chat', 'Another chat'));
+      const withList: typeof fetch = async (url, init) =>
+        String(url).includes('/ai/conversations?') ? listMock() : fetchMock(url, init);
+      vi.stubGlobal('fetch', withList);
+    });
+
+    it('keeps a new chat and the draft when the list is opened and closed', async () => {
+      chatMock.mockResolvedValue(sse(...text('Có hai phim.')));
+      const chat = await ask('Tối nay có gì?');
+      await chat.findByText('Có hai phim.');
+      type(chat, 'Còn ngày mai');
+
+      toggle(chat);
+      expect(await chat.findByText('Another chat')).toBeVisible();
+      expect(chat.getByText('Có hai phim.')).not.toBeVisible();
+
+      toggle(chat);
+      expect(chat.getByText('Có hai phim.')).toBeVisible();
+      expect(chat.getByLabelText('Your question')).toHaveValue('Còn ngày mai');
+      expect(chat.getByLabelText('Your question')).toHaveFocus();
+    });
+
+    it.each([
+      ['closing the list', toggle],
+      [
+        'choosing the same chat',
+        (chat: Chat) => fireEvent.click(chat.getByRole('button', { name: /^Old chat/ })),
+      ],
+    ])('keeps a follow-up on an old chat after %s', async (_case, goBack) => {
+      savedChat(question('Câu cũ'), answer('Trả lời cũ'));
+      chatMock.mockResolvedValue(sse(...text('Trả lời mới')));
+      const chat = await openChat();
+      await chat.findByText('Trả lời cũ');
+      fireEvent.keyDown(type(chat, 'Câu mới'), { key: 'Enter' });
+      await chat.findByText('Trả lời mới');
+
+      toggle(chat);
+      await chat.findByText('Another chat');
+      goBack(chat);
+
+      expect(chat.getByText('Trả lời mới')).toBeVisible();
+    });
+
+    it('reads the list again after a new answer', async () => {
+      chatMock.mockResolvedValue(sse(...text('Có hai phim.')));
+      const chat = await openChat();
+      toggle(chat);
+      await chat.findByText('Another chat');
+      toggle(chat);
+      listMock.mockImplementation(() => page('Tối nay có gì?', 'Another chat'));
+      fireEvent.keyDown(type(chat, 'Tối nay có gì?'), { key: 'Enter' });
+      await chat.findByText('Có hai phim.');
+
+      toggle(chat);
+      const list = within(chat.getByRole('list', { name: 'Chat history' }));
+      expect(await list.findByText('Tối nay có gì?')).toBeVisible();
+    });
+
+    it('uses Escape to stop renaming first, then to close the panel', async () => {
+      const chat = await openChat();
+      toggle(chat);
+      fireEvent.click(await chat.findByRole('button', { name: 'Rename Old chat' }));
+      fireEvent.keyDown(chat.getByLabelText('Conversation title'), { key: 'Escape' });
+      expect(chat.queryByLabelText('Conversation title')).toBeNull();
+
+      fireEvent.keyDown(chat.getByText('Old chat'), { key: 'Escape' });
+      expect(screen.queryByRole('region', { name: 'CVA assistant' })).toBeNull();
+    });
+
+    it('shows why a chat could not be deleted and keeps it', async () => {
+      savedMock.mockImplementation(() =>
+        Response.json({ success: false, code: 'INTERNAL', message: 'Down' }, { status: 500 }),
+      );
+      const chat = await openChat();
+      toggle(chat);
+      fireEvent.click(await chat.findByRole('button', { name: 'Delete Another chat' }));
+      fireEvent.click(chat.getByRole('button', { name: 'Delete' }));
+      expect(await chat.findByRole('alert')).toBeVisible();
+      expect(chat.getByText(/Delete .Another chat.\?/)).toBeVisible();
+    });
+  });
+
+  it('gives one notice for a failed answer without text', async () => {
+    savedChat(question('Câu cũ'), { role: 'assistant', status: 'failed', parts: [] });
+    const chat = await openChat();
+    expect(await chat.findByText('This question has no answer yet.')).toBeVisible();
+    expect(chat.queryByText('Answer failed before finishing.')).toBeNull();
+  });
 });

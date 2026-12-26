@@ -1,12 +1,18 @@
 import { splitAnswer, suggestionsIn } from '@repo/contracts';
-import { RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { CardGroup } from './cards/card-group';
 import { ActionButton, CopyButton } from './chat-actions';
 import { contentOf, textOf, toolPartsOf, withNamedMovies } from './chat-message';
 import { ChatSteps } from './chat-steps';
 import { ChatSuggestions } from './chat-suggestions';
-import type { ChatUiMessage } from './chat.types';
+import type { ChatMessageStatus, ChatUiMessage } from './chat.types';
+
+const UNFINISHED_NOTES: Record<ChatMessageStatus, string | null> = {
+  completed: null,
+  stopped: 'Answer was stopped before finishing.',
+  failed: 'Answer failed before finishing.',
+};
 
 type ChatAnswerProps = {
   message: ChatUiMessage;
@@ -30,6 +36,9 @@ export function ChatAnswer({
   const content = contentOf(message, splitAnswer(answer));
   const blocks = streaming ? content : withNamedMovies(message, content);
   const plainText = blocks.flatMap((block) => (block.type === 'text' ? block.text : [])).join('\n');
+  // An empty latest answer already has a notice with "Try again" below it.
+  const isUnfinished = !streaming && !(latest && !answer);
+  const unfinishedNote = isUnfinished && UNFINISHED_NOTES[message.metadata?.status ?? 'completed'];
 
   return (
     <div className={cn('@container space-y-3', isNew && 'rise-items')}>
@@ -44,6 +53,12 @@ export function ChatAnswer({
         ) : (
           <CardGroup key={index} cards={block.cards} />
         ),
+      )}
+      {unfinishedNote && (
+        <p className="flex items-center gap-1.5 text-xs text-warning" role="status">
+          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{unfinishedNote}</span>
+        </p>
       )}
       {!streaming && answer && (
         <div className="flex items-start justify-between gap-3">

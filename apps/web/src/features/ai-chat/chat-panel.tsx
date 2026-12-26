@@ -16,7 +16,9 @@ export function ChatPanel({ open, onClose }: ChatPanelProps) {
   useEffect(() => {
     if (!open) return;
     const input = panelRef.current?.querySelector('textarea');
-    (input ?? panelRef.current)?.focus();
+    // The input cannot take focus behind the chat history, the panel always can.
+    panelRef.current?.focus();
+    input?.focus();
   }, [open]);
 
   function handleKeyDown(event: KeyboardEvent) {

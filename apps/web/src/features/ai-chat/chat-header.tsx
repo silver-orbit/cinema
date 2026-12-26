@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2, SquarePen, X } from 'lucide-react';
+import { History, Maximize2, Minimize2, SquarePen, X } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { ChatOrb } from './chat-orb';
@@ -30,6 +30,22 @@ export function ChatStatusLine({ waking, ready }: { waking: boolean; ready: bool
       <span aria-hidden="true" className={cn('size-1.5 rounded-full', color)} />
       {label}
     </>
+  );
+}
+
+export function HistoryButton({
+  active,
+  ...props
+}: ComponentProps<'button'> & { active?: boolean }) {
+  return (
+    <HeaderButton
+      aria-label="Chat history"
+      aria-pressed={active || undefined}
+      className={cn(active && 'bg-white/15 text-white')}
+      {...props}
+    >
+      <History className="size-4" />
+    </HeaderButton>
   );
 }
 
