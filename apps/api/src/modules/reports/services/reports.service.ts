@@ -2,9 +2,17 @@ import { inCinemaScope, scopeToCinema, type AuthContext } from '@/common/auth';
 import { databaseNow, type DatabaseClock } from '@/db/clock';
 import { ForbiddenException, ResourceNotFoundException } from '@repo/backend';
 import type { Db } from '@repo/backend/database';
-import { can } from '@repo/contracts';
+import { can, type Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { ReportFilter, ReportOverview } from '../model/reports.model';
+import type {
+  CinemaReportItem,
+  ConcessionReportItem,
+  MovieReportItem,
+  MovieReportSort,
+  ReportFilter,
+  ReportOverview,
+  TimeSlotReportItem,
+} from '../model/reports.model';
 import type { ReportsRepository } from '../model/reports.repository';
 import {
   buildOverviewByDay,
@@ -12,6 +20,9 @@ import {
   defaultReportDateRange,
   previousDateRange,
   summarizeDailyRows,
+  toCinemaReportItem,
+  toMovieReportItem,
+  toTimeSlotReportItem,
 } from './reports.policy';
 
 const READ_ONLY_SNAPSHOT = { isolationLevel: 'repeatable read', readOnly: true } as const;
@@ -21,6 +32,16 @@ export type ReportFilterInput = {
   to?: string;
   cinemaId?: string;
   movieId?: string;
+};
+
+export type MovieReportInput = ReportFilterInput & {
+  sort: MovieReportSort;
+  page: number;
+  limit: number;
+};
+
+export type ConcessionReportInput = ReportFilterInput & {
+  limit: number;
 };
 
 export class ReportsService {
@@ -84,5 +105,44 @@ export class ReportsService {
         byDay: buildOverviewByDay(currentRange, currentRows),
       };
     });
+  }
+
+  getCinemas(input: ReportFilterInput, auth: AuthContext): Promise<CinemaReportItem[]> {
+    if (auth.role !== 'admin') throw new ForbiddenException();
+    return this.withResolvedFilter(input, auth, async (repo, filter) => {
+      const rows = await repo.aggregateByCinema(filter);
+      return rows.map(toCinemaReportItem);
+    });
+  }
+
+  getMovies(input: MovieReportInput, auth: AuthContext): Promise<Page<MovieReportItem>> {
+    return this.withResolvedFilter(input, auth, async (repo, filter) => {
+      const page = await repo.listByMovie({
+        ...filter,
+        sort: input.sort,
+        page: input.page,
+        limit: input.limit,
+      });
+      return {
+        ...page,
+        items: page.items.map(toMovieReportItem),
+      };
+    });
+  }
+
+  getTimeSlots(input: ReportFilterInput, auth: AuthContext): Promise<TimeSlotReportItem[]> {
+    return this.withResolvedFilter(input, auth, async (repo, filter) => {
+      const rows = await repo.aggregateByTimeSlot(filter);
+      return rows.map(toTimeSlotReportItem);
+    });
+  }
+
+  getConcessions(input: ConcessionReportInput, auth: AuthContext): Promise<ConcessionReportItem[]> {
+    return this.withResolvedFilter(input, auth, (repo, filter) =>
+      repo.listTopConcessions({
+        ...filter,
+        limit: input.limit,
+      }),
+    );
   }
 }
