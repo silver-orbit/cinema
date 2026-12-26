@@ -15,6 +15,22 @@ export function textOf(message: ChatUiMessage): string {
     .trim();
 }
 
+/** A button that repeats an earlier question only leads back to the same answer. */
+export function notAskedYet(suggestions: string[], messages: ChatUiMessage[]): string[] {
+  const asked = new Set(
+    messages.flatMap((message) => (message.role === 'user' ? questionKey(textOf(message)) : [])),
+  );
+  return suggestions.filter((suggestion) => !asked.has(questionKey(suggestion)));
+}
+
+function questionKey(text: string): string {
+  return text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[\s?.!]+/g, ' ')
+    .trim();
+}
+
 export function toolPartsOf(message: ChatUiMessage): ChatToolPart[] {
   return message.parts.filter(isToolPart);
 }
@@ -50,39 +66,49 @@ export function contentOf(message: ChatUiMessage, blocks: AnswerBlock[]): Answer
   });
 }
 
-type MovieCard = Extract<ChatCard, { kind: 'movie' }>;
+/** What a customer asks for goes first: a price, then a time, then the movie itself. */
+const CARD_PREFERENCE: ChatCard['kind'][] = ['price', 'showtime', 'movie'];
+const MAX_ADDED_CARDS = 6;
 
 /** The model sometimes names a movie and forgets its card, so the missing ones are added at the end. */
 export function withNamedMovies(message: ChatUiMessage, content: AnswerContent[]): AnswerContent[] {
   const shown = content.flatMap((block) => (block.type === 'cards' ? block.cards : []));
-  const shownIds = new Set(shown.flatMap(movieIdOf));
+  const shownTitles = new Set(shown.flatMap(movieTitleOf));
   const text = content.flatMap((block) => (block.type === 'text' ? block.text : [])).join('\n');
-  const missing = namedMovies(message, text).filter(({ item }) => !shownIds.has(item.id));
+  const found = [...new Set([...cardsOf(message).values()].flat())];
+  const missing = namedTitles(found, text)
+    .filter((title) => !shownTitles.has(title))
+    .flatMap((title) => cardsFor(found.filter((card) => movieTitleOf(card) === title)));
   return missing.length > 0 ? [...content, { type: 'cards', cards: missing }] : content;
 }
 
-function movieIdOf({ kind, item }: ChatCard): string | [] {
-  if (kind === 'movie') return item.id;
-  if (kind === 'showtime') return item.movie.id;
-  return kind === 'price' ? item.showtime.movie.id : [];
+/** A long list would bury the answer, so the next kind of card is used instead. */
+function cardsFor(cards: ChatCard[]): ChatCard[] {
+  for (const kind of CARD_PREFERENCE) {
+    const matching = cards.filter((card) => card.kind === kind);
+    if (matching.length > 0 && matching.length <= MAX_ADDED_CARDS) return matching;
+  }
+  return [];
+}
+
+function movieTitleOf({ kind, item }: ChatCard): string | [] {
+  if (kind === 'movie') return item.title;
+  if (kind === 'showtime') return item.movie.title;
+  return kind === 'price' ? item.showtime.movie.title : [];
 }
 
 /** Longer titles go first, so `Inside Out 2` is not also taken for `Inside Out`. */
-function namedMovies(message: ChatUiMessage, text: string): MovieCard[] {
-  const found = [...cardsOf(message).values()].flat().filter((card) => card.kind === 'movie');
-  const movies = [...new Set(found)].sort((a, b) => b.item.title.length - a.item.title.length);
+function namedTitles(cards: ChatCard[], text: string): string[] {
+  const titles = [...new Set(cards.flatMap(movieTitleOf))].sort((a, b) => b.length - a.length);
   let rest = text;
-  const named = movies.flatMap((card) => {
-    const title = new RegExp(
-      `(?<![\\p{L}\\p{N}])${escapeRegExp(card.item.title)}(?![\\p{L}\\p{N}])`,
-      'gu',
-    );
-    const position = text.search(title);
-    if (rest.search(title) < 0) return [];
-    rest = rest.replace(title, ' ');
-    return [{ card, position }];
+  const named = titles.flatMap((title) => {
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(title)}(?![\\p{L}\\p{N}])`, 'gu');
+    const position = text.search(pattern);
+    if (rest.search(pattern) < 0) return [];
+    rest = rest.replace(pattern, ' ');
+    return [{ title, position }];
   });
-  return named.sort((a, b) => a.position - b.position).map(({ card }) => card);
+  return named.sort((a, b) => a.position - b.position).map(({ title }) => title);
 }
 
 function escapeRegExp(title: string): string {

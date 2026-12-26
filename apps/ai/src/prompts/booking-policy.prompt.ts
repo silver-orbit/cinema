@@ -1,9 +1,14 @@
 import {
   BILL_HOLD_MINUTES,
   CANCELLATION_TIERS,
+  MAX_ORDER_PORTIONS,
+  MAX_ORDER_SEATS,
   PAYMENT_WINDOW_MINUTES,
   type CancellationTier,
 } from '@repo/contracts';
+import { formatVietnamTime } from '@/tools/format-time';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** The numbers come from the constants Core applies, so the assistant never quotes old ones. */
 export function describeBookingPolicy(tiers: readonly CancellationTier[] = CANCELLATION_TIERS) {
@@ -16,6 +21,9 @@ export function describeBookingPolicy(tiers: readonly CancellationTier[] = CANCE
   return `Booking
 - Steps: open a screening card, choose seats, add snacks if wanted, enter a name and email, review the bill, pay online by bank transfer or QR. The QR ticket arrives by email and opens the screening room directly.
 - No account is needed. Seats are held ${BILL_HOLD_MINUTES} minutes to review the bill, then ${PAYMENT_WINDOW_MINUTES} minutes to pay, then released.
+- One order is for one screening: up to ${MAX_ORDER_SEATS} seats and ${MAX_ORDER_PORTIONS} snack portions. Snacks are chosen after the seats; their prices show there, not here.
+- After paying, seats, screening and day cannot be changed. Cancel in time and book again.
+- No email? Signed-in customers find the tickets in Account > Bookings; guests look up their order by email and booking code.
 
 Cancelling an order that is not paid yet
 - Possible at any time, even just before the show or while paying: open its checkout page and press "Cancel order". The seats are freed at once and there is nothing to refund. An order left alone expires by itself.
@@ -29,5 +37,17 @@ Cancelling a paid order
 Refunds, two cases
 - A paid order that the customer cancels in time: ${percents}.
 - Money that arrives but cannot be used, because the order had expired, was already cancelled or was paid twice: 100%.
-- Both: cinema staff transfer it to the bank account or MoMo wallet the customer enters. No cash. How many days it takes is not known.`;
+- Both: cinema staff transfer it to the bank account or MoMo wallet the customer enters. No cash. How many days it takes is not known. If the account turns out to be wrong, an email asks for it again.
+
+Not known here: discounts, student or child prices, opening hours, parking, directors, reviews, and what happens when the cinema itself cancels a screening.
+Complaints or talking to a person: this chat has no such channel. Staff at the ticket counter of the cinema can help.`;
+}
+
+/** Models subtract hours badly, so the line between yes and no is worked out here. */
+export function describeCancellationNow(now: Date): string {
+  const lines = CANCELLATION_TIERS.map(({ hours, percent }) => {
+    const earliest = formatVietnamTime(new Date(now.getTime() + hours * HOUR_MS).toISOString());
+    return `a paid order can be cancelled now for ${percent}% when its show starts at ${earliest} or later`;
+  });
+  return `Going by this clock, ${lines.join('; ')}. For an earlier show it is too late.`;
 }

@@ -38,9 +38,33 @@ Mã như `[s1]` là chỗ giao diện sẽ hiện thẻ. Thêm `--full` trước
 | [src/clients](src/clients) | Đọc catalog của API |
 | [src/db](src/db) | Migration của `conversations` và `messages` |
 | [src/telemetry](src/telemetry) | Một dòng log cho mỗi câu hỏi, không có nội dung chat |
+| [evals](evals) | Câu hỏi mẫu để chấm câu trả lời của model thật |
 
 **Thêm một hàm:** tạo `src/tools/<tên>.tool.ts` rồi thêm vào `registry.ts`. Hàm chỉ đọc dữ liệu công khai.
 
 ## Kiểm tra
 
 `npm test` dùng model giả của AI SDK nên không cần key. `npm run test:int` kiểm tra migration và cuộc chat đã lưu, cần `TEST_DATABASE_URL`. Chạy thêm `npm run lint`, `npm run typecheck` và `npm run build` trước khi push. [OpenAPI](openapi.json) sinh bằng `npm run openapi:generate`.
+
+## Chấm câu trả lời
+
+Test kiểm code, eval kiểm câu trả lời. Chạy lại khi đổi prompt, hàm tra cứu hoặc model. Lệnh dùng model trong `.env` với catalog và giờ cố định trong [evals/fixtures](evals/fixtures), nên không cần chạy API. Eval gọi model thật nên không chạy trong CI.
+
+```bash
+npm run eval                                  # mọi câu, mỗi câu một lần
+npm run eval -- --topic prices --topic booking
+npm run eval -- --only gone-today             # các câu có id chứa chữ này
+npm run eval -- --trials 3 --parallel 8       # chạy lặp, vì mỗi lần trả lời một khác
+npm run eval -- --follow                      # bấm thử cả các nút gợi ý, tốn gấp ba lần
+```
+
+Model bận hoặc hết lượt thì lệnh chờ `--delay` giây (mặc định 20) rồi hỏi lại, tối đa `--retries` lần (mặc định 20). Vẫn không được thì câu đó ghi `SKIP`, không tính là sai. Với model miễn phí, chạy từng chủ đề và để `--parallel 1`.
+
+Mỗi câu trả lời, kể cả câu giữa cuộc chat, đều qua [các luật chung](evals/graders/rules.ts): nói hết suất phải đúng dữ liệu, số đếm, giờ và giá phải có thật, nêu rõ ngày, nêu phim thì có thẻ, đúng ngôn ngữ, gợi ý được bước tiếp theo.
+
+**Thêm một câu:** mở file chủ đề trong [evals/cases](evals/cases), thêm `id` và `questions`. Nhiều câu là một cuộc chat nối tiếp.
+
+- `scene` chọn dữ liệu và giờ hỏi trong [scenes.ts](evals/fixtures/scenes.ts). Bỏ trống là lịch cả tuần, 15:00 thứ Sáu 25/12/2026.
+- `graders` là điều riêng của câu đó, chỉ chấm câu trả lời cuối. Luật chung đã kiểm rồi thì không ghi lại.
+- `holdout: true` cho câu không dùng để chỉnh trợ lý. Điểm nhóm này cho biết cách sửa có đúng với câu lạ không.
+- Câu trượt thì đọc câu trả lời trước. Điều kiện chấm quá hẹp thì sửa điều kiện, đừng sửa trợ lý.

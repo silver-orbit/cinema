@@ -7,6 +7,8 @@ import {
   type ChatShowtime,
 } from '@repo/contracts';
 
+import { showDateOf } from '@/tools/show-date';
+
 export const MOVIE: ChatMovie = {
   id: '8eaa29a6-b4b0-4542-a0e1-d3d46bf2e93a',
   slug: 'inception',
@@ -72,7 +74,13 @@ export async function startCatalog(data: CatalogData = {}, status = 200) {
 function answer(data: Required<CatalogData>, url: string): unknown {
   if (url.includes('/prices')) return data.prices;
   if (url.includes('/movies')) return data.movies;
-  return url.includes('/cinemas') ? data.cinemas : data.showtimes;
+  if (url.includes('/cinemas')) return data.cinemas;
+  const day = new URL(url, 'http://core').searchParams.get('showDate');
+  return data.showtimes.filter((show) => !day || !isShow(show) || showDateOf(show.startAt) === day);
+}
+
+function isShow(value: unknown): value is ChatShowtime {
+  return typeof value === 'object' && value !== null && 'startAt' in value;
 }
 
 function close(server: Server): Promise<void> {

@@ -1,4 +1,4 @@
-import { splitAnswer, suggestionsIn } from '@repo/contracts';
+import { splitAnswer } from '@repo/contracts';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { CardGroup } from './cards/card-group';
@@ -20,6 +20,7 @@ type ChatAnswerProps = {
   streaming: boolean;
   /** Only the latest answer offers what to do next. */
   latest: boolean;
+  suggestions: string[];
   onAsk: (text: string) => void;
   onAskAgain: () => void;
 };
@@ -29,6 +30,7 @@ export function ChatAnswer({
   isNew,
   streaming,
   latest,
+  suggestions,
   onAsk,
   onAskAgain,
 }: ChatAnswerProps) {
@@ -70,7 +72,7 @@ export function ChatAnswer({
               </ActionButton>
             )}
           </div>
-          {latest && <ChatSuggestions questions={suggestionsIn(answer)} onAsk={onAsk} />}
+          {latest && <ChatSuggestions questions={suggestions} onAsk={onAsk} />}
         </div>
       )}
     </div>

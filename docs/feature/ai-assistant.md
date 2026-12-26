@@ -12,8 +12,7 @@ Khách đã đăng nhập hỏi về phim, rạp, suất chiếu và giá vé. T
 | Lưu cuộc chat, API xem lại, đổi tên, xóa                      | Đã có (#304)  |
 | Khung chat                                                    | Đã có (#300)  |
 | Lịch sử trong khung chat                                      | Đã có (#305)  |
-
-Các sơ đồ mô tả luồng đầy đủ. PR nào làm xong phần nào thì cập nhật bảng trên và phần tương ứng trong file này.
+| Bộ câu hỏi chấm câu trả lời                                   | Đã có (#301)  |
 
 ## Nghiệp vụ
 
@@ -59,6 +58,10 @@ Quy tắc:
 - "Tối nay" tính từ 18:00. "Cuối tuần" là thứ Bảy và Chủ nhật. Mọi giờ là giờ Việt Nam.
 - Tên phim, tên rạp gõ không dấu hoặc sai nhẹ vẫn tìm được. Hỏi "Dune" thì ra cả các phần sau. Gọi bằng tên Việt như "Người Nhện" thì trợ lý đổi sang tên gốc rồi tìm lại.
 - Chỉ kể và đếm suất còn đặt được. Hỏi phim theo ngày thì chỉ kể phim còn suất như vậy trong ngày đó.
+- Khách không nói ngày, ví dụ "Giá vé Coco", thì lấy ngày gần nhất còn suất và nói rõ là ngày nào.
+- Chỉ báo hết suất cho đúng ngày và rạp vừa tra, kèm ngày gần nhất còn suất. Không nói phim đã hết suất hẳn khi ngày khác vẫn còn.
+- Điều hệ thống không có, như giờ mở cửa, chỗ gửi xe, giá học sinh hay thời gian nhận tiền hoàn, thì nói là chưa có thông tin.
+- Khiếu nại hoặc muốn gặp nhân viên: trong chat chưa có kênh này, trợ lý mời khách ra quầy vé của rạp.
 - Khách bấm dừng hoặc đóng trang thì trợ lý ngừng ngay.
 
 ### Khung chat
@@ -115,21 +118,39 @@ Model chỉ **yêu cầu** chạy hàm. Code của `ai` mới là bên chạy, n
 | --------------- | ------------------------------ | ------------------------------------ |
 | `findMovies`    | Phim, theo tên hoặc theo ngày  | `GET /catalog/movies`                |
 | `findCinemas`   | Rạp và địa chỉ                 | `GET /catalog/cinemas`               |
-| `findShowtimes` | Suất trong một ngày            | `GET /catalog/showtimes`             |
+| `findShowtimes` | Suất trong một ngày, hoặc ngày gần nhất có suất | `GET /catalog/showtimes` |
 | `getPrices`     | Giá của tối đa 6 suất          | `GET /catalog/showtimes/{id}/prices` |
 
 **Việc gì chắc chắn được thì để code làm**, prompt chỉ giữ nguyên tắc trả lời:
 
 - **Trả đủ kết quả**, tối đa 50, kèm tổng số và số lượng theo rạp, hoặc theo đang chiếu và sắp chiếu. Model không phải tự đếm hay xin thêm. Quá 50 thì kết quả ghi rõ là bị cắt.
-- **Ngày:** model gửi `today`, `tomorrow` hoặc ngày cụ thể, code đổi theo giờ Việt Nam. OpenAI tự báo cho model ngày theo giờ UTC, trước 07:00 vẫn là hôm qua.
-- **Tên:** code khớp tên thiếu dấu, sai nhẹ và viết tắt như HCM. Model gửi kèm tên tiếng Anh của phim, vì danh mục chỉ có tên gốc.
+- **Ngày:** model gửi `today`, `tomorrow` hoặc ngày cụ thể, code đổi theo giờ Việt Nam. OpenAI tự báo cho model ngày theo giờ UTC, trước 07:00 vẫn là hôm qua. Khách không nói ngày thì model gửi `nearest`, code tìm ngày gần nhất có suất khớp.
+- **Ngày không có suất:** kết quả luôn kèm ngày gần nhất có suất khớp, hoặc nói rõ là không ngày nào có. Ví dụ hôm nay hết suất Inside Out thì trợ lý báo thêm ngày mai còn.
+- **Tên:** code khớp tên thiếu dấu, sai nhẹ và viết tắt như HCM, SG. Model gửi kèm tên tiếng Anh của phim, vì danh mục chỉ có tên gốc. Không tên phim nào khớp thì tìm trong nội dung phim, nên hỏi "Batman" vẫn ra The Dark Knight.
+- **Phép tính:** lịch tới hết tuần sau, lọc phim theo thời lượng và mốc còn hủy được vé đều do code tính sẵn. Model hay trừ sai giờ.
 - **Quy định đặt và hủy vé:** các con số lấy từ [booking-policy.ts](../../packages/contracts/src/booking-policy.ts), cùng chỗ Core đang dùng. Đổi mức hoàn thì trợ lý tự nói theo.
 
 API vẫn trả suất vừa hết hạn đặt cho tới khi ngừng bán, nên `ai` tự lọc theo `orderCreationDeadline` trước khi đếm. `findMovies` có ngày thì đọc thêm `GET /catalog/showtimes` của ngày đó.
 
-**Thẻ.** Mỗi kết quả có một mã ngắn: `m1` phim, `c1` rạp, `s1` suất, `p1` giá. Cả danh sách cũng có một mã, như `l1`. Model viết `[s1]` để hiện một thẻ hoặc `[l1]` để hiện hết, web thay bằng thẻ dựng từ kết quả của hàm. Vì vậy giờ và giá trên thẻ luôn là dữ liệu thật. Mã không có trong kết quả thì web bỏ qua. Phim được nêu tên mà thiếu mã thì web tự thêm thẻ. Mã chỉ dùng trong một câu trả lời.
+**Thẻ.** Mỗi kết quả có một mã ngắn: `m1` phim, `c1` rạp, `s1` suất, `p1` giá. Cả danh sách cũng có một mã, như `l1`. Model viết `[s1]` để hiện một thẻ hoặc `[l1]` để hiện hết, web thay bằng thẻ dựng từ kết quả của hàm. Vì vậy giờ và giá trên thẻ luôn là dữ liệu thật. Mã không có trong kết quả thì web bỏ qua. Phim được nêu tên mà thiếu mã thì web tự thêm thẻ của phim, suất hoặc giá vừa tra. Mã chỉ dùng trong một câu trả lời.
 
-**Nút gợi ý.** Cuối câu trả lời, model viết `[? Giá vé Coco 09:00]`. Web tách phần này ra khỏi chữ và vẽ thành nút, bỏ câu trùng và câu quá 60 ký tự, giữ tối đa ba. Model quên viết thì chỉ là không có nút.
+**Nút gợi ý.** Cuối câu trả lời, model viết `[? Giá vé Coco 09:00]`. Web tách phần này ra khỏi chữ và vẽ thành nút, bỏ câu trùng, câu quá 60 ký tự và câu khách đã hỏi, giữ tối đa ba. Model quên viết thì chỉ là không có nút.
+
+## Chấm câu trả lời
+
+Test tự động dùng model giả, nên chỉ cho biết code đúng. Bộ câu hỏi trong [evals](../../apps/ai/evals/) hỏi model thật trên một lịch chiếu và giờ cố định, rồi chấm từng câu trả lời.
+
+```mermaid
+flowchart LR
+  Q["Câu hỏi mẫu"] --> A["Trợ lý thật"]
+  C["Catalog và giờ cố định"] --> A
+  A --> R["Luật chung cho mọi câu"] --> P["Đạt hoặc trượt, kèm lý do"]
+  A --> G["Điều riêng của câu đó"] --> P
+```
+
+Ví dụ: lịch mẫu không có suất Inside Out hôm nay nhưng ngày mai có. Hỏi "Giá vé Inside Out" mà trợ lý đáp "không còn suất nào" thì trượt.
+
+Đổi prompt, hàm tra cứu hoặc model thì chạy lại và so điểm. Cách chạy và thêm câu hỏi: [README của ai](../../apps/ai/README.md#chấm-câu-trả-lời).
 
 ## Dữ liệu
 

@@ -1,4 +1,5 @@
 import { useChat } from '@ai-sdk/react';
+import { suggestionsIn } from '@repo/contracts';
 import { ArrowDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { SessionUser } from '@/features/auth/session';
@@ -7,7 +8,7 @@ import { ChatAnswer } from './chat-answer';
 import { ChatComposer } from './chat-composer';
 import { ChatError, ChatNotice } from './chat-error-notice';
 import { ChatHeader, ChatStatusLine, HistoryButton, NewChatButton } from './chat-header';
-import { textOf } from './chat-message';
+import { notAskedYet, textOf } from './chat-message';
 import { ChatThinking } from './chat-steps';
 import { chatTransport } from './chat-transport';
 import { ChatWelcome } from './chat-welcome';
@@ -94,6 +95,7 @@ export function ChatConversation({
                 isNew={isNew}
                 streaming={busy && isLast}
                 latest={isLast && !error}
+                suggestions={isLast ? notAskedYet(suggestionsIn(textOf(message)), messages) : []}
                 onAsk={ask}
                 onAskAgain={askAgain}
               />

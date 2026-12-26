@@ -1,6 +1,8 @@
 import type { ChatMovie } from '@repo/contracts';
 import { z } from 'zod';
-import { matchName } from './match-name';
+import { containsWords, matchName } from './match-name';
+
+const MIN_STORY_WORD = 4;
 
 /** The catalog only has original titles, so the model translates while it fills the input. */
 export const movieTitleInput = {
@@ -27,7 +29,15 @@ export function matchMovies(movies: ChatMovie[], { title, englishTitle }: MovieT
     const found = name ? matchName(movies, name, (movie) => [movie.title]) : [];
     if (found.length > 0) return found;
   }
-  return [];
+  return matchStories(movies, [title, englishTitle]);
+}
+
+/** A character such as Batman is often in the story and not in the title. */
+function matchStories(movies: ChatMovie[], names: (string | undefined)[]) {
+  const wanted = names.filter((name) => name !== undefined && name.length >= MIN_STORY_WORD);
+  return movies.filter(({ synopsis }) =>
+    wanted.some((name) => containsWords(synopsis ?? '', name!)),
+  );
 }
 
 /** Lets the model try once more with a real title. */

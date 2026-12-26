@@ -21,6 +21,7 @@
     "db:setup": "tsx --env-file-if-exists=.env src/db/cli.ts setup",
     "db:reset": "tsx --env-file-if-exists=.env src/db/cli.ts reset",
     "db:reset-check": "tsx --env-file-if-exists=.env src/db/cli.ts reset-check",
+    "eval": "tsx --env-file-if-exists=.env evals/run.ts",
     "ask": "tsx --env-file=../api/.env scripts/ask.ts",
     "openapi:generate": "tsx src/openapi/generate.ts",
     "openapi:lint": "redocly lint openapi.json"
