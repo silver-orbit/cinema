@@ -102,41 +102,66 @@ export type PaymentEventsQuery = z.infer<typeof paymentEventsQuerySchema>;
 export const RECONCILIATION_CASE_STATUSES = ['pending', 'resolved', 'dismissed'] as const;
 export type ReconciliationCaseStatus = (typeof RECONCILIATION_CASE_STATUSES)[number];
 
+export const RECONCILIATION_CLOSE_STATUSES = ['resolved', 'dismissed'] as const;
+export type ReconciliationCloseStatus = (typeof RECONCILIATION_CLOSE_STATUSES)[number];
+
+const reconciliationCaseFields = {
+  id: z.uuid(),
+  eventId: z.string().min(1).max(100),
+  paymentId: fields.paymentId.nullable(),
+  orderId: fields.orderId.nullable(),
+  reason: z.string().trim().min(1),
+  expectedAmount: z.int().positive().nullable(),
+  receivedAmount: z.int().nonnegative().nullable(),
+  status: z.enum(RECONCILIATION_CASE_STATUSES),
+  resolution: z.string().trim().min(1).nullable(),
+  note: z.string().nullable(),
+  resolvedBy: z.uuid().nullable(),
+  resolvedAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+};
+
+function hasValidReconciliationDecision(row: {
+  status: ReconciliationCaseStatus;
+  resolution: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}) {
+  const decision = [row.resolution, row.resolvedBy, row.resolvedAt];
+  if (row.status === 'pending') return decision.every((value) => value === null);
+  return (
+    decision.every((value) => value !== null) &&
+    row.resolvedAt !== null &&
+    Date.parse(row.resolvedAt) >= Date.parse(row.createdAt)
+  );
+}
+
 export const reconciliationCaseSchema = z
+  .strictObject(reconciliationCaseFields)
+  .refine((row) => row.paymentId === null || row.orderId !== null, { path: ['orderId'] })
+  .refine(hasValidReconciliationDecision, { path: ['resolution'] });
+export type ReconciliationCase = z.infer<typeof reconciliationCaseSchema>;
+
+export const reconciliationDetailDtoSchema = z
   .strictObject({
-    id: z.uuid(),
-    eventId: z.string().min(1).max(100),
-    paymentId: fields.paymentId.nullable(),
-    orderId: fields.orderId.nullable(),
-    reason: z.string().trim().min(1),
-    expectedAmount: z.int().positive().nullable(),
-    receivedAmount: z.int().nonnegative().nullable(),
-    status: z.enum(RECONCILIATION_CASE_STATUSES),
-    resolution: z.string().trim().min(1).nullable(),
-    note: z.string().nullable(),
-    resolvedBy: z.uuid().nullable(),
-    resolvedAt: z.iso.datetime().nullable(),
-    createdAt: z.iso.datetime(),
+    ...reconciliationCaseFields,
+    occurredAt: z.iso.datetime().nullable(),
+    providerRefSuffix: z.string().max(6).nullable(),
   })
   .refine((row) => row.paymentId === null || row.orderId !== null, { path: ['orderId'] })
-  .refine(
-    (row) => {
-      const decision = [row.resolution, row.resolvedBy, row.resolvedAt];
-      if (row.status === 'pending') return decision.every((value) => value === null);
-      return (
-        decision.every((value) => value !== null) &&
-        row.resolvedAt !== null &&
-        Date.parse(row.resolvedAt) >= Date.parse(row.createdAt)
-      );
-    },
-    { path: ['resolution'] },
-  );
-export type ReconciliationCase = z.infer<typeof reconciliationCaseSchema>;
+  .refine(hasValidReconciliationDecision, { path: ['resolution'] });
+export type ReconciliationDetailDto = z.infer<typeof reconciliationDetailDtoSchema>;
 
 export const RECONCILIATION_RESOLUTIONS = ['refunded', 'customer_contacted', 'no_action'] as const;
 export type ReconciliationResolution = (typeof RECONCILIATION_RESOLUTIONS)[number];
 
 /** Contracts of `/api/v1/internal/reconciliations` (scopes `payments:read`, `reconciliations:close`). */
+export const reconciliationParamsSchema = z.strictObject({
+  id: z.uuid(),
+});
+export type ReconciliationParams = z.infer<typeof reconciliationParamsSchema>;
+
 export const reconciliationCasesQuerySchema = z.strictObject({
   ...page,
   status: z.enum(RECONCILIATION_CASE_STATUSES).default('pending'),
@@ -144,7 +169,7 @@ export const reconciliationCasesQuerySchema = z.strictObject({
 });
 export type ReconciliationCasesQuery = z.infer<typeof reconciliationCasesQuerySchema>;
 export const closeReconciliationSchema = z.strictObject({
-  status: z.enum(['resolved', 'dismissed']),
+  status: z.enum(RECONCILIATION_CLOSE_STATUSES),
   resolution: z.enum(RECONCILIATION_RESOLUTIONS),
   note: z.string().trim().min(1).max(1000),
 });

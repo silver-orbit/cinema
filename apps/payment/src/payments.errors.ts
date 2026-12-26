@@ -2,8 +2,12 @@ import {
   AppException,
   PAYMENT_ERROR_CODE,
   RECONCILIATION_ERROR_HTTP_STATUS,
+  ReconciliationAlreadyClosedException,
+  ReconciliationNotFoundException,
   type AppExceptionOptions,
 } from '@repo/backend';
+
+export { ReconciliationAlreadyClosedException, ReconciliationNotFoundException };
 
 export class PaymentAmountMismatchException extends AppException {
   readonly code = PAYMENT_ERROR_CODE.AMOUNT_MISMATCH;
