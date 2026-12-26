@@ -2,8 +2,12 @@ import type {
   BookingTicketEmail,
   EmailTemplate,
   EmailTemplateDataMap,
+  LatePaymentReason,
   OtpEmailData,
   OtpEmailTemplate,
+  RefundAccountNeededEmail,
+  RefundCompletedEmail,
+  RefundRequestedEmail,
 } from '@repo/backend';
 import type { MailAttachment } from '@/mail';
 import { renderQrPng } from './qr-code';
@@ -70,8 +74,15 @@ const VIETNAM_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
+const VND_NUMBER_FORMATTER = new Intl.NumberFormat('vi-VN');
+
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
+}
+
+/** Formats an integer VND amount using dot separators (e.g. `184.000 VND`). */
+export function formatVnd(amount: number): string {
+  return `${VND_NUMBER_FORMATTER.format(amount)} VND`;
 }
 
 /** Formats an ISO timestamp in Vietnam time (`Asia/Ho_Chi_Minh`, `HH:mm, DD/MM/YYYY (GMT+7)`). */
@@ -97,6 +108,15 @@ export function renderEmailTemplate<T extends EmailTemplate>(
 ): RenderedEmail {
   if (template === 'booking-ticket') {
     return renderBookingTicketEmail(data as BookingTicketEmail, recipient);
+  }
+  if (template === 'refund-requested') {
+    return renderRefundRequestedEmail(data as RefundRequestedEmail, recipient);
+  }
+  if (template === 'refund-completed') {
+    return renderRefundCompletedEmail(data as RefundCompletedEmail, recipient);
+  }
+  if (template === 'refund-account-needed') {
+    return renderRefundAccountNeededEmail(data as RefundAccountNeededEmail, recipient);
   }
   if (template === 'booking-lookup-otp')
     return renderOtpEmail(
@@ -370,4 +390,197 @@ function renderBookingTicketHtmlLayout(params: {
     '</body>',
     '</html>',
   ].join('');
+}
+
+const REFUND_LOOKUP_GUIDANCE =
+  'To view your refund status or update your bank account details, open your Orders page or look up your booking using your email address and booking code.';
+
+const LATE_PAYMENT_COPY: Record<LatePaymentReason, string> = {
+  order_expired:
+    'Your payment arrived after the order expired, so no tickets were issued. We will refund 100% of the amount you paid.',
+  seats_released:
+    'Your payment arrived after the order expired and the seats were released, so no tickets were issued. We will refund 100% of the amount you paid.',
+  order_cancelled:
+    'Your payment arrived after the order was cancelled. We will refund 100% of the amount you paid.',
+  additional_payment:
+    'We received a duplicate payment for your booking. Your existing tickets remain valid, and we will refund the extra payment.',
+};
+
+function renderEmailShell(bodyHtml: string, recipient?: string): string {
+  const recipientLine = recipient
+    ? `<p style="margin:8px 0 0;font-size:12px;color:#6b7280;">Sent to ${escapeHtml(recipient)}</p>`
+    : '';
+
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>',
+    '<body style="margin:0;padding:24px;background-color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#111827;">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">',
+    '<tr><td style="padding:20px 28px;background-color:#111827;color:#ffffff;font-size:18px;font-weight:700;letter-spacing:0.02em;">Cinema</td></tr>',
+    `<tr><td style="padding:28px;">${bodyHtml}</td></tr>`,
+    '<tr><td style="padding:16px 28px;background-color:#f9fafb;border-top:1px solid #e5e7eb;">',
+    '<p style="margin:0;font-size:12px;color:#6b7280;">Cinema automated notification</p>',
+    recipientLine,
+    '</td></tr>',
+    '</table>',
+    '</body>',
+    '</html>',
+  ].join('');
+}
+
+function renderSummaryRows(
+  rows: Array<[label: string, value: string, options?: { mono?: boolean; bold?: boolean }]>,
+): string {
+  return [
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;padding:16px;background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;">',
+    ...rows.map(([label, value, options]) => {
+      const fontWeight = options?.bold ? '700' : '400';
+      const fontFamily = options?.mono
+        ? 'font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;'
+        : '';
+      return `<tr><td style="padding:4px 0;font-size:13px;color:#6b7280;width:140px;vertical-align:top;">${escapeHtml(label)}</td><td style="padding:4px 0;font-size:14px;font-weight:${fontWeight};${fontFamily}color:#111827;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(value)}</td></tr>`;
+    }),
+    '</table>',
+  ].join('');
+}
+
+function renderRefundRequestedEmail(data: RefundRequestedEmail, recipient?: string): RenderedEmail {
+  const showtime = formatVietnamDateTime(data.screening.startsAt);
+  const formattedAmount = formatVnd(data.amount);
+  const percentLabel = `${data.percent}%`;
+
+  const textLines = [
+    'Cinema',
+    '',
+    'Refund request received',
+    '',
+    'Hello,',
+    '',
+    'We have received your refund request. Our staff will transfer the amount below to your bank account.',
+    '',
+    `Booking code: ${data.bookingCode}`,
+    `Movie: ${data.screening.movieTitle}`,
+    `Cinema: ${data.screening.cinemaName}`,
+    `Room: ${data.screening.roomName}`,
+    `Showtime: ${showtime}`,
+    `Refund amount: ${formattedAmount} (${percentLabel})`,
+    `Receiving account: ${data.accountNumberMasked}`,
+    '',
+    REFUND_LOOKUP_GUIDANCE,
+    ...(recipient ? ['', `Sent to ${recipient}`] : []),
+  ];
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#111827;">Refund request received</h1>',
+    '<p style="margin:0 0 12px;font-size:15px;line-height:22px;">Hello,</p>',
+    '<p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#374151;">We have received your refund request. Our staff will transfer the amount below to your bank account.</p>',
+    renderSummaryRows([
+      ['Booking code', data.bookingCode, { mono: true, bold: true }],
+      ['Movie', data.screening.movieTitle, { bold: true }],
+      ['Cinema', data.screening.cinemaName],
+      ['Room', data.screening.roomName],
+      ['Showtime', showtime, { bold: true }],
+      ['Refund amount', `${formattedAmount} (${percentLabel})`, { bold: true }],
+      ['Receiving account', data.accountNumberMasked, { mono: true }],
+    ]),
+    `<p style="margin:0;font-size:13px;line-height:20px;color:#6b7280;">${escapeHtml(REFUND_LOOKUP_GUIDANCE)}</p>`,
+  ].join('');
+
+  return {
+    subject: `Refund request received (${sanitizeHeaderValue(data.bookingCode)})`,
+    text: textLines.join('\n'),
+    html: renderEmailShell(bodyHtml, recipient),
+  };
+}
+
+function renderRefundCompletedEmail(data: RefundCompletedEmail, recipient?: string): RenderedEmail {
+  const formattedAmount = formatVnd(data.amount);
+
+  const textLines = [
+    'Cinema',
+    '',
+    'Refund completed',
+    '',
+    'Hello,',
+    '',
+    'Your refund transfer has been completed. Please check your bank account using the transaction reference below.',
+    '',
+    `Booking code: ${data.bookingCode}`,
+    `Refund amount: ${formattedAmount}`,
+    `Receiving account: ${data.accountNumberMasked}`,
+    `Transaction reference: ${data.transactionRef}`,
+    '',
+    REFUND_LOOKUP_GUIDANCE,
+    ...(recipient ? ['', `Sent to ${recipient}`] : []),
+  ];
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#111827;">Refund completed</h1>',
+    '<p style="margin:0 0 12px;font-size:15px;line-height:22px;">Hello,</p>',
+    '<p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#374151;">Your refund transfer has been completed. Please check your bank account using the transaction reference below.</p>',
+    renderSummaryRows([
+      ['Booking code', data.bookingCode, { mono: true, bold: true }],
+      ['Refund amount', formattedAmount, { bold: true }],
+      ['Receiving account', data.accountNumberMasked, { mono: true }],
+      ['Transaction ref', data.transactionRef, { mono: true, bold: true }],
+    ]),
+    `<p style="margin:0;font-size:13px;line-height:20px;color:#6b7280;">${escapeHtml(REFUND_LOOKUP_GUIDANCE)}</p>`,
+  ].join('');
+
+  return {
+    subject: `Refund completed (${sanitizeHeaderValue(data.bookingCode)})`,
+    text: textLines.join('\n'),
+    html: renderEmailShell(bodyHtml, recipient),
+  };
+}
+
+function renderRefundAccountNeededEmail(
+  data: RefundAccountNeededEmail,
+  recipient?: string,
+): RenderedEmail {
+  const formattedAmount = formatVnd(data.amount);
+  const intro = data.latePaymentReason
+    ? LATE_PAYMENT_COPY[data.latePaymentReason]
+    : 'We could not complete your refund transfer with the bank account details provided. Please enter your bank account details so we can send your refund.';
+
+  const reasonLines = data.reason ? [`Reason: ${data.reason}`] : [];
+  const reasonRows: Array<[string, string, { mono?: boolean; bold?: boolean }?]> = data.reason
+    ? [['Reason', data.reason]]
+    : [];
+
+  const textLines = [
+    'Cinema',
+    '',
+    'Bank account details needed for your refund',
+    '',
+    'Hello,',
+    '',
+    intro,
+    '',
+    `Booking code: ${data.bookingCode}`,
+    `Refund amount: ${formattedAmount}`,
+    ...reasonLines,
+    '',
+    REFUND_LOOKUP_GUIDANCE,
+    ...(recipient ? ['', `Sent to ${recipient}`] : []),
+  ];
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#111827;">Bank account details needed for your refund</h1>',
+    '<p style="margin:0 0 12px;font-size:15px;line-height:22px;">Hello,</p>',
+    `<p style="margin:0 0 20px;font-size:15px;line-height:22px;color:#374151;">${escapeHtml(intro)}</p>`,
+    renderSummaryRows([
+      ['Booking code', data.bookingCode, { mono: true, bold: true }],
+      ['Refund amount', formattedAmount, { bold: true }],
+      ...reasonRows,
+    ]),
+    `<p style="margin:0;font-size:13px;line-height:20px;color:#6b7280;">${escapeHtml(REFUND_LOOKUP_GUIDANCE)}</p>`,
+  ].join('');
+
+  return {
+    subject: `Action needed: bank account for refund (${sanitizeHeaderValue(data.bookingCode)})`,
+    text: textLines.join('\n'),
+    html: renderEmailShell(bodyHtml, recipient),
+  };
 }
