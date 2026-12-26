@@ -7,18 +7,21 @@ import { CardDeck } from '@/memory';
 import { createToolRegistry } from '@/tools';
 import { MOVIE, SHOWTIME, startCatalog, type CatalogData } from '../support/catalog';
 
+const NOW = new Date('2026-12-25T08:00:00.000Z');
+
 type Result = { items: Record<string, unknown>[]; note?: string };
 
 describe('tool registry', () => {
   let close: (() => Promise<void>) | undefined;
   afterEach(() => close?.());
 
-  async function setup(data?: CatalogData) {
+  async function setup(data?: CatalogData, now = NOW) {
     const { baseUrl, urls, close: stop } = await startCatalog(data);
     close = stop;
     const tools: ToolSet = createToolRegistry({
       catalog: new CatalogClient(baseUrl),
       deck: new CardDeck(),
+      now,
     });
     const call = async (name: string, input: object) =>
       (await tools[name]!.execute!(input, {} as never)) as Result;
@@ -41,26 +44,133 @@ describe('tool registry', () => {
     ]);
   });
 
+  it.each([
+    ['findMovies', { title: 'Người Nhện' }],
+    ['findShowtimes', { date: '2026-12-25', title: 'Người Nhện' }],
+  ])('%s offers the real titles when a translated name matches none', async (name, input) => {
+    const movies = [MOVIE, { ...MOVIE, id: 'spider', title: 'Spider-Man: No Way Home' }];
+    const { call } = await setup({ movies });
+    const { items, note } = await call(name, input);
+    expect(items).toEqual([]);
+    expect(note).toContain('CVA has: Inception, Spider-Man: No Way Home.');
+  });
+
+  it.each([
+    ['findMovies', {}],
+    ['findShowtimes', { date: '2026-12-25' }],
+  ])('%s falls back to the English title', async (name, input) => {
+    const { call } = await setup();
+    const names = { title: 'Kẻ đánh cắp giấc mơ', englishTitle: 'Inception' };
+    expect((await call(name, { ...input, ...names })).items).toHaveLength(1);
+  });
+
   it('gives the model a short version without ids or images', async () => {
     const { call, seenByModel } = await setup();
     const seen = await seenByModel('findMovies', await call('findMovies', {}));
     expect(seen).toContain('"ref":"m1"');
     expect(seen).not.toContain(MOVIE.id);
     expect(seen).not.toContain('tmdb');
-    expect(seen.length).toBeLessThan(400);
+    expect(seen.length).toBeLessThan(450);
   });
 
-  it('says when a list is cut', async () => {
-    const movies = Array.from({ length: 15 }, (_, i) => ({ ...MOVIE, id: `movie-${i}` }));
+  it('gives the totals, so the model never counts', async () => {
+    const movies = Array.from({ length: 15 }, (_, i) => ({
+      ...MOVIE,
+      id: `movie-${i}`,
+      status: i < 11 ? 'now_showing' : 'coming_soon',
+    }));
     const { call } = await setup({ movies });
     const { items, note } = await call('findMovies', {});
-    expect(items).toHaveLength(12);
-    expect(note).toBe('15 movies match, only 12 are listed.');
+    expect(items).toHaveLength(15);
+    expect(note).toBe('Total movies: 15 (now showing 11, coming soon 4).');
+  });
+
+  it('puts movies that are showing now before the ones to come', async () => {
+    const movies = [{ ...MOVIE, id: 'later', status: 'coming_soon' }, MOVIE];
+    const { call } = await setup({ movies });
+    const { items } = await call('findMovies', {});
+    expect(items.map(({ id }) => id)).toEqual([MOVIE.id, 'later']);
+  });
+
+  it('gives a whole day with one ref for the list, and says when it had to cut', async () => {
+    const hanoi = { ...SHOWTIME.cinema, id: 'hanoi', name: 'Cinova Hà Nội' };
+    const showtimes = Array.from({ length: 60 }, (_, i) => ({
+      ...SHOWTIME,
+      id: `show-${i}`,
+      cinema: i < 25 ? SHOWTIME.cinema : hanoi,
+    }));
+    const day = { date: '2026-12-25' };
+    const { call, seenByModel } = await setup({ showtimes: showtimes.slice(0, 40) });
+    const whole = await call('findShowtimes', day);
+    expect(whole.items).toHaveLength(40);
+    expect(whole.note).toBe(
+      'Total screenings that can still be booked: 40 (Cinova Sài Gòn 25, Cinova Hà Nội 15).',
+    );
+    expect(await seenByModel('findShowtimes', whole)).toContain('"list":"l1"');
+    await close?.();
+
+    const cut = await (await setup({ showtimes })).call('findShowtimes', day);
+    expect(cut.items).toHaveLength(50);
+    expect(cut.note).toMatch(
+      /^Total screenings that can still be booked: 60 .* Only the first 50 are listed/,
+    );
+  });
+
+  it.each([
+    ['today', '2026-12-27'],
+    ['tomorrow', '2026-12-28'],
+    ['2026-12-30', '2026-12-30'],
+  ])('reads %s by the clock of Vietnam, also before 07:00', async (date, showDate) => {
+    const { call, urls } = await setup({}, new Date('2026-12-26T18:00:00.000Z'));
+    await call('findShowtimes', { date });
+    await call('findMovies', { date });
+    expect(urls.filter((url) => url.includes(`showDate=${showDate}`))).toHaveLength(2);
+  });
+
+  it.each([
+    ['until the last order can be made', '2026-12-25T12:24:59.000Z', 1],
+    ['no longer from that moment on', '2026-12-25T12:25:00.000Z', 0],
+  ])('finds a screening %s', async (_case, now, count) => {
+    const { call } = await setup({}, new Date(now));
+    expect((await call('findShowtimes', { date: '2026-12-25' })).items).toHaveLength(count);
+    expect((await call('findMovies', { date: '2026-12-25' })).items).toHaveLength(count);
+  });
+
+  it('counts only screenings that can still be booked', async () => {
+    const closed = { ...SHOWTIME, id: 'closed', orderCreationDeadline: NOW.toISOString() };
+    const { call } = await setup({ showtimes: [closed, SHOWTIME] });
+    const { items, note } = await call('findShowtimes', { date: '2026-12-25' });
+    expect(items.map(({ id }) => id)).toEqual([SHOWTIME.id]);
+    expect(note).toBe('Total screenings that can still be booked: 1 (Cinova Sài Gòn 1).');
+  });
+
+  it('finds only the movies that are on that day', async () => {
+    const { call, urls } = await setup({ movies: [{ ...MOVIE, id: 'other' }, MOVIE] });
+    const { items, note } = await call('findMovies', { date: '2026-12-25' });
+    expect(items.map(({ id }) => id)).toEqual([MOVIE.id]);
+    expect(note).toMatch(/^Total movies: 1 /);
+    expect(urls).toContain('/api/v1/catalog/showtimes?showDate=2026-12-25&limit=100');
+  });
+
+  it('says when the movies come from only part of a long day', async () => {
+    const showtimes = Array.from({ length: 100 }, (_, i) => ({ ...SHOWTIME, id: `show-${i}` }));
+    const { call } = await setup({ showtimes });
+    const { note } = await call('findMovies', { date: '2026-12-25' });
+    expect(note).toMatch(/^Only part of a long day was searched/);
+  });
+
+  it.each([
+    ['2026-12-25T10:00:00.000Z', '"onSaleFrom":"2026-12-25 17:00"'],
+    [null, '"onSaleFrom":"not announced"'],
+  ])('tells the model that sales open at %s', async (salesOpenAt, expected) => {
+    const { call, seenByModel } = await setup({ showtimes: [{ ...SHOWTIME, salesOpenAt }] });
+    const output = await call('findShowtimes', { date: '2026-12-25' });
+    expect(await seenByModel('findShowtimes', output)).toContain(expected);
   });
 
   it('turns names into ids for the showtime query', async () => {
     const { call, urls } = await setup();
-    const input = { date: '2026-12-25', movie: 'inception', place: 'sai gon', timeFrom: '18:00' };
+    const input = { date: '2026-12-25', title: 'inception', place: 'sai gon', timeFrom: '18:00' };
 
     const { items } = await call('findShowtimes', input);
 
@@ -85,7 +195,7 @@ describe('tool registry', () => {
       movies: [one, two, MOVIE],
       showtimes: [SHOWTIME, { ...SHOWTIME, id: 'x', movie: two }],
     });
-    const { items } = await call('findShowtimes', { date: '2026-12-25', movie: 'dune' });
+    const { items } = await call('findShowtimes', { date: '2026-12-25', title: 'dune' });
     expect(items.map(({ id }) => id)).toEqual(['x']);
   });
 
@@ -130,11 +240,11 @@ describe('tool registry', () => {
     expect(items[0]).toMatchObject({ ref: 'p1', showtime: { id: SHOWTIME.id } });
   });
 
-  it('says when a day has more screenings than one page', async () => {
+  it('says when only part of a long day could be read', async () => {
     const showtimes = Array.from({ length: 100 }, (_, i) => ({ ...SHOWTIME, id: `show-${i}` }));
     const { call } = await setup({ showtimes });
     const { items, note } = await call('findShowtimes', { date: '2026-12-25' });
-    expect(items).toHaveLength(20);
+    expect(items).toHaveLength(50);
     expect(note).toMatch(/^Only part of a long day was searched/);
   });
 
@@ -160,6 +270,7 @@ describe('tool registry', () => {
   it.each([
     ['findMovies', { genre: 'Science Fiction' }],
     ['findShowtimes', { date: 'tonight' }],
+    ['findMovies', { date: 'weekend' }],
     ['findShowtimes', { date: '2026-12-25', timeFrom: '25:00' }],
     ['findShowtimes', {}],
   ])('rejects %s with %j', async (name, input) => {

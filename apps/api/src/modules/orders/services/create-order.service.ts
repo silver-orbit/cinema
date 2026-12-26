@@ -1,11 +1,10 @@
 import { fromConstraint, isUniqueViolation } from '@/common/errors';
 import type { Db } from '@repo/backend/database';
-import type { CreateOrder } from '@repo/contracts';
+import { CANCELLATION_TIERS, type CreateOrder } from '@repo/contracts';
 import type { Order, OrderOwner } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
 import { OrderException } from '../orders.errors';
 import { priceBill } from './bill.policy';
-import { CANCELLATION_TIERS } from './cancellation.policy';
 import { newBookingCode, orderRequestHash } from './order-identity';
 import { type OrderSelectionService, requireSales } from './order-selection.service';
 import { billDeadline, effectiveStatus } from './order.policy';

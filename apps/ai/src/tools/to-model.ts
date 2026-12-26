@@ -7,6 +7,10 @@ export function toModel<T>(
 ) {
   return ({ output }: { output: ChatToolResult<T> }) => ({
     type: 'json' as const,
-    value: { items: output.items.map(summarize), ...(output.note && { note: output.note }) },
+    value: {
+      ...(output.listRef && { list: output.listRef }),
+      ...(output.note && { note: output.note }),
+      items: output.items.map(summarize),
+    },
   });
 }
