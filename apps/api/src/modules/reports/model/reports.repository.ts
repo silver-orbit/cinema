@@ -396,7 +396,7 @@ export class ReportsRepository<T extends Db = Db> {
   }
 
   async aggregateByTimeSlot(filter: ReportFilter): Promise<TimeSlotReportRow[]> {
-    const slotedShowtimes = this.db('showtime_rollups as sr')
+    const slottedShowtimes = this.db('showtime_rollups as sr')
       .where('sr.is_published', true)
       .select(
         this.db.raw('EXTRACT(ISODOW FROM sr.show_date)::int as weekday'),
@@ -407,8 +407,8 @@ export class ReportsRepository<T extends Db = Db> {
       );
 
     const rows = await this.withShowtimeRollups(filter)
-      .with('sloted_showtimes', slotedShowtimes)
-      .from('sloted_showtimes as ss')
+      .with('slotted_showtimes', slottedShowtimes)
+      .from('slotted_showtimes as ss')
       .groupBy('ss.weekday', 'ss.slot')
       .orderByRaw(
         `ss.weekday ASC, CASE ss.slot

@@ -15,11 +15,6 @@ export const MAX_MOVIE_REPORT_LIMIT = 100;
 export const DEFAULT_CONCESSION_REPORT_LIMIT = 10;
 export const MAX_CONCESSION_REPORT_LIMIT = 50;
 
-export const TIME_SLOT_MORNING_START_MINUTES = 5 * 60;
-export const TIME_SLOT_AFTERNOON_START_MINUTES = 12 * 60;
-export const TIME_SLOT_EVENING_START_MINUTES = 17 * 60;
-export const TIME_SLOT_NIGHT_START_MINUTES = 21 * 60;
-
 export type ReportDateRange = {
   /** First business date (`YYYY-MM-DD`), inclusive. */
   from: string;
