@@ -109,8 +109,7 @@ export class AdminReconciliationsService {
     const names = reconciliation.resolvedBy
       ? await this.staff.names(trx, [reconciliation.resolvedBy])
       : new Map<string, string>();
-    const resolvedBy =
-      (reconciliation.resolvedBy && names.get(reconciliation.resolvedBy)) || null;
+    const resolvedBy = (reconciliation.resolvedBy && names.get(reconciliation.resolvedBy)) || null;
 
     return {
       reconciliation,

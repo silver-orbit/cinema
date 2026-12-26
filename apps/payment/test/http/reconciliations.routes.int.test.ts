@@ -59,9 +59,7 @@ async function seedCase(options: {
     amount: options.receivedAmount === undefined ? 200_000 : options.receivedAmount,
     currency: 'VND',
     occurred_at:
-      options.occurredAt === undefined
-        ? new Date('2026-12-24T02:57:30.000Z')
-        : options.occurredAt,
+      options.occurredAt === undefined ? new Date('2026-12-24T02:57:30.000Z') : options.occurredAt,
     payload: {
       signature: 'raw-hmac-signature-must-never-leak',
       counterAccountNumber: '0987654321',

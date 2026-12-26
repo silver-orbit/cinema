@@ -55,11 +55,7 @@ export function adminOrdersRoutes(controller: AdminOrdersController) {
       response: adminOrderPaymentsResponseSchema,
       errors: [404, 503, 504],
       handler: ({ params, auth, req }) =>
-        controller.listPayments(
-          params.id,
-          auth,
-          typeof req.id === 'string' ? req.id : undefined,
-        ),
+        controller.listPayments(params.id, auth, typeof req.id === 'string' ? req.id : undefined),
     }),
   ]);
 }

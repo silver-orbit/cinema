@@ -87,7 +87,12 @@ describe('AdminReconciliationsService', () => {
       new Map([
         [
           orderA,
-          { orderId: orderA, cinemaId: randomUUID(), bookingCode: 'K7M2P9XQ4T', cinemaName: 'Cinema Q1' },
+          {
+            orderId: orderA,
+            cinemaId: randomUUID(),
+            bookingCode: 'K7M2P9XQ4T',
+            cinemaName: 'Cinema Q1',
+          },
         ],
       ]),
     );
@@ -121,7 +126,9 @@ describe('AdminReconciliationsService', () => {
       getReconciliation: vi
         .fn()
         .mockResolvedValueOnce(makeDetail({ orderId, paymentId }))
-        .mockResolvedValueOnce(makeDetail({ orderId: null, paymentId: null, expectedAmount: null })),
+        .mockResolvedValueOnce(
+          makeDetail({ orderId: null, paymentId: null, expectedAmount: null }),
+        ),
       closeReconciliation: vi.fn(),
     };
     const orders: ReconciledOrders = {

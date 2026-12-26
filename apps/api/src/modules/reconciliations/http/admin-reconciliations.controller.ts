@@ -20,7 +20,9 @@ export class AdminReconciliationsController {
   }
 
   async get(id: string, requestId?: string) {
-    return SuccessResponse.of(toAdminReconciliationDto(await this.reconciliations.get(id, requestId)));
+    return SuccessResponse.of(
+      toAdminReconciliationDto(await this.reconciliations.get(id, requestId)),
+    );
   }
 
   async close(id: string, body: CloseReconciliationBody, operator: Operator) {

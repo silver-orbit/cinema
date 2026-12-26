@@ -30,7 +30,9 @@ const ORDERS_BASE = '/api/v1/admin/orders';
 
 const listAttempts = vi.fn<(orderId: string, requestId?: string) => Promise<PaymentAttempt[]>>();
 const listReconciliations =
-  vi.fn<(query: ReconciliationCasesQuery, requestId?: string) => Promise<Page<ReconciliationCase>>>();
+  vi.fn<
+    (query: ReconciliationCasesQuery, requestId?: string) => Promise<Page<ReconciliationCase>>
+  >();
 const getReconciliation =
   vi.fn<(id: string, requestId?: string) => Promise<ReconciliationDetailDto>>();
 const closeReconciliation =
@@ -190,14 +192,12 @@ describe('Admin reconciliations & order payments routes (integration)', () => {
   });
 
   it('lists and reads matched and unlinked cases, enriches customer contact and warns on settled payments', async () => {
-    const orderRow = await db('orders')
-      .where({ id: order.orderId })
-      .first<{ booking_code: string; cinema_name: string; contact_name: string; contact_email: string }>(
-        'booking_code',
-        'cinema_name',
-        'contact_name',
-        'contact_email',
-      );
+    const orderRow = await db('orders').where({ id: order.orderId }).first<{
+      booking_code: string;
+      cinema_name: string;
+      contact_name: string;
+      contact_email: string;
+    }>('booking_code', 'cinema_name', 'contact_name', 'contact_email');
     const settledPaymentId = randomUUID();
     await db('payment_events').insert({
       event_id: randomUUID(),

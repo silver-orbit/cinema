@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import * as migration from '@/db/migrations/20261222000200_create_reconciliations';
-import {
-  openReconciliation,
-  ReconciliationsRepository,
-} from '@/model/reconciliations.repository';
+import { openReconciliation, ReconciliationsRepository } from '@/model/reconciliations.repository';
 import {
   ReconciliationAlreadyClosedException,
   ReconciliationNotFoundException,
