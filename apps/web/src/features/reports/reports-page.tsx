@@ -322,7 +322,7 @@ export function ReportsPage() {
                         </strong>
                       </span>
                       <span>
-                        Retained (20% cancellation fee):{' '}
+                        Retained (cancellation fee):{' '}
                         <strong className="font-medium text-foreground">
                           {formatCurrency(summary.retainedRevenue)}
                         </strong>
