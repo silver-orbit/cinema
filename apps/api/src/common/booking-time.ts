@@ -1,5 +1,5 @@
-export const BILL_HOLD_MINUTES = 3;
-export const PAYMENT_WINDOW_MINUTES = 5;
+import { BILL_HOLD_MINUTES, PAYMENT_WINDOW_MINUTES } from '@repo/contracts';
+
 export const PAYMENT_GRACE_MINUTES = 1;
 export const RECONCILIATION_MINUTES = 1;
 const MAX_HOLD_MINUTES =

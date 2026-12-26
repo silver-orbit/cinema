@@ -65,7 +65,9 @@ describe('ChatService', () => {
     expect(answers[0]!.parts).toContainEqual(
       expect.objectContaining({
         type: 'tool-findShowtimes',
-        output: { items: [expect.objectContaining({ ref: 's1', id: SHOWTIME.id })] },
+        output: expect.objectContaining({
+          items: [expect.objectContaining({ ref: 's1', id: SHOWTIME.id })],
+        }),
       }),
     );
     expect(answers[0]!.parts.at(-1)).toMatchObject({ type: 'text', text: 'Có. [s1]' });

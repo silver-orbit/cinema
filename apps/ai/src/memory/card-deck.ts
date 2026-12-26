@@ -1,21 +1,33 @@
-import type { ChatShowtime, Referenced } from '@repo/contracts';
+import type { ChatShowtime, ChatToolResult, Referenced } from '@repo/contracts';
 
 export const CARD_PREFIX = { movie: 'm', cinema: 'c', showtime: 's', price: 'p' } as const;
 export type CardPrefix = (typeof CARD_PREFIX)[keyof typeof CARD_PREFIX];
+
+const LIST_PREFIX = 'l';
 
 /** Working memory of one run: gives each item a short name, so the model never copies long ids. */
 export class CardDeck {
   private readonly refs = new Map<string, string>();
   private readonly showtimes = new Map<string, ChatShowtime>();
+  private listCount = 0;
 
-  add<T>(prefix: CardPrefix, items: T[], idOf: (item: T) => string): Referenced<T>[] {
-    return items.map((item) => ({ ref: this.refOf(prefix, idOf(item)), ...item }));
+  /** Names each item, and the list as a whole, so an answer can show all of it with one ref. */
+  add<T>(
+    prefix: CardPrefix,
+    items: T[],
+    idOf: (item: T) => string,
+  ): Pick<ChatToolResult<T>, 'items' | 'listRef'> {
+    this.listCount += 1;
+    return {
+      items: items.map((item): Referenced<T> => ({ ref: this.refOf(prefix, idOf(item)), ...item })),
+      listRef: `${LIST_PREFIX}${this.listCount}`,
+    };
   }
 
-  addShowtimes(items: ChatShowtime[]): Referenced<ChatShowtime>[] {
-    const cards = this.add(CARD_PREFIX.showtime, items, ({ id }) => id);
-    cards.forEach((card) => this.showtimes.set(card.ref, card));
-    return cards;
+  addShowtimes(showtimes: ChatShowtime[]) {
+    const list = this.add(CARD_PREFIX.showtime, showtimes, ({ id }) => id);
+    list.items.forEach((card) => this.showtimes.set(card.ref, card));
+    return list;
   }
 
   showtime(ref: string): ChatShowtime | undefined {

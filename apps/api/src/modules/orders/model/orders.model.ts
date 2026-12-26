@@ -1,6 +1,6 @@
 import type { TimingPolicy } from './order-deadlines';
 import type { SortValue } from '@/common/requests';
-import type { OrderStatus } from '@repo/contracts';
+import type { CancellationTier, OrderStatus } from '@repo/contracts';
 
 /** Resolved by the server. Never accept these fields from the checkout body. */
 export type OrderOwner =
@@ -31,7 +31,6 @@ export type OrderSnapshot = {
   startAt: Date;
 };
 /** Refunds `percent` of the order while at least `hours` remain before the screening. */
-export type CancellationTier = { hours: number; percent: number };
 export type NewOrder = OrderOwner &
   OrderSnapshot &
   PricedBill & {

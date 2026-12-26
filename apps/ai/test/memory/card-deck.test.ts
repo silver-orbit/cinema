@@ -6,7 +6,7 @@ const add = (deck: CardDeck, prefix: 'm' | 'c', ...ids: string[]) =>
     prefix,
     ids.map((id) => ({ id })),
     ({ id }) => id,
-  );
+  ).items;
 
 describe('CardDeck', () => {
   it('numbers each kind on its own', () => {
@@ -19,6 +19,12 @@ describe('CardDeck', () => {
     const deck = new CardDeck();
     add(deck, CARD_PREFIX.movie, 'a', 'b');
     expect(add(deck, CARD_PREFIX.movie, 'c', 'a').map(({ ref }) => ref)).toEqual(['m3', 'm1']);
+  });
+
+  it('gives every list its own ref', () => {
+    const deck = new CardDeck();
+    const list = () => deck.add(CARD_PREFIX.movie, [{ id: 'a' }], ({ id }) => id).listRef;
+    expect([list(), list()]).toEqual(['l1', 'l2']);
   });
 
   it('does not know refs of another run', () => {

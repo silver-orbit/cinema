@@ -2,39 +2,72 @@ import { CARD_PREFIX } from '@/memory';
 import { MOVIE_GENRES, type ChatMovie, type ChatToolResult } from '@repo/contracts';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { matchName } from './match-name';
+import { findBookableShowtimes, PARTIAL_DAY } from './bookable-showtimes';
+import { describeTitles, matchMovies, movieTitleInput } from './match-movies';
+import { toResultList } from './result-list';
+import { showDateInput, toShowDate } from './show-date';
 import { toModel } from './to-model';
 import type { ToolContext } from './tool-context';
 
 const MOVIE_STATUSES = ['now_showing', 'coming_soon'] as const;
-const MAX_MOVIES = 12;
+const STATUS_LABELS: Record<string, string> = {
+  now_showing: 'now showing',
+  coming_soon: 'coming soon',
+};
 const SYNOPSIS_LENGTH = 160;
 
 const inputSchema = z.object({
-  title: z.string().optional().describe('Part of the title, accents optional'),
+  ...movieTitleInput,
   genre: z.enum(MOVIE_GENRES).optional(),
   status: z.enum(MOVIE_STATUSES).optional(),
+  date: showDateInput.optional(),
 });
 
-export function findMovies({ catalog, deck }: ToolContext) {
+export function findMovies({ catalog, deck, now }: ToolContext) {
   return tool({
-    description: 'Find movies with their genres and synopsis. Leave every field out to list all.',
+    description:
+      'Find movies with their genres and synopsis. Leave every field out to list all. With a date, only movies that can still be booked on that day.',
     inputSchema,
-    execute: async ({ title, ...filters }): Promise<ChatToolResult<ChatMovie>> => {
-      const movies = await catalog.movies(filters);
-      const found = title ? matchName(movies, title, (movie) => [movie.title]) : movies;
+    execute: async ({
+      title,
+      englishTitle,
+      date,
+      ...filters
+    }): Promise<ChatToolResult<ChatMovie>> => {
+      const [movies, day] = await Promise.all([
+        catalog.movies(filters),
+        date
+          ? findBookableShowtimes({ catalog, now }, { showDate: toShowDate(date, now) })
+          : undefined,
+      ]);
+      const named = matchMovies(movies, { title, englishTitle });
+      if (named.length === 0) return { items: [], note: describeTitles(movies) };
+      const showingIds = day && new Set(day.showtimes.map(({ movie }) => movie.id));
+      const found = showingIds ? named.filter(({ id }) => showingIds.has(id)) : named;
+      if (found.length === 0) {
+        return {
+          items: [],
+          note: day?.isPartial ? PARTIAL_DAY : 'No screening that can still be booked that day.',
+        };
+      }
+      const { items, note } = toResultList(nowShowingFirst(found), {
+        noun: 'movies',
+        groupsOf: ({ status }) => [STATUS_LABELS[status] ?? status],
+      });
       return {
-        items: deck.add(CARD_PREFIX.movie, found.slice(0, MAX_MOVIES), ({ id }) => id),
-        note: noteFor(found.length),
+        ...deck.add(CARD_PREFIX.movie, items, ({ id }) => id),
+        note: day?.isPartial ? PARTIAL_DAY : note,
       };
     },
     toModelOutput: toModel(summarizeMovie),
   });
 }
 
-function noteFor(count: number): string | undefined {
-  if (count === 0) return 'CVA has no such movie.';
-  return count > MAX_MOVIES ? `${count} movies match, only ${MAX_MOVIES} are listed.` : undefined;
+/** A long list is folded, and most customers want to go now. */
+function nowShowingFirst(movies: ChatMovie[]): ChatMovie[] {
+  return movies.toSorted(
+    (a, b) => Number(b.status === 'now_showing') - Number(a.status === 'now_showing'),
+  );
 }
 
 function summarizeMovie({
