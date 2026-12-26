@@ -1,15 +1,16 @@
-import type { UIMessage, UIMessageChunk } from 'ai';
+import type { UIMessageChunk } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/api/client';
+import type { ChatUiMessage } from '@/features/ai-chat/chat.types';
 import { chatTransport } from '@/features/ai-chat/chat-transport';
 
-const message = (role: UIMessage['role'], ...texts: string[]): UIMessage => ({
+const message = (role: ChatUiMessage['role'], ...texts: string[]): ChatUiMessage => ({
   id: crypto.randomUUID(),
   role,
   parts: texts.map((text) => ({ type: 'text', text })),
 });
 
-const send = (messages: UIMessage[]) =>
+const send = (messages: ChatUiMessage[]) =>
   chatTransport.sendMessages({
     trigger: 'submit-message',
     chatId: 'chat-1',
