@@ -1,12 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getListMoviesQueryKey, listMovies } from '@/api/generated/endpoints/movies/movies';
 import type { MovieAdmin } from '@/api/generated/model';
 import {
-  getReport,
-  type ReportCinemaRef,
-  type ReportMovieRef,
-  type ReportQuery,
-  type ReportResponse,
+  getOverviewReport,
+  type OverviewReportResponse,
+  type ReportFilterQuery,
+  type ReportFixtureOptions,
 } from './reports.fixture';
 
 /** List endpoints cap at 100 rows — walk pages until a short page. */
@@ -28,21 +27,23 @@ export function useAllMovies(enabled = true) {
   });
 }
 
-/** Provisional until #214: reads the reports fixture, not a real endpoint. */
-export function useReport(
-  query: ReportQuery,
+function optionKeys(options?: ReportFixtureOptions) {
+  return [
+    options?.cinemas?.map((c) => c.id) ?? null,
+    options?.movies?.map((m) => m.id) ?? null,
+  ] as const;
+}
+
+/** TODO(#273): swap to Orval GET /admin/reports/overview hook once #273 merges to OpenAPI. */
+export function useOverviewReport(
+  query: ReportFilterQuery,
   enabled = true,
-  options?: { cinemas?: readonly ReportCinemaRef[]; movies?: readonly ReportMovieRef[] },
+  options?: ReportFixtureOptions,
 ) {
-  return useQuery<ReportResponse>({
-    queryKey: [
-      'reports',
-      'summary',
-      query,
-      options?.cinemas?.map((c) => c.id) ?? null,
-      options?.movies?.map((m) => m.id) ?? null,
-    ],
+  return useQuery<OverviewReportResponse>({
+    queryKey: ['reports', 'overview', query, ...optionKeys(options)],
     enabled,
-    queryFn: () => getReport(query, options),
+    queryFn: () => getOverviewReport(query, options),
+    placeholderData: keepPreviousData,
   });
 }
