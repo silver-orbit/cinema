@@ -3,10 +3,16 @@ import { BUSINESS_DAY_START_MINUTES } from '@/modules/showtimes';
 import {
   DEFAULT_REPORT_DAYS,
   OCCUPANCY_RATE_SCALE,
+  type CinemaReportItem,
+  type CinemaReportRow,
   type DailyReportRow,
+  type MovieReportItem,
+  type MovieReportRow,
   type ReportDateRange,
   type ReportMetrics,
   type ReportOverviewDay,
+  type TimeSlotReportItem,
+  type TimeSlotReportRow,
 } from '../model/reports.model';
 
 const MINUTE_MS = 60_000;
@@ -118,4 +124,37 @@ export function buildOverviewByDay(
       occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
     };
   });
+}
+
+export function toMovieReportItem(row: MovieReportRow): MovieReportItem {
+  return {
+    movieId: row.movieId,
+    movieTitle: row.movieTitle,
+    posterUrl: row.posterUrl,
+    showtimeCount: row.showtimeCount,
+    revenue: row.revenue,
+    ticketsSold: row.ticketsSold,
+    occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
+  };
+}
+
+export function toCinemaReportItem(row: CinemaReportRow): CinemaReportItem {
+  return {
+    cinemaId: row.cinemaId,
+    cinemaName: row.cinemaName,
+    showtimeCount: row.showtimeCount,
+    revenue: row.revenue,
+    ticketsSold: row.ticketsSold,
+    occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
+  };
+}
+
+export function toTimeSlotReportItem(row: TimeSlotReportRow): TimeSlotReportItem {
+  return {
+    weekday: row.weekday,
+    slot: row.slot,
+    showtimeCount: row.showtimeCount,
+    ticketsSold: row.ticketsSold,
+    occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
+  };
 }

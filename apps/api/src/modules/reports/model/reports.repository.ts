@@ -1,7 +1,38 @@
+import { toOffset } from '@/common/requests';
 import { databaseNow } from '@/db/clock';
 import type { Db } from '@repo/backend/database';
+import type { Page } from '@repo/contracts';
 import type { Knex } from 'knex';
-import type { DailyReportRow, ReportFilter } from './reports.model';
+import type {
+  CinemaReportRow,
+  ConcessionReportItem,
+  ConcessionReportParams,
+  DailyReportRow,
+  MovieReportParams,
+  MovieReportRow,
+  MovieReportSort,
+  ReportFilter,
+  ReportTimeSlot,
+  TimeSlotReportRow,
+} from './reports.model';
+
+const ACTIVE_OR_REVENUE_HAVING =
+  'count(*) FILTER (WHERE sr.is_published) > 0 OR coalesce(sum(sr.paid_orders + sr.cancelled_orders), 0) > 0';
+
+const MOVIE_SORT_ORDER_BY: Record<MovieReportSort, string> = {
+  revenue: 'mr.revenue DESC, mr.movie_title ASC, mr.movie_id ASC',
+  ticketsSold: 'mr.tickets_sold DESC, mr.movie_title ASC, mr.movie_id ASC',
+  occupancyRate: 'mr.occupancy_rate DESC NULLS LAST, mr.movie_title ASC, mr.movie_id ASC',
+};
+
+const VIETNAM_START_TIME_SQL = `(sr.start_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::time`;
+
+const TIME_SLOT_CASE_SQL = `CASE
+  WHEN ${VIETNAM_START_TIME_SQL} >= TIME '05:00' AND ${VIETNAM_START_TIME_SQL} < TIME '12:00' THEN 'morning'
+  WHEN ${VIETNAM_START_TIME_SQL} >= TIME '12:00' AND ${VIETNAM_START_TIME_SQL} < TIME '17:00' THEN 'afternoon'
+  WHEN ${VIETNAM_START_TIME_SQL} >= TIME '17:00' AND ${VIETNAM_START_TIME_SQL} < TIME '21:00' THEN 'evening'
+  ELSE 'night'
+END`;
 
 type RawDailyReportRow = {
   showDate: string;
@@ -17,6 +48,43 @@ type RawDailyReportRow = {
   cancelledOrders: string | number;
 };
 
+type RawCinemaReportRow = {
+  cinemaId: string;
+  cinemaName: string;
+  showtimeCount: string | number;
+  revenue: string | number;
+  ticketsSold: string | number;
+  seatsSold: string | number;
+  capacity: string | number;
+};
+
+type RawMovieReportRow = {
+  movieId: string;
+  movieTitle: string;
+  posterUrl: string | null;
+  showtimeCount: string | number;
+  revenue: string | number;
+  ticketsSold: string | number;
+  seatsSold: string | number;
+  capacity: string | number;
+};
+
+type RawTimeSlotReportRow = {
+  weekday: string | number;
+  slot: ReportTimeSlot;
+  showtimeCount: string | number;
+  ticketsSold: string | number;
+  seatsSold: string | number;
+  capacity: string | number;
+};
+
+type RawConcessionReportRow = {
+  concessionId: string;
+  name: string;
+  quantity: string | number;
+  revenue: string | number;
+};
+
 function toDailyReportRow(row: RawDailyReportRow): DailyReportRow {
   return {
     showDate: row.showDate,
@@ -30,6 +98,51 @@ function toDailyReportRow(row: RawDailyReportRow): DailyReportRow {
     capacity: Number(row.capacity),
     paidOrders: Number(row.paidOrders),
     cancelledOrders: Number(row.cancelledOrders),
+  };
+}
+
+function toCinemaReportRow(row: RawCinemaReportRow): CinemaReportRow {
+  return {
+    cinemaId: row.cinemaId,
+    cinemaName: row.cinemaName,
+    showtimeCount: Number(row.showtimeCount),
+    revenue: Number(row.revenue),
+    ticketsSold: Number(row.ticketsSold),
+    seatsSold: Number(row.seatsSold),
+    capacity: Number(row.capacity),
+  };
+}
+
+function toMovieReportRow(row: RawMovieReportRow): MovieReportRow {
+  return {
+    movieId: row.movieId,
+    movieTitle: row.movieTitle,
+    posterUrl: row.posterUrl,
+    showtimeCount: Number(row.showtimeCount),
+    revenue: Number(row.revenue),
+    ticketsSold: Number(row.ticketsSold),
+    seatsSold: Number(row.seatsSold),
+    capacity: Number(row.capacity),
+  };
+}
+
+function toTimeSlotReportRow(row: RawTimeSlotReportRow): TimeSlotReportRow {
+  return {
+    weekday: Number(row.weekday),
+    slot: row.slot,
+    showtimeCount: Number(row.showtimeCount),
+    ticketsSold: Number(row.ticketsSold),
+    seatsSold: Number(row.seatsSold),
+    capacity: Number(row.capacity),
+  };
+}
+
+function toConcessionReportItem(row: RawConcessionReportRow): ConcessionReportItem {
+  return {
+    concessionId: row.concessionId,
+    name: row.name,
+    quantity: Number(row.quantity),
+    revenue: Number(row.revenue),
   };
 }
 
@@ -51,6 +164,10 @@ export class ReportsRepository<T extends Db = Db> {
 
   /** One row per screening in `showtime_rollups`, for every report to group its own way. */
   showtimeRollups(filter: ReportFilter): Knex.QueryBuilder {
+    return this.withShowtimeRollups(filter).from('showtime_rollups as sr');
+  }
+
+  private withShowtimeRollups(filter: ReportFilter): Knex.QueryBuilder {
     const filteredShowtimes = this.db('showtimes as s')
       .whereBetween('s.show_date', [filter.from, filter.to])
       .whereIn('s.status', ['published', 'cancelled'])
@@ -178,16 +295,13 @@ export class ReportsRepository<T extends Db = Db> {
       .with('order_concession_totals', orderConcessionTotals)
       .with('cancellation_refunds', cancellationRefunds)
       .with('order_rollups', orderRollups)
-      .with('showtime_rollups', showtimeRollups)
-      .from('showtime_rollups as sr');
+      .with('showtime_rollups', showtimeRollups);
   }
 
   async aggregateByDay(filter: ReportFilter): Promise<DailyReportRow[]> {
     const rows = await this.showtimeRollups(filter)
       .groupBy('sr.show_date')
-      .havingRaw(
-        'count(*) FILTER (WHERE sr.is_published) > 0 OR coalesce(sum(sr.paid_orders + sr.cancelled_orders), 0) > 0',
-      )
+      .havingRaw(ACTIVE_OR_REVENUE_HAVING)
       .orderBy('sr.show_date', 'asc')
       .select<RawDailyReportRow[]>(
         'sr.show_date as showDate',
@@ -203,5 +317,142 @@ export class ReportsRepository<T extends Db = Db> {
         this.db.raw('coalesce(sum(sr.cancelled_orders), 0)::bigint as "cancelledOrders"'),
       );
     return rows.map(toDailyReportRow);
+  }
+
+  async aggregateByCinema(filter: ReportFilter): Promise<CinemaReportRow[]> {
+    const rows = await this.showtimeRollups(filter)
+      .join('cinemas as c', 'c.id', 'sr.cinema_id')
+      .groupBy('c.id', 'c.name')
+      .havingRaw(ACTIVE_OR_REVENUE_HAVING)
+      .orderByRaw('coalesce(sum(sr.revenue), 0) DESC, c.name ASC, c.id ASC')
+      .select<RawCinemaReportRow[]>(
+        'c.id as cinemaId',
+        'c.name as cinemaName',
+        this.db.raw('(count(*) FILTER (WHERE sr.is_published))::bigint as "showtimeCount"'),
+        this.db.raw('coalesce(sum(sr.revenue), 0)::bigint as revenue'),
+        this.db.raw('coalesce(sum(sr.tickets_sold), 0)::bigint as "ticketsSold"'),
+        this.db.raw('coalesce(sum(sr.seats_sold), 0)::bigint as "seatsSold"'),
+        this.db.raw('coalesce(sum(sr.capacity), 0)::bigint as capacity'),
+      );
+    return rows.map(toCinemaReportRow);
+  }
+
+  async listByMovie(params: MovieReportParams): Promise<Page<MovieReportRow>> {
+    const movieRollups = this.db('showtime_rollups as sr')
+      .join('movies as m', 'm.id', 'sr.movie_id')
+      .groupBy('m.id', 'm.title', 'm.poster_url')
+      .havingRaw(ACTIVE_OR_REVENUE_HAVING)
+      .select(
+        'm.id as movie_id',
+        'm.title as movie_title',
+        'm.poster_url as poster_url',
+        this.db.raw('(count(*) FILTER (WHERE sr.is_published))::bigint as showtime_count'),
+        this.db.raw('coalesce(sum(sr.revenue), 0)::bigint as revenue'),
+        this.db.raw('coalesce(sum(sr.tickets_sold), 0)::bigint as tickets_sold'),
+        this.db.raw('coalesce(sum(sr.seats_sold), 0)::bigint as seats_sold'),
+        this.db.raw('coalesce(sum(sr.capacity), 0)::bigint as capacity'),
+        this.db.raw(
+          `CASE
+            WHEN coalesce(sum(sr.capacity), 0) <= 0 THEN NULL
+            WHEN coalesce(sum(sr.seats_sold), 0) >= coalesce(sum(sr.capacity), 0) THEN 1::numeric
+            ELSE round(coalesce(sum(sr.seats_sold), 0)::numeric / coalesce(sum(sr.capacity), 0)::numeric, 4)
+          END as occupancy_rate`,
+        ),
+      );
+
+    const { limit, offset } = toOffset(params);
+    const orderBy = MOVIE_SORT_ORDER_BY[params.sort];
+
+    const [rows, totalRow] = await Promise.all([
+      this.withShowtimeRollups(params)
+        .with('movie_rollups', movieRollups)
+        .from('movie_rollups as mr')
+        .orderByRaw(orderBy)
+        .limit(limit)
+        .offset(offset)
+        .select<RawMovieReportRow[]>(
+          'mr.movie_id as movieId',
+          'mr.movie_title as movieTitle',
+          'mr.poster_url as posterUrl',
+          'mr.showtime_count as showtimeCount',
+          'mr.revenue',
+          'mr.tickets_sold as ticketsSold',
+          'mr.seats_sold as seatsSold',
+          'mr.capacity',
+        ),
+      this.withShowtimeRollups(params)
+        .with('movie_rollups', movieRollups)
+        .from('movie_rollups')
+        .count<{ count: string }>({ count: '*' })
+        .first(),
+    ]);
+
+    return {
+      items: rows.map(toMovieReportRow),
+      page: params.page,
+      limit: params.limit,
+      total: Number(totalRow?.count ?? 0),
+    };
+  }
+
+  async aggregateByTimeSlot(filter: ReportFilter): Promise<TimeSlotReportRow[]> {
+    const slottedShowtimes = this.db('showtime_rollups as sr')
+      .where('sr.is_published', true)
+      .select(
+        this.db.raw('EXTRACT(ISODOW FROM sr.show_date)::int as weekday'),
+        this.db.raw(`${TIME_SLOT_CASE_SQL} as slot`),
+        'sr.tickets_sold',
+        'sr.seats_sold',
+        'sr.capacity',
+      );
+
+    const rows = await this.withShowtimeRollups(filter)
+      .with('slotted_showtimes', slottedShowtimes)
+      .from('slotted_showtimes as ss')
+      .groupBy('ss.weekday', 'ss.slot')
+      .orderByRaw(
+        `ss.weekday ASC, CASE ss.slot
+          WHEN 'morning' THEN 1
+          WHEN 'afternoon' THEN 2
+          WHEN 'evening' THEN 3
+          ELSE 4
+        END ASC`,
+      )
+      .select<RawTimeSlotReportRow[]>(
+        'ss.weekday',
+        'ss.slot',
+        this.db.raw('count(*)::bigint as "showtimeCount"'),
+        this.db.raw('coalesce(sum(ss.tickets_sold), 0)::bigint as "ticketsSold"'),
+        this.db.raw('coalesce(sum(ss.seats_sold), 0)::bigint as "seatsSold"'),
+        this.db.raw('coalesce(sum(ss.capacity), 0)::bigint as capacity'),
+      );
+
+    return rows.map(toTimeSlotReportRow);
+  }
+
+  async listTopConcessions(params: ConcessionReportParams): Promise<ConcessionReportItem[]> {
+    const query = this.db('showtimes as s')
+      .join('orders as o', (join) => join.on('o.showtime_id', 's.id').andOnVal('o.status', 'paid'))
+      .join('order_concessions as oc', 'oc.order_id', 'o.id')
+      .join('concessions as c', 'c.id', 'oc.concession_id')
+      .whereBetween('s.show_date', [params.from, params.to])
+      .whereIn('s.status', ['published', 'cancelled'])
+      .groupBy('c.id', 'c.name')
+      .orderByRaw('coalesce(sum(oc.quantity), 0) DESC, c.name ASC, c.id ASC')
+      .limit(params.limit)
+      .select<RawConcessionReportRow[]>(
+        'c.id as concessionId',
+        'c.name',
+        this.db.raw('coalesce(sum(oc.quantity), 0)::bigint as quantity'),
+        this.db.raw(
+          'coalesce(sum(oc.quantity::bigint * oc.unit_amount::bigint), 0)::bigint as revenue',
+        ),
+      );
+
+    if (params.cinemaId) query.where('s.cinema_id', params.cinemaId);
+    if (params.movieId) query.where('s.movie_id', params.movieId);
+
+    const rows = await query;
+    return rows.map(toConcessionReportItem);
   }
 }

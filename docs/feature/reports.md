@@ -1,6 +1,6 @@
 # Báo cáo
 
-Đã triển khai `GET /api/v1/admin/reports/overview` (#273). Các endpoint còn lại trong trang này là contract cho #274 (theo phim, rạp, khung giờ, bắp nước).
+Đã triển khai đầy đủ 5 endpoint báo cáo: `GET /api/v1/admin/reports/overview` (#273) và `cinemas`, `movies`, `time-slots`, `concessions` (#274).
 
 **Ví dụ.** Đơn 230.000đ của suất 20:00 thứ Bảy được tính vào thứ Bảy dù khách mua từ thứ Năm. Nếu khách hủy và được hoàn 184.000đ, báo cáo vẫn tính 46.000đ phần rạp giữ lại.
 
@@ -45,13 +45,13 @@ Query chung: `from`, `to` theo **ngày chiếu** (tối đa 31 ngày, gửi đ�
 
 `previous` là khoảng liền trước có cùng số ngày. `summary` là `null` khi cả khoảng không có suất. `byDay` đủ mọi ngày: ngày không có suất thì các số là `null`, có suất mà không bán được thì là 0. `cancelledOrders` chỉ đếm đơn đã trả tiền rồi hủy.
 
-**`GET /admin/reports/movies`** · thêm `sort` (`revenue`, `ticketsSold`, `occupancyRate`), `page`, `limit`
+**`GET /admin/reports/movies`** · thêm `sort` (`revenue`, `ticketsSold`, `occupancyRate`; mặc định `revenue`), `page` (mặc định `1`), `limit` (mặc định `20`, tối đa `100`). Trả danh sách kèm `meta` phân trang; khi bằng điểm, sắp thêm theo `movieTitle` tăng dần rồi `movieId` tăng dần. Phim có suất nhưng chưa bán được vé vẫn xuất hiện với giá trị `0`.
 
 ```json
 [{ "movieId": "aa000000-0000-4000-8000-000000000001", "movieTitle": "Dune", "posterUrl": "https://image.example/dune.jpg", "showtimeCount": 12, "revenue": 8200000, "ticketsSold": 80, "occupancyRate": 0.31 }]
 ```
 
-**`GET /admin/reports/cinemas`** · chỉ admin, vai trò khác 403
+**`GET /admin/reports/cinemas`** · chỉ admin, vai trò khác `403 FORBIDDEN`. Sắp theo `revenue` giảm dần, bằng nhau sắp theo `cinemaName` tăng dần rồi `cinemaId` tăng dần. Rạp có suất nhưng chưa bán được vé vẫn xuất hiện với giá trị `0`.
 
 ```json
 [{ "cinemaId": "cb7f4721-0303-482e-99ff-278113c6955c", "cinemaName": "Cinema Q1", "showtimeCount": 20, "revenue": 7400000, "ticketsSold": 71, "occupancyRate": 0.28 }]
@@ -63,12 +63,12 @@ Query chung: `from`, `to` theo **ngày chiếu** (tối đa 31 ngày, gửi đ�
 [{ "weekday": 6, "slot": "evening", "showtimeCount": 8, "ticketsSold": 64, "occupancyRate": 0.62 }]
 ```
 
-`weekday` từ 1 (thứ Hai) đến 7 (Chủ nhật), tính theo ngày chiếu. `slot` theo giờ bắt đầu: `morning` 5:00 đến trước 12:00, `afternoon` 12:00 đến trước 17:00, `evening` 17:00 đến trước 21:00, `night` 21:00 đến trước 5:00 hôm sau. Chỉ trả ô có suất.
+`weekday` từ 1 (thứ Hai) đến 7 (Chủ nhật), tính theo ngày chiếu. `slot` theo giờ bắt đầu: `morning` 5:00 đến trước 12:00, `afternoon` 12:00 đến trước 17:00, `evening` 17:00 đến trước 21:00, `night` 21:00 đến trước 5:00 hôm sau. Chỉ trả ô có suất đã publish, sắp theo `weekday` rồi thứ tự khung giờ.
 
-**`GET /admin/reports/concessions`** · `limit` tối đa 50, mặc định 10
+**`GET /admin/reports/concessions`** · `limit` tối đa `50`, mặc định `10`. Chỉ tính món trong đơn `paid` (loại đơn đã hủy); sắp theo `quantity` giảm dần, bằng nhau sắp theo `name` tăng dần rồi `concessionId` tăng dần.
 
 ```json
 [{ "concessionId": "bb000000-0000-4000-8000-000000000001", "name": "Popcorn L", "quantity": 45, "revenue": 2250000 }]
 ```
 
-**Ca test:** đơn có nhiều ghế và nhiều món không nhân đôi doanh thu; tổng `byDay` khớp `summary`; ghế đôi; đơn hủy còn 20%; suất gần nửa đêm đúng ngày chiếu; manager gửi `cinemaId` rạp khác không xem được.
+**Ca test:** đơn có nhiều ghế và nhiều món không nhân đôi doanh thu; tổng `byDay` và các báo cáo chi tiết khớp `summary` của `overview`; ghế đôi; đơn hủy còn 20%; suất gần nửa đêm đúng ngày chiếu; manager gửi `cinemaId` rạp khác không xem được (`404`); manager gọi `/cinemas` trả `403`; suất đúng mốc `05:00`, `12:00`, `17:00`, `21:00`; sort và phân trang phim; rạp/phim chưa bán vé; món nằm trong đơn đã hủy không tính.

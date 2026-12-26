@@ -736,3 +736,685 @@ describe('GET /admin/reports/overview', () => {
     }
   });
 });
+
+describe('GET /admin/reports/{cinemas,movies,time-slots,concessions}', () => {
+  async function addExtraCinemaWithSeat(name: string, slug: string) {
+    const cinema = { ...makeCinemaRow(), name, slug };
+    const roomId = randomUUID();
+    const layoutId = randomUUID();
+    const seatId = randomUUID();
+    await db('cinemas').insert(cinema);
+    await db('rooms').insert({ id: roomId, cinema_id: cinema.id, name: 'Room 1', code: 'R1' });
+    await db('room_layouts').insert({
+      id: layoutId,
+      room_id: roomId,
+      version: 1,
+      status: 'published',
+      published_at: db.fn.now(),
+      grid_rows: 4,
+      grid_cols: 4,
+    });
+    await db('seats').insert({
+      id: seatId,
+      layout_id: layoutId,
+      seat_type_code: 'STANDARD',
+      row_label: 'A',
+      column_number: 1,
+      x: 0,
+      y: 0,
+      status: 'active',
+    });
+    return { cinemaId: cinema.id, cinemaName: cinema.name, roomId, layoutId, seatId };
+  }
+
+  async function addMovieWithVersion(title: string, slug: string, posterUrl: string | null = null) {
+    const movieId = randomUUID();
+    const versionId = randomUUID();
+    await db('movies').insert({ id: movieId, title, slug, poster_url: posterUrl });
+    await db('movie_versions').insert({
+      id: versionId,
+      movie_id: movieId,
+      dimension: '2D',
+      experience: 'STANDARD',
+      audio_language_code: 'vi',
+    });
+    return { movieId, versionId };
+  }
+
+  it('compares cinemas for admin (403 for manager), includes zero-sale cinemas, and reconciles totals with overview', async () => {
+    const worldA = await setupReportWorld();
+    await db('cinemas').where({ id: worldA.cinemaId }).update({ name: 'Cinema Alpha' });
+    const cinemaBeta = await addExtraCinemaWithSeat('Cinema Beta', 'cinema-beta');
+    const cinemaZeroA = await addExtraCinemaWithSeat('Cinema Zero A', 'cinema-zero-a');
+    const cinemaZeroB = await addExtraCinemaWithSeat('Cinema Zero B', 'cinema-zero-b');
+    // Cinema with no screenings at all must not appear.
+    await addExtraCinemaWithSeat('Cinema Idle', 'cinema-idle');
+
+    // Cinema Alpha: 1 paid order (240k tickets + 100k popcorn = 340k) + 1 paid_cancelled order (200k - 160k refund = 40k retained) -> 380k
+    const showAlpha1 = await insertScreening({
+      ...worldA,
+      startAtIso: '2026-12-19T18:00:00+07:00',
+      status: 'published',
+    });
+    await insertOrder({
+      showtimeId: showAlpha1.id,
+      cinemaId: worldA.cinemaId,
+      layoutId: worldA.layoutId,
+      startAt: showAlpha1.startAt,
+      bookedAtIso: '2026-12-18T09:00:00+07:00',
+      kind: 'paid',
+      seats: [
+        { seatId: worldA.seats.stdSeat1, label: 'A1', type: 'STANDARD', unitAmount: 90_000 },
+        { seatId: worldA.seats.coupleSeat1, label: 'B1', type: 'COUPLE', unitAmount: 150_000 },
+      ],
+      concessions: [
+        {
+          concessionId: worldA.concessions.popcornId,
+          name: 'Popcorn L',
+          quantity: 2,
+          unitAmount: 50_000,
+        },
+      ],
+    });
+    const cancelledOrder = await insertOrder({
+      showtimeId: showAlpha1.id,
+      cinemaId: worldA.cinemaId,
+      layoutId: worldA.layoutId,
+      startAt: showAlpha1.startAt,
+      bookedAtIso: '2026-12-18T10:00:00+07:00',
+      kind: 'paid_cancelled',
+      seats: [
+        { seatId: worldA.seats.stdSeat2, label: 'A2', type: 'STANDARD', unitAmount: 150_000 },
+      ],
+      concessions: [
+        {
+          concessionId: worldA.concessions.colaId,
+          name: 'Cola M',
+          quantity: 1,
+          unitAmount: 50_000,
+        },
+      ],
+    });
+    await db('refunds').insert({
+      order_id: cancelledOrder.id,
+      cinema_id: worldA.cinemaId,
+      source: 'cancellation',
+      status: 'requested',
+      amount: 160_000,
+      percent: 80,
+      ...BANK_ACCOUNT,
+    });
+
+    // Cinema Beta: 1 published screening (capacity 1), 1 paid ticket (110k)
+    const showBeta = await insertScreening({
+      cinemaId: cinemaBeta.cinemaId,
+      roomId: cinemaBeta.roomId,
+      layoutId: cinemaBeta.layoutId,
+      movieId: worldA.movieId,
+      versionId: worldA.versionId,
+      startAtIso: '2026-12-19T19:00:00+07:00',
+      status: 'published',
+    });
+    await insertOrder({
+      showtimeId: showBeta.id,
+      cinemaId: cinemaBeta.cinemaId,
+      layoutId: cinemaBeta.layoutId,
+      startAt: showBeta.startAt,
+      bookedAtIso: '2026-12-18T11:00:00+07:00',
+      kind: 'paid',
+      seats: [{ seatId: cinemaBeta.seatId, label: 'A1', type: 'STANDARD', unitAmount: 110_000 }],
+    });
+
+    // Two cinemas with published screenings and zero tickets sold -> both appear with 0s, sorted by name ASC
+    await insertScreening({
+      cinemaId: cinemaZeroB.cinemaId,
+      roomId: cinemaZeroB.roomId,
+      layoutId: cinemaZeroB.layoutId,
+      movieId: worldA.movieId,
+      versionId: worldA.versionId,
+      startAtIso: '2026-12-19T15:00:00+07:00',
+      status: 'published',
+    });
+    await insertScreening({
+      cinemaId: cinemaZeroA.cinemaId,
+      roomId: cinemaZeroA.roomId,
+      layoutId: cinemaZeroA.layoutId,
+      movieId: worldA.movieId,
+      versionId: worldA.versionId,
+      startAtIso: '2026-12-19T15:00:00+07:00',
+      status: 'published',
+    });
+
+    const admin = await signInAs(db, 'admin');
+    const manager = await signInAs(db, 'manager', worldA.cinemaId);
+    const staff = await signInAs(db, 'staff', worldA.cinemaId);
+
+    // Manager & staff -> 403 FORBIDDEN; unauthenticated -> 401
+    const managerRes = await request(app)
+      .get('/api/v1/admin/reports/cinemas')
+      .query({ from: '2026-12-19', to: '2026-12-19' })
+      .set('authorization', manager.authorization)
+      .expect(403);
+    expect(managerRes.body.code).toBe('FORBIDDEN');
+
+    await request(app)
+      .get('/api/v1/admin/reports/cinemas')
+      .set('authorization', staff.authorization)
+      .expect(403);
+    await request(app).get('/api/v1/admin/reports/cinemas').expect(401);
+
+    const [cinemasRes, overviewRes] = await Promise.all([
+      request(app)
+        .get('/api/v1/admin/reports/cinemas')
+        .query({ from: '2026-12-19', to: '2026-12-19' })
+        .set('authorization', admin.authorization)
+        .expect(200),
+      request(app)
+        .get('/api/v1/admin/reports/overview')
+        .query({ from: '2026-12-19', to: '2026-12-19' })
+        .set('authorization', admin.authorization)
+        .expect(200),
+    ]);
+
+    expect(cinemasRes.headers['cache-control']).toBe('no-store');
+    expect(cinemasRes.body.data).toEqual([
+      {
+        cinemaId: worldA.cinemaId,
+        cinemaName: 'Cinema Alpha',
+        showtimeCount: 1,
+        revenue: 380_000,
+        ticketsSold: 2,
+        occupancyRate: 0.5,
+      },
+      {
+        cinemaId: cinemaBeta.cinemaId,
+        cinemaName: 'Cinema Beta',
+        showtimeCount: 1,
+        revenue: 110_000,
+        ticketsSold: 1,
+        occupancyRate: 1,
+      },
+      {
+        cinemaId: cinemaZeroA.cinemaId,
+        cinemaName: 'Cinema Zero A',
+        showtimeCount: 1,
+        revenue: 0,
+        ticketsSold: 0,
+        occupancyRate: 0,
+      },
+      {
+        cinemaId: cinemaZeroB.cinemaId,
+        cinemaName: 'Cinema Zero B',
+        showtimeCount: 1,
+        revenue: 0,
+        ticketsSold: 0,
+        occupancyRate: 0,
+      },
+    ]);
+
+    const totalRevenue = cinemasRes.body.data.reduce(
+      (sum: number, item: { revenue: number }) => sum + item.revenue,
+      0,
+    );
+    const totalTickets = cinemasRes.body.data.reduce(
+      (sum: number, item: { ticketsSold: number }) => sum + item.ticketsSold,
+      0,
+    );
+    expect(totalRevenue).toBe(overviewRes.body.data.summary.revenue);
+    expect(totalTickets).toBe(overviewRes.body.data.summary.ticketsSold);
+  });
+
+  it('sorts and paginates movies with deterministic tie-breakers, includes zero-sale movies, and matches overview', async () => {
+    const world = await setupReportWorld();
+    await db('movies')
+      .where({ id: world.movieId })
+      .update({ title: 'Movie Bravo', poster_url: 'https://image.example/bravo.jpg' });
+    const movieAlpha = await addMovieWithVersion(
+      'Movie Alpha',
+      'movie-alpha',
+      'https://image.example/alpha.jpg',
+    );
+    const movieCharlie = await addMovieWithVersion('Movie Charlie', 'movie-charlie', null);
+    // Unscheduled movie must not appear.
+    await addMovieWithVersion('Movie Unscheduled', 'movie-unscheduled', null);
+
+    // Movie Bravo: 1 screening (cap 6), 1 couple seat @ 200k -> revenue 200k, ticketsSold 1, seatsSold 2 (occupancy 0.3333)
+    const showBravo = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-19T12:00:00+07:00',
+      status: 'published',
+    });
+    await insertOrder({
+      showtimeId: showBravo.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: showBravo.startAt,
+      bookedAtIso: '2026-12-18T09:00:00+07:00',
+      kind: 'paid',
+      seats: [
+        { seatId: world.seats.coupleSeat1, label: 'B1', type: 'COUPLE', unitAmount: 200_000 },
+      ],
+    });
+
+    // Movie Alpha: 2 screenings (cap 12), 2 standard seats @ 100k -> revenue 200k (tied with Bravo!), ticketsSold 2, seatsSold 2 (occupancy 0.1667)
+    const showAlpha1 = await insertScreening({
+      ...world,
+      movieId: movieAlpha.movieId,
+      versionId: movieAlpha.versionId,
+      startAtIso: '2026-12-19T15:00:00+07:00',
+      status: 'published',
+    });
+    await insertScreening({
+      ...world,
+      movieId: movieAlpha.movieId,
+      versionId: movieAlpha.versionId,
+      startAtIso: '2026-12-19T18:00:00+07:00',
+      status: 'published',
+    });
+    await insertOrder({
+      showtimeId: showAlpha1.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: showAlpha1.startAt,
+      bookedAtIso: '2026-12-18T10:00:00+07:00',
+      kind: 'paid',
+      seats: [
+        { seatId: world.seats.stdSeat1, label: 'A1', type: 'STANDARD', unitAmount: 100_000 },
+        { seatId: world.seats.stdSeat2, label: 'A2', type: 'STANDARD', unitAmount: 100_000 },
+      ],
+    });
+
+    // Movie Charlie: 1 screening (cap 6), zero sales -> revenue 0, ticketsSold 0, occupancyRate 0
+    await insertScreening({
+      ...world,
+      movieId: movieCharlie.movieId,
+      versionId: movieCharlie.versionId,
+      startAtIso: '2026-12-19T21:00:00+07:00',
+      status: 'published',
+    });
+
+    const admin = await signInAs(db, 'admin');
+
+    // Default sort (revenue DESC) -> Alpha and Bravo tied at 200k, Alpha wins tie-breaker by title; page 1 limit 2
+    const page1 = await request(app)
+      .get('/api/v1/admin/reports/movies')
+      .query({ from: '2026-12-19', to: '2026-12-19', page: 1, limit: 2 })
+      .set('authorization', admin.authorization)
+      .expect(200);
+    expect(page1.body.meta).toEqual({
+      total: 3,
+      page: 1,
+      limit: 2,
+      totalPages: 2,
+      hasNextPage: true,
+      hasPreviousPage: false,
+    });
+    expect(page1.body.data).toEqual([
+      {
+        movieId: movieAlpha.movieId,
+        movieTitle: 'Movie Alpha',
+        posterUrl: 'https://image.example/alpha.jpg',
+        showtimeCount: 2,
+        revenue: 200_000,
+        ticketsSold: 2,
+        occupancyRate: 0.1667,
+      },
+      {
+        movieId: world.movieId,
+        movieTitle: 'Movie Bravo',
+        posterUrl: 'https://image.example/bravo.jpg',
+        showtimeCount: 1,
+        revenue: 200_000,
+        ticketsSold: 1,
+        occupancyRate: 0.3333,
+      },
+    ]);
+
+    // Page 2 -> Movie Charlie with 0 values
+    const page2 = await request(app)
+      .get('/api/v1/admin/reports/movies')
+      .query({ from: '2026-12-19', to: '2026-12-19', page: 2, limit: 2 })
+      .set('authorization', admin.authorization)
+      .expect(200);
+    expect(page2.body.meta).toMatchObject({
+      total: 3,
+      page: 2,
+      limit: 2,
+      hasNextPage: false,
+      hasPreviousPage: true,
+    });
+    expect(page2.body.data).toEqual([
+      {
+        movieId: movieCharlie.movieId,
+        movieTitle: 'Movie Charlie',
+        posterUrl: null,
+        showtimeCount: 1,
+        revenue: 0,
+        ticketsSold: 0,
+        occupancyRate: 0,
+      },
+    ]);
+
+    // Sort by occupancyRate -> Bravo (0.3333), Alpha (0.1667), Charlie (0)
+    const byOccupancy = await request(app)
+      .get('/api/v1/admin/reports/movies')
+      .query({ from: '2026-12-19', to: '2026-12-19', sort: 'occupancyRate' })
+      .set('authorization', admin.authorization)
+      .expect(200);
+    expect(byOccupancy.body.data.map((m: { movieTitle: string }) => m.movieTitle)).toEqual([
+      'Movie Bravo',
+      'Movie Alpha',
+      'Movie Charlie',
+    ]);
+
+    // Sort by ticketsSold -> Alpha (2), Bravo (1), Charlie (0)
+    const byTickets = await request(app)
+      .get('/api/v1/admin/reports/movies')
+      .query({ from: '2026-12-19', to: '2026-12-19', sort: 'ticketsSold' })
+      .set('authorization', admin.authorization)
+      .expect(200);
+    expect(byTickets.body.data.map((m: { movieTitle: string }) => m.movieTitle)).toEqual([
+      'Movie Alpha',
+      'Movie Bravo',
+      'Movie Charlie',
+    ]);
+
+    // Reconcile all movies against overview
+    const overview = await request(app)
+      .get('/api/v1/admin/reports/overview')
+      .query({ from: '2026-12-19', to: '2026-12-19' })
+      .set('authorization', admin.authorization)
+      .expect(200);
+    expect(
+      byTickets.body.data.reduce((sum: number, m: { revenue: number }) => sum + m.revenue, 0),
+    ).toBe(overview.body.data.summary.revenue);
+    expect(
+      byTickets.body.data.reduce(
+        (sum: number, m: { ticketsSold: number }) => sum + m.ticketsSold,
+        0,
+      ),
+    ).toBe(overview.body.data.summary.ticketsSold);
+  });
+
+  it('buckets exact 05:00, 12:00, 17:00, 21:00 and post-midnight screenings into the right weekday and time-slot cells', async () => {
+    const world = await setupReportWorld();
+    const admin = await signInAs(db, 'admin');
+
+    // Business date 2026-12-19 is Saturday (ISO weekday = 6):
+    const s0500 = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-19T05:00:00+07:00',
+      status: 'published',
+    });
+    const s1200 = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-19T12:00:00+07:00',
+      status: 'published',
+    });
+    const s1700 = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-19T17:00:00+07:00',
+      status: 'published',
+    });
+    const s2100 = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-19T21:00:00+07:00',
+      status: 'published',
+    });
+    // 00:30 Sunday morning still belongs to Saturday business date (weekday 6) and night slot!
+    const s0030 = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-20T00:30:00+07:00',
+      status: 'published',
+    });
+    // Cancelled screening on Monday morning must NOT produce a Monday cell.
+    await insertScreening({
+      ...world,
+      startAtIso: '2026-12-21T08:00:00+07:00',
+      status: 'cancelled',
+    });
+
+    await insertOrder({
+      showtimeId: s0500.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: s0500.startAt,
+      bookedAtIso: '2026-12-18T08:00:00+07:00',
+      kind: 'paid',
+      seats: [{ seatId: world.seats.stdSeat1, label: 'A1', type: 'STANDARD', unitAmount: 90_000 }],
+    });
+    await insertOrder({
+      showtimeId: s1200.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: s1200.startAt,
+      bookedAtIso: '2026-12-18T09:00:00+07:00',
+      kind: 'paid',
+      seats: [
+        { seatId: world.seats.coupleSeat1, label: 'B1', type: 'COUPLE', unitAmount: 150_000 },
+      ],
+    });
+    await insertOrder({
+      showtimeId: s2100.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: s2100.startAt,
+      bookedAtIso: '2026-12-18T10:00:00+07:00',
+      kind: 'paid',
+      seats: [{ seatId: world.seats.stdSeat1, label: 'A1', type: 'STANDARD', unitAmount: 90_000 }],
+    });
+    await insertOrder({
+      showtimeId: s0030.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: s0030.startAt,
+      bookedAtIso: '2026-12-18T11:00:00+07:00',
+      kind: 'paid',
+      seats: [
+        { seatId: world.seats.coupleSeat1, label: 'B1', type: 'COUPLE', unitAmount: 150_000 },
+      ],
+    });
+    // s1700 has zero sales -> still returned with ticketsSold: 0, occupancyRate: 0.
+    expect(s1700.id).toBeDefined();
+
+    const [slotsRes, overviewRes] = await Promise.all([
+      request(app)
+        .get('/api/v1/admin/reports/time-slots')
+        .query({ from: '2026-12-19', to: '2026-12-21' })
+        .set('authorization', admin.authorization)
+        .expect(200),
+      request(app)
+        .get('/api/v1/admin/reports/overview')
+        .query({ from: '2026-12-19', to: '2026-12-21' })
+        .set('authorization', admin.authorization)
+        .expect(200),
+    ]);
+
+    expect(slotsRes.body.data).toEqual([
+      {
+        weekday: 6,
+        slot: 'morning',
+        showtimeCount: 1,
+        ticketsSold: 1,
+        occupancyRate: 0.1667,
+      },
+      {
+        weekday: 6,
+        slot: 'afternoon',
+        showtimeCount: 1,
+        ticketsSold: 1,
+        occupancyRate: 0.3333,
+      },
+      {
+        weekday: 6,
+        slot: 'evening',
+        showtimeCount: 1,
+        ticketsSold: 0,
+        occupancyRate: 0,
+      },
+      {
+        weekday: 6,
+        slot: 'night',
+        showtimeCount: 2,
+        ticketsSold: 2,
+        occupancyRate: 0.25,
+      },
+    ]);
+
+    const totalSlotTickets = slotsRes.body.data.reduce(
+      (sum: number, s: { ticketsSold: number }) => sum + s.ticketsSold,
+      0,
+    );
+    expect(totalSlotTickets).toBe(overviewRes.body.data.summary.ticketsSold);
+  });
+
+  it('excludes concession items from cancelled or expired orders, respects limit, and reconciles with overview concessionRevenue', async () => {
+    const world = await setupReportWorld();
+    const nachosId = randomUUID();
+    await db('concessions').insert({
+      id: nachosId,
+      type: 'food',
+      code: 'NACHOS',
+      name: 'Nachos Cheese',
+      price: 65_000,
+    });
+
+    const show = await insertScreening({
+      ...world,
+      startAtIso: '2026-12-19T19:00:00+07:00',
+      status: 'published',
+    });
+
+    // Paid order: 2 Popcorn L (100k) + 2 Cola M (60k) -> tied on quantity = 2 ("Cola M" comes before "Popcorn L")
+    await insertOrder({
+      showtimeId: show.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: show.startAt,
+      bookedAtIso: '2026-12-18T09:00:00+07:00',
+      kind: 'paid',
+      seats: [{ seatId: world.seats.stdSeat1, label: 'A1', type: 'STANDARD', unitAmount: 90_000 }],
+      concessions: [
+        {
+          concessionId: world.concessions.popcornId,
+          name: 'Popcorn L',
+          quantity: 2,
+          unitAmount: 50_000,
+        },
+        {
+          concessionId: world.concessions.colaId,
+          name: 'Cola M',
+          quantity: 2,
+          unitAmount: 30_000,
+        },
+      ],
+    });
+
+    // Paid-then-cancelled order containing Nachos Cheese (qty 5) + Popcorn L (qty 4) -> MUST NOT be counted!
+    const cancelledOrder = await insertOrder({
+      showtimeId: show.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: show.startAt,
+      bookedAtIso: '2026-12-18T10:00:00+07:00',
+      kind: 'paid_cancelled',
+      seats: [{ seatId: world.seats.stdSeat2, label: 'A2', type: 'STANDARD', unitAmount: 90_000 }],
+      concessions: [
+        {
+          concessionId: nachosId,
+          name: 'Nachos Cheese',
+          quantity: 5,
+          unitAmount: 65_000,
+        },
+        {
+          concessionId: world.concessions.popcornId,
+          name: 'Popcorn L',
+          quantity: 4,
+          unitAmount: 50_000,
+        },
+      ],
+    });
+    await db('refunds').insert({
+      order_id: cancelledOrder.id,
+      cinema_id: world.cinemaId,
+      source: 'cancellation',
+      status: 'requested',
+      amount: 492_000,
+      percent: 80,
+      ...BANK_ACCOUNT,
+    });
+
+    // Unpaid cancelled order with Nachos -> also excluded
+    await insertOrder({
+      showtimeId: show.id,
+      cinemaId: world.cinemaId,
+      layoutId: world.layoutId,
+      startAt: show.startAt,
+      bookedAtIso: '2026-12-18T11:00:00+07:00',
+      kind: 'unpaid_cancelled',
+      seats: [
+        { seatId: world.seats.coupleSeat1, label: 'B1', type: 'COUPLE', unitAmount: 150_000 },
+      ],
+      concessions: [
+        {
+          concessionId: nachosId,
+          name: 'Nachos Cheese',
+          quantity: 3,
+          unitAmount: 65_000,
+        },
+      ],
+    });
+
+    const manager = await signInAs(db, 'manager', world.cinemaId);
+
+    const [concessionsRes, overviewRes] = await Promise.all([
+      request(app)
+        .get('/api/v1/admin/reports/concessions')
+        .query({ from: '2026-12-19', to: '2026-12-19' })
+        .set('authorization', manager.authorization)
+        .expect(200),
+      request(app)
+        .get('/api/v1/admin/reports/overview')
+        .query({ from: '2026-12-19', to: '2026-12-19' })
+        .set('authorization', manager.authorization)
+        .expect(200),
+    ]);
+
+    expect(concessionsRes.body.data).toEqual([
+      {
+        concessionId: world.concessions.colaId,
+        name: 'Cola M',
+        quantity: 2,
+        revenue: 60_000,
+      },
+      {
+        concessionId: world.concessions.popcornId,
+        name: 'Popcorn L',
+        quantity: 2,
+        revenue: 100_000,
+      },
+    ]);
+
+    const totalConcessionRevenue = concessionsRes.body.data.reduce(
+      (sum: number, item: { revenue: number }) => sum + item.revenue,
+      0,
+    );
+    expect(totalConcessionRevenue).toBe(overviewRes.body.data.summary.concessionRevenue);
+
+    // Limit parameter & validation (max 50)
+    const top1 = await request(app)
+      .get('/api/v1/admin/reports/concessions')
+      .query({ from: '2026-12-19', to: '2026-12-19', limit: 1 })
+      .set('authorization', manager.authorization)
+      .expect(200);
+    expect(top1.body.data).toHaveLength(1);
+    expect(top1.body.data[0].name).toBe('Cola M');
+
+    const tooMany = await request(app)
+      .get('/api/v1/admin/reports/concessions')
+      .query({ limit: 51 })
+      .set('authorization', manager.authorization)
+      .expect(400);
+    expect(tooMany.body.code).toBe('VALIDATION');
+  });
+});
