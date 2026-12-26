@@ -299,7 +299,7 @@ describe('delivering a resend', () => {
         refunds: { isAwaitingAccount: async () => false },
         mailer: { send },
       })
-      .runBatch();
+      .ticketDelivery.runBatch();
 
     expect(send).toHaveBeenCalledTimes(2);
     const calls = send.mock.calls.map(
@@ -327,7 +327,7 @@ describe('delivering a resend', () => {
         refunds: { isAwaitingAccount: async () => false },
         mailer: { send },
       })
-      .runBatch();
+      .ticketDelivery.runBatch();
     expect(send).toHaveBeenCalledTimes(2);
     expect(await db('tickets').where({ order_id: order.id })).toHaveLength(3);
   });
@@ -358,7 +358,7 @@ describe('delivering a resend', () => {
         refunds: { isAwaitingAccount: async () => false },
         mailer: { send },
       })
-      .runBatch();
+      .ticketDelivery.runBatch();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0].data.tickets).toMatchObject([{ ticketCode: order.codes[1] }]);
 
@@ -385,7 +385,7 @@ describe('delivering a resend', () => {
         refunds: { isAwaitingAccount: async () => false },
         mailer: { send },
       })
-      .runBatch();
+      .ticketDelivery.runBatch();
     await db('ticket_email_requests').update({ next_attempt_at: db.raw("now()-interval '1s'") });
     await createDeliveryModule(db)
       .wire({
@@ -394,7 +394,7 @@ describe('delivering a resend', () => {
         refunds: { isAwaitingAccount: async () => false },
         mailer: { send },
       })
-      .runBatch();
+      .ticketDelivery.runBatch();
 
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);

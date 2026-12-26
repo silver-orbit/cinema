@@ -200,7 +200,7 @@ export function composeApi({
         refundOrders: orders.refundMailOrders,
         refunds: refunds.mailState,
         mailer: client,
-      }),
+      }).ticketDelivery,
   };
 }
 

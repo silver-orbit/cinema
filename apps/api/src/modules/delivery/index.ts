@@ -1,4 +1,9 @@
-export { createDeliveryModule, type DeliveryModuleDeps } from './delivery.module';
+export {
+  createDeliveryModule,
+  type DeliveryModule,
+  type DeliveryModuleDeps,
+  type DeliveryModuleFactory,
+} from './delivery.module';
 export {
   TicketEmailRepository,
   type EmailClaim,

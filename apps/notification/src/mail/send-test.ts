@@ -3,6 +3,9 @@
 import {
   bookingTicketEmailSchema,
   OTP_EMAIL_TEMPLATES,
+  refundAccountNeededEmailSchema,
+  refundCompletedEmailSchema,
+  refundRequestedEmailSchema,
   type BookingTicketEmail,
 } from '@repo/backend';
 import { loadEnv } from '@/config';
@@ -55,3 +58,46 @@ const sampleTicketFixture: BookingTicketEmail = bookingTicketEmailSchema.parse({
 const ticketEmail = renderEmailTemplate('booking-ticket', sampleTicketFixture, to);
 const { messageId } = await mailer.send({ to, ...ticketEmail });
 console.log(`Sent booking-ticket email to ${to} (${messageId})`);
+
+const refundRequested = renderEmailTemplate(
+  'refund-requested',
+  refundRequestedEmailSchema.parse({
+    bookingCode: 'BK26DEC25A',
+    screening: sampleTicketFixture.screening,
+    amount: 184000,
+    percent: 80,
+    accountNumberMasked: '******6789',
+  }),
+  to,
+);
+console.log(
+  `Sent refund-requested email to ${to} (${(await mailer.send({ to, ...refundRequested })).messageId})`,
+);
+
+const refundAccountNeeded = renderEmailTemplate(
+  'refund-account-needed',
+  refundAccountNeededEmailSchema.parse({
+    bookingCode: 'BK26DEC25A',
+    amount: 184000,
+    reason: 'Account number does not exist',
+    latePaymentReason: null,
+  }),
+  to,
+);
+console.log(
+  `Sent refund-account-needed email to ${to} (${(await mailer.send({ to, ...refundAccountNeeded })).messageId})`,
+);
+
+const refundCompleted = renderEmailTemplate(
+  'refund-completed',
+  refundCompletedEmailSchema.parse({
+    bookingCode: 'BK26DEC25A',
+    amount: 184000,
+    transactionRef: 'FT26358123456',
+    accountNumberMasked: '******6789',
+  }),
+  to,
+);
+console.log(
+  `Sent refund-completed email to ${to} (${(await mailer.send({ to, ...refundCompleted })).messageId})`,
+);

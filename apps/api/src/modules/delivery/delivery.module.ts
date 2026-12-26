@@ -15,12 +15,30 @@ export type DeliveryModuleDeps = {
   mailer: DeliveryMailer;
 };
 
-export function createDeliveryModule(db: Db) {
+export type DeliveryModule = {
+  ticketDelivery: TicketDeliveryService;
+};
+
+export type DeliveryModuleFactory = {
+  requests: TicketEmailRepository;
+  wire(deps: DeliveryModuleDeps): DeliveryModule;
+};
+
+export function createDeliveryModule(db: Db): DeliveryModuleFactory {
   const requests = new TicketEmailRepository(db);
   return {
     requests,
-    wire({ tickets, refundOrders, refunds, mailer }: DeliveryModuleDeps) {
-      return new TicketDeliveryService(db, requests, tickets, refundOrders, refunds, mailer);
+    wire({ tickets, refundOrders, refunds, mailer }: DeliveryModuleDeps): DeliveryModule {
+      return {
+        ticketDelivery: new TicketDeliveryService(
+          db,
+          requests,
+          tickets,
+          refundOrders,
+          refunds,
+          mailer,
+        ),
+      };
     },
   };
 }
