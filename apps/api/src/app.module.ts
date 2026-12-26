@@ -25,6 +25,7 @@ import {
   type OrderPayments,
 } from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
+import { createReportsModule } from '@/modules/reports';
 import { createRefundsModule, type OrderTransferNotes } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
@@ -174,6 +175,7 @@ export function composeApi({
     ...http,
   });
   const aiModule = createAiModule({ chats, conversations: chats, quota: chatQuota });
+  const reportsModule = createReportsModule(db);
   const routeGroups = [
     cinemasModule,
     concessionsModule,
@@ -183,6 +185,7 @@ export function composeApi({
     refundsModule,
     ticketsModule,
     pricingModule,
+    reportsModule,
     usersModule,
     authModule,
     auditModule,
