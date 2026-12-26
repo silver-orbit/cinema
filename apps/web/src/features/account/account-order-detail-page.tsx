@@ -15,7 +15,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
-import { BookingDetailHeader, isOrderNotFoundError, OrderRefundsPanel } from '@/features/bookings';
+import {
+  BookingDetailHeader,
+  isOrderNotFoundError,
+  OrderCancellationPanel,
+  OrderRefundsPanel,
+} from '@/features/bookings';
 import { CheckoutBillCard } from '@/features/checkout/checkout-bill-card';
 import { buildCheckoutPath, isValidOrderId } from '@/features/checkout/checkout.navigation';
 import { ElectronicTicketsPanel, useResendOrderTickets } from '@/features/tickets';
@@ -190,6 +195,17 @@ export function AccountOrderDetailPage() {
               </AlertDescription>
             </Alert>
           )}
+
+          <OrderCancellationPanel
+            key={`cancel:${customerId}:${detail.orderId}`}
+            orderId={detail.orderId}
+            orderStatus={detail.status}
+            version={detail.version}
+            cancellation={detail.cancellation}
+            onOrderUpdated={() =>
+              queryClient.invalidateQueries({ queryKey: customerOrdersKeys.byUser(customerId) })
+            }
+          />
 
           <OrderRefundsPanel
             key={`refunds:${customerId}:${detail.orderId}`}

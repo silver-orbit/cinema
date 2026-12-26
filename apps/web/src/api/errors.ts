@@ -169,6 +169,9 @@ const MESSAGES: Record<string, string> = {
     'One or more selected concessions are no longer available.',
   [ErrorCode.ORDERINVALID_TOTAL]:
     'Check your bill. Online payment requires a total between 1 and 10,000,000 VND.',
+  [ErrorCode.ORDERCANCELLATION_CLOSED]: 'The cancellation window has closed. Reloading your order.',
+  [ErrorCode.ORDERALREADY_USED]:
+    'This booking can no longer be cancelled because a ticket was checked in or concessions were collected. Reloading your order.',
   'PAYMENT.AMOUNT_MISMATCH':
     'The order total changed before payment could start. Reloading your latest bill.',
   'PAYMENT.ORDER_EXPIRED': 'This payment window has expired. Reloading your order status.',
