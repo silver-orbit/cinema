@@ -417,7 +417,7 @@ describe('CheckoutPage', () => {
       await screen.findByRole('heading', { name: 'Complete your payment' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Edit selection/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Cancel order/ })).toBeInTheDocument();
     expect(screen.getByText('Checkout closes in')).toBeInTheDocument();
 
     // Before paymentExpiresAt: Continue to payment reuses the active link.
@@ -1359,4 +1359,325 @@ describe('CheckoutPage', () => {
       expect(screen.queryByRole('link', { name: 'Open payment page' })).not.toBeInTheDocument();
     },
   );
+
+  it('displays refundable cancellation policy in Vietnam time before the pay button', async () => {
+    const bill = makeCheckout({
+      cancellationPolicy: {
+        refundable: true,
+        deadline: '2026-12-25T13:00:00.000Z',
+        refundPercent: 80,
+        refundAmount: 184000,
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => checkoutSuccess(bill)),
+    );
+
+    renderCheckout();
+    const policyBox = await screen.findByLabelText('Cancellation policy');
+    expect(policyBox).toHaveTextContent('25/12/2026 20:00');
+    expect(policyBox).toHaveTextContent('80% refund');
+    expect(policyBox).toHaveTextContent(/184\.000/);
+  });
+
+  it('displays non-refundable cancellation policy when under 24 hours before showtime', async () => {
+    const bill = makeCheckout({
+      cancellationPolicy: {
+        refundable: false,
+        deadline: null,
+        refundPercent: null,
+        refundAmount: null,
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => checkoutSuccess(bill)),
+    );
+
+    renderCheckout();
+    const policyBox = await screen.findByLabelText('Cancellation policy');
+    expect(policyBox).toHaveTextContent(/cannot be cancelled or refunded after payment/i);
+  });
+
+  it('cancels a pending_payment order only after 204, locks button while pending, and ignores repeat clicks', async () => {
+    const now = Date.now();
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    const cancelled = makeCheckout({ status: 'cancelled', version: 3 });
+
+    let resolveDelete!: (res: Response) => void;
+    let deleteCalls = 0;
+    let isCancelled = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          deleteCalls += 1;
+          return new Promise<Response>((res) => {
+            resolveDelete = res;
+          });
+        }
+        return Promise.resolve(checkoutSuccess(isCancelled ? cancelled : active));
+      }),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Cancel order' });
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => expect(deleteCalls).toBe(1));
+    expect(within(dialog).getByRole('button', { name: /Cancelling/ })).toBeDisabled();
+    expect(screen.queryByRole('heading', { name: 'Order cancelled' })).not.toBeInTheDocument();
+
+    isCancelled = true;
+    resolveDelete(new Response(null, { status: 204 }));
+
+    expect(await screen.findByRole('heading', { name: 'Order cancelled' })).toBeInTheDocument();
+  });
+
+  it('reloads the order and opens tickets on 409 ORDER.ALREADY_PAID during cancel', async () => {
+    const now = Date.now();
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    const paid = makeCheckout({
+      status: 'paid',
+      version: 3,
+      ticketsIssuedAt: new Date(now).toISOString(),
+      availableActions: ['view_tickets'],
+    });
+
+    let becamePaid = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          becamePaid = true;
+          return Promise.resolve(
+            jsonResponse(
+              { success: false, code: 'ORDER.ALREADY_PAID', message: 'Already paid' },
+              409,
+            ),
+          );
+        }
+        if (url.endsWith('/tickets')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              message: 'OK',
+              timestamp: new Date().toISOString(),
+              data: {
+                bookingCode: paid.bookingCode,
+                screening: paid.screening,
+                tickets: [],
+              },
+            }),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(becamePaid ? paid : active));
+      }),
+    );
+
+    const { router } = renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.hash).toBe('#tickets'));
+  });
+
+  it('keeps checkout open on 503 ORDER.CANCEL_UNCONFIRMED and enforces Retry-After cooldown', async () => {
+    const baseNow = Date.parse('2026-12-26T10:00:00.000Z');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(baseNow);
+
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(baseNow + 4 * 60_000).toISOString(),
+      expiresAt: new Date(baseNow + 6 * 60_000).toISOString(),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                success: false,
+                code: 'ORDER.CANCEL_UNCONFIRMED',
+                message: 'Gateway did not respond',
+              },
+              503,
+              { 'Retry-After': '5' },
+            ),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(active));
+      }),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByText(/has not confirmed the cancellation/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Complete your payment' })).toBeInTheDocument();
+    const cooldownBtn = screen.getByRole('button', { name: /Try cancelling again in 5s/ });
+    expect(cooldownBtn).toBeDisabled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(await screen.findByRole('button', { name: 'Cancel order' })).toBeEnabled();
+  });
+
+  it('waits for the order to turn paid when only the gateway has the money, then opens tickets', async () => {
+    const now = Date.now();
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    const paid = makeCheckout({
+      status: 'paid',
+      version: 3,
+      ticketsIssuedAt: new Date(now).toISOString(),
+      availableActions: ['view_tickets'],
+    });
+    let isPaid = false;
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        return Promise.resolve(
+          jsonResponse({ success: false, code: 'ORDER.ALREADY_PAID', message: 'Paid' }, 409),
+        );
+      }
+      if (url.endsWith('/tickets')) return new Promise<Response>(() => {});
+      return Promise.resolve(checkoutSuccess(isPaid ? paid : active));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByText('Verification ends in')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue to payment/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel order/ })).not.toBeInTheDocument();
+
+    isPaid = true;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/tickets'))).toBe(true),
+    );
+  });
+
+  it('drops the unconfirmed cancel message once the order is paid', async () => {
+    const now = Date.now();
+    const active = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    let current = active;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) =>
+        Promise.resolve(
+          init?.method === 'DELETE'
+            ? jsonResponse(
+                { success: false, code: 'ORDER.CANCEL_UNCONFIRMED', message: 'No answer' },
+                503,
+                { 'Retry-After': '5' },
+              )
+            : checkoutSuccess(current),
+        ),
+      ),
+    );
+
+    renderCheckout();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+    expect(await screen.findByText(/has not confirmed the cancellation/)).toBeInTheDocument();
+
+    current = makeCheckout({ status: 'paid', version: 3 });
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument();
+    expect(screen.queryByText(/has not confirmed the cancellation/)).not.toBeInTheDocument();
+  });
+
+  it('reloads the latest bill on 409 ORDER.VERSION_CONFLICT during cancel', async () => {
+    const now = Date.now();
+    const activeV2 = makeCheckout({
+      status: 'pending_payment',
+      version: 2,
+      paymentExpiresAt: new Date(now + 4 * 60_000).toISOString(),
+      expiresAt: new Date(now + 6 * 60_000).toISOString(),
+    });
+    const activeV3 = makeCheckout({
+      ...activeV2,
+      version: 3,
+    });
+
+    let bumped = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          bumped = true;
+          return Promise.resolve(
+            jsonResponse(
+              { success: false, code: 'ORDER.VERSION_CONFLICT', message: 'Stale version' },
+              409,
+            ),
+          );
+        }
+        return Promise.resolve(checkoutSuccess(bumped ? activeV3 : activeV2));
+      }),
+    );
+
+    renderCheckout();
+    expect(await screen.findByText('Order v2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(await screen.findByText('Order v3')).toBeInTheDocument();
+  });
+
+  it('tells customers QR tickets let them enter directly instead of picking up tickets at the counter', async () => {
+    const paidFallback = makeCheckout({
+      status: 'paid',
+      version: 3,
+      ticketsIssuedAt: '2026-12-26T10:00:00.000Z',
+      availableActions: [],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => checkoutSuccess(paidFallback)),
+    );
+
+    renderCheckout();
+    expect(await screen.findByText(/head straight to the screening room/i)).toBeInTheDocument();
+    expect(screen.queryByText(/collect your tickets/i)).not.toBeInTheDocument();
+  });
 });

@@ -347,6 +347,12 @@ describe('routes', () => {
               paymentExpiresAt: null,
               currency: 'VND',
               totalAmount: 150000,
+              cancellationPolicy: {
+                refundable: false,
+                deadline: null,
+                refundPercent: null,
+                refundAmount: null,
+              },
               screening: {
                 showtimeId: 'fdb02719-bdc6-4855-b25c-71889da36724',
                 cinemaName: 'CTS Demo Cinema',
