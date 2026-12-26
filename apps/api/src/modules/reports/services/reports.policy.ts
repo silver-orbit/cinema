@@ -3,14 +3,26 @@ import { BUSINESS_DAY_START_MINUTES } from '@/modules/showtimes';
 import {
   DEFAULT_REPORT_DAYS,
   OCCUPANCY_RATE_SCALE,
+  TIME_SLOT_AFTERNOON_START_MINUTES,
+  TIME_SLOT_EVENING_START_MINUTES,
+  TIME_SLOT_MORNING_START_MINUTES,
+  TIME_SLOT_NIGHT_START_MINUTES,
+  type CinemaReportItem,
+  type CinemaReportRow,
   type DailyReportRow,
+  type MovieReportItem,
+  type MovieReportRow,
   type ReportDateRange,
   type ReportMetrics,
   type ReportOverviewDay,
+  type ReportTimeSlot,
+  type TimeSlotReportItem,
+  type TimeSlotReportRow,
 } from '../model/reports.model';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
+const MINUTES_PER_DAY = 1_440;
 
 function formatUtcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
@@ -118,4 +130,64 @@ export function buildOverviewByDay(
       occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
     };
   });
+}
+
+/** ISO weekday from 1 (Monday) to 7 (Sunday) for a `YYYY-MM-DD` business date. */
+export function businessDateWeekday(showDate: string): number {
+  const utcDay = new Date(Date.parse(showDate)).getUTCDay();
+  return utcDay === 0 ? 7 : utcDay;
+}
+
+/**
+ * Classifies screening start time (minutes from midnight, Vietnam time):
+ * - morning:   05:00 <= t < 12:00
+ * - afternoon: 12:00 <= t < 17:00
+ * - evening:   17:00 <= t < 21:00
+ * - night:     21:00 <= t < 05:00 (next day)
+ */
+export function classifyTimeSlot(minutesFromMidnight: number): ReportTimeSlot {
+  const normalized = ((minutesFromMidnight % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  if (normalized >= TIME_SLOT_NIGHT_START_MINUTES || normalized < TIME_SLOT_MORNING_START_MINUTES) {
+    return 'night';
+  }
+  if (normalized >= TIME_SLOT_EVENING_START_MINUTES) {
+    return 'evening';
+  }
+  if (normalized >= TIME_SLOT_AFTERNOON_START_MINUTES) {
+    return 'afternoon';
+  }
+  return 'morning';
+}
+
+export function toMovieReportItem(row: MovieReportRow): MovieReportItem {
+  return {
+    movieId: row.movieId,
+    movieTitle: row.movieTitle,
+    posterUrl: row.posterUrl,
+    showtimeCount: row.showtimeCount,
+    revenue: row.revenue,
+    ticketsSold: row.ticketsSold,
+    occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
+  };
+}
+
+export function toCinemaReportItem(row: CinemaReportRow): CinemaReportItem {
+  return {
+    cinemaId: row.cinemaId,
+    cinemaName: row.cinemaName,
+    showtimeCount: row.showtimeCount,
+    revenue: row.revenue,
+    ticketsSold: row.ticketsSold,
+    occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
+  };
+}
+
+export function toTimeSlotReportItem(row: TimeSlotReportRow): TimeSlotReportItem {
+  return {
+    weekday: row.weekday,
+    slot: row.slot,
+    showtimeCount: row.showtimeCount,
+    ticketsSold: row.ticketsSold,
+    occupancyRate: calculateOccupancyRate(row.seatsSold, row.capacity),
+  };
 }
