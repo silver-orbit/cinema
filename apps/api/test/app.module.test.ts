@@ -22,7 +22,15 @@ it('composes HTTP and jobs without acquiring a connection or calling integration
       otp: { issueCode: external, verifyCode: external, holdCooldown: external, ttlMinutes: 10 },
       mailer: { send: external },
       lookupSessions: { ttlSeconds: 600, create: external, find: external, end: external },
-      payments: { createLink: external, cancel: external, transferNotes: external },
+      payments: {
+        createLink: external,
+        cancel: external,
+        listAttempts: external,
+        transferNotes: external,
+        listReconciliations: external,
+        getReconciliation: external,
+        closeReconciliation: external,
+      },
       http: { allowedOrigins: [] },
       chats: {
         open: vi.fn(),

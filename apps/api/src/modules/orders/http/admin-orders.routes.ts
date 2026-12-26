@@ -3,6 +3,7 @@ import { noStore } from '@/common/middlewares';
 import type { AdminOrdersController } from './admin-orders.controller';
 import {
   adminOrderPageResponseSchema,
+  adminOrderPaymentsResponseSchema,
   adminOrderResponseSchema,
   listAdminOrdersQuerySchema,
 } from './admin-orders.dto';
@@ -39,6 +40,26 @@ export function adminOrdersRoutes(controller: AdminOrdersController) {
       response: adminOrderResponseSchema,
       errors: [404],
       handler: ({ params, auth }) => controller.get(params.id, auth),
+    }),
+    route({
+      method: 'get',
+      path: '/:id/payments',
+      operationId: 'listAdminOrderPayments',
+      summary: 'List payment attempts for an order',
+      description:
+        'Returns payment attempts newest first, including the transfer note printed on the bank receipt. ' +
+        'Admin only. Returns 404 when the order does not exist and 503 when Payment is unavailable.',
+      access: 'payments:reconcile',
+      before: [noStore],
+      request: { params: orderParamsSchema },
+      response: adminOrderPaymentsResponseSchema,
+      errors: [404, 503, 504],
+      handler: ({ params, auth, req }) =>
+        controller.listPayments(
+          params.id,
+          auth,
+          typeof req.id === 'string' ? req.id : undefined,
+        ),
     }),
   ]);
 }
