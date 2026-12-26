@@ -1,11 +1,12 @@
 import {
   BILL_HOLD_MINUTES,
   CANCELLATION_TIERS,
+  MAX_ORDER_SEATS,
   PAYMENT_WINDOW_MINUTES,
   type CancellationTier,
 } from '@repo/contracts';
 import { describe, expect, it } from 'vitest';
-import { describeBookingPolicy } from '@/prompts/booking-policy.prompt';
+import { describeBookingPolicy, describeCancellationNow } from '@/prompts/booking-policy.prompt';
 import { describeCalendar } from '@/prompts/calendar';
 import { buildSystemPrompt } from '@/prompts/system.prompt';
 
@@ -14,7 +15,13 @@ describe('describeCalendar', () => {
     const calendar = describeCalendar(new Date('2026-12-24T18:30:00.000Z'));
     expect(calendar).toContain('it is Friday 2026-12-25, 01:30.');
     expect(calendar).toContain('Sunday 2026-12-27');
-    expect(calendar).toContain('Thursday 2026-12-31');
+    expect(calendar).toContain('Next week: Monday 2026-12-28');
+    expect(calendar).toContain('Saturday 2027-01-02');
+  });
+
+  it('has no rest of the week on a Sunday', () => {
+    const calendar = describeCalendar(new Date('2026-12-27T05:00:00.000Z'));
+    expect(calendar).toContain('it is Sunday 2026-12-27, 12:00. Next week: Monday 2026-12-28');
   });
 });
 
@@ -25,6 +32,7 @@ describe('describeBookingPolicy', () => {
     expect(policy).toContain(`${percent}% when cancelled at least ${hours} hours before the show`);
     expect(policy).toContain(`held ${BILL_HOLD_MINUTES} minutes`);
     expect(policy).toContain(`${PAYMENT_WINDOW_MINUTES} minutes to pay`);
+    expect(policy).toContain(`up to ${MAX_ORDER_SEATS} seats`);
   });
 
   it('names every tier and refuses only after the last one', () => {
@@ -36,6 +44,15 @@ describe('describeBookingPolicy', () => {
       '90% when cancelled at least 48 hours before the show, 50% when cancelled at least 12 hours',
     );
     expect(policy).toContain('less than 12 hours before the show');
+  });
+});
+
+describe('describeCancellationNow', () => {
+  it('gives the earliest show that can still be cancelled, in Vietnam time', () => {
+    const [{ hours }] = CANCELLATION_TIERS as [CancellationTier];
+    const showAt = new Date('2026-12-26T15:00:00+07:00');
+    const now = new Date(showAt.getTime() - hours * 60 * 60 * 1000);
+    expect(describeCancellationNow(now)).toContain('starts at 2026-12-26 15:00 or later');
   });
 });
 

@@ -270,6 +270,15 @@ describe('ChatWidget', () => {
     expect(sentBody(1)).toEqual({ ...sentBody(0), text: 'Giá vé Coco' });
   });
 
+  it('leaves out a suggestion that the customer already asked', async () => {
+    chatMock.mockResolvedValue(
+      sse(...text('Mai có hai suất. [? suất Coco ngày mai] [? Giá vé Coco]')),
+    );
+    const chat = await ask('Suất Coco ngày mai?');
+    expect(await chat.findByRole('button', { name: 'Giá vé Coco' })).toBeVisible();
+    expect(chat.queryByRole('button', { name: 'suất Coco ngày mai' })).toBeNull();
+  });
+
   it('copies the answer without refs and suggestions', async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -301,6 +310,20 @@ describe('ChatWidget', () => {
     expect(chat.getAllByText('Coco')).toHaveLength(1);
     expect(chat.queryByText('Inside Out')).toBeNull();
     expect(chat.queryByText('Dune')).toBeNull();
+  });
+
+  it('adds the screening that the answer points to without a ref', async () => {
+    const coco = { ...showtime, id: 'show-2', movie: { ...showtime.movie, title: 'Coco' } };
+    const items = [
+      { ref: 's1', ...showtime },
+      { ref: 's2', ...coco },
+    ];
+    chatMock.mockResolvedValue(
+      sse(...tool('findShowtimes', { items }), ...text('Mở thẻ suất Inception để chọn ghế nhé.')),
+    );
+    const chat = await ask('Đặt Inception đi');
+    expect(await chat.findByRole('link', { name: /^Book Inception/ })).toBeVisible();
+    expect(chat.queryByRole('link', { name: /^Book Coco/ })).toBeNull();
   });
 
   it('shows a whole list for one ref, folds it and repeats no card', async () => {

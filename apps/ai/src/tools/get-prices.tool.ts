@@ -23,7 +23,8 @@ export function getPrices({ catalog, deck }: ToolContext) {
   });
 
   return tool({
-    description: 'Get ticket prices in VND by seat type. Pass every screening in one call.',
+    description:
+      'Get ticket prices in VND by seat type. Pass every screening in one call. To compare days, pass some of each day.',
     inputSchema,
     execute: async ({ showtimes: refs }): Promise<ChatToolResult<ChatPrices>> => {
       const showtimes = [...new Set(refs)].flatMap((ref) => deck.showtime(ref) ?? []);

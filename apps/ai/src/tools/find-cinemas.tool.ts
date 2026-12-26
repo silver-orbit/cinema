@@ -2,7 +2,7 @@ import { CARD_PREFIX } from '@/memory';
 import type { ChatCinema, ChatToolResult } from '@repo/contracts';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { matchInitials, matchName } from './match-name';
+import { matchInitials, matchName, toPlaceName } from './match-name';
 import { toResultList } from './result-list';
 import { toModel } from './to-model';
 import type { ToolContext } from './tool-context';
@@ -42,9 +42,13 @@ export function findCinemas({ catalog, deck }: ToolContext) {
 }
 
 export function matchCinemas(cinemas: ChatCinema[], place: string): ChatCinema[] {
-  const namesOf = ({ name, ward, province }: ChatCinema) => [name, ward, province];
-  const byInitials = matchInitials(cinemas, place, namesOf);
-  return byInitials.length > 0 ? byInitials : matchName(cinemas, place, namesOf);
+  const cinemaNames = cinemas.map(({ name }) => name);
+  const shorten = (text: string) => toPlaceName(text, cinemaNames);
+  const wanted = shorten(place);
+  if (!wanted) return cinemas;
+  const namesOf = ({ name, ward, province }: ChatCinema) => [name, ward, province].map(shorten);
+  const byInitials = matchInitials(cinemas, wanted, namesOf);
+  return byInitials.length > 0 ? byInitials : matchName(cinemas, wanted, namesOf);
 }
 
 /** Lets the model map a nickname such as `HCM` to a real cinema and try again. */

@@ -2,17 +2,23 @@ import {
   DIMENSIONS,
   EXPERIENCES,
   MOVIE_GENRES,
+  type ChatMovie,
   type ChatShowtime,
   type ChatToolResult,
 } from '@repo/contracts';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { findBookableShowtimes, PARTIAL_DAY } from './bookable-showtimes';
+import {
+  describeEmptyDay,
+  findBookableShowtimes,
+  findNearestDay,
+  PARTIAL_DAY,
+} from './bookable-showtimes';
 import { describeCinemas, matchCinemas } from './find-cinemas.tool';
 import { formatVietnamTime } from './format-time';
 import { describeTitles, matchMovies, movieTitleInput } from './match-movies';
 import { toResultList } from './result-list';
-import { showDateInput, toShowDate } from './show-date';
+import { nearestOrShowDateInput, toShowDate } from './show-date';
 import { toTimeRange } from './time-range';
 import { toModel } from './to-model';
 import type { ToolContext } from './tool-context';
@@ -20,7 +26,7 @@ import type { ToolContext } from './tool-context';
 const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 const inputSchema = z.object({
-  date: showDateInput,
+  date: nearestOrShowDateInput,
   ...movieTitleInput,
   genre: z.enum(MOVIE_GENRES).optional(),
   place: z
@@ -48,31 +54,40 @@ export function findShowtimes({ catalog, deck, now }: ToolContext) {
         title || englishTitle || genre ? catalog.movies({ genre }) : undefined,
         place ? catalog.cinemas() : undefined,
       ]);
-      const movieIds = movies && idsOf(matchMovies(movies, { title, englishTitle }));
+      const matched = movies && matchMovies(movies, { title, englishTitle });
+      const movieIds = matched && idsOf(matched);
       const cinemaIds = cinemas && idsOf(matchCinemas(cinemas, place!));
       if (movieIds?.length === 0) return nothing(describeTitles(movies!));
       if (cinemaIds?.length === 0) return nothing(describeCinemas(cinemas!));
 
-      const { showtimes, isPartial } = await findBookableShowtimes(
-        { catalog, now },
-        {
-          showDate: toShowDate(date, now),
-          movieId: onlyOne(movieIds),
-          cinemaId: onlyOne(cinemaIds),
-          ...toTimeRange({ timeFrom, timeTo }),
-          ...format,
-        },
-      );
-      const matching = showtimes.filter(
-        (showtime) =>
-          (!movieIds || movieIds.includes(showtime.movie.id)) &&
-          (!cinemaIds || cinemaIds.includes(showtime.cinema.id)),
-      );
+      const context = { catalog, now };
+      const filters = {
+        movieId: onlyOne(movieIds),
+        cinemaId: onlyOne(cinemaIds),
+        ...toTimeRange({ timeFrom, timeTo }),
+        ...format,
+      };
+      const matches = ({ movie, cinema }: ChatShowtime) =>
+        (!movieIds || movieIds.includes(movie.id)) && (!cinemaIds || cinemaIds.includes(cinema.id));
+      const showDate =
+        date === 'nearest'
+          ? ((await findNearestDay(context, { filters, matches })).day ?? toShowDate('today', now))
+          : toShowDate(date, now);
+
+      const { showtimes, isPartial } = await findBookableShowtimes(context, {
+        ...filters,
+        showDate,
+      });
+      const matching = showtimes.filter(matches);
       if (matching.length === 0) {
-        return nothing(isPartial ? PARTIAL_DAY : 'No screening that can still be booked matches.');
+        return nothing(
+          isPartial
+            ? PARTIAL_DAY
+            : `${await describeEmptyDay(context, { filters, matches }, showDate)}${describeReleases(matched)}`,
+        );
       }
       const { items, note } = toResultList(matching, {
-        noun: 'screenings that can still be booked',
+        noun: `screenings that can still be booked on ${showDate}`,
         groupsOf: ({ cinema }) => [cinema.name],
       });
       return { ...deck.addShowtimes(items), note: isPartial ? PARTIAL_DAY : note };
@@ -90,6 +105,14 @@ function idsOf(items: { id: string }[]): string[] {
 /** One match narrows the query; several are filtered after it. */
 function onlyOne(ids: string[] | undefined): string | undefined {
   return ids?.length === 1 ? ids[0] : undefined;
+}
+
+/** Often the real answer to when a movie is on. */
+function describeReleases(movies: ChatMovie[] = []): string {
+  return movies
+    .filter(({ status }) => status === 'coming_soon')
+    .map(({ title, releaseDate }) => ` ${title} comes out on ${releaseDate}.`)
+    .join('');
 }
 
 function nothing(note: string): ChatToolResult<ChatShowtime> {

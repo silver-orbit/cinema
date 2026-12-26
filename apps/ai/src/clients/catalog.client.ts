@@ -12,7 +12,7 @@ export const MAX_ROWS = 100;
 
 export type MovieFilters = { genre?: string; status?: string };
 export type ShowtimeFilters = {
-  showDate: string;
+  showDate?: string;
   movieId?: string;
   cinemaId?: string;
   timeFrom?: string;

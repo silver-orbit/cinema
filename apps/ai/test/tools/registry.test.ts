@@ -64,13 +64,29 @@ describe('tool registry', () => {
     expect((await call(name, { ...input, ...names })).items).toHaveLength(1);
   });
 
+  it('finds a movie by a character in its story when no title matches', async () => {
+    const story = 'Batman faces the Joker.';
+    const knight = { ...MOVIE, id: 'knight', title: 'The Dark Knight', synopsis: story };
+    const { call } = await setup({ movies: [MOVIE, knight] });
+    const { items } = await call('findMovies', { title: 'Batman', englishTitle: 'Batman' });
+    expect(items.map(({ id }) => id)).toEqual(['knight']);
+  });
+
+  it('keeps only movies of the asked length', async () => {
+    const short = { ...MOVIE, id: 'short', durationMinutes: 81 };
+    const { call } = await setup({ movies: [MOVIE, short] });
+    const { items } = await call('findMovies', { maxMinutes: 120 });
+    expect(items.map(({ id }) => id)).toEqual(['short']);
+    expect((await call('findMovies', { maxMinutes: 60 })).note).toMatch(/None of the 2 movies/);
+  });
+
   it('gives the model a short version without ids or images', async () => {
     const { call, seenByModel } = await setup();
     const seen = await seenByModel('findMovies', await call('findMovies', {}));
     expect(seen).toContain('"ref":"m1"');
     expect(seen).not.toContain(MOVIE.id);
     expect(seen).not.toContain('tmdb');
-    expect(seen.length).toBeLessThan(450);
+    expect(seen.length).toBeLessThan(500);
   });
 
   it('gives the totals, so the model never counts', async () => {
@@ -82,7 +98,7 @@ describe('tool registry', () => {
     const { call } = await setup({ movies });
     const { items, note } = await call('findMovies', {});
     expect(items).toHaveLength(15);
-    expect(note).toBe('Total movies: 15 (now showing 11, coming soon 4).');
+    expect(note).toBe('Total movies: 15 (now showing 11, coming soon 4). Genres: Sci-Fi.');
   });
 
   it('puts movies that are showing now before the ones to come', async () => {
@@ -104,7 +120,7 @@ describe('tool registry', () => {
     const whole = await call('findShowtimes', day);
     expect(whole.items).toHaveLength(40);
     expect(whole.note).toBe(
-      'Total screenings that can still be booked: 40 (Cinova Sài Gòn 25, Cinova Hà Nội 15).',
+      'Total screenings that can still be booked on 2026-12-25: 40 (Cinova Sài Gòn 25, Cinova Hà Nội 15).',
     );
     expect(await seenByModel('findShowtimes', whole)).toContain('"list":"l1"');
     await close?.();
@@ -112,7 +128,7 @@ describe('tool registry', () => {
     const cut = await (await setup({ showtimes })).call('findShowtimes', day);
     expect(cut.items).toHaveLength(50);
     expect(cut.note).toMatch(
-      /^Total screenings that can still be booked: 60 .* Only the first 50 are listed/,
+      /^Total screenings that can still be booked on 2026-12-25: 60 .* Only the first 50 are listed/,
     );
   });
 
@@ -136,12 +152,80 @@ describe('tool registry', () => {
     expect((await call('findMovies', { date: '2026-12-25' })).items).toHaveLength(count);
   });
 
+  describe('when the day is empty or not named', () => {
+    const next = { ...SHOWTIME, id: 'next', ...at('2026-12-27T03:00:00.000Z') };
+    const lateShow = { ...SHOWTIME, id: 'late', ...at('2026-12-26T18:30:00.000Z') };
+
+    function at(startAt: string) {
+      return { startAt, orderCreationDeadline: startAt };
+    }
+
+    it('uses the first day that has a match, then reads that whole day', async () => {
+      const { call, urls } = await setup({ showtimes: [next] });
+      const { items, note } = await call('findShowtimes', { date: 'nearest', title: 'Inception' });
+      expect(items.map(({ id }) => id)).toEqual(['next']);
+      expect(note).toContain('on 2026-12-27: 1');
+      const reads = urls.filter((url) => url.includes('/showtimes'));
+      expect(reads.map((url) => url.includes('showDate=2026-12-27'))).toEqual([false, true]);
+    });
+
+    it.each([
+      ['findShowtimes', { date: 'today', title: 'Inception' }],
+      ['findMovies', { date: 'today', title: 'Inception' }],
+    ])('%s names the nearest day that has one', async (name, input) => {
+      const { call } = await setup({ showtimes: [next] });
+      const { items, note } = await call(name, input);
+      expect(items).toEqual([]);
+      expect(note).toBe(
+        'No screening that can still be booked matches on 2026-12-25. The nearest day with a match is 2026-12-27: name it too.',
+      );
+    });
+
+    it('gives the release date of a movie that is not on yet', async () => {
+      const coming = { ...MOVIE, status: 'coming_soon', releaseDate: '2027-01-08' };
+      const { call } = await setup({ movies: [coming], showtimes: [] });
+      const { note } = await call('findShowtimes', { date: 'nearest', title: 'Inception' });
+      expect(note).toMatch(/Inception comes out on 2027-01-08\.$/);
+    });
+
+    it('counts a show after midnight in the evening before', async () => {
+      const { call } = await setup({ showtimes: [lateShow] });
+      expect((await call('findShowtimes', { date: 'today' })).note).toContain('is 2026-12-26:');
+    });
+
+    it('looks after the asked day first, then before it', async () => {
+      const { call } = await setup({ showtimes: [lateShow, next] });
+      const nearest = async (date: string) => (await call('findShowtimes', { date })).note;
+      expect(await nearest('2026-12-28')).toContain('is 2026-12-26:');
+      expect(await nearest('today')).toContain('is 2026-12-26:');
+    });
+
+    it('says that no day has one only after reading them all', async () => {
+      const { call } = await setup({ showtimes: [] });
+      for (const date of ['nearest', 'today'])
+        expect((await call('findShowtimes', { date })).note).toContain('No other day has one');
+      await close?.();
+
+      const other = { ...MOVIE, id: 'other' };
+      const showtimes = Array.from({ length: 100 }, () => ({ ...next, movie: other }));
+      const { note } = await (
+        await setup({ showtimes })
+      ).call('findShowtimes', {
+        date: 'nearest',
+        title: 'Inception',
+      });
+      expect(note).toContain('Other days were not all searched');
+    });
+  });
+
   it('counts only screenings that can still be booked', async () => {
     const closed = { ...SHOWTIME, id: 'closed', orderCreationDeadline: NOW.toISOString() };
     const { call } = await setup({ showtimes: [closed, SHOWTIME] });
     const { items, note } = await call('findShowtimes', { date: '2026-12-25' });
     expect(items.map(({ id }) => id)).toEqual([SHOWTIME.id]);
-    expect(note).toBe('Total screenings that can still be booked: 1 (Cinova Sài Gòn 1).');
+    expect(note).toBe(
+      'Total screenings that can still be booked on 2026-12-25: 1 (Cinova Sài Gòn 1).',
+    );
   });
 
   it('finds only the movies that are on that day', async () => {
@@ -271,6 +355,7 @@ describe('tool registry', () => {
     ['findMovies', { genre: 'Science Fiction' }],
     ['findShowtimes', { date: 'tonight' }],
     ['findMovies', { date: 'weekend' }],
+    ['findMovies', { date: 'nearest' }],
     ['findShowtimes', { date: '2026-12-25', timeFrom: '25:00' }],
     ['findShowtimes', {}],
   ])('rejects %s with %j', async (name, input) => {
