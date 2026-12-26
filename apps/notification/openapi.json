@@ -395,6 +395,215 @@
                       "template",
                       "data"
                     ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "refund-requested"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "bookingCode": {
+                            "type": "string",
+                            "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
+                          },
+                          "screening": {
+                            "type": "object",
+                            "properties": {
+                              "movieTitle": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "cinemaName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "roomName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "movieTitle",
+                              "cinemaName",
+                              "roomName",
+                              "startsAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 2000000000
+                          },
+                          "percent": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          },
+                          "accountNumberMasked": {
+                            "type": "string",
+                            "pattern": "^\\*{6}[A-Z0-9]{4}$"
+                          }
+                        },
+                        "required": [
+                          "bookingCode",
+                          "screening",
+                          "amount",
+                          "percent",
+                          "accountNumberMasked"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "refund-completed"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "bookingCode": {
+                            "type": "string",
+                            "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 2000000000
+                          },
+                          "transactionRef": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "accountNumberMasked": {
+                            "type": "string",
+                            "pattern": "^\\*{6}[A-Z0-9]{4}$"
+                          }
+                        },
+                        "required": [
+                          "bookingCode",
+                          "amount",
+                          "transactionRef",
+                          "accountNumberMasked"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string"
+                      },
+                      "idempotencyKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "refund-account-needed"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "bookingCode": {
+                            "type": "string",
+                            "pattern": "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$"
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 2000000000
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 300
+                          },
+                          "latePaymentReason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "order_expired",
+                              "order_cancelled",
+                              "seats_released",
+                              "additional_payment",
+                              null
+                            ]
+                          }
+                        },
+                        "required": [
+                          "bookingCode",
+                          "amount",
+                          "reason",
+                          "latePaymentReason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "idempotencyKey",
+                      "template",
+                      "data"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
