@@ -1,11 +1,16 @@
 import {
-  BANKS,
   REFUND_SOURCES,
   REFUND_STATUSES,
   type RefundSource,
   type RefundStatus,
 } from '@repo/contracts';
-import type { ListAdminRefundsParams } from '@/api/generated/model';
+import { ApiError } from '@/api/client';
+import type { AdminRefundDto, ListAdminRefundsParams } from '@/api/generated/model';
+
+export type RefundAccount = NonNullable<AdminRefundDto['account']>;
+
+export const textareaClass =
+  'w-full rounded-lg border border-input bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground';
 
 export const REFUND_STATUS_META: Record<
   RefundStatus,
@@ -28,7 +33,7 @@ export const REFUND_STATUS_META: Record<
   },
   succeeded: {
     label: 'Succeeded',
-    badgeClass: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+    badgeClass: 'border-success/35 bg-success/15 text-success',
     description: 'Refund transfer has been completed.',
   },
   failed: {
@@ -53,14 +58,6 @@ export const REFUND_SOURCE_META: Record<
     badgeClass: 'border-sky-400/30 bg-sky-500/15 text-sky-200',
   },
 };
-
-const BANK_BY_BIN = new Map<string, string>(BANKS.map((b) => [b.bin, b.name]));
-
-export function getBankName(bankBin: string | null | undefined): string {
-  if (!bankBin) return 'Unknown bank';
-  const name = BANK_BY_BIN.get(bankBin);
-  return name ? `${name} (${bankBin})` : bankBin;
-}
 
 export type StatusFilter = RefundStatus | 'all';
 export type SourceFilter = RefundSource | 'all';
@@ -105,4 +102,22 @@ export function buildListAdminRefundsParams(
   if (search.q) params.q = search.q;
   if (isAdmin && cinemaId) params.cinemaId = cinemaId;
   return params;
+}
+
+export function isSameAccount(a: RefundAccount, b: RefundAccount): boolean {
+  return (
+    a.bankBin === b.bankBin &&
+    a.accountNumber === b.accountNumber &&
+    a.accountName === b.accountName
+  );
+}
+
+/** The server may have recorded the action even though no clear answer came back. */
+export function isUncertain(error: unknown): boolean {
+  return (
+    !(error instanceof ApiError) ||
+    error.status === 0 ||
+    error.status === 408 ||
+    error.status >= 500
+  );
 }

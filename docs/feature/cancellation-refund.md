@@ -11,7 +11,7 @@ Khách tự hủy đơn đã trả tiền và nhận lại 80%. Tiền về khi 
 | Khách theo dõi hoàn tiền, nhập lại tài khoản | Đã có (#272, #302) |
 | Tiền về muộn | Đã có ở Core (#271) và Payment (#268) |
 | Hủy khi đang thanh toán | Đã có (#270, #281) |
-| Staff hoàn tiền, nhập hộ tài khoản | API đã có (#279). Màn hình chưa có, #282 |
+| Staff hoàn tiền, nhập hộ tài khoản | Đã có (#279, #282) |
 | Email hoàn tiền | Chưa có, #269 |
 
 ## Khách hủy vé
@@ -264,7 +264,7 @@ Trong API của staff, chỉ chi tiết và ba thao tác bên dưới trả số
 
 `sentTo` là tài khoản staff vừa chuyển tiền tới, lấy từ `account` đang hiện trên trang, bắt buộc. `transactionRef` 1 đến 100 ký tự, bắt buộc. `note` tùy chọn, tối đa 500. **200** trả như `GET /admin/refunds/{id}` với `status: "succeeded"`. Ghi người, giờ, audit và xếp email `refund-completed`.
 
-Core so `sentTo` với tài khoản đang lưu dưới khóa. Ví dụ staff A mở yêu cầu và chuyển tiền vào `0123456789`. Trong lúc đó staff B báo sai tài khoản và khách nhập `9988776655`. Khi A bấm đã chuyển thì nhận 409 `REFUND.ACCOUNT_CHANGED` và không có gì được ghi. Màn hình cần tải lại yêu cầu và báo tài khoản đã đổi, để A kiểm tra khoản vừa chuyển trước khi chuyển lại.
+Core so `sentTo` với tài khoản đang lưu dưới khóa. Ví dụ staff A mở yêu cầu và chuyển tiền vào `0123456789`. Trong lúc đó staff B báo sai tài khoản và khách nhập `9988776655`. Khi A bấm đã chuyển thì nhận 409 `REFUND.ACCOUNT_CHANGED` và không có gì được ghi. Màn hình tải lại yêu cầu, xóa mã giao dịch đã nhập và khóa hai nút cho tới khi A bấm dùng tài khoản mới, để A kiểm tra khoản vừa chuyển trước khi chuyển lại. Trang tự tải lại mà thấy tài khoản khác thì cũng báo như vậy.
 
 #### `POST /admin/refunds/{id}/fail`
 

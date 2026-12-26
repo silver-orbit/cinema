@@ -1,7 +1,7 @@
 import { REFUND_SOURCES, REFUND_STATUSES } from '@repo/contracts';
 import { AlertCircleIcon, RefreshCwIcon, SearchIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { useListAdminRefunds } from '@/api/generated/endpoints/refunds/refunds';
@@ -18,13 +18,13 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
+import { getBankName } from '@/features/bookings/booking.helpers';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
 import { NoCinemaAssigned, WorkingCinemaSelect } from '@/features/staff/working-cinema';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDateMinute } from '@/lib/format';
 import {
   buildListAdminRefundsParams,
-  getBankName,
   parseRefundsSearch,
   REFUND_SOURCE_META,
   REFUND_STATUS_META,
@@ -36,6 +36,7 @@ export function StaffRefundsPage() {
   const { user } = useSession();
   const { working, cinemaId, cinemaName } = useWorkingCinema();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const isAdmin = user?.role === 'admin';
 
   const search = parseRefundsSearch(searchParams);
@@ -229,6 +230,16 @@ export function StaffRefundsPage() {
               ? 'Try adjusting your filters or clearing the booking code search.'
               : 'There are currently no refund requests waiting for transfer.'}
           </p>
+          {search.page > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-4"
+              onClick={() => updateSearch({ page: 1 })}
+            >
+              Go to first page
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -297,7 +308,13 @@ export function StaffRefundsPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Button asChild variant="outline" size="sm">
-                          <Link to={`/staff/refunds/${row.refundId}`}>Open</Link>
+                          <Link
+                            to={`/staff/refunds/${row.refundId}`}
+                            state={{ listSearch: location.search }}
+                            aria-label={`Open refund for ${row.bookingCode}`}
+                          >
+                            Open
+                          </Link>
                         </Button>
                       </td>
                     </tr>

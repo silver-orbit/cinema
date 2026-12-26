@@ -162,6 +162,16 @@ describe('StaffRefundsPage', () => {
     await waitFor(() => expect(router.state.location.search).toContain('q=K7M2P9XQ4T'));
   });
 
+  it('hands its filters to the detail page, so going back keeps them', async () => {
+    const { router } = renderList({
+      initialUrl: '/staff/refunds?status=succeeded&page=2',
+      fetchImpl: () => page([makeRow()]),
+    });
+    fireEvent.click(await screen.findByRole('link', { name: /Open refund for/ }));
+    await screen.findByText('Refund Detail Target');
+    expect(router.state.location.state).toEqual({ listSearch: '?status=succeeded&page=2' });
+  });
+
   it('renders empty state when no refund requests match', async () => {
     renderList({
       fetchImpl: () =>

@@ -1,5 +1,5 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminRefundDto } from '@/api/generated/model';
@@ -54,6 +54,25 @@ function jsonRes(body: unknown, status = 200) {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+function detailRes(data: AdminRefundDto) {
+  return jsonRes({ success: true, message: 'OK', timestamp: new Date().toISOString(), data });
+}
+
+const NEW_ACCOUNT = {
+  bankBin: '970415',
+  accountNumber: '9988776655',
+  accountName: 'TRAN THI B',
+};
+
+async function enterReference(reference: string) {
+  fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('Transaction reference'), {
+    target: { value: reference },
+  });
+  return dialog;
 }
 
 function renderDetail(fetchImpl: (url: string, init?: RequestInit) => Promise<Response>) {
@@ -115,7 +134,7 @@ describe('StaffRefundDetailPage', () => {
 
     expect(await screen.findByText('0123456789')).toBeInTheDocument();
     expect(screen.getByText('NGUYEN VAN AN')).toBeInTheDocument();
-    expect(screen.getByText('Vietcombank (970436)')).toBeInTheDocument();
+    expect(screen.getByText('Vietcombank')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Refund' }));
     const dialog = await screen.findByRole('dialog');
@@ -151,7 +170,6 @@ describe('StaffRefundDetailPage', () => {
         failBodies.push(JSON.parse(String(init.body)));
         current = makeDetail({
           status: 'awaiting_account',
-          account: null,
           accountIssue: 'Account number does not exist',
         });
         return jsonRes({
@@ -179,6 +197,10 @@ describe('StaffRefundDetailPage', () => {
 
     expect(await screen.findByText('Awaiting account')).toBeInTheDocument();
     expect(failBodies).toEqual([{ reason: 'Account number does not exist' }]);
+    // The API keeps the wrong account, which must not hide the way to enter another one.
+    expect(screen.getByText(/Do not transfer/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter account for customer' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Refund' })).not.toBeInTheDocument();
   });
 
   it('handles 409 REFUND.INVALID_STATUS when another staff member already handled the refund', async () => {
@@ -247,6 +269,102 @@ describe('StaffRefundDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
     await waitFor(() => expect(getCount).toBeGreaterThan(beforeRefresh));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Refund' })).toBeEnabled());
+  });
+
+  it('locks actions after a 502, because the transfer may already be recorded', async () => {
+    renderDetail(async (_url, init) =>
+      init?.method === 'POST'
+        ? new Response('Bad gateway', { status: 502 })
+        : detailRes(makeDetail()),
+    );
+    const dialog = await enterReference('FT123');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm refund' }));
+    expect(await screen.findByText('No response from server')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refund' })).toBeDisabled();
+  });
+
+  it('never records an old transfer against an account the customer entered later', async () => {
+    let current = makeDetail();
+    const bodies: unknown[] = [];
+    renderDetail(async (_url, init) => {
+      if (init?.method !== 'POST') return detailRes(current);
+      bodies.push(JSON.parse(String(init.body)));
+      current = makeDetail({ account: NEW_ACCOUNT });
+      return jsonRes({ success: false, code: 'REFUND.ACCOUNT_CHANGED', message: 'x' }, 409);
+    });
+    const dialog = await enterReference('FT-OLD');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm refund' }));
+
+    expect(await screen.findByText('Receiving account changed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refund' })).toBeDisabled();
+    expect(bodies).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use the new account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refund' }));
+    const reopened = await screen.findByRole('dialog');
+    expect(within(reopened).getByLabelText('Transaction reference')).toHaveValue('');
+    expect(reopened).toHaveTextContent('9988776655');
+  });
+
+  it('closes the dialog and warns when a background reload brings another account', async () => {
+    let current = makeDetail();
+    renderDetail(async () => detailRes(current));
+    await enterReference('FT-OLD');
+
+    current = makeDetail({ account: NEW_ACCOUNT });
+    act(() => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+
+    expect(await screen.findByText('Receiving account changed')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refund' })).toBeDisabled();
+  });
+
+  it('enters an account for the customer only after a bank is chosen and reviewed', async () => {
+    let current = makeDetail({ status: 'awaiting_account', account: null });
+    const bodies: unknown[] = [];
+    renderDetail(async (_url, init) => {
+      if (init?.method === 'PUT') {
+        bodies.push(JSON.parse(String(init.body)));
+        current = makeDetail();
+      }
+      return detailRes(current);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Enter account for customer' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Account number'), {
+      target: { value: '0123 456 789' },
+    });
+    fireEvent.change(dialog.getByLabelText('Account holder name'), {
+      target: { value: 'nguyen van an' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Review details' }));
+    expect(await dialog.findByText('Select a bank or MoMo wallet.')).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog.getByRole('combobox', { name: 'Bank or wallet' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('option', { name: 'Vietcombank' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Review details' }));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Save account' }));
+    expect(await dialog.findByText('Enter the transfer note from the receipt.')).toBeVisible();
+
+    fireEvent.change(dialog.getByLabelText('Transfer note from receipt'), {
+      target: { value: 'DH7890123' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save account' }));
+    expect(await screen.findByRole('button', { name: 'Refund' })).toBeEnabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(bodies).toEqual([
+      {
+        transferNote: 'DH7890123',
+        bankBin: '970436',
+        accountNumber: '0123456789',
+        accountName: 'NGUYEN VAN AN',
+      },
+    ]);
   });
 
   it('shows Access denied on 403', async () => {
