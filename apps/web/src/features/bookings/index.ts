@@ -7,4 +7,8 @@ export {
   isOrderNotFoundError,
   parsePageParam,
 } from './booking.helpers';
+export {
+  OrderCancellationPanel,
+  type OrderCancellationPanelProps,
+} from './order-cancellation-panel';
 export { OrderRefundsPanel } from './order-refunds-panel';

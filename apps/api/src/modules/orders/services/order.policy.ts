@@ -1,10 +1,6 @@
-import {
-  BILL_HOLD_MINUTES,
-  orderCreationDeadline,
-  PAYMENT_WINDOW_MINUTES,
-} from '@/common/booking-time';
+import { orderCreationDeadline } from '@/common/booking-time';
 import { holdAfterCheckoutMinutes } from '../model/order-deadlines';
-import type { OrderStatus } from '@repo/contracts';
+import { BILL_HOLD_MINUTES, PAYMENT_WINDOW_MINUTES, type OrderStatus } from '@repo/contracts';
 import type { ConfirmOrderPaymentWindow, Order, OrderDetail } from '../model/orders.model';
 import { OrderException } from '../orders.errors';
 import { cancellationPolicy } from './cancellation.policy';

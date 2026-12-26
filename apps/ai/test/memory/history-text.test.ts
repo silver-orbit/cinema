@@ -21,7 +21,7 @@ describe('toTurn', () => {
   it('describes the cards that were shown, in the order of the answer', () => {
     const second = { ref: 's2', ...SHOWTIME, movie: { ...MOVIE, title: 'Coco' } };
     expect(answer('Có hai suất. [s2] [s1]', { ref: 's1', ...SHOWTIME }, second)).toBe(
-      'Có hai suất. (Cards shown: Coco 2026-12-25 19:20 at Cinova Sài Gòn; ' +
+      'Có hai suất. (Cards shown then: Coco 2026-12-25 19:20 at Cinova Sài Gòn; ' +
         'Inception 2026-12-25 19:20 at Cinova Sài Gòn)',
     );
   });
@@ -35,11 +35,31 @@ describe('toTurn', () => {
       'prices of Inception 2026-12-25 19:20 at',
     ],
   ])('describes card %s', (ref, item, words) => {
-    expect(answer(`Đây. [${ref}]`, item)).toContain(`(Cards shown: ${words}`);
+    expect(answer(`Đây. [${ref}]`, item)).toContain(`(Cards shown then: ${words}`);
+  });
+
+  it('describes a whole list by its ref, but only the first ten', () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      ref: `m${i + 1}`,
+      ...MOVIE,
+      title: `Movie ${i + 1}`,
+    }));
+    const parts = [
+      { output: { items, listRef: 'l1' } },
+      { type: 'text', text: 'Có 12 phim. [l1]' },
+    ];
+    const { text } = toTurn({ role: 'assistant', parts });
+    expect(text).toMatch(
+      /^Có 12 phim\. \(Cards shown then: all 12, starting with Movie 1; .*Movie 10\)$/,
+    );
   });
 
   it('drops invented refs and cards that were not shown', () => {
     expect(answer('Không có. [s9]', { ref: 's1', ...SHOWTIME })).toBe('Không có.');
+  });
+
+  it('leaves out what was suggested', () => {
+    expect(answer('Chào bạn. [? Hôm nay có phim gì?]')).toBe('Chào bạn.');
   });
 
   it('reads an answer that failed before any text as empty', () => {

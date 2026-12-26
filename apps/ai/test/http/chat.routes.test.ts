@@ -83,7 +83,7 @@ describe('POST /internal/chat', () => {
     expect(events).toContainEqual(
       expect.objectContaining({
         type: 'tool-output-available',
-        output: { items: [{ ref: 'm1', ...MOVIE }] },
+        output: expect.objectContaining({ items: [{ ref: 'm1', ...MOVIE }] }),
       }),
     );
     expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('A thief enters dreams.');

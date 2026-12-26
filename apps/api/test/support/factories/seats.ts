@@ -1,4 +1,4 @@
-import { CANCELLATION_TIERS } from '@/modules/orders/services/cancellation.policy';
+import { CANCELLATION_TIERS } from '@repo/contracts';
 import {
   guestOwner,
   newBookingCode,
