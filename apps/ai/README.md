@@ -55,6 +55,7 @@ npm run eval                                  # mọi câu, mỗi câu một l�
 npm run eval -- --topic prices --topic booking
 npm run eval -- --only gone-today             # các câu có id chứa chữ này
 npm run eval -- --trials 3 --parallel 8       # chạy lặp, vì mỗi lần trả lời một khác
+npm run eval -- --topic tone --show           # in cả câu trả lời đạt, để đọc giọng
 npm run eval -- --follow                      # bấm thử cả các nút gợi ý, tốn gấp ba lần
 ```
 

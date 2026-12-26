@@ -1,5 +1,5 @@
 import type { CatalogClient } from '@/clients/catalog.client';
-import { forceFinalAnswer, LOOP_BUDGET } from '@/guardrails';
+import { forceFinalAnswer, keepOneAnswer, LOOP_BUDGET } from '@/guardrails';
 import { CardDeck, type ChatTurn } from '@/memory';
 import { buildSystemPrompt } from '@/prompts/system.prompt';
 import { RunTrace } from '@/telemetry';
@@ -35,6 +35,7 @@ export class CinemaAgent {
       tools: createToolRegistry({ catalog, deck: new CardDeck(), now }),
       stopWhen: isStepCount(LOOP_BUDGET.maxSteps),
       prepareStep: forceFinalAnswer,
+      experimental_transform: keepOneAnswer,
       maxOutputTokens: LOOP_BUDGET.maxOutputTokens,
       maxRetries: LOOP_BUDGET.maxRetries,
       timeout: LOOP_BUDGET.timeout,

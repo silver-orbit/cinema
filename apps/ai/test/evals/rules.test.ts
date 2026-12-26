@@ -57,7 +57,7 @@ describe('rules for every answer', () => {
       'the nearest day after an empty one',
       'Suất Inside Out hôm nay',
       {
-        text: 'Hôm nay không còn suất Inside Out. Ngày mai có 2 suất nhé.',
+        text: 'Dạ, hôm nay không còn suất Inside Out. Ngày mai có 2 suất nhé.',
         cards: screenings('Inside Out', TOMORROW),
         lookups: [found([], NEAREST), found(screenings('Inside Out', TOMORROW))],
       },
@@ -65,7 +65,7 @@ describe('rules for every answer', () => {
     [
       'the price of several seats',
       'Mua 2 vé thường và 1 ghế đôi Coco ngày mai hết bao nhiêu?',
-      { text: 'Tổng cộng 385.000đ.', cards: COCO_PRICES, lookups: [found(COCO_PRICES)] },
+      { text: 'Dạ, tổng cộng 385.000đ ạ.', cards: COCO_PRICES, lookups: [found(COCO_PRICES)] },
     ],
     [
       'names with accents in an English answer',
@@ -79,10 +79,14 @@ describe('rules for every answer', () => {
     [
       'a sequel that is not in the catalog',
       'Có Inside Out 2 không?',
-      { text: 'CVA không có suất Inside Out 2.', lookups: [found([])] },
+      { text: 'Dạ, CVA không có suất Inside Out 2.', lookups: [found([])] },
     ],
-    ['a bare list of titles', 'Kể 2 phim Coco và Dune', { text: 'Coco, Dune.' }],
-    ['a policy answer without a lookup', 'Hủy vé được không?', { text: 'Được, hoàn 80%.' }],
+    ['a list of titles', 'Kể 2 phim Coco và Dune', { text: 'Dạ, Coco và Dune ạ.' }],
+    [
+      'a policy answer without a lookup',
+      'Hủy vé được không?',
+      { text: 'Dạ được, anh/chị được hoàn 80% ạ.' },
+    ],
   ])('accept %s', (_case, question, answer) => {
     expect(check(question, answer)).toEqual([]);
   });
@@ -143,6 +147,9 @@ describe('rules for every answer', () => {
       /without looking it up/,
     ],
     ['a card that does not exist', 'Coco', { text: 'Đây nhé.', unknownRefs: ['s9'] }, /refs s9/],
+    ['it curtly', 'Hủy vé được không?', { text: 'Không được.' }, /is not polite/],
+    ['tôi', 'Hủy vé?', { text: 'Dạ, tôi không hủy được.' }, /too bluntly/],
+    ['dạ again and again', 'Hủy vé?', { text: 'Dạ được. Dạ hoàn 80%.' }, /"dạ" 2 times/],
     ['Markdown', 'Hủy vé?', { text: 'Hoàn **80%** nhé.' }, /contains Markdown/],
     ['an emoji', 'Hủy vé?', { text: 'Hoàn 80% nhé 🎬' }, /contains an emoji/],
     ['another language', 'Is Coco on?', { text: 'Coco đang chiếu.' }, /is not in English/],
@@ -160,7 +167,7 @@ describe('rules for every answer', () => {
 
   it('let a button ask how to book', () => {
     const suggestions = ['Đặt vé thế nào?', 'Hủy vé được hoàn bao nhiêu?'];
-    expect(check('Hủy ở đâu?', { text: 'Trong mục Account.', suggestions })).toEqual([]);
+    expect(check('Hủy ở đâu?', { text: 'Dạ, trong mục Account ạ.', suggestions })).toEqual([]);
   });
 
   it('calls a suggestion a dead end when its lookups find nothing', () => {

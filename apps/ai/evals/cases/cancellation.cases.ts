@@ -162,5 +162,20 @@ export const cancellation: EvalTopic = {
       questions: ['Hủy vé được hoàn bao nhiêu?', 'thế nếu còn 10 tiếng?'],
       graders: [mentions(/không/i)],
     },
+    {
+      id: 'cancel-22-hours',
+      questions: ['Còn 22 tiếng nữa chiếu thì có được hoàn tiền không?'],
+      graders: [mentions(/không/i, /24/), neverSays(YES_FIRST)],
+    },
+    {
+      id: 'cancel-9-hours-en',
+      questions: ['My movie starts in 9 hours. Can I still cancel my paid tickets?'],
+      graders: [mentions(/\bno\b|not|can.t/i), neverSays(/^\s*yes/i)],
+    },
+    {
+      id: 'cancel-26-hours',
+      questions: ['Vé mình còn 26 tiếng nữa mới chiếu, hủy kịp không?'],
+      graders: [mentions(/80/), neverSays(/^\s*(không|chưa)(?!\p{L})/iu)],
+    },
   ],
 };

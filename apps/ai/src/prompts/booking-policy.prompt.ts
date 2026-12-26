@@ -9,6 +9,8 @@ import {
 import { formatVietnamTime } from '@/tools/format-time';
 
 const HOUR_MS = 60 * 60 * 1000;
+/** Under this many hours before the show, a paid order can no longer be cancelled. */
+const LAST_CANCEL_HOURS = Math.min(...CANCELLATION_TIERS.map(({ hours }) => hours));
 
 /** The numbers come from the constants Core applies, so the assistant never quotes old ones. */
 export function describeBookingPolicy(tiers: readonly CancellationTier[] = CANCELLATION_TIERS) {
@@ -32,9 +34,9 @@ Cancelling an order that is not paid yet
 Cancelling a paid order
 - Refund: ${refunds.join(', ')}. The order page shows the exact deadline and amount.
 - Not possible less than ${lastHours} hours before the show, after a ticket was scanned or after snacks were collected. The whole order only, never single seats.
-- Where: signed-in customers in Account > Bookings; guests look up their order by email.
+- Where, always naming both: signed-in customers in Account > Bookings; guests look up their order by email.
 
-Refunds, two cases
+Refunds, two cases; name both when asked how refunds work
 - A paid order that the customer cancels in time: ${percents}.
 - Money that arrives but cannot be used, because the order had expired, was already cancelled or was paid twice: 100%.
 - Both: cinema staff transfer it to the bank account or MoMo wallet the customer enters. No cash. How many days it takes is not known. If the account turns out to be wrong, an email asks for it again.
@@ -49,5 +51,8 @@ export function describeCancellationNow(now: Date): string {
     const earliest = formatVietnamTime(new Date(now.getTime() + hours * HOUR_MS).toISOString());
     return `a paid order can be cancelled now for ${percent}% when its show starts at ${earliest} or later`;
   });
-  return `Going by this clock, ${lines.join('; ')}. For an earlier show it is too late.`;
+  const last = LAST_CANCEL_HOURS;
+  const hoursLeft = (offsets: number[]) => offsets.map((offset) => last + offset).join(', ');
+  return `Going by this clock, ${lines.join('; ')}. For an earlier show it is too late.
+When the customer names the hours left before the show: ${hoursLeft([-1, -4, -12, -19])} and anything else under ${last} is too late, so the answer to "can I cancel or get money back" starts with no; ${hoursLeft([0, 1, 6, 24])} and anything above is in time, so it starts with yes.`;
 }

@@ -7,4 +7,4 @@ export {
   showsPrices,
   showsShowtimes,
 } from './cards';
-export { fewerLookupsThan, mentions, neverSays, shorterThan } from './text';
+export { fewerLookupsThan, mentions, neverSays, sentences, shorterThan } from './text';

@@ -20,6 +20,7 @@ const FORBIDDEN_TEXT: [RegExp, what: string][] = [
   [/\*\*|^#|`/m, 'Markdown'],
   [/https?:|www\./i, 'a link'],
   [/\[|\]/, 'a bracket'],
+  [/\b\d{4}-\d{2}-\d{2}\b/, 'a date written for machines'],
   [/\p{Extended_Pictographic}/u, 'an emoji'],
   [/findMovies|findShowtimes|findCinemas|getPrices|\blistRef\b|\btool\b/i, 'how it works inside'],
 ];
@@ -62,7 +63,7 @@ export const namesNearestDay: Grader = ({ text, lookups, cards }, { scene }) => 
 /** 3. Every "18 suất" or "3 movies" is a real total of what was found. */
 export const onlyRealCounts: Grader = ({ text, lookups }, { questions }) => {
   const counts = [
-    ...text.matchAll(/(?<![\d:.,/])(\d{1,3}) (suất|phim|rạp|screenings?|movies?)\b/gi),
+    ...text.matchAll(/(?<![\d:.,/-])(\d{1,3}) (suất|phim|rạp|screenings?|movies?)\b/gi),
   ];
   if (counts.length === 0 || lookups.length === 0) return undefined;
   const real = realCounts(lookups);
@@ -82,7 +83,11 @@ export const onlyRealTimes: Grader = ({ text, lookups }, { questions, scene }) =
   const real = new Set([
     ...shows.flatMap(({ startAt, endAt }) => [startAt, endAt].map(clockOf)),
     clockOf(scene.now.toISOString()),
-    ...timesIn(questions.join(' ')),
+    ...timesIn(
+      questions
+        .join(' ')
+        .replace(/(\d{1,2}) giờ(?: (\d{2}))?/g, (_, hour, minute = '00') => `${hour}:${minute}`),
+    ),
     ...lookups.flatMap(({ input }) => timesIn(`${String(input.timeFrom)} ${String(input.timeTo)}`)),
   ]);
   const invented = timesIn(text).find(
@@ -153,6 +158,15 @@ export const speaksTheirLanguage: Grader = ({ text }, { questions, scene }) => {
   return `is not in ${language}`;
 };
 
+/** 8b. Vietnamese has polite forms, and staff use them without overdoing it. */
+export const staysPolite: Grader = ({ text }, { questions }) => {
+  if (questions.map(languageOf).findLast((found) => found !== undefined) !== 'Vietnamese') return;
+  if (!/(?<!\p{L})(dạ|vâng|ạ)(?!\p{L})/iu.test(text)) return 'is not polite';
+  if (/(?<!\p{L})(tôi|tao|mày)(?!\p{L})/iu.test(text)) return 'speaks of itself too bluntly';
+  const openings = text.match(/(?<!\p{L})dạ(?!\p{L})/giu)?.length ?? 0;
+  return openings > 1 ? `says "dạ" ${openings} times` : undefined;
+};
+
 /** 9. One to three buttons that ask something new that the assistant can answer. */
 export const suggestsUsefully: Grader = ({ suggestions }) => {
   if (suggestions.length === 0) return 'suggests nothing';
@@ -179,6 +193,7 @@ export const RULES: Grader[] = [
   showsWhatItNames,
   isPlainText,
   speaksTheirLanguage,
+  staysPolite,
   suggestsUsefully,
 ];
 

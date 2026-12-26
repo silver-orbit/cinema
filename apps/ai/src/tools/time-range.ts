@@ -1,7 +1,15 @@
+import { formatVietnamTime } from './format-time';
+
 const DAY_MINUTES = 24 * 60;
 const DAY_START = '05:00';
 
 type TimeRange = { timeFrom?: string; timeTo?: string };
+
+/** Screenings that started are gone from the catalog, so a search that ends before now finds nothing. */
+export function isOver(timeTo: string | undefined, showDate: string, now: Date): boolean {
+  if (!timeTo || timeTo < DAY_START) return false;
+  return `${showDate} ${timeTo}` <= formatVietnamTime(now.toISOString());
+}
 
 /** The day of the API starts at 05:00, so it refuses 00:00 to 12:00. Keeps the end that carries meaning. */
 export function toTimeRange({ timeFrom, timeTo }: TimeRange): TimeRange {
