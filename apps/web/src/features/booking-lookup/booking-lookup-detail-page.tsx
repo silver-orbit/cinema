@@ -76,6 +76,19 @@ export function BookingLookupDetailPage() {
     navigate('/tickets', { replace: true, state: { startOver: true } });
   }, [clearLookupCache, navigate]);
 
+  const invalidateGuestBooking = useCallback(
+    (updatedOrderId: string) =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: bookingLookupKeys.detail(updatedOrderId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: bookingLookupKeys.lists(),
+        }),
+      ]),
+    [queryClient],
+  );
+
   // Immediately clear cached booking/QR data and return to verification if the lookup cookie expires.
   useEffect(() => {
     if (detailQuery.isError && isLookupSessionExpiredError(detailQuery.error)) {
@@ -199,11 +212,7 @@ export function BookingLookupDetailPage() {
               version={detail.version}
               cancellation={detail.cancellation}
               asGuest
-              onOrderUpdated={() =>
-                queryClient.invalidateQueries({
-                  queryKey: bookingLookupKeys.detail(detail.orderId),
-                })
-              }
+              onOrderUpdated={() => invalidateGuestBooking(detail.orderId)}
               onSessionExpired={handleSessionExpired}
             />
 
@@ -212,11 +221,7 @@ export function BookingLookupDetailPage() {
               orderId={detail.orderId}
               refunds={detail.refunds ?? []}
               asGuest
-              onOrderUpdated={() =>
-                queryClient.invalidateQueries({
-                  queryKey: bookingLookupKeys.detail(detail.orderId),
-                })
-              }
+              onOrderUpdated={() => invalidateGuestBooking(detail.orderId)}
               onSessionExpired={handleSessionExpired}
             />
 
