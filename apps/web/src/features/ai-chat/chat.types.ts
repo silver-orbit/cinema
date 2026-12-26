@@ -6,9 +6,9 @@ type ChatTools = {
   [Name in ChatToolName]: { input: Record<string, unknown>; output: ChatToolOutputs[Name] };
 };
 
-export type ChatMessageMetadata = {
-  status?: ConversationDetailResponseDataMessagesItemStatus;
-};
+export type ChatMessageStatus = ConversationDetailResponseDataMessagesItemStatus;
+/** Only messages read back from the server have a status. */
+export type ChatMessageMetadata = { status?: ChatMessageStatus };
 
 export type ChatUiMessage = UIMessage<ChatMessageMetadata, UIDataTypes, ChatTools>;
 export type ChatUiPart = ChatUiMessage['parts'][number];

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApiError } from '@/api/client';
 import { getListConversationsQueryKey, useGetConversation } from '@/api/generated/endpoints/ai/ai';
 import type { ConversationDetailResponse } from '@/api/generated/model';
@@ -25,18 +25,19 @@ export function ChatSession({ user, controls }: ChatSessionProps) {
   const queryClient = useQueryClient();
   const [{ id, saved }, setConversation] = useState(() => openConversation(user.id));
   const [historyOpen, setHistoryOpen] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
 
   const { data, error, isPending, refetch } = useGetConversation<
     ConversationDetailResponse,
     ApiError
   >(id, {
-    query: {
-      enabled: saved && !historyOpen,
-      gcTime: 0,
-      staleTime: Infinity,
-      refetchOnWindowFocus: false,
-    },
+    query: { enabled: saved, gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false },
   });
+
+  // After the render, since a hidden input cannot take focus.
+  useEffect(() => {
+    if (!historyOpen) chatRef.current?.querySelector('textarea')?.focus();
+  }, [historyOpen]);
 
   function startNew() {
     setHistoryOpen(false);
@@ -44,6 +45,8 @@ export function ChatSession({ user, controls }: ChatSessionProps) {
   }
 
   function selectConversation(nextId: string) {
+    // It is still open behind the list, with messages newer than the saved copy.
+    if (nextId === id) return setHistoryOpen(false);
     saveConversationId(user.id, nextId);
     setHistoryOpen(false);
     setConversation({ id: nextId, saved: true });
@@ -60,62 +63,68 @@ export function ChatSession({ user, controls }: ChatSessionProps) {
     void queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
   }
 
-  if (historyOpen) {
-    return (
-      <>
-        <ChatHeader subtitle="Past conversations">
-          <HistoryButton active onClick={() => setHistoryOpen(false)} />
-          <NewChatButton onClick={startNew} />
-          {controls}
-        </ChatHeader>
-        <ChatHistory
-          userId={user.id}
-          activeId={id}
-          onSelect={selectConversation}
-          onNewChat={startNew}
-          onDeleted={handleDeleted}
-        />
-      </>
-    );
-  }
-
   const deleted = error?.status === 404;
-  if (saved && !deleted && (isPending || error)) {
-    return (
-      <>
-        <ChatHeader>
-          <HistoryButton onClick={() => setHistoryOpen(true)} />
-          <NewChatButton onClick={startNew} />
-          {controls}
-        </ChatHeader>
-        <div className="flex-1 px-4 py-5">
-          {error ? (
-            <ChatError error={error} onRetry={() => void refetch()} />
-          ) : (
-            <p role="status" className="shimmer text-sm">
-              Opening your conversation
-            </p>
-          )}
-        </div>
-      </>
-    );
-  }
+  const opening = saved && !deleted && (isPending || error);
 
   return (
-    <ChatConversation
-      key={id}
-      id={id}
-      user={user}
-      savedMessages={toChatMessages(data)}
-      controls={controls}
-      onOpenHistory={() => setHistoryOpen(true)}
-      onAsk={() => {
-        saveConversationId(user.id, id);
-        refreshHistory();
-      }}
-      onAnswerFinish={refreshHistory}
-      onNewChat={startNew}
-    />
+    <div className="relative min-h-0 flex-1">
+      <div
+        ref={chatRef}
+        // Hidden, not removed: the newest messages, the draft and the scroll position live in it.
+        style={{ visibility: historyOpen ? 'hidden' : undefined }}
+        className="flex h-full flex-col"
+      >
+        {opening ? (
+          <>
+            <ChatHeader>
+              <HistoryButton onClick={() => setHistoryOpen(true)} />
+              <NewChatButton onClick={startNew} />
+              {controls}
+            </ChatHeader>
+            <div className="flex-1 px-4 py-5">
+              {error ? (
+                <ChatError error={error} onRetry={() => void refetch()} />
+              ) : (
+                <p role="status" className="shimmer text-sm">
+                  Opening your conversation
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <ChatConversation
+            key={id}
+            id={id}
+            user={user}
+            savedMessages={toChatMessages(data)}
+            controls={controls}
+            onOpenHistory={() => setHistoryOpen(true)}
+            onAsk={() => {
+              saveConversationId(user.id, id);
+              refreshHistory();
+            }}
+            onAnswerFinish={refreshHistory}
+            onNewChat={startNew}
+          />
+        )}
+      </div>
+      {historyOpen && (
+        <div className="absolute inset-0 flex flex-col">
+          <ChatHeader subtitle="Past conversations">
+            <HistoryButton active autoFocus onClick={() => setHistoryOpen(false)} />
+            <NewChatButton onClick={startNew} />
+            {controls}
+          </ChatHeader>
+          <ChatHistory
+            userId={user.id}
+            activeId={id}
+            onSelect={selectConversation}
+            onNewChat={startNew}
+            onDeleted={handleDeleted}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
