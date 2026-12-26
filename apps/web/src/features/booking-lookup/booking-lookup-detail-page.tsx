@@ -7,7 +7,12 @@ import { Container, headerOffset } from '@/components/layout/container';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { BookingDetailHeader, isOrderNotFoundError, OrderRefundsPanel } from '@/features/bookings';
+import {
+  BookingDetailHeader,
+  isOrderNotFoundError,
+  OrderCancellationPanel,
+  OrderRefundsPanel,
+} from '@/features/bookings';
 import { CheckoutBillCard } from '@/features/checkout/checkout-bill-card';
 import { isValidOrderId } from '@/features/checkout/checkout.navigation';
 import { ElectronicTicketsPanel, useResendOrderTickets } from '@/features/tickets';
@@ -70,6 +75,19 @@ export function BookingLookupDetailPage() {
     clearLookupCache();
     navigate('/tickets', { replace: true, state: { startOver: true } });
   }, [clearLookupCache, navigate]);
+
+  const invalidateGuestBooking = useCallback(
+    (updatedOrderId: string) =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: bookingLookupKeys.detail(updatedOrderId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: bookingLookupKeys.lists(),
+        }),
+      ]),
+    [queryClient],
+  );
 
   // Immediately clear cached booking/QR data and return to verification if the lookup cookie expires.
   useEffect(() => {
@@ -187,16 +205,23 @@ export function BookingLookupDetailPage() {
           <div className="space-y-6">
             <BookingDetailHeader booking={detail} heading="h1" />
 
+            <OrderCancellationPanel
+              key={`cancel:${detail.orderId}`}
+              orderId={detail.orderId}
+              orderStatus={detail.status}
+              version={detail.version}
+              cancellation={detail.cancellation}
+              asGuest
+              onOrderUpdated={() => invalidateGuestBooking(detail.orderId)}
+              onSessionExpired={handleSessionExpired}
+            />
+
             <OrderRefundsPanel
               key={`refunds:${detail.orderId}`}
               orderId={detail.orderId}
               refunds={detail.refunds ?? []}
               asGuest
-              onOrderUpdated={() =>
-                queryClient.invalidateQueries({
-                  queryKey: bookingLookupKeys.detail(detail.orderId),
-                })
-              }
+              onOrderUpdated={() => invalidateGuestBooking(detail.orderId)}
               onSessionExpired={handleSessionExpired}
             />
 
