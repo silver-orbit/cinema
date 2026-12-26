@@ -28,6 +28,11 @@ export class AuditLogsService {
     await this.logs.with(trx).create(log);
   }
 
+  /** For an action that happens once per target but may be retried after another service did it. */
+  async recordOnce(trx: Knex.Transaction, log: NewAuditLog & { targetId: string }): Promise<void> {
+    await this.logs.with(trx).createOnce(log);
+  }
+
   async recordMany(trx: Knex.Transaction, logs: NewAuditLog[]) {
     await this.logs.with(trx).createMany(logs);
   }
@@ -48,4 +53,5 @@ export class AuditLogsService {
 }
 
 export type BatchAuditWriter = Pick<AuditLogsService, 'recordMany'>;
+export type OnceAuditWriter = Pick<AuditLogsService, 'recordOnce'>;
 export type AuditWriter = Pick<AuditLogsService, 'record'>;

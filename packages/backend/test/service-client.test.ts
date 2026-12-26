@@ -1,4 +1,4 @@
-import { ErrorResponse, SuccessResponse } from '@repo/contracts';
+import { ErrorResponse, PaginatedResponse, SuccessResponse } from '@repo/contracts';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
@@ -25,6 +25,11 @@ beforeAll(async () => {
         return void setTimeout(() => json(200, SuccessResponse.of({ path: '/slow' })), 200);
       case '/missing':
         return json(404, new ErrorResponse('USER_NOT_FOUND', 'User not found'));
+      case '/list':
+        return json(
+          200,
+          PaginatedResponse.of({ items: [{ path: '/a' }], page: 2, limit: 1, total: 3 }),
+        );
       case '/wrong-data':
         return json(200, SuccessResponse.of({ path: 42 }));
       case '/bad-gateway':
@@ -51,6 +56,20 @@ describe('createServiceClient', () => {
     expectTypeOf(data).toEqualTypeOf<{ path: string }>();
     expect(lastHeaders['x-request-id']).toBe('req-1');
     expect(lastHeaders['x-api-key']).toBe('key');
+  });
+
+  it('returns a checked page and rejects items of another shape', async () => {
+    const call = createServiceClient({ baseUrl });
+    const page = await call.page(pathSchema, { url: '/list', requestId: 'req-2' });
+
+    expect(page).toEqual({ items: [{ path: '/a' }], page: 2, limit: 1, total: 3 });
+    expect(lastHeaders['x-request-id']).toBe('req-2');
+    await expect(
+      call.page(z.object({ path: z.number() }), { url: '/list' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(call.page(pathSchema, { url: '/missing' })).rejects.toMatchObject({
+      status: 404,
+    });
   });
 
   it('throws ServiceCallException with the error envelope', async () => {

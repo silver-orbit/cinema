@@ -3,6 +3,7 @@ import type { AuditActors, AuditWriter } from '@/modules/audit-logs';
 import type { AccessScopes, AuthUsers } from '@/modules/auth';
 import type { CinemaEmployees } from '@/modules/cinemas';
 import type { OrderStaff } from '@/modules/orders';
+import type { ReconciliationStaff } from '@/modules/reconciliations';
 import type { RefundStaff } from '@/modules/refunds';
 import type { TicketStaff } from '@/modules/tickets';
 import type { Db } from '@repo/backend/database';
@@ -50,7 +51,7 @@ export type UsersModuleFactory = {
   scopes: AccessScopes;
   actors: AuditActors;
   employees: CinemaEmployees;
-  staffNames: TicketStaff & OrderStaff & RefundStaff;
+  staffNames: TicketStaff & OrderStaff & RefundStaff & ReconciliationStaff;
   wire(deps: UsersModuleDeps): UsersModule;
 };
 

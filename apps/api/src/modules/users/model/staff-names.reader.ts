@@ -1,10 +1,11 @@
 import type { OrderStaff } from '@/modules/orders';
+import type { ReconciliationStaff } from '@/modules/reconciliations';
 import type { RefundStaff } from '@/modules/refunds';
 import type { TicketStaff } from '@/modules/tickets';
 import type { Knex } from 'knex';
 
-/** Names staff for Tickets, Orders and Refunds: who scanned, handed over or sent the money. */
-export class StaffNamesReader implements TicketStaff, OrderStaff, RefundStaff {
+/** Names staff for Tickets, Orders, Refunds and Reconciliations. */
+export class StaffNamesReader implements TicketStaff, OrderStaff, RefundStaff, ReconciliationStaff {
   async names(trx: Knex.Transaction, userIds: readonly string[]) {
     if (!userIds.length) return new Map<string, string>();
     const rows = await trx('users')

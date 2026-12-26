@@ -19,6 +19,8 @@ type AuditLogRow = {
   created_at: Date;
 };
 
+type TargetId = { targetId: string };
+
 /** Append-only: no update or delete. */
 export class AuditLogsRepository<T extends Db = Db> {
   constructor(private readonly db: T) {}
@@ -49,6 +51,19 @@ export class AuditLogsRepository<T extends Db = Db> {
         request_id: log.requestId ?? null,
       })),
     );
+  }
+
+  /** False when this target already has the action. Concurrent callers wait for each other. */
+  async createOnce(this: AuditLogsRepository<Knex.Transaction>, log: NewAuditLog & TargetId) {
+    const { action, targetType, targetId } = log;
+    await this.db.raw(
+      "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':audit:' || ?::text),hashtext(?::text))",
+      [action, targetId],
+    );
+    const where = { action, target_type: targetType, target_id: targetId };
+    if (await this.logs().where(where).first('id')) return false;
+    await this.create(log);
+    return true;
   }
 
   /** Newest first. */

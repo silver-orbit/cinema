@@ -1,5 +1,6 @@
 import { paymentQrSchema } from '@repo/contracts';
 import { z } from 'zod';
+import { AppException, type AppExceptionOptions } from './errors';
 
 export const PAYMENT_STATUSES = ['pending', 'succeeded', 'failed', 'expired'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
@@ -19,6 +20,25 @@ export const RECONCILIATION_ERROR_HTTP_STATUS = {
   [PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]: 404,
   [PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]: 409,
 } as const;
+
+export class ReconciliationNotFoundException extends AppException {
+  readonly code = PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND;
+
+  constructor({ message = 'Reconciliation case not found', ...options }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
+
+export class ReconciliationAlreadyClosedException extends AppException {
+  readonly code = PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED;
+
+  constructor({
+    message = 'Reconciliation case is already closed',
+    ...options
+  }: AppExceptionOptions = {}) {
+    super(message, options);
+  }
+}
 
 /** Request body contract of `POST /api/v1/internal/payments` between `api` and `payment`. */
 export const createPaymentBodySchema = z
