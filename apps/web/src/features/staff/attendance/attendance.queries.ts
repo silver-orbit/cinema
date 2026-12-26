@@ -1,21 +1,30 @@
-import { useQuery } from '@tanstack/react-query';
-import {
-  fetchShowtimeAttendance,
-  type AttendanceQuery,
-  type AttendanceResponse,
-} from '@/features/staff/attendance/attendance.fixture';
+import { useListShowtimeAttendance } from '@/api/generated/endpoints/tickets/tickets';
+import type { ListShowtimeAttendanceParams } from '@/api/generated/model';
+
+export const ATTENDANCE_PAGE_SIZE = 20;
 
 /**
- * TODO(#277): swap to Orval GET /admin/showtimes/{id}/attendance hook once #277 merges to OpenAPI.
  * Previous data is kept only while paging/filtering the same showtime — switching showtime must
  * render the skeleton, never the previous screening's rows or totals.
  */
-export function useShowtimeAttendance(showtimeId: string, query: AttendanceQuery, enabled = true) {
-  return useQuery<AttendanceResponse>({
-    queryKey: ['staff', 'attendance', showtimeId, query],
-    enabled,
-    queryFn: ({ signal }) => fetchShowtimeAttendance(showtimeId, query, signal),
-    placeholderData: (prev, prevQuery) =>
-      prevQuery?.queryKey[2] === showtimeId ? prev : undefined,
+export function useShowtimeAttendance(
+  showtimeId: string,
+  query: ListShowtimeAttendanceParams,
+  enabled = true,
+) {
+  const trimmedQ = query.q?.trim();
+  const params: ListShowtimeAttendanceParams = {
+    page: query.page,
+    limit: query.limit ?? ATTENDANCE_PAGE_SIZE,
+    ...(query.status ? { status: query.status } : {}),
+    ...(trimmedQ ? { q: trimmedQ } : {}),
+  };
+  const expectedKey = `/admin/showtimes/${showtimeId}/attendance`;
+  return useListShowtimeAttendance(showtimeId, params, {
+    query: {
+      enabled: enabled && Boolean(showtimeId),
+      placeholderData: (prev, prevQuery) =>
+        prevQuery?.queryKey[0] === expectedKey ? prev : undefined,
+    },
   });
 }

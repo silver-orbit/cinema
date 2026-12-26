@@ -1,14 +1,11 @@
 import type { ColumnDef } from '@tanstack/react-table';
+import type { AttendeeDto, AttendeeDtoStatus } from '@/api/generated/model';
 import { DataTable } from '@/components/data-table/data-table';
-import {
-  ATTENDANCE_PAGE_SIZE,
-  type AttendanceItem,
-  type AttendanceStatus,
-} from '@/features/staff/attendance/attendance.fixture';
+import { ATTENDANCE_PAGE_SIZE } from '@/features/staff/attendance/attendance.queries';
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/format';
 
-const STATUS_STYLES: Record<AttendanceStatus, { label: string; className: string }> = {
+const STATUS_STYLES: Record<AttendeeDtoStatus, { label: string; className: string }> = {
   checked_in: {
     label: 'Checked in',
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
@@ -19,7 +16,7 @@ const STATUS_STYLES: Record<AttendanceStatus, { label: string; className: string
   },
 };
 
-const columns: ColumnDef<AttendanceItem>[] = [
+const columns: ColumnDef<AttendeeDto>[] = [
   { accessorKey: 'seatLabel', header: 'Seat' },
   {
     accessorKey: 'seatTypeCode',
@@ -66,7 +63,7 @@ const columns: ColumnDef<AttendanceItem>[] = [
 ];
 
 type AttendanceTableProps = {
-  items: AttendanceItem[] | undefined;
+  items: AttendeeDto[] | undefined;
   isLoading: boolean;
   error?: unknown;
   onRetry?: () => void;

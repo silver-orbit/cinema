@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { useGetShowtime } from '@/api/generated/endpoints/showtimes/showtimes';
+import { ListShowtimeAttendanceStatus } from '@/api/generated/model';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,23 +19,26 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
 import {
   ATTENDANCE_PAGE_SIZE,
-  ATTENDANCE_STATUSES,
-  type AttendanceStatus,
-} from '@/features/staff/attendance/attendance.fixture';
-import { useShowtimeAttendance } from '@/features/staff/attendance/attendance.queries';
+  useShowtimeAttendance,
+} from '@/features/staff/attendance/attendance.queries';
 import { AttendanceTable } from '@/features/staff/attendance/attendance-table';
 import { NoCinemaAssigned } from '@/features/staff/working-cinema';
 import { formatDate, formatTime } from '@/lib/format';
 
+const ATTENDANCE_STATUSES = [
+  ListShowtimeAttendanceStatus.checked_in,
+  ListShowtimeAttendanceStatus.not_checked_in,
+] as const;
+
 const STATUS_FILTERS = [
   { value: 'all', label: 'All' },
-  { value: 'checked_in', label: 'Checked in' },
-  { value: 'not_checked_in', label: 'Not checked in' },
+  { value: ListShowtimeAttendanceStatus.checked_in, label: 'Checked in' },
+  { value: ListShowtimeAttendanceStatus.not_checked_in, label: 'Not checked in' },
 ] as const;
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]['value'];
 
-function isAttendanceStatus(value: string | null): value is AttendanceStatus {
+function isAttendanceStatus(value: string | null): value is ListShowtimeAttendanceStatus {
   return !!value && (ATTENDANCE_STATUSES as readonly string[]).includes(value);
 }
 
