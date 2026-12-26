@@ -2,7 +2,8 @@ import { CARD_PREFIX } from '@/memory';
 import type { ChatCinema, ChatToolResult } from '@repo/contracts';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { matchName } from './match-name';
+import { matchInitials, matchName } from './match-name';
+import { toResultList } from './result-list';
 import { toModel } from './to-model';
 import type { ToolContext } from './tool-context';
 
@@ -20,9 +21,13 @@ export function findCinemas({ catalog, deck }: ToolContext) {
       const cinemas = await catalog.cinemas();
       const found = place ? matchCinemas(cinemas, place) : cinemas;
       const missed = found.length === 0;
+      const { items, note } = toResultList(missed ? cinemas : found, {
+        noun: 'cinemas',
+        groupsOf: ({ province }) => [province],
+      });
       return {
-        items: deck.add(CARD_PREFIX.cinema, missed ? cinemas : found, ({ id }) => id),
-        note: missed ? NO_MATCH : undefined,
+        ...deck.add(CARD_PREFIX.cinema, items, ({ id }) => id),
+        note: missed ? `${NO_MATCH} ${note}` : note,
       };
     },
     toModelOutput: toModel(
@@ -37,7 +42,9 @@ export function findCinemas({ catalog, deck }: ToolContext) {
 }
 
 export function matchCinemas(cinemas: ChatCinema[], place: string): ChatCinema[] {
-  return matchName(cinemas, place, ({ name, ward, province }) => [name, ward, province]);
+  const namesOf = ({ name, ward, province }: ChatCinema) => [name, ward, province];
+  const byInitials = matchInitials(cinemas, place, namesOf);
+  return byInitials.length > 0 ? byInitials : matchName(cinemas, place, namesOf);
 }
 
 /** Lets the model map a nickname such as `HCM` to a real cinema and try again. */

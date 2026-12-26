@@ -1,4 +1,5 @@
 export * from './auth';
+export * from './booking-policy';
 export * from './catalog';
 export * from './http';
 export * from './responses';
@@ -7,4 +8,5 @@ export * from './orphan-seats';
 export * from './tickets';
 export * from './refunds';
 export * from './chat';
+export * from './chat-answer';
 export * from './chat-cards';
