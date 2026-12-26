@@ -1,7 +1,10 @@
 import type { Db } from '@repo/backend/database';
 import type { Knex } from 'knex';
 import { describe, expect, it, vi } from 'vitest';
-import type { EmailClaim, TicketEmailRepository } from '../model/ticket-email.repository';
+import type {
+  EmailClaim,
+  TicketEmailRepository,
+} from '@/modules/delivery/model/ticket-email.repository';
 import {
   TicketDeliveryService,
   type DeliveryMailer,
@@ -9,7 +12,7 @@ import {
   type RefundOrderMail,
   type RefundOrderMailReader,
   type TicketMailReader,
-} from './ticket-delivery.service';
+} from '@/modules/delivery/services/ticket-delivery.service';
 
 const orderMail: RefundOrderMail = {
   to: 'guest@cinema.local',
