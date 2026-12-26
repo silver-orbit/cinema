@@ -1,4 +1,8 @@
-import { reportQuerySchema } from '@/modules/reports/http/reports.dto';
+import {
+  concessionReportQuerySchema,
+  movieReportQuerySchema,
+  reportQuerySchema,
+} from '@/modules/reports/http/reports.dto';
 import { describe, expect, it } from 'vitest';
 
 describe('reportQuerySchema', () => {
@@ -36,5 +40,53 @@ describe('reportQuerySchema', () => {
   it('requires from and to to be sent together', () => {
     expect(reportQuerySchema.safeParse({ from: '2026-12-01' }).success).toBe(false);
     expect(reportQuerySchema.safeParse({ to: '2026-12-07' }).success).toBe(false);
+  });
+});
+
+describe('movieReportQuerySchema', () => {
+  it('applies default sort, page and limit and coerces numeric strings', () => {
+    expect(movieReportQuerySchema.parse({})).toEqual({
+      sort: 'revenue',
+      page: 1,
+      limit: 20,
+    });
+    expect(
+      movieReportQuerySchema.parse({
+        sort: 'occupancyRate',
+        page: '2',
+        limit: '100',
+        from: '2026-12-01',
+        to: '2026-12-31',
+      }),
+    ).toEqual({
+      sort: 'occupancyRate',
+      page: 2,
+      limit: 100,
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
+  });
+
+  it('rejects unknown sort fields, out-of-range limits and invalid date ranges', () => {
+    expect(movieReportQuerySchema.safeParse({ sort: 'movieTitle' }).success).toBe(false);
+    expect(movieReportQuerySchema.safeParse({ page: 0 }).success).toBe(false);
+    expect(movieReportQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(movieReportQuerySchema.safeParse({ limit: 101 }).success).toBe(false);
+    expect(movieReportQuerySchema.safeParse({ from: '2026-12-01' }).success).toBe(false);
+    expect(movieReportQuerySchema.safeParse({ from: '2026-11-30', to: '2026-12-31' }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('concessionReportQuerySchema', () => {
+  it('defaults limit to 10 and caps limit at 50', () => {
+    expect(concessionReportQuerySchema.parse({})).toEqual({ limit: 10 });
+    expect(concessionReportQuerySchema.parse({ limit: '50' })).toEqual({ limit: 50 });
+    expect(concessionReportQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(concessionReportQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
+    expect(
+      concessionReportQuerySchema.safeParse({ from: '2026-12-10', to: '2026-12-09' }).success,
+    ).toBe(false);
   });
 });

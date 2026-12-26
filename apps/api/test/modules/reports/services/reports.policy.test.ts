@@ -1,11 +1,16 @@
 import {
   buildOverviewByDay,
+  businessDateWeekday,
   calculateOccupancyRate,
+  classifyTimeSlot,
   currentBusinessDate,
   defaultReportDateRange,
   listBusinessDates,
   previousDateRange,
   summarizeDailyRows,
+  toCinemaReportItem,
+  toMovieReportItem,
+  toTimeSlotReportItem,
 } from '@/modules/reports/services/reports.policy';
 import type { DailyReportRow } from '@/modules/reports/model/reports.model';
 import { describe, expect, it } from 'vitest';
@@ -152,6 +157,80 @@ describe('reports policy', () => {
       expect(nonNullDays.reduce((sum, d) => sum + d.revenue!, 0)).toBe(summary!.revenue);
       expect(nonNullDays.reduce((sum, d) => sum + d.ticketsSold!, 0)).toBe(summary!.ticketsSold);
       expect(nonNullDays.reduce((sum, d) => sum + d.capacity!, 0)).toBe(summary!.capacity);
+    });
+  });
+
+  describe('businessDateWeekday and classifyTimeSlot', () => {
+    it('maps business dates to ISO weekday 1 (Monday) through 7 (Sunday)', () => {
+      expect(businessDateWeekday('2026-12-14')).toBe(1);
+      expect(businessDateWeekday('2026-12-19')).toBe(6);
+      expect(businessDateWeekday('2026-12-20')).toBe(7);
+    });
+
+    it('places exact 05:00, 12:00, 17:00 and 21:00 boundaries into the expected slots', () => {
+      expect(classifyTimeSlot(4 * 60 + 59)).toBe('night');
+      expect(classifyTimeSlot(5 * 60)).toBe('morning');
+      expect(classifyTimeSlot(11 * 60 + 59)).toBe('morning');
+      expect(classifyTimeSlot(12 * 60)).toBe('afternoon');
+      expect(classifyTimeSlot(16 * 60 + 59)).toBe('afternoon');
+      expect(classifyTimeSlot(17 * 60)).toBe('evening');
+      expect(classifyTimeSlot(20 * 60 + 59)).toBe('evening');
+      expect(classifyTimeSlot(21 * 60)).toBe('night');
+      expect(classifyTimeSlot(30)).toBe('night');
+    });
+  });
+
+  describe('breakdown row mappers', () => {
+    it('computes occupancyRate for movie, cinema and time-slot items', () => {
+      expect(
+        toMovieReportItem({
+          movieId: 'aa000000-0000-4000-8000-000000000001',
+          movieTitle: 'Dune',
+          posterUrl: null,
+          showtimeCount: 2,
+          revenue: 0,
+          ticketsSold: 0,
+          seatsSold: 0,
+          capacity: 80,
+        }),
+      ).toEqual({
+        movieId: 'aa000000-0000-4000-8000-000000000001',
+        movieTitle: 'Dune',
+        posterUrl: null,
+        showtimeCount: 2,
+        revenue: 0,
+        ticketsSold: 0,
+        occupancyRate: 0,
+      });
+
+      expect(
+        toCinemaReportItem({
+          cinemaId: 'cb7f4721-0303-482e-99ff-278113c6955c',
+          cinemaName: 'Cinema Q1',
+          showtimeCount: 1,
+          revenue: 150_000,
+          ticketsSold: 1,
+          seatsSold: 2,
+          capacity: 0,
+        }).occupancyRate,
+      ).toBeNull();
+
+      expect(
+        toTimeSlotReportItem({
+          weekday: 6,
+          slot: 'evening',
+          showtimeCount: 8,
+          ticketsSold: 64,
+          seatsSold: 62,
+          capacity: 100,
+        }),
+      ).toEqual({
+        weekday: 6,
+        slot: 'evening',
+        showtimeCount: 8,
+        ticketsSold: 64,
+        occupancyRate: 0.62,
+      });
     });
   });
 });
