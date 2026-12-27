@@ -60,14 +60,9 @@ function sendNotFound(
   });
 }
 
-function buildShareUrl(
-  req: { protocol: string; originalUrl: string; get(name: string): string | undefined },
-  slug: string,
-): string {
-  const host = req.get('host');
-  const path = req.originalUrl.split('?')[0] || `/share/movies/${encodeURIComponent(slug)}`;
-  if (!host) return path;
-  return `${req.protocol}://${host}${path}`;
+// Never built from the request: the page is cached, and behind Vercel the host is the API's.
+function buildShareUrl(webUrl: string, slug: string): string {
+  return `${webUrl}/share/movies/${encodeURIComponent(slug)}`;
 }
 
 export function movieShareRoutes(
@@ -99,7 +94,7 @@ export function movieShareRoutes(
       const html = renderMovieSharePage({
         movie,
         webUrl: options.webUrl,
-        shareUrl: buildShareUrl(req, movie.slug),
+        shareUrl: buildShareUrl(options.webUrl, movie.slug),
       });
 
       res.status(200).setHeader('Cache-Control', SHARE_PAGE_CACHE_CONTROL).type('html').send(html);

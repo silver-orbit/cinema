@@ -135,9 +135,12 @@ describe('GET /share/movies/:slug', () => {
       'Paul Atreides hợp lực cùng Chani và người Fremen trên hành tinh Arrakis.',
     );
     expect(html).toContain(
-      'rel="canonical" href="https://web.cinema.example/movies/dune-part-two"',
+      'rel="canonical" href="https://web.cinema.example/share/movies/dune-part-two"',
     );
-    expect(html).toContain(`property="og:url" content="${origin}/share/movies/dune-part-two"`);
+    expect(html).toContain(
+      'property="og:url" content="https://web.cinema.example/share/movies/dune-part-two"',
+    );
+    expect(html).not.toContain(origin);
     expect(html).toContain(
       'property="og:image" content="https://image.tmdb.org/t/p/w500/dune-part-two.jpg"',
     );

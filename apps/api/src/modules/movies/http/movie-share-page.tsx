@@ -398,7 +398,7 @@ function MovieShareDocument({ movie, webUrl, shareUrl }: RenderMovieSharePageInp
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{`${movie.title} | CVA`}</title>
         <meta name="description" content={metaDescription} />
-        <link rel="canonical" href={bookingUrl} />
+        <link rel="canonical" href={shareUrl} />
         <meta property="og:type" content="video.movie" />
         <meta property="og:title" content={movie.title} />
         <meta property="og:description" content={metaDescription} />

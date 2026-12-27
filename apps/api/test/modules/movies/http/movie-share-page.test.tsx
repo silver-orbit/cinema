@@ -35,13 +35,13 @@ describe('renderMovieSharePage', () => {
     const html = renderMovieSharePage({
       movie: sampleMovie(),
       webUrl: 'https://web.cinema.example',
-      shareUrl: 'https://api.cinema.example/share/movies/mai-2024',
+      shareUrl: 'https://web.cinema.example/share/movies/mai-2024',
     });
 
     expect(html.startsWith('<!DOCTYPE html><html lang="vi">')).toBe(true);
     expect(html).toContain('<title>Mai | CVA</title>');
     expect(html).toMatch(
-      /<link\s+rel="canonical"\s+href="https:\/\/web\.cinema\.example\/movies\/mai-2024"\s*\/?>/,
+      /<link\s+rel="canonical"\s+href="https:\/\/web\.cinema\.example\/share\/movies\/mai-2024"\s*\/?>/,
     );
     expect(readMetaContent(html, 'name', 'description')).toBe(
       'Câu chuyện về Mai, một người phụ nữ đối diện quá khứ và tìm kiếm hạnh phúc.',
@@ -55,7 +55,7 @@ describe('renderMovieSharePage', () => {
       'https://image.tmdb.org/t/p/w500/mai.jpg',
     );
     expect(readMetaContent(html, 'property', 'og:url')).toBe(
-      'https://api.cinema.example/share/movies/mai-2024',
+      'https://web.cinema.example/share/movies/mai-2024',
     );
     expect(readMetaContent(html, 'name', 'twitter:card')).toBe('summary_large_image');
 
@@ -90,7 +90,7 @@ describe('renderMovieSharePage', () => {
         genres: [],
       }),
       webUrl: 'https://web.cinema.example',
-      shareUrl: 'https://api.cinema.example/share/movies/mai-2024',
+      shareUrl: 'https://web.cinema.example/share/movies/mai-2024',
     });
 
     expect(html).not.toContain('property="og:image"');
@@ -112,7 +112,7 @@ describe('renderMovieSharePage', () => {
     const html = renderMovieSharePage({
       movie: sampleMovie({ posterUrl: 'javascript:alert(1)' }),
       webUrl: 'https://web.cinema.example',
-      shareUrl: 'https://api.cinema.example/share/movies/mai-2024',
+      shareUrl: 'https://web.cinema.example/share/movies/mai-2024',
     });
 
     expect(html).not.toContain('javascript:alert(1)');
@@ -128,7 +128,7 @@ describe('renderMovieSharePage', () => {
         synopsis: 'Tóm tắt "đặc biệt" có <script>alert("body")</script> bên trong.',
       }),
       webUrl: 'https://web.cinema.example',
-      shareUrl: 'https://api.cinema.example/share/movies/mai-2024',
+      shareUrl: 'https://web.cinema.example/share/movies/mai-2024',
     });
 
     expect(html).not.toContain('<script>');
@@ -160,7 +160,7 @@ describe('renderMovieSharePage', () => {
     const html = renderMovieSharePage({
       movie: sampleMovie({ synopsis: longSynopsis }),
       webUrl: 'https://web.cinema.example',
-      shareUrl: 'https://api.cinema.example/share/movies/mai-2024',
+      shareUrl: 'https://web.cinema.example/share/movies/mai-2024',
     });
 
     const metaDesc = readMetaContent(html, 'name', 'description');
