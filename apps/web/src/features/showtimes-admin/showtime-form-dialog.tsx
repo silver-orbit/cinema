@@ -63,6 +63,13 @@ import {
 import { tKey } from '@/i18n';
 import { formatScreeningVersion } from '@/lib/format';
 
+const CINEMA_STATE_NAMES = {
+  draft: tKey('draft', 'admin'),
+  active: tKey('active', 'admin'),
+  inactive: tKey('inactive', 'admin'),
+  closed: tKey('closed', 'admin'),
+} as const;
+
 const CONFLICT_MESSAGE = tKey(
   'This room is already booked at this time (including cleanup). Choose another time or room.',
   'admin',
@@ -339,7 +346,9 @@ function ShowtimeFormContent({
                         disabled={c.status !== CinemaAdminStatus.active}
                       >
                         {c.name}
-                        {c.status !== CinemaAdminStatus.active ? ` (${c.status})` : ''}
+                        {c.status !== CinemaAdminStatus.active
+                          ? ` (${t(CINEMA_STATE_NAMES[c.status])})`
+                          : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>

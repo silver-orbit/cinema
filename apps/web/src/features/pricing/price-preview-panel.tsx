@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { OctagonXIcon, TriangleAlertIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -27,13 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { STATE_NAMES } from '@/features/showtimes-admin/showtime-actions';
 import { formatCurrency, formatTime } from '@/lib/format';
 
 const clampDate = (d: string, from: string, to: string | null) =>
   d < from ? from : to && d > to ? to : d;
 
-const screeningLabel = (s: ShowtimeSchedule) =>
-  `${formatTime(s.startAt)} · ${s.movie.title} · ${s.room.name} · ${s.status}`;
+const screeningLabel = (t: TFunction<'admin'>, s: ShowtimeSchedule) =>
+  `${formatTime(s.startAt)} · ${s.movie.title} · ${s.room.name} · ${/* i18n-dynamic */ t(STATE_NAMES[s.status])}`;
 
 export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; dirty: boolean }) {
   const { t } = useTranslation('admin');
@@ -161,7 +163,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
                 <SelectContent>
                   {screenings.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {screeningLabel(s)}
+                      {screeningLabel(t, s)}
                     </SelectItem>
                   ))}
                 </SelectContent>

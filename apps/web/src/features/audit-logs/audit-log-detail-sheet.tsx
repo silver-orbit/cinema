@@ -65,7 +65,7 @@ export function AuditLogDetailSheet({
     <Sheet open={log !== undefined} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        closeLabel="Close details"
+        closeLabel={t('Close details')}
         className="w-full gap-0 p-0 sm:max-w-xl"
       >
         {log && (
