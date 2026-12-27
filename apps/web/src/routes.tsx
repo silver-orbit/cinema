@@ -139,24 +139,29 @@ export const routes: RouteObject[] = [
               })),
           },
           {
-            path: 'showtimes/:id/seats',
             lazy: async () => {
               const [m] = await Promise.all([
-                import('@/features/seat-selection/seat-selection-page'),
+                import('@/features/booking/booking-context'),
                 loadNamespace('booking'),
               ]);
-              return { Component: m.SeatSelectionPage };
+              return { Component: m.BookingLayout };
             },
-          },
-          {
-            path: 'showtimes/:id/concessions',
-            lazy: async () => {
-              const [m] = await Promise.all([
-                import('@/features/order-wizard/order-wizard-page'),
-                loadNamespace('booking'),
-              ]);
-              return { Component: m.OrderWizardPage };
-            },
+            children: [
+              {
+                path: 'showtimes/:id/seats',
+                lazy: () =>
+                  import('@/features/seat-selection/seat-selection-page').then((m) => ({
+                    Component: m.SeatSelectionPage,
+                  })),
+              },
+              {
+                path: 'showtimes/:id/concessions',
+                lazy: () =>
+                  import('@/features/order-wizard/order-wizard-page').then((m) => ({
+                    Component: m.OrderWizardPage,
+                  })),
+              },
+            ],
           },
           {
             path: 'checkout/return',
