@@ -1,7 +1,9 @@
 import { CheckoutTickets } from './checkout-tickets';
 import { serverTime } from '@/lib/server-time';
 import { AlertCircle, Check, Copy, Loader2, Ticket } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -73,12 +75,16 @@ const CANCEL_RELOAD_CODES = new Set<string>([
   ErrorCode.CONFLICT,
 ]);
 
+/** Built while rendering, so the text follows the language on screen. */
+type ActionError = { message: (t: TFunction<'booking'>) => string };
+
 function CheckoutSkeleton() {
+  const { t } = useTranslation('booking');
   return (
     <Container
       role="status"
       aria-busy="true"
-      aria-label="Loading order checkout"
+      aria-label={t('Loading order checkout')}
       className={`${headerOffset} flex flex-col gap-6 pb-16`}
     >
       <div className="flex flex-col gap-3">
@@ -98,6 +104,7 @@ function CheckoutSkeleton() {
 }
 
 function CheckoutPageContent({ orderId }: { orderId: string }) {
+  const { t } = useTranslation('booking');
   const session = useSession();
   const location = useLocation();
   const navigate = useNavigate();
@@ -126,11 +133,11 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     checkoutUrl: string;
     expiresAt: string;
   } | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
   const [staleVersionLocked, setStaleVersionLocked] = useState<number | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelRetryUntilMs, setCancelRetryUntilMs] = useState<number | null>(null);
-  const [cancelUnconfirmed, setCancelUnconfirmed] = useState<string | null>(null);
+  const [cancelUnconfirmed, setCancelUnconfirmed] = useState<ActionError | null>(null);
   const [paymentReceived, setPaymentReceived] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -273,11 +280,11 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
     try {
       await navigator.clipboard?.writeText(code);
       setCopied(true);
-      toast.success('Booking code copied.');
+      toast.success(t('Booking code copied.'));
       if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error('Could not copy booking code.');
+      toast.error(t('Could not copy booking code.'));
     }
   };
 
@@ -295,7 +302,9 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       return;
     }
     if (currentPhase === 'pending' && checkout.totalAmount <= 0) {
-      setActionError('Orders with a 0 ₫ total cannot proceed to online payment.');
+      setActionError({
+        message: (t) => t('Orders with a 0 ₫ total cannot proceed to online payment.'),
+      });
       return;
     }
 
@@ -321,7 +330,10 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         (checkoutExpiresAt !== undefined && !(Date.parse(checkoutExpiresAt) > now))
       ) {
         if (latest && deriveCheckoutPhase(latest, now) === 'pending_payment_active')
-          setActionError('This payment link has expired. Refresh your order to check its status.');
+          setActionError({
+            message: (t) =>
+              t('This payment link has expired. Refresh your order to check its status.'),
+          });
         return;
       }
       // Remembered so the PayOS return/cancel landing can find this order again.
@@ -341,11 +353,13 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       }
       const redirected = redirectToExternalCheckoutUrl(response.data.checkoutUrl);
       if (!redirected) {
-        setActionError('Received an invalid payment link from the server. Please try again.');
+        setActionError({
+          message: (t) => t('Received an invalid payment link from the server. Please try again.'),
+        });
       }
     } catch (error) {
       const message = getErrorMessage(error);
-      setActionError(message);
+      setActionError({ message: () => getErrorMessage(error) });
 
       if (error instanceof ApiError) {
         const isConflict = CONFIRM_CONFLICT_CODES.has(error.code) || error.status === 409;
@@ -387,7 +401,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         params: { version: checkout.version },
       });
       await query.refetch();
-      toast.success('Order cancelled. Your seats have been released.');
+      toast.success(t('Order cancelled. Your seats have been released.'));
     } catch (error) {
       if (error instanceof ApiError && error.code === ErrorCode.ORDERALREADY_PAID) {
         setPaymentReceived(true);
@@ -403,13 +417,13 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         const message = getErrorMessage(error);
         setLocalNow(now);
         setCancelRetryUntilMs(now + (error.retryAfterSeconds ?? 0) * 1000);
-        setCancelUnconfirmed(message);
+        setCancelUnconfirmed({ message: () => getErrorMessage(error) });
         toast.error(message);
         return;
       }
 
       const message = getErrorMessage(error);
-      setActionError(message);
+      setActionError({ message: () => getErrorMessage(error) });
       toast.error(message);
 
       if (
@@ -446,27 +460,28 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         <div className="flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-surface text-primary">
           <Ticket className="size-7" aria-hidden="true" />
         </div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Order not found</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('Order not found')}</h1>
         <p className="max-w-md text-sm leading-6 text-muted-foreground">
-          This order does not exist, belongs to another session, or can no longer be opened from
-          this browser.
+          {t(
+            'This order does not exist, belongs to another session, or can no longer be opened from this browser.',
+          )}
         </p>
         {session.status === 'unauthenticated' && (
           <p className="max-w-md text-xs text-muted-foreground">
-            Created this order while signed in? Sign in with that account to view your bill.
+            {t('Created this order while signed in? Sign in with that account to view your bill.')}
           </p>
         )}
         <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
           <Button asChild>
-            <Link to="/movies">Browse movies</Link>
+            <Link to="/movies">{t('Browse movies')}</Link>
           </Button>
           {session.status === 'unauthenticated' && (
             <Button asChild variant="secondary">
-              <Link to={loginPath(location.pathname + location.search)}>Sign in</Link>
+              <Link to={loginPath(location.pathname + location.search)}>{t('Sign in')}</Link>
             </Button>
           )}
           <Button asChild variant="outline">
-            <Link to="/">Back to home</Link>
+            <Link to="/">{t('Back to home')}</Link>
           </Button>
         </div>
       </Container>
@@ -479,7 +494,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       <Container className={`${headerOffset} flex flex-col items-center gap-4 py-20 sm:py-24`}>
         <Alert variant="error" className="max-w-lg">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>Could not load your order</AlertTitle>
+          <AlertTitle>{t('Could not load your order')}</AlertTitle>
           <AlertDescription>{getErrorMessage(query.error)}</AlertDescription>
         </Alert>
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -489,15 +504,15 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
             disabled={query.isFetching}
           >
             {query.isFetching && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            Try again
+            {t('Try again')}
           </Button>
           {isUnauthorized && (
             <Button asChild>
-              <Link to={loginPath(location.pathname + location.search)}>Sign in</Link>
+              <Link to={loginPath(location.pathname + location.search)}>{t('Sign in')}</Link>
             </Button>
           )}
           <Button asChild variant="outline">
-            <Link to="/movies">Browse movies</Link>
+            <Link to="/movies">{t('Browse movies')}</Link>
           </Button>
         </div>
       </Container>
@@ -505,6 +520,8 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
   }
 
   const heading = getCheckoutHeading(phase);
+  // i18n-dynamic: marked in checkout.state.ts
+  const [title, subtitle] = [t(heading.title), t(heading.subtitle)];
   const remainingMs = activeDeadline ? Math.max(0, activeDeadline.targetMs - nowMs) : 0;
 
   return (
@@ -513,16 +530,18 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <CheckoutStatusBadge phase={phase} />
-            <span className="text-xs text-muted-foreground">Order v{checkout.version}</span>
+            <span className="text-xs text-muted-foreground">
+              {t('Order v{{version}}', { version: checkout.version })}
+            </span>
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{heading.title}</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">{heading.subtitle}</p>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">{subtitle}</p>
         </div>
 
         <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface px-4 py-3 sm:justify-start">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              Booking code
+              {t('Booking code')}
             </p>
             <p className="font-mono text-lg font-extrabold tracking-wider text-foreground">
               {checkout.bookingCode}
@@ -532,7 +551,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
             type="button"
             variant="outline"
             size="sm"
-            aria-label="Copy booking code"
+            aria-label={t('Copy booking code')}
             onClick={() => void handleCopyCode(checkout.bookingCode)}
           >
             {copied ? (
@@ -540,7 +559,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
             ) : (
               <Copy className="size-3.5" aria-hidden="true" />
             )}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? t('Copied') : t('Copy')}
           </Button>
         </div>
       </header>
@@ -562,7 +581,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       {query.isRefetchError && (
         <Alert variant="warning">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>Could not refresh order status</AlertTitle>
+          <AlertTitle>{t('Could not refresh order status')}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>{getErrorMessage(query.error)}</span>
             <Button
@@ -573,7 +592,7 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
               disabled={query.isFetching}
             >
               {query.isFetching && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -582,8 +601,8 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       {shownError && (
         <Alert variant="error">
           <AlertCircle aria-hidden="true" />
-          <AlertTitle>Action could not be completed</AlertTitle>
-          <AlertDescription>{shownError}</AlertDescription>
+          <AlertTitle>{t('Action could not be completed')}</AlertTitle>
+          <AlertDescription>{shownError.message(t)}</AlertDescription>
         </Alert>
       )}
 
@@ -620,15 +639,19 @@ function CheckoutPageContent({ orderId }: { orderId: string }) {
       <ConfirmDialog
         open={cancelOpen}
         onOpenChange={setCancelOpen}
-        title="Cancel this order?"
+        title={t('Cancel this order?')}
         description={
           checkout.status === 'pending_payment'
-            ? 'Cancelling closes your payment link and releases your reserved seats. If payment was already received, your order will stay confirmed and your tickets will appear instead.'
-            : 'Cancelling immediately releases your reserved seats so other customers can book them. This cannot be undone.'
+            ? t(
+                'Cancelling closes your payment link and releases your reserved seats. If payment was already received, your order will stay confirmed and your tickets will appear instead.',
+              )
+            : t(
+                'Cancelling immediately releases your reserved seats so other customers can book them. This cannot be undone.',
+              )
         }
-        confirmLabel="Cancel order"
-        pendingLabel="Cancelling…"
-        cancelLabel="Keep order"
+        confirmLabel={t('Cancel order')}
+        pendingLabel={t('Cancelling…')}
+        cancelLabel={t('Keep order')}
         variant="destructive"
         onConfirm={handleCancelOrder}
       />
