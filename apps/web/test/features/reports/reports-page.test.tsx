@@ -210,6 +210,41 @@ describe('ReportsPage (#223 overview)', () => {
     });
   });
 
+  it('marks every overview figure as busy while a new filter loads', async () => {
+    let finish = () => {};
+    vi.stubGlobal(
+      'fetch',
+      stubReportsFetch((url) => {
+        const response = jsonResponse(overviewResponse(makeOverview()));
+        if (!url.searchParams.has('movieId')) return response;
+        return new Promise((resolve) => {
+          finish = () => resolve(response);
+        });
+      }),
+    );
+
+    renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
+    await screen.findByText('+25% vs prior period');
+    const figures = () => [
+      screen.getByText('+25% vs prior period'),
+      screen.getByText(/^Compared with/),
+      screen.getByRole('img', { name: /Revenue over 2 days/i }),
+      screen.getByRole('table', { name: 'Revenue by day' }),
+    ];
+    for (const figure of figures()) expect(figure.closest('[aria-busy="true"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Movie' }));
+    fireEvent.click(await screen.findByRole('option', { name: MOVIE_A.title }));
+    await waitFor(() => {
+      for (const figure of figures()) expect(figure.closest('[aria-busy="true"]')).not.toBeNull();
+    });
+
+    finish();
+    await waitFor(() => {
+      for (const figure of figures()) expect(figure.closest('[aria-busy="true"]')).toBeNull();
+    });
+  });
+
   it('distinguishes all-zero period from no-data period and handles null previous summary', async () => {
     vi.stubGlobal(
       'fetch',

@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCwIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import type { ReportOverviewDayDto, ReportOverviewDto } from '@/api/generated/model';
@@ -21,6 +21,7 @@ import { KpiCard } from '@/features/admin/filters/kpi-card';
 import { useSession } from '@/features/auth/session';
 import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { TimeSeriesChart, type ChartPoint } from './charts/time-series-chart';
 import { useAllMovies, useOverviewReport } from './reports.queries';
@@ -93,6 +94,17 @@ const dayColumns: ColumnDef<ReportOverviewDayDto>[] = [
     cell: ({ row }) => percent(row.original.occupancyRate),
   },
 ];
+
+type BusyAreaProps = { busy: boolean; className?: string; children: ReactNode };
+
+/** Dims figures that still belong to the previous filter while new ones load. */
+function BusyArea({ busy, className, children }: BusyAreaProps) {
+  return (
+    <div aria-busy={busy || undefined} className={cn(busy && 'opacity-60', className)}>
+      {children}
+    </div>
+  );
+}
 
 export function ReportsPage() {
   const { user } = useSession();
@@ -216,10 +228,12 @@ export function ReportsPage() {
                   Overview
                 </h2>
                 {overview?.previous ? (
-                  <p className="text-xs text-muted-foreground">
-                    Compared with {formatDate(overview.previous.from)} –{' '}
-                    {formatDate(overview.previous.to)}
-                  </p>
+                  <BusyArea busy={overviewQuery.isFetching}>
+                    <p className="text-xs text-muted-foreground">
+                      Compared with {formatDate(overview.previous.from)} –{' '}
+                      {formatDate(overview.previous.to)}
+                    </p>
+                  </BusyArea>
                 ) : null}
               </div>
 
@@ -238,7 +252,7 @@ export function ReportsPage() {
                   </AlertDescription>
                 </Alert>
               ) : (
-                <>
+                <BusyArea busy={overviewQuery.isFetching} className="space-y-4">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                     <KpiCard
                       className="sm:col-span-2"
@@ -318,55 +332,50 @@ export function ReportsPage() {
                     </div>
                   ) : null}
 
-                  <div
-                    className={`space-y-3 ${overviewQuery.isFetching ? 'opacity-60' : ''}`}
-                    aria-busy={overviewQuery.isFetching}
-                  >
-                    <div className="grid gap-4 lg:grid-cols-2">
-                      <section
-                        aria-labelledby="chart-revenue"
-                        className="space-y-2 rounded-xl border border-white/10 bg-surface p-4 lg:col-span-2"
-                      >
-                        <h3 id="chart-revenue" className="text-sm font-semibold">
-                          Revenue
-                        </h3>
-                        <TimeSeriesChart
-                          label="Revenue"
-                          variant="bar"
-                          points={chartPoints(overview, 'revenue')}
-                          formatValue={formatCurrency}
-                        />
-                      </section>
-                      <section
-                        aria-labelledby="chart-tickets"
-                        className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
-                      >
-                        <h3 id="chart-tickets" className="text-sm font-semibold">
-                          Tickets sold
-                        </h3>
-                        <TimeSeriesChart
-                          label="Tickets sold"
-                          variant="bar"
-                          points={chartPoints(overview, 'ticketsSold')}
-                          formatValue={(v) => String(Math.round(v))}
-                        />
-                      </section>
-                      <section
-                        aria-labelledby="chart-occupancy"
-                        className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
-                      >
-                        <h3 id="chart-occupancy" className="text-sm font-semibold">
-                          Occupancy
-                        </h3>
-                        <TimeSeriesChart
-                          label="Occupancy"
-                          variant="line"
-                          points={chartPoints(overview, 'occupancyRate')}
-                          formatValue={percent}
-                          formatTick={(v) => `${Math.round(v * 100)}%`}
-                        />
-                      </section>
-                    </div>
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <section
+                      aria-labelledby="chart-revenue"
+                      className="space-y-2 rounded-xl border border-white/10 bg-surface p-4 lg:col-span-2"
+                    >
+                      <h3 id="chart-revenue" className="text-sm font-semibold">
+                        Revenue
+                      </h3>
+                      <TimeSeriesChart
+                        label="Revenue"
+                        variant="bar"
+                        points={chartPoints(overview, 'revenue')}
+                        formatValue={formatCurrency}
+                      />
+                    </section>
+                    <section
+                      aria-labelledby="chart-tickets"
+                      className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
+                    >
+                      <h3 id="chart-tickets" className="text-sm font-semibold">
+                        Tickets sold
+                      </h3>
+                      <TimeSeriesChart
+                        label="Tickets sold"
+                        variant="bar"
+                        points={chartPoints(overview, 'ticketsSold')}
+                        formatValue={(v) => String(Math.round(v))}
+                      />
+                    </section>
+                    <section
+                      aria-labelledby="chart-occupancy"
+                      className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
+                    >
+                      <h3 id="chart-occupancy" className="text-sm font-semibold">
+                        Occupancy
+                      </h3>
+                      <TimeSeriesChart
+                        label="Occupancy"
+                        variant="line"
+                        points={chartPoints(overview, 'occupancyRate')}
+                        formatValue={percent}
+                        formatTick={(v) => `${Math.round(v * 100)}%`}
+                      />
+                    </section>
                   </div>
 
                   <section aria-labelledby="report-by-day" className="space-y-2">
@@ -382,7 +391,7 @@ export function ReportsPage() {
                       getRowId={(row) => row.date}
                     />
                   </section>
-                </>
+                </BusyArea>
               )}
             </section>
           )}
