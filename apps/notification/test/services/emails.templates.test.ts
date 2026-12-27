@@ -58,18 +58,18 @@ describe('renderEmailTemplate', () => {
   it.each<{ template: EmailTemplate; expectedSubject: string; expectedPhrase: string }>([
     {
       template: 'email-verification',
-      expectedSubject: 'Verify your Cinema email address',
-      expectedPhrase: 'activate your Cinema account',
+      expectedSubject: 'Xác thực email tài khoản Cinema',
+      expectedPhrase: 'kích hoạt tài khoản Cinema',
     },
     {
       template: 'password-reset',
-      expectedSubject: 'Reset your Cinema password',
-      expectedPhrase: 'reset the password',
+      expectedSubject: 'Đặt lại mật khẩu Cinema',
+      expectedPhrase: 'đặt lại mật khẩu tài khoản',
     },
     {
       template: 'email-change',
-      expectedSubject: 'Confirm your new Cinema email address',
-      expectedPhrase: 'confirm changing your Cinema account',
+      expectedSubject: 'Xác nhận email mới cho tài khoản Cinema',
+      expectedPhrase: 'đổi email tài khoản Cinema',
     },
   ])(
     'renders subject, HTML layout, and plain text for $template',
@@ -83,30 +83,19 @@ describe('renderEmailTemplate', () => {
       expect(rendered.subject).toBe(expectedSubject);
       expect(rendered.html).toContain('<!DOCTYPE html>');
       expect(rendered.html).toContain('Cinema');
-      expect(rendered.html).toContain('Hi Nguyen Van A,');
+      expect(rendered.html).toContain('Xin chào Nguyen Van A,');
       expect(rendered.html).toContain('482910');
-      expect(rendered.html).toContain('10 minutes');
+      expect(rendered.html).toContain('10 phút');
       expect(rendered.html).toContain(expectedPhrase);
-      expect(rendered.html).toContain('Sent to user@cinema.local');
+      expect(rendered.html).toContain('Gửi đến user@cinema.local');
 
-      expect(rendered.text).toContain('Hi Nguyen Van A,');
-      expect(rendered.text).toContain('Verification code: 482910');
-      expect(rendered.text).toContain('This code expires in 10 minutes.');
+      expect(rendered.text).toContain('Xin chào Nguyen Van A,');
+      expect(rendered.text).toContain('Mã xác thực: 482910');
+      expect(rendered.text).toContain('Mã có hiệu lực trong 10 phút.');
       expect(rendered.text).toContain(expectedPhrase);
-      expect(rendered.text).toContain('Sent to user@cinema.local');
+      expect(rendered.text).toContain('Gửi đến user@cinema.local');
     },
   );
-
-  it('uses singular minute wording when expiresInMinutes is 1', () => {
-    const rendered = renderEmailTemplate('email-verification', {
-      fullName: 'An',
-      code: '123456',
-      expiresInMinutes: 1,
-    });
-
-    expect(rendered.html).toContain('<strong>1 minute</strong>');
-    expect(rendered.text).toContain('This code expires in 1 minute.');
-  });
 
   it('escapes HTML tags and quotes in fullName, recipient email, and code', () => {
     const maliciousName = '<script>alert("xss")</script> & \'Admin\'';
@@ -126,7 +115,7 @@ describe('renderEmailTemplate', () => {
     expect(rendered.html).toContain('&lt;123456&gt;');
     expect(rendered.html).toContain('&quot;attacker&quot;&lt;svg/onload=alert(1)&gt;@cinema.local');
     // Plain text preserves readable characters without HTML entity encoding.
-    expect(rendered.text).toContain(`Hi ${maliciousName},`);
+    expect(rendered.text).toContain(`Xin chào ${maliciousName},`);
   });
 
   it('escapes special HTML characters directly via escapeHtml', () => {
@@ -157,7 +146,7 @@ describe('renderEmailTemplate (booking-ticket)', () => {
       'minh@cinema.local',
     );
 
-    expect(rendered.subject).toBe('Your Cinema e-tickets (BK26DEC25A)');
+    expect(rendered.subject).toBe('Vé điện tử Cinema của bạn (BK26DEC25A)');
     expect(rendered.html).toContain('BK26DEC25A');
     expect(rendered.html).toContain('Dune: Part Two');
     expect(rendered.html).toContain('Cinema District 1');
@@ -166,10 +155,10 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     expect(rendered.html).toContain('E08');
     expect(rendered.html).toContain('TCK26DEC25SEATE8');
     expect(rendered.html).toContain('src="cid:ticket-qr-1@cinema.local"');
-    expect(rendered.html).toContain('Sent to minh@cinema.local');
+    expect(rendered.html).toContain('Gửi đến minh@cinema.local');
 
     expect(rendered.text).toContain('19:30, 25/12/2026 (GMT+7)');
-    expect(rendered.text).toContain('Seat E08 | Ticket code: TCK26DEC25SEATE8');
+    expect(rendered.text).toContain('Ghế E08 | Mã vé: TCK26DEC25SEATE8');
 
     expect(rendered.attachments).toHaveLength(1);
     const attachment = rendered.attachments![0]!;
@@ -243,13 +232,11 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     });
 
     expect(rendered.html).toContain(
-      'QR image unavailable. Present ticket code <strong>TCKNOQRA01000001</strong>',
+      'Không có ảnh QR. Hãy đưa mã vé <strong>TCKNOQRA01000001</strong>',
     );
     expect(rendered.html).not.toContain('cid:ticket-qr-1@cinema.local');
     expect(rendered.html).toContain('src="cid:ticket-qr-2@cinema.local"');
-    expect(rendered.text).toContain(
-      'QR: Unavailable - present ticket code TCKNOQRA01000001 at admission',
-    );
+    expect(rendered.text).toContain('QR: Không có - hãy đưa mã vé TCKNOQRA01000001 khi soát vé');
     expect(rendered.attachments).toHaveLength(1);
     expect(rendered.attachments![0]!.cid).toBe('ticket-qr-2@cinema.local');
     expect(decodeQrPng(rendered.attachments![0]!.content as Buffer)).toBe('TCKWITHQRA020002');
@@ -286,7 +273,7 @@ describe('renderEmailTemplate (booking-ticket)', () => {
     expect(rendered.html).toContain('BK-&lt;XSS&gt;');
     expect(rendered.html).toContain('B&lt;1&gt;');
     expect(rendered.html).toContain('TCK-&quot;001&quot;');
-    expect(rendered.text).toContain(`Movie: Long Movie ${xss}`);
+    expect(rendered.text).toContain(`Phim: Long Movie ${xss}`);
   });
 
   it('formats Vietnam time cleanly across UTC midnight boundaries', () => {
@@ -322,7 +309,7 @@ it('keeps each seat paired with its own QR for a full eight-seat booking', () =>
   expect(email.attachments).toHaveLength(tickets.length);
   tickets.forEach(({ seatLabel, ticketCode }, index) => {
     const image = email.attachments![index]!;
-    expect(email.text).toContain(`Seat ${seatLabel} | Ticket code: ${ticketCode}`);
+    expect(email.text).toContain(`Ghế ${seatLabel} | Mã vé: ${ticketCode}`);
     expect(email.html).toContain(`src="cid:${image.cid}"`);
     expect(decodeQrPng(image.content as Buffer)).toBe(ticketCode);
   });

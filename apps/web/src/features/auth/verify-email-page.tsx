@@ -38,7 +38,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 const nowMs = () => Date.now();
 
 const verifyEmailSchema = z.object({
-  code: z.string().regex(/^\d{6}$/, tKey('Enter the 6-digit code')),
+  code: z.string().regex(/^\d{6}$/, tKey('Enter the 6-digit code', 'account')),
 });
 
 type VerifyEmailValues = z.infer<typeof verifyEmailSchema>;
@@ -63,7 +63,7 @@ function readSentAt(state: unknown): number | undefined {
 }
 
 export function VerifyEmailPage() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -173,7 +173,7 @@ export function VerifyEmailPage() {
             </h1>
             <p className="text-sm break-words text-muted-foreground">
               <Trans
-                ns="public"
+                ns="account"
                 i18nKey="We sent a 6-digit code to <email>{{email}}</email>."
                 values={{ email }}
                 components={{ email: <strong className="font-semibold text-foreground" /> }}

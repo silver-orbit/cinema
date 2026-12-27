@@ -357,6 +357,16 @@ describe('screenings on sale', () => {
   });
 });
 
+describe('GET /admin/price-lists/:id', () => {
+  it('returns 404 for an unknown list', async () => {
+    const res = await request(app)
+      .get(`/api/v1/admin/price-lists/${randomUUID()}`)
+      .set('authorization', token)
+      .expect(404);
+    expect(code(res)).toBe('PRICE_LIST.NOT_FOUND');
+  });
+});
+
 describe('GET /admin/price-lists', () => {
   it('filters by scope, cinema, active and a date inside the range', async () => {
     const cinema = makeCinemaRow();

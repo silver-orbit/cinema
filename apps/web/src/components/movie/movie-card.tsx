@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { AgeBadge } from '@/components/movie/age-badge';
+import { genreLabel } from '@/components/movie/genre-label';
 import { GenreTag } from '@/components/movie/genre-tag';
 import { MoviePoster } from '@/components/movie/movie-poster';
 import { isAgeRating, MOVIE_STATUS_LABELS, type MovieSummary } from '@/components/movie/types';
@@ -58,10 +59,7 @@ export function MovieCard({ movie, className }: MovieCardProps) {
           {movie.genres.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {movie.genres.map((genre) => (
-                <GenreTag key={genre}>
-                  {/* i18n-dynamic */}
-                  {t(genre)}
-                </GenreTag>
+                <GenreTag key={genre}>{genreLabel(genre)}</GenreTag>
               ))}
             </div>
           )}

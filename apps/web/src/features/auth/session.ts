@@ -56,12 +56,16 @@ let initialized = false;
 let version = 0;
 
 function clearLocal() {
+  const wasSignedIn = state.status === 'authenticated';
   version += 1;
   setAccessToken(undefined);
   // Public catalog queries are shared across sessions. Removing them while a
   // page is mounted cancels its requests and can leave its observers loading.
   queryClient?.removeQueries({
-    predicate: ({ queryKey: [path] }) => typeof path !== 'string' || !path.startsWith('/catalog/'),
+    // A guest lookup has its own cookie, so learning that nobody is signed in must not drop it.
+    predicate: ({ queryKey: [path] }) =>
+      typeof path !== 'string' ||
+      !(path.startsWith('/catalog/') || (!wasSignedIn && path.startsWith('/orders/lookup/'))),
   });
   queryClient?.getMutationCache().clear();
   setState({ status: 'unauthenticated', user: null });

@@ -1,5 +1,6 @@
 import { ImageOffIcon, PopcornIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 type ConcessionThumbnailProps = {
@@ -19,6 +20,7 @@ export function ConcessionThumbnail({
   className,
   size = 'table',
 }: ConcessionThumbnailProps) {
+  const { t } = useTranslation('admin');
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const trimmed = src?.trim() ?? '';
   const hasBrokenImage = trimmed.length > 0 && failedSrc === trimmed;
@@ -33,7 +35,11 @@ export function ConcessionThumbnail({
     return (
       <div
         role="img"
-        aria-label={hasBrokenImage ? `${alt} image unavailable` : `${alt} placeholder`}
+        aria-label={
+          hasBrokenImage
+            ? t('{{alt}} image unavailable', { alt })
+            : t('{{alt}} placeholder', { alt })
+        }
         className={cn(
           frameClass,
           'flex flex-col items-center justify-center gap-1 text-muted-foreground',
@@ -47,7 +53,7 @@ export function ConcessionThumbnail({
         )}
         {size === 'preview' ? (
           <span className="text-xs">
-            {hasBrokenImage ? 'Image failed to load. Fallback shown' : 'No image URL'}
+            {hasBrokenImage ? t('Image failed to load. Fallback shown') : t('No image URL')}
           </span>
         ) : null}
       </div>

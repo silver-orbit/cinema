@@ -1,38 +1,21 @@
 import { AdminApi, ApiError } from './api';
+import {
+  businessDateOf,
+  cinemaName,
+  createMovie,
+  createVenue,
+  ensurePriceList,
+  movieTitle,
+  slugify,
+  type Cinema,
+  type Movie,
+  type MovieVersion,
+  type Room,
+} from './catalog';
 import { e2eEnv } from './env';
+import { resetRateLimits } from './redis';
 import { writeRunState, type RunState } from './run-state';
 
-interface Movie {
-  id: string;
-  title: string;
-  slug: string;
-}
-interface MovieVersion {
-  id: string;
-  status: string;
-}
-interface Cinema {
-  id: string;
-  name: string;
-  status: string;
-}
-interface Room {
-  id: string;
-  name: string;
-  status: string;
-  sellable: boolean;
-  publishedLayout: { layoutId: string; seatCount?: number } | null;
-}
-interface PriceList {
-  id: string;
-  cinemaId: string | null;
-  validFrom: string;
-  validTo: string | null;
-  active: boolean;
-}
-interface SeatType {
-  code: string;
-}
 interface Concession {
   id: string;
   name: string;
@@ -44,26 +27,9 @@ interface Showtime {
   showDate: string;
   startAt: string;
 }
-interface Layout {
-  id: string;
-  updatedAt: string;
-}
-
 const DAY = 86_400_000;
 /** Skips fixture reuse: creates a run-tagged fixture set that teardown retires afterwards. */
 const FRESH = process.env.E2E_FRESH_FIXTURES === '1';
-
-/** VN business date for a timestamp n days ahead. */
-function businessDate(inDays: number): string {
-  return businessDateOf(new Date(Date.now() + inDays * DAY));
-}
-
-/** VN business date for an instant; before 05:00 VN belongs to the previous day. */
-function businessDateOf(instant: Date | string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-    new Date(new Date(instant).getTime() - 5 * 60 * 60_000),
-  );
-}
 
 /** Start time a few days ahead, rounded up to a 5-minute mark. */
 function startAt(): Date {
@@ -72,37 +38,7 @@ function startAt(): Date {
   return t;
 }
 
-const movieTitle = (tag: string) => `E2E Smoke Movie ${tag}`;
-const cinemaName = (tag: string) => `E2E Smoke Cinema ${tag}`;
-const slugify = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-
 // ---- fixtures: find-or-create through the admin API ---------------------------
-
-async function createMovie(
-  api: AdminApi,
-  tag: string,
-): Promise<{ movie: Movie; version: MovieVersion }> {
-  const movie = await api.post<Movie>('/admin/movies', {
-    title: movieTitle(tag),
-    slug: slugify(`e2e-smoke-movie-${tag}`),
-    synopsis: `E2E ${tag} smoke fixture.`,
-    durationMinutes: 100,
-    releaseDate: businessDate(0),
-    ageRating: 'T13',
-    genres: ['Drama'],
-    posterUrl: 'https://placehold.co/300x450.png',
-    isFeatured: false,
-  });
-  // Publish requires an active version plus duration/release/age/poster to be set.
-  const version = await api.post<MovieVersion>(`/admin/movies/${movie.id}/versions`, {
-    dimension: '2D',
-    experience: 'STANDARD',
-    audioLanguageCode: 'en',
-    status: 'active',
-  });
-  await api.post(`/admin/movies/${movie.id}/publish`, {});
-  return { movie, version };
-}
 
 /**
  * Reuses only what an earlier run created. The demo catalog has a full schedule in every room, so
@@ -129,43 +65,6 @@ async function listConcessions(apiUrl: string, cinemaId: string): Promise<Conces
   return Array.isArray(body.data) ? body.data : (body.data?.items ?? []);
 }
 
-async function createVenue(api: AdminApi, apiUrl: string, tag: string) {
-  const cinema = await api.post<Cinema>('/admin/cinemas', {
-    name: cinemaName(tag),
-    slug: slugify(`e2e-smoke-cinema-${tag}`),
-    streetAddress: `1 E2E ${tag}`,
-    ward: 'E2E',
-    province: 'E2E',
-  });
-  await api.patch(`/admin/cinemas/${cinema.id}`, { status: 'active' });
-
-  const room = await api.post<Room>(`/admin/cinemas/${cinema.id}/rooms`, {
-    code: `E2E${tag}`.slice(0, 50),
-    name: `E2E Smoke Room ${tag}`,
-    experiences: ['STANDARD'],
-    supports3D: false,
-  });
-
-  // 5 x 8 STANDARD seats: runs long enough that picks stay clear of the orphan rule.
-  const seats = [] as { x: number; y: number; seatTypeCode: string }[];
-  for (let y = 0; y < 5; y++) {
-    for (let x = 0; x < 8; x++) seats.push({ x, y, seatTypeCode: 'STANDARD' });
-  }
-  const draft = await api.put<Layout>(`/admin/rooms/${room.id}/layout-draft`, {
-    expectedDraftId: null,
-    expectedUpdatedAt: null,
-    gridRows: 5,
-    gridCols: 8,
-    seats,
-  });
-  await api.post<Layout>(`/admin/rooms/${room.id}/layout-draft/publish`, {
-    expectedDraftId: draft.id,
-    expectedUpdatedAt: draft.updatedAt,
-  });
-  await api.patch(`/admin/rooms/${room.id}`, { status: 'active' });
-  return { cinema, room, concessions: [] as Concession[] };
-}
-
 async function ensureConcession(api: AdminApi, apiUrl: string, cinema: Cinema, tag: string) {
   const existing = await listConcessions(apiUrl, cinema.id);
   if (existing.length > 0) return existing;
@@ -184,7 +83,9 @@ async function ensureConcession(api: AdminApi, apiUrl: string, cinema: Cinema, t
 
 async function pickRoom(api: AdminApi, apiUrl: string, tag: string) {
   if (!FRESH) {
-    const cinemas = await api.list<Cinema>('/admin/cinemas?limit=100');
+    const cinemas = await api.list<Cinema>(
+      `/admin/cinemas?limit=100&q=${encodeURIComponent(cinemaName(tag))}`,
+    );
     const cinema = cinemas.find((c) => c.name === cinemaName(tag) && c.status === 'active');
     const rooms = cinema ? await api.list<Room>(`/admin/cinemas/${cinema.id}/rooms?limit=50`) : [];
     const room = rooms.find((r) => r.status === 'active' && r.sellable && r.publishedLayout);
@@ -193,40 +94,16 @@ async function pickRoom(api: AdminApi, apiUrl: string, tag: string) {
       return { cinema, room, concessions, created: false };
     }
   }
-  const venue = await createVenue(api, apiUrl, tag);
+  const venue = await createVenue(api, tag);
   const concessions = await ensureConcession(api, apiUrl, venue.cinema, tag);
   return { ...venue, concessions, created: true };
-}
-
-/** An active chain list, or a cinema list, covering the show date must exist; otherwise create one. */
-async function ensurePriceList(api: AdminApi, cinemaId: string, showDate: string, tag: string) {
-  // A covering active list always wins: a second overlapping one would be rejected as OVERLAP.
-  const lists = await api.list<PriceList>('/admin/price-lists?limit=100');
-  const covers = (l: PriceList) =>
-    l.active &&
-    l.validFrom <= showDate &&
-    (!l.validTo || l.validTo >= showDate) &&
-    (l.cinemaId === null || l.cinemaId === cinemaId);
-  if (lists.some(covers)) return null;
-  const seatTypes = await api.list<SeatType>('/admin/seat-types?limit=100');
-  const list = await api.post<PriceList>('/admin/price-lists', {
-    name: `E2E prices ${tag}`,
-    cinemaId: null,
-    validFrom: showDate,
-    validTo: showDate,
-    active: true,
-    seatPrices: seatTypes.map((t) => ({ seatTypeCode: t.code, amount: 90_000 })),
-    dimensionSurcharges: [],
-    experienceSurcharges: [],
-    weekdaySurcharges: [],
-  });
-  return list.id;
 }
 
 export default async function globalSetup() {
   const env = e2eEnv();
   const runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const tag = FRESH ? runId : 'Smoke';
+  await resetRateLimits();
   const api = await AdminApi.login(env.apiUrl, env.adminEmail, env.adminPassword);
 
   const { movie, version, created: movieCreated } = await pickVersion(api, tag);

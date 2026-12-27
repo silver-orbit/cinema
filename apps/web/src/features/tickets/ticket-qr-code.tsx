@@ -13,7 +13,7 @@ type TicketQrCodeProps = {
 };
 
 export function TicketQrCode({ payload, seatLabel, status }: TicketQrCodeProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const [generated, setGenerated] = useState<{ forPayload: string; dataUrl: string } | null>(null);
   const canRenderQr = status === 'issued' && payload !== null && payload.length > 0;
   // Tag generated data URL with the exact payload so stale QRs never flash across seats/orders.

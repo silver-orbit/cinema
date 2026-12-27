@@ -20,44 +20,44 @@ const REFUND_STATUS_META: Record<
   { label: string; description: string; className: string }
 > = {
   awaiting_account: {
-    label: tKey('Account required', 'booking'),
+    label: tKey('Account required', 'account'),
     description: tKey(
       'Enter your receiving bank account or MoMo wallet so the cinema can send your refund.',
-      'booking',
+      'account',
     ),
     className: 'border-warning/35 bg-warning/15 text-warning',
   },
   requested: {
-    label: tKey('Pending transfer', 'booking'),
+    label: tKey('Pending transfer', 'account'),
     description: tKey(
       'Your receiving account has been submitted and is waiting for the cinema to transfer.',
-      'booking',
+      'account',
     ),
     className: 'border-primary/35 bg-primary/15 text-primary',
   },
   processing: {
-    label: tKey('Processing', 'booking'),
-    description: tKey('Your refund transfer is currently being processed.', 'booking'),
+    label: tKey('Processing', 'account'),
+    description: tKey('Your refund transfer is currently being processed.', 'account'),
     className: 'border-primary/35 bg-primary/15 text-primary',
   },
   succeeded: {
-    label: tKey('Refunded', 'booking'),
-    description: tKey('Your refund transfer has been completed.', 'booking'),
+    label: tKey('Refunded', 'account'),
+    description: tKey('Your refund transfer has been completed.', 'account'),
     className: 'border-success/35 bg-success/15 text-success',
   },
   failed: {
-    label: tKey('Failed', 'booking'),
+    label: tKey('Failed', 'account'),
     description: tKey(
       'This refund transfer failed. Please contact the cinema for assistance.',
-      'booking',
+      'account',
     ),
     className: 'border-error/35 bg-destructive/15 text-error',
   },
 };
 
 const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
-  cancellation: tKey('Ticket cancellation refund', 'booking'),
-  late_payment: tKey('Late payment refund', 'booking'),
+  cancellation: tKey('Ticket cancellation refund', 'account'),
+  late_payment: tKey('Late payment refund', 'account'),
 };
 
 const badgeClass =
@@ -80,7 +80,7 @@ export function OrderRefundsPanel({
   onOrderUpdated,
   onSessionExpired,
 }: OrderRefundsPanelProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const [editingRefundId, setEditingRefundId] = useState<string | null>(null);
   const submitMutation = useSubmitRefundAccount({
     mutation: { onSuccess: onOrderUpdated },

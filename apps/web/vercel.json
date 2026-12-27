@@ -1,16 +1,44 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/share/:path*",
-      "has": [{ "type": "host", "value": "staging.cinova.io.vn" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.cinova.io.vn"
+        }
+      ],
       "destination": "https://api-staging.cinova.io.vn/share/:path*"
     },
     {
       "source": "/share/:path*",
-      "has": [{ "type": "host", "value": "cinova.io.vn" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "cinova.io.vn"
+        }
+      ],
       "destination": "https://api.cinova.io.vn/share/:path*"
     },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

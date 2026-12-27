@@ -7,11 +7,16 @@ import { staffModules } from '@/features/staff/staff-modules';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
-import { AdminLayout } from '@/layouts/admin-layout';
+import { loadNamespace, type LazyNamespace } from '@/i18n';
 import { MainLayout } from '@/layouts/main-layout';
-import { StaffLayout } from '@/layouts/staff-layout';
 
-// Layouts load eagerly; pages load lazily so each page becomes its own chunk.
+async function withText<T>(page: Promise<T>, ...namespaces: LazyNamespace[]): Promise<T> {
+  const [loaded] = await Promise.all([page, ...namespaces.map(loadNamespace)]);
+  return loaded;
+}
+
+// Pages load lazily so each becomes its own chunk. The admin and staff areas also bring their
+// layout and translations, which keeps both out of the first download.
 export const routes: RouteObject[] = [
   {
     ErrorBoundary: RouteError,
@@ -42,24 +47,28 @@ export const routes: RouteObject[] = [
           {
             path: 'login',
             lazy: () =>
-              import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
+              withText(import('@/features/auth/auth-page'), 'account').then((m) => ({
+                Component: m.AuthPage,
+              })),
           },
           {
             path: 'register',
             lazy: () =>
-              import('@/features/auth/auth-page').then((m) => ({ Component: m.AuthPage })),
+              withText(import('@/features/auth/auth-page'), 'account').then((m) => ({
+                Component: m.AuthPage,
+              })),
           },
           {
             path: 'forgot-password',
             lazy: () =>
-              import('@/features/auth/forgot-password').then((m) => ({
+              withText(import('@/features/auth/forgot-password'), 'account').then((m) => ({
                 Component: m.ForgotPassword,
               })),
           },
           {
             path: 'verify-email',
             lazy: () =>
-              import('@/features/auth/verify-email-page').then((m) => ({
+              withText(import('@/features/auth/verify-email-page'), 'account').then((m) => ({
                 Component: m.VerifyEmailPage,
               })),
           },
@@ -69,7 +78,7 @@ export const routes: RouteObject[] = [
               {
                 path: 'account',
                 lazy: () =>
-                  import('@/features/account/account-layout').then((m) => ({
+                  withText(import('@/features/account/account-layout'), 'account').then((m) => ({
                     Component: m.AccountLayout,
                   })),
                 children: [
@@ -97,7 +106,10 @@ export const routes: RouteObject[] = [
                   {
                     path: 'orders/:orderId',
                     lazy: () =>
-                      import('@/features/account/account-order-detail-page').then((m) => ({
+                      withText(
+                        import('@/features/account/account-order-detail-page'),
+                        'booking',
+                      ).then((m) => ({
                         Component: m.AccountOrderDetailPage,
                       })),
                   },
@@ -127,51 +139,77 @@ export const routes: RouteObject[] = [
               })),
           },
           {
-            path: 'showtimes/:id/seats',
-            lazy: () =>
-              import('@/features/seat-selection/seat-selection-page').then((m) => ({
-                Component: m.SeatSelectionPage,
-              })),
-          },
-          {
-            path: 'showtimes/:id/concessions',
-            lazy: () =>
-              import('@/features/order-wizard/order-wizard-page').then((m) => ({
-                Component: m.OrderWizardPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/booking/booking-context'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.BookingLayout };
+            },
+            children: [
+              {
+                path: 'showtimes/:id/seats',
+                lazy: () =>
+                  import('@/features/seat-selection/seat-selection-page').then((m) => ({
+                    Component: m.SeatSelectionPage,
+                  })),
+              },
+              {
+                path: 'showtimes/:id/concessions',
+                lazy: () =>
+                  import('@/features/order-wizard/order-wizard-page').then((m) => ({
+                    Component: m.OrderWizardPage,
+                  })),
+              },
+            ],
           },
           {
             path: 'checkout/return',
-            lazy: () =>
-              import('@/features/checkout/checkout-return-page').then((m) => ({
-                Component: m.CheckoutReturnPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/checkout/checkout-return-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.CheckoutReturnPage };
+            },
           },
           {
             path: 'checkout/cancel',
-            lazy: () =>
-              import('@/features/checkout/checkout-return-page').then((m) => ({
-                Component: m.CheckoutReturnPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/checkout/checkout-return-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.CheckoutReturnPage };
+            },
           },
           {
             path: 'checkout/:orderId',
-            lazy: () =>
-              import('@/features/checkout/checkout-page').then((m) => ({
-                Component: m.CheckoutPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/checkout/checkout-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.CheckoutPage };
+            },
           },
           {
             path: 'tickets',
             lazy: () =>
-              import('@/features/booking-lookup/booking-lookup-page').then((m) => ({
-                Component: m.BookingLookupPage,
-              })),
+              withText(import('@/features/booking-lookup/booking-lookup-page'), 'account').then(
+                (m) => ({
+                  Component: m.BookingLookupPage,
+                }),
+              ),
           },
           {
             path: 'tickets/:orderId',
             lazy: () =>
-              import('@/features/booking-lookup/booking-lookup-detail-page').then((m) => ({
+              withText(
+                import('@/features/booking-lookup/booking-lookup-detail-page'),
+                'account',
+                'booking',
+              ).then((m) => ({
                 Component: m.BookingLookupDetailPage,
               })),
           },
@@ -193,7 +231,13 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: '/admin',
-            Component: AdminLayout,
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/layouts/admin-layout'),
+                loadNamespace('admin'),
+              ]);
+              return { Component: m.AdminLayout };
+            },
             children: [
               {
                 index: true,
@@ -221,7 +265,15 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: '/staff',
-            Component: StaffLayout,
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/layouts/staff-layout'),
+                loadNamespace('staff'),
+                // Order status, bank and ticket names shared with the customer pages.
+                loadNamespace('account'),
+              ]);
+              return { Component: m.StaffLayout };
+            },
             children: [
               {
                 index: true,

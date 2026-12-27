@@ -1,9 +1,7 @@
 import { createOrderSchema, type CreateOrder } from '@repo/contracts';
 import type { ErrorCode } from '@/api/generated/model';
 import { ApiError } from '@/api/client';
-import type { SeatDraft } from '@/features/seat-selection/seat-selection.draft';
-
-export type ConcessionSelection = { concessionId: string; quantity: number };
+import type { BookingIdempotency, ConcessionSelection } from '@/features/booking/booking.state';
 
 /** Validates and normalises a create-order payload (sorted seatIds/concessions). */
 export function buildCreatePayload(input: {
@@ -39,7 +37,7 @@ export function payloadHash(payload: CreateOrder): string {
  * of a lost response); returns a fresh key otherwise.
  */
 export function resolveIdempotencyKey(
-  stored: SeatDraft['idempotency'] | undefined,
+  stored: BookingIdempotency | null | undefined,
   hash: string,
 ): { key: string; reused: boolean } {
   if (stored && stored.payloadHash === hash) return { key: stored.key, reused: true };

@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { seatTypeLabel } from '@/features/booking/seat-type-label';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/format';
 import {
@@ -8,7 +11,24 @@ import {
   seatStateClasses,
   type PriceMap,
   type SeatMapSeat,
+  type SeatVisualState,
 } from './seat-map.rules';
+
+function seatStateLabel(
+  seat: SeatMapSeat,
+  state: SeatVisualState,
+  isPriced: boolean,
+  isOwn: boolean,
+): string {
+  if (state === 'selected') return tKey('selected', 'booking');
+  if (state === 'own') return tKey('your seat', 'booking');
+  if (state === 'held') return tKey('held', 'booking');
+  if (state === 'sold') return tKey('sold', 'booking');
+  if (!isPriced) return tKey('not available for sale', 'booking');
+  if (seat.availability === 'unavailable') return tKey('unavailable', 'booking');
+  if (isOwn) return tKey('available, currently in your order', 'booking');
+  return tKey('available', 'booking');
+}
 
 function neighbors(rows: SeatMapSeat[][], seat: SeatMapSeat, dir: 'up' | 'down') {
   const rowIdx = rows.findIndex((row) => row.some((s) => s.id === seat.id));
@@ -47,6 +67,7 @@ export function SeatMap({
   readOnly: boolean;
   onToggle: (seatId: string) => void;
 }) {
+  const { t } = useTranslation('booking');
   const [focusId, setFocusId] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -128,11 +149,11 @@ export function SeatMap({
           aria-hidden
           className="mb-6 w-full rounded-b-2xl border-x border-b border-primary/35 bg-primary/10 px-6 py-1.5 text-center text-xs font-semibold uppercase tracking-[0.3em] text-primary/90"
         >
-          Screen
+          {t('Screen')}
         </div>
         <div
           role="grid"
-          aria-label="Seat map"
+          aria-label={t('Seat map')}
           aria-rowcount={gridRows}
           className="mx-auto grid w-fit gap-1.5"
           style={{
@@ -159,23 +180,14 @@ export function SeatMap({
                   const state = seatState(seat, selectedIds, ownSeatIds, prices);
                   const selectable = isSelectable(seat, prices, ownSeatIds, readOnly);
                   const price = prices.get(seat.seatTypeCode);
-                  const stateLabel =
-                    state === 'selected'
-                      ? 'selected'
-                      : state === 'own'
-                        ? 'your seat'
-                        : state === 'held'
-                          ? 'held'
-                          : state === 'sold'
-                            ? 'sold'
-                            : price === undefined
-                              ? 'not available for sale'
-                              : seat.availability === 'unavailable'
-                                ? 'unavailable'
-                                : ownSeatIds.has(seat.id)
-                                  ? 'available, currently in your order'
-                                  : 'available';
-                  const priceLabel = price === undefined ? '' : `, ${formatCurrency(price)}`;
+                  const label = [
+                    t('Seat {{seat}}', { seat: seat.seatCode }),
+                    seatTypeLabel(seat.seatTypeCode),
+                    price === undefined ? null : formatCurrency(price),
+                    t(seatStateLabel(seat, state, price !== undefined, ownSeatIds.has(seat.id))),
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
                   return (
                     <div
                       key={key}
@@ -190,7 +202,7 @@ export function SeatMap({
                         tabIndex={focusableId === seat.id ? 0 : -1}
                         aria-pressed={selectedIds.has(seat.id)}
                         aria-disabled={!selectable}
-                        aria-label={`Seat ${seat.seatCode}, ${seat.seatTypeCode}${priceLabel}, ${stateLabel}`}
+                        aria-label={label}
                         onFocus={() => setFocusId(seat.id)}
                         onKeyDown={onKeyDown(seat)}
                         onClick={() => selectable && onToggle(seat.id)}

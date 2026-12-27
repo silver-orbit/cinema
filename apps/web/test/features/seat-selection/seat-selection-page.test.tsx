@@ -9,7 +9,9 @@ import type {
   ShowtimePublic,
 } from '@/api/generated/model';
 import { useSession } from '@/features/auth/session';
+import { BookingLayout } from '@/features/booking/booking-context';
 import { SeatSelectionPage } from '@/features/seat-selection/seat-selection-page';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../../render';
 
 vi.mock('@/features/auth/session', () => ({
@@ -149,8 +151,10 @@ function renderPage(
   useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
   return renderWithProviders(
     <Routes>
-      <Route path="/showtimes/:id/seats" element={<SeatSelectionPage />} />
-      {extra}
+      <Route element={<BookingLayout />}>
+        <Route path="/showtimes/:id/seats" element={<SeatSelectionPage />} />
+        {extra}
+      </Route>
     </Routes>,
     queryClient ? { path: url, queryClient } : { path: url },
   );
@@ -342,6 +346,31 @@ describe('SeatSelectionPage', () => {
     expect(draft.seatIds).toHaveLength(1);
     expect(draft.savedAt).toBeGreaterThan(0);
     expect(target).toHaveBeenCalled();
+  });
+
+  it('saves seats as soon as they are clicked', async () => {
+    const seats = buildSeats();
+    vi.stubGlobal('fetch', stubFetch(defaultMap(seats)));
+    const { unmount } = await renderLoaded();
+    fireEvent.click(seatButton('A1'));
+    unmount();
+    await renderLoaded();
+    expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the stored key when a seat only looks lost', async () => {
+    const seats = buildSeats();
+    const idempotency = { key: ORDER_ID, payloadHash: 'hash' };
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({ showtimeId: SHOWTIME_ID, seatIds: [seats[0].id], idempotency, savedAt: 1 }),
+    );
+    seats[0].availability = 'held';
+    vi.stubGlobal('fetch', stubFetch(defaultMap(seats)));
+    await renderLoaded();
+    await screen.findByText(/Seat A1 is no longer available and was removed/);
+    const draft = JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!);
+    expect(draft).toMatchObject({ seatIds: [seats[0].id], idempotency });
   });
 
   it('restores the saved draft selection on reload', async () => {
@@ -818,3 +847,18 @@ it.each([-10, 10])(
     expect(seatButton('A1')).toHaveAttribute('aria-disabled', String(skew < 0));
   },
 );
+
+it('shows seat names, the legend and seat warnings in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  vi.stubGlobal('fetch', stubFetch(defaultMap()));
+  renderPage();
+  expect(await screen.findByRole('grid', { name: 'Sơ đồ ghế' })).toBeInTheDocument();
+  expect(await screen.findByText(/Ghế đôi, 200.000 ₫/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Ghế C6, .*đã bán$/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /^Ghế A1, Ghế thường, .*còn trống$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Ghế A3,/ }));
+  expect(screen.getByText(/Ghế A2 sẽ bị trống lẻ/)).toBeInTheDocument();
+  expect(screen.getByText(/^2 ghế, 180.000 ₫$/)).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Tiếp tục' })[0]).toBeDisabled();
+});

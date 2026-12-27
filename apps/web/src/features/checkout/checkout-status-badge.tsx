@@ -1,36 +1,38 @@
 import { CheckCircle2, Clock, CreditCard, RefreshCw, XCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import type { CheckoutPhase } from './checkout.state';
 
 const PHASE_META: Record<CheckoutPhase, { label: string; className: string; icon: typeof Clock }> =
   {
     pending: {
-      label: 'Pending review',
+      label: tKey('Pending review', 'booking'),
       className: 'border-primary/30 bg-primary/15 text-primary',
       icon: Clock,
     },
     pending_payment_active: {
-      label: 'Awaiting payment',
+      label: tKey('Awaiting payment', 'booking'),
       className: 'border-sky-400/35 bg-sky-500/15 text-sky-300',
       icon: CreditCard,
     },
     pending_payment_reconciling: {
-      label: 'Verifying payment',
+      label: tKey('Verifying payment', 'booking'),
       className: 'border-warning/40 bg-warning/15 text-warning',
       icon: RefreshCw,
     },
     paid: {
-      label: 'Paid',
+      label: tKey('Paid', 'booking'),
       className: 'border-success/40 bg-success/15 text-success',
       icon: CheckCircle2,
     },
     expired: {
-      label: 'Expired',
+      label: tKey('Expired', 'booking'),
       className: 'border-error/30 bg-destructive/15 text-error',
       icon: XCircle,
     },
     cancelled: {
-      label: 'Cancelled',
+      label: tKey('Cancelled', 'booking'),
       className: 'border-white/15 bg-white/10 text-muted-foreground',
       icon: XCircle,
     },
@@ -43,6 +45,7 @@ export function CheckoutStatusBadge({
   phase: CheckoutPhase;
   className?: string;
 }) {
+  const { t } = useTranslation('booking');
   const { label, className: tone, icon: Icon } = PHASE_META[phase];
   return (
     <span
@@ -59,7 +62,7 @@ export function CheckoutStatusBadge({
         )}
         aria-hidden="true"
       />
-      {label}
+      {t(label)}
     </span>
   );
 }

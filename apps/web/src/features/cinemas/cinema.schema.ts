@@ -5,6 +5,7 @@ import {
   type CreateCinemaRequest,
   type UpdateCinemaRequest,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -36,30 +37,46 @@ export function slugifyCinemaName(name: string): string {
     .replace(/-+$/g, '');
 }
 
-const requiredText = (label: string, max: number) =>
+const requiredText = (max: number, requiredMessage: string, maxMessage: string) =>
   z
     .string()
     .trim()
-    .min(1, `${label} is required`)
-    .max(max, `${label} must be at most ${max} characters`)
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character');
+    .min(1, requiredMessage)
+    .max(max, maxMessage)
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin'));
 
 export const cinemaFormSchema = z.object({
-  name: requiredText('Cinema name', 200),
+  name: requiredText(
+    200,
+    tKey('Cinema name is required', 'admin'),
+    tKey('Cinema name must be at most 200 characters', 'admin'),
+  ),
   slug: z
     .string()
     .trim()
-    .min(1, 'Slug is required')
-    .max(200, 'Slug must be at most 200 characters')
-    .regex(SLUG_RE, 'Use lower-case letters, digits and single hyphens'),
-  streetAddress: requiredText('Street address', 300),
-  ward: requiredText('Ward / Commune', 100),
-  province: requiredText('Province / City', 100),
+    .min(1, tKey('Slug is required', 'admin'))
+    .max(200, tKey('Slug must be at most 200 characters', 'admin'))
+    .regex(SLUG_RE, tKey('Use lower-case letters, digits and single hyphens', 'admin')),
+  streetAddress: requiredText(
+    300,
+    tKey('Street address is required', 'admin'),
+    tKey('Street address must be at most 300 characters', 'admin'),
+  ),
+  ward: requiredText(
+    100,
+    tKey('Ward / Commune is required', 'admin'),
+    tKey('Ward / Commune must be at most 100 characters', 'admin'),
+  ),
+  province: requiredText(
+    100,
+    tKey('Province / City is required', 'admin'),
+    tKey('Province / City must be at most 100 characters', 'admin'),
+  ),
   phone: z
     .string()
     .trim()
-    .max(30, 'Phone must be at most 30 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .max(30, tKey('Phone must be at most 30 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
 });
 
 export type CinemaFormValues = z.infer<typeof cinemaFormSchema>;

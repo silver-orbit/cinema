@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -63,6 +64,7 @@ function AssignCinemaFormContent({
   user: UserAdmin;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const [selectedCinema, setSelectedCinema] = useState<SelectedCinemaSummary | null>(null);
@@ -88,7 +90,9 @@ function AssignCinemaFormContent({
       onSuccess: (response) => {
         queryClient.setQueryData(userQueryKeys.detail(response.data.id), response);
         void queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
-        toast.success(`Assigned cinema updated for ${response.data.fullName}`);
+        toast.success(
+          t('Assigned cinema updated for {{fullName}}', { fullName: response.data.fullName }),
+        );
       },
     },
   });
@@ -152,7 +156,7 @@ function AssignCinemaFormContent({
   const currentCinema = currentCinemaQuery.data?.data;
   const targetLabel = selectedCinema
     ? `${selectedCinema.name} (${selectedCinema.province})`
-    : 'the selected cinema';
+    : t('the selected cinema');
 
   return (
     <>
@@ -167,16 +171,18 @@ function AssignCinemaFormContent({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Reassign cinema</DialogTitle>
+          <DialogTitle>{t('Reassign cinema')}</DialogTitle>
           <DialogDescription>
-            Move {user.fullName} ({user.email}) to another open cinema. Reassigning a cinema
-            immediately signs out all of their active sessions.
+            {t(
+              'Move {{fullName}} ({{email}}) to another open cinema. Reassigning a cinema immediately signs out all of their active sessions.',
+              { fullName: user.fullName, email: user.email },
+            )}
           </DialogDescription>
         </DialogHeader>
 
         {user.cinemaId ? (
           <div className="rounded-lg border border-border bg-surface/60 px-3.5 py-2.5 text-xs">
-            <span className="font-medium text-muted-foreground">Current cinema: </span>
+            <span className="font-medium text-muted-foreground">{t('Current cinema:')} </span>
             {currentCinema ? (
               <span className="font-semibold text-foreground">
                 {currentCinema.name} · {currentCinema.province}
@@ -202,7 +208,7 @@ function AssignCinemaFormContent({
               render={({ field, fieldState }) => (
                 <FormItem>
                   <FormLabel>
-                    New cinema <span className="text-required">*</span>
+                    {t('New cinema')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <CinemaAssignmentPicker
@@ -221,8 +227,9 @@ function AssignCinemaFormContent({
                   </FormControl>
                   {unchanged ? (
                     <p className="text-xs text-muted-foreground">
-                      This employee is already assigned to that cinema. Pick a different cinema to
-                      reassign.
+                      {t(
+                        'This employee is already assigned to that cinema. Pick a different cinema to reassign.',
+                      )}
                     </p>
                   ) : null}
                   <FormMessage />
@@ -233,7 +240,7 @@ function AssignCinemaFormContent({
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline" disabled={pending}>
-                  Cancel
+                  {t('Cancel')}
                 </Button>
               </DialogClose>
               <Button
@@ -244,7 +251,7 @@ function AssignCinemaFormContent({
                 {pending ? (
                   <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
                 ) : null}
-                {pending ? 'Reassigning…' : 'Reassign cinema'}
+                {pending ? t('Reassigning…') : t('Reassign cinema')}
               </Button>
             </DialogFooter>
           </form>
@@ -254,9 +261,12 @@ function AssignCinemaFormContent({
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`Reassign cinema for ${user.fullName}?`}
-        description={`Moving ${user.email} to ${targetLabel} will immediately sign out all of their active sessions.`}
-        confirmLabel="Confirm reassignment"
+        title={t('Reassign cinema for {{fullName}}?', { fullName: user.fullName })}
+        description={t(
+          'Moving {{email}} to {{targetLabel}} will immediately sign out all of their active sessions.',
+          { email: user.email, targetLabel },
+        )}
+        confirmLabel={t('Confirm reassignment')}
         variant="destructive"
         onConfirm={handleConfirmReassign}
       />

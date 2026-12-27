@@ -36,6 +36,7 @@ npm run dev
 | --- | --- |
 | `npm test` | Unit test, không cần hạ tầng |
 | `npm run test:int` | Tích hợp với `TEST_DATABASE_URL` và `TEST_REDIS_URL`. Thêm `-- test/modules/orders` để chạy riêng module |
+| `npm run test:coverage:all` | Coverage gộp unit và integration, [ngưỡng 70%](../../docs/convention/testing.md#coverage-của-api) |
 | `npm run openapi:generate` | Cập nhật spec khi đổi route hoặc DTO, sau đó chạy `npm run openapi:lint` |
 | `npm run lint`, `npm run typecheck`, `npm run build` | Kiểm tra mã và build vào `dist/` |
 

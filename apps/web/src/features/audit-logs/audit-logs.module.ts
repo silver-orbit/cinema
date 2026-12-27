@@ -5,7 +5,7 @@ import { tKey } from '@/i18n';
 export const auditLogsModule: AdminModule = {
   path: 'audit-logs',
   label: tKey('Audit logs', 'admin'),
-  description: 'Inspect employee actions, resource changes and request metadata.',
+  description: tKey('Inspect employee actions, resource changes and request metadata.', 'admin'),
   icon: ScrollTextIcon,
   permission: 'audit-logs:read',
   lazy: () =>

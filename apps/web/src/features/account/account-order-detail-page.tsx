@@ -33,7 +33,7 @@ type OrderDetailLocationState = {
 } | null;
 
 function OrderDetailSkeleton() {
-  const { t } = useTranslation('public');
+  const { t } = useTranslation('account');
 
   return (
     <div aria-label={t('Loading booking details')} aria-busy="true" className="space-y-6">
@@ -51,7 +51,7 @@ function OrderDetailSkeleton() {
 }
 
 export function AccountOrderDetailPage() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const { orderId } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
