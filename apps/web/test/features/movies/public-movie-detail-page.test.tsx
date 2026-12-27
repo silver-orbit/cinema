@@ -1,6 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { API_BASE } from '@/api/client';
 import type { MovieDetail } from '@/api/generated/model';
 import { PublicMovieDetailPage } from '@/features/movies/public-movie-detail-page';
 import { renderWithProviders } from '../../render';
@@ -100,10 +102,17 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
 });
 
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  if (originalClipboard) {
+    Object.defineProperty(navigator, 'clipboard', originalClipboard);
+  } else {
+    delete (navigator as { clipboard?: Clipboard }).clipboard;
+  }
 });
 
 describe('PublicMovieDetailPage', () => {
@@ -187,5 +196,63 @@ describe('PublicMovieDetailPage', () => {
       '2026-12-25',
     );
     expect(screen.getByRole('button', { name: 'Fri 25/12' })).toBeInTheDocument();
+  });
+
+  it('copies the movie share link and confirms success', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const successSpy = vi.spyOn(toast, 'success').mockReturnValue('1');
+
+    stubDetail(makeDetail());
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+
+    const expectedOrigin = new URL(API_BASE, window.location.origin).origin;
+    expect(writeText).toHaveBeenCalledWith(`${expectedOrigin}/share/movies/stellar-odyssey`);
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
+    expect(successSpy).toHaveBeenCalledWith('Share link copied.');
+  });
+
+  it('shows an error when the clipboard API is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    const errorSpy = vi.spyOn(toast, 'error').mockReturnValue('1');
+
+    stubDetail(makeDetail());
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Clipboard is unavailable. Could not copy the share link.',
+    );
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Clipboard is unavailable. Please copy the link manually.',
+    );
+  });
+
+  it('shows an error when clipboard writeText rejects', async () => {
+    const writeText = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const errorSpy = vi.spyOn(toast, 'error').mockReturnValue('1');
+
+    stubDetail(makeDetail());
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Clipboard is unavailable. Could not copy the share link.',
+    );
+    expect(errorSpy).toHaveBeenCalledWith('Could not copy share link. Please try again.');
   });
 });
