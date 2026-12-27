@@ -1,9 +1,10 @@
 import { ReceiptTextIcon } from 'lucide-react';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const ordersModule: AdminModule = {
   path: 'orders',
-  label: 'Orders',
+  label: tKey('Orders', 'admin'),
   description: 'Browse bookings and payment status.',
   icon: ReceiptTextIcon,
   permission: 'showtimes:read',
@@ -17,7 +18,7 @@ export const ordersModule: AdminModule = {
 
 export const orderDetailRoute: AdminRoute = {
   path: 'orders/:id',
-  label: 'Order',
+  label: tKey('Order', 'admin'),
   permission: 'showtimes:read',
   // Provisional until #214 publishes order/report permissions.
   roles: ['manager', 'admin'],

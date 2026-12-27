@@ -9,6 +9,7 @@ import {
   UserIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -25,6 +26,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { adminModules, adminRoutes, visibleAdminModules } from '@/features/admin/admin-modules';
 import { signOut, useSession } from '@/features/auth/session';
 import { canEnterStaff } from '@/features/staff/staff-modules';
+import { tKey } from '@/i18n';
+import { getRoleLabel } from '@/layouts/role-label';
 import { SiteLogo } from '@/layouts/site-logo';
 import { cn } from '@/lib/cn';
 
@@ -56,61 +59,75 @@ function AdminNav({
   collapsed?: boolean;
   onNavigate?: () => void;
 }) {
+  const { t } = useTranslation(['admin', 'common']);
   const { user } = useSession();
   const modules = user ? visibleAdminModules(user.role) : [];
 
   return (
-    <nav aria-label="Admin" className="grid gap-1">
+    <nav aria-label={t('Admin')} className="grid gap-1">
       <NavLink
         to="/admin"
         end
-        title={collapsed ? 'Overview' : undefined}
+        title={collapsed ? t('Overview') : undefined}
         onClick={onNavigate}
         className={navLinkClass(collapsed)}
       >
         <LayoutGridIcon className="size-4 shrink-0" aria-hidden="true" />
-        <span className={collapsed ? 'sr-only' : 'truncate'}>Overview</span>
+        <span className={collapsed ? 'sr-only' : 'truncate'}>{t('Overview')}</span>
       </NavLink>
-      {modules.map((m) => (
-        <NavLink
-          key={m.path}
-          to={`/admin/${m.path}`}
-          title={collapsed ? m.label : undefined}
-          onClick={onNavigate}
-          className={navLinkClass(collapsed)}
-        >
-          <m.icon className="size-4 shrink-0" aria-hidden="true" />
-          <span className={collapsed ? 'sr-only' : 'truncate'}>{m.label}</span>
-        </NavLink>
-      ))}
+      {modules.map((m) => {
+        // i18n-dynamic
+        const label = t(m.label);
+        return (
+          <NavLink
+            key={m.path}
+            to={`/admin/${m.path}`}
+            title={collapsed ? label : undefined}
+            onClick={onNavigate}
+            className={navLinkClass(collapsed)}
+          >
+            <m.icon className="size-4 shrink-0" aria-hidden="true" />
+            <span className={collapsed ? 'sr-only' : 'truncate'}>{label}</span>
+          </NavLink>
+        );
+      })}
     </nav>
   );
 }
 
 type Crumb = { label: string; to?: string };
 
+const ADMIN_CRUMB = tKey('Admin');
+const OVERVIEW_CRUMB = tKey('Overview');
+
 function breadcrumbs(pathname: string): Crumb[] {
   const segment = pathname.replace(/^\/admin\/?/, '').split('/')[0];
   const mod = adminModules.find((m) => m.path === segment);
   const hidden = adminRoutes.find((r) => matchPath(`/admin/${r.path}`, pathname));
 
-  if (!segment) return [{ label: 'Admin' }, { label: 'Overview' }];
+  if (!segment) return [{ label: ADMIN_CRUMB }, { label: OVERVIEW_CRUMB }];
   if (hidden && mod && hidden.label !== mod.label) {
     return [
-      { label: 'Admin', to: '/admin' },
+      { label: ADMIN_CRUMB, to: '/admin' },
       { label: mod.label, to: `/admin/${mod.path}` },
       { label: hidden.label },
     ];
   }
-  return [{ label: 'Admin', to: '/admin' }, { label: hidden?.label ?? mod?.label ?? 'Overview' }];
+  return [
+    { label: ADMIN_CRUMB, to: '/admin' },
+    { label: hidden?.label ?? mod?.label ?? OVERVIEW_CRUMB },
+  ];
 }
 
 function AdminBreadcrumb({ pathname }: { pathname: string }) {
+  const { t } = useTranslation(['admin', 'common']);
   const crumbs = breadcrumbs(pathname);
   return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+    <nav aria-label={t('Breadcrumb')} className="flex min-w-0 items-center gap-2 text-sm">
       {crumbs.map((crumb, index) => {
         const last = index === crumbs.length - 1;
+        // i18n-dynamic
+        const label = t(crumb.label);
         return (
           <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-2">
             {index > 0 && (
@@ -127,14 +144,14 @@ function AdminBreadcrumb({ pathname }: { pathname: string }) {
                   last ? 'font-semibold text-foreground' : 'text-muted-foreground',
                 )}
               >
-                {crumb.label}
+                {label}
               </span>
             ) : (
               <Link
                 to={crumb.to}
                 className="truncate text-muted-foreground transition-colors hover:text-foreground"
               >
-                {crumb.label}
+                {label}
               </Link>
             )}
           </span>
@@ -145,6 +162,7 @@ function AdminBreadcrumb({ pathname }: { pathname: string }) {
 }
 
 function UserMenu() {
+  const { t } = useTranslation();
   const { user } = useSession();
   const navigate = useNavigate();
   if (!user) return null;
@@ -166,27 +184,29 @@ function UserMenu() {
           <span className="truncate">{user.fullName}</span>
           <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
           <span className="mt-1 inline-flex w-fit rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-primary uppercase">
-            {user.role}
+            {getRoleLabel(user.role, t)}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/">Back to site</Link>
+          <Link to="/">{t('Back to site')}</Link>
         </DropdownMenuItem>
         {canEnterStaff(user.role) && (
           <DropdownMenuItem asChild>
-            <Link to="/staff">Staff workspace</Link>
+            <Link to="/staff">{t('Staff workspace')}</Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
           onSelect={() => {
             void signOut()
               .then(() => navigate('/login'))
-              .catch(() => toast.error('Could not sign out. Check your connection and try again.'));
+              .catch(() =>
+                toast.error(t('Could not sign out. Check your connection and try again.')),
+              );
           }}
         >
           <LogOutIcon className="size-4" aria-hidden="true" />
-          Sign out
+          {t('Sign out')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -194,6 +214,7 @@ function UserMenu() {
 }
 
 export function AdminLayout() {
+  const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const location = useLocation();
@@ -216,7 +237,7 @@ export function AdminLayout() {
         href="#admin-main"
         className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
 
       <aside
@@ -241,7 +262,7 @@ export function AdminLayout() {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Open menu"
+            aria-label={t('Open menu')}
             className="lg:hidden"
             onClick={() => setMenuOpen(true)}
           >
@@ -250,8 +271,8 @@ export function AdminLayout() {
           <Button
             variant="ghost"
             size="icon"
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+            title={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
             className="hidden shrink-0 lg:inline-flex"
             onClick={toggleSidebar}
           >
@@ -271,7 +292,7 @@ export function AdminLayout() {
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="w-72 gap-6 bg-panel p-4">
             <SheetHeader className="p-0">
-              <SheetTitle className="sr-only">Admin menu</SheetTitle>
+              <SheetTitle className="sr-only">{t('Admin menu')}</SheetTitle>
               <SiteLogo />
             </SheetHeader>
             <AdminNav onNavigate={() => setMenuOpen(false)} />

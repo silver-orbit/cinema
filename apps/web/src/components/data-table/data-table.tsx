@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-table';
 import { ChevronLeftIcon, ChevronRightIcon, RotateCwIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -79,7 +80,7 @@ export function DataTable<TData, TValue>({
   isLoading = false,
   error,
   onRetry,
-  emptyMessage = 'No data',
+  emptyMessage,
   pageSize = 10,
   sorting: sortingProp,
   onSortingChange,
@@ -89,6 +90,8 @@ export function DataTable<TData, TValue>({
   getRowId,
   className,
 }: DataTableProps<TData, TValue>) {
+  const { t } = useTranslation();
+  const resolvedEmptyMessage = emptyMessage ?? t('No data');
   const [sorting, setSorting] = useTableState<SortingState>([], sortingProp, onSortingChange);
   const [pagination, setPagination] = useTableState<PaginationState>(
     { pageIndex: 0, pageSize },
@@ -150,7 +153,7 @@ export function DataTable<TData, TValue>({
             {onRetry && (
               <Button size="sm" variant="outline" onClick={onRetry}>
                 <RotateCwIcon className="size-4" aria-hidden="true" />
-                Try again
+                {t('Try again')}
               </Button>
             )}
           </div>
@@ -161,7 +164,7 @@ export function DataTable<TData, TValue>({
     body = (
       <TableRow className="hover:bg-transparent">
         <TableCell colSpan={columnCount} className="h-32 text-center text-muted-foreground">
-          {emptyMessage}
+          {resolvedEmptyMessage}
         </TableCell>
       </TableRow>
     );
@@ -218,18 +221,21 @@ export function DataTable<TData, TValue>({
 
       {!isLoading && !error && pageCount > 1 && (
         <nav
-          aria-label={`${label} pages`}
+          aria-label={t('{{label}} pages', { label })}
           className="flex items-center justify-between gap-3 border-t border-border px-3 py-2"
         >
           <p className="text-xs text-muted-foreground">
-            Page {pagination.pageIndex + 1} of {pageCount}
+            {t('Page {{page}} of {{totalPages}}', {
+              page: pagination.pageIndex + 1,
+              totalPages: pageCount,
+            })}
           </p>
           <div className="flex items-center gap-2">
             <Button
               size="sm"
               variant="outline"
               className="px-3"
-              aria-label="Previous page"
+              aria-label={t('Previous page')}
               disabled={!table.getCanPreviousPage()}
               onClick={() => table.previousPage()}
             >
@@ -239,7 +245,7 @@ export function DataTable<TData, TValue>({
               size="sm"
               variant="outline"
               className="px-3"
-              aria-label="Next page"
+              aria-label={t('Next page')}
               disabled={!table.getCanNextPage()}
               onClick={() => table.nextPage()}
             >

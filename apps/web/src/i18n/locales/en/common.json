@@ -1,1 +1,4 @@
-{}
+{
+  "Too many requests. Try again in {{count}} second._one": "Too many requests. Try again in {{count}} second.",
+  "Too many requests. Try again in {{count}} second._other": "Too many requests. Try again in {{count}} seconds."
+}
