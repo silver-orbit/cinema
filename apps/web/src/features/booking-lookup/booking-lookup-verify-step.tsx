@@ -3,6 +3,7 @@ import type { BookingLookup } from '@repo/contracts';
 import { ArrowLeftIcon, InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Trans, useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -50,6 +51,7 @@ export function BookingLookupVerifyStep({
   onVerified,
   onStartOver,
 }: BookingLookupVerifyStepProps) {
+  const { t } = useTranslation('account');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
@@ -80,16 +82,14 @@ export function BookingLookupVerifyStep({
       form.resetField('code');
       // Generic confirmation: never reveal whether any booking exists for this email.
       setResendNotice(
-        'If eligible, a new 6-digit verification code has been requested. Check your inbox.',
+        t('If eligible, a new 6-digit verification code has been requested. Check your inbox.'),
       );
     } catch (error) {
       if (isRateLimitError(error)) {
         const seconds = resendCooldownSeconds(error, lastSentAt, Date.now());
         if (seconds !== undefined) {
           onStartCountdown(seconds);
-          setFormError(
-            `You can request a new code in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
-          );
+          setFormError(t('You can request a new code in {{count}} second.', { count: seconds }));
           return;
         }
       }
@@ -130,7 +130,7 @@ export function BookingLookupVerifyStep({
       }
 
       if (error instanceof ApiError && error.status === 401) {
-        setFormError('This verification code has expired. Request a new code or start over.');
+        setFormError(t('This verification code has expired. Request a new code or start over.'));
         return;
       }
 
@@ -146,7 +146,7 @@ export function BookingLookupVerifyStep({
           tabIndex={-1}
           className="text-2xl font-extrabold tracking-tight text-foreground outline-none sm:text-3xl"
         >
-          Enter verification code
+          {t('Enter verification code')}
         </h1>
 
         {/* Generic pre-verification message: never reveal whether any order exists */}
@@ -154,14 +154,20 @@ export function BookingLookupVerifyStep({
           <InfoIcon className="text-primary" aria-hidden="true" />
           <AlertDescription className="min-w-0 space-y-1 break-words">
             <p>
-              If guest bookings exist for{' '}
-              <strong className="font-semibold text-foreground">{lookupRequest.email}</strong>, we
-              sent a 6-digit verification code. It expires in {LOOKUP_OTP_VALIDITY_MINUTES} minutes
-              (up to {LOOKUP_MAX_OTP_ATTEMPTS} attempts).
+              <Trans
+                ns="account"
+                i18nKey="If guest bookings exist for <email>{{email}}</email>, we sent a 6-digit verification code. It expires in {{minutes}} minutes (up to {{attempts}} attempts)."
+                values={{
+                  email: lookupRequest.email,
+                  minutes: LOOKUP_OTP_VALIDITY_MINUTES,
+                  attempts: LOOKUP_MAX_OTP_ATTEMPTS,
+                }}
+                components={{ email: <strong className="font-semibold text-foreground" /> }}
+              />
             </p>
             {lookupRequest.bookingCode && (
               <p className="text-xs text-muted-foreground">
-                Optional filter:{' '}
+                {t('Optional filter:')}{' '}
                 <span className="font-mono font-semibold text-foreground">
                   {lookupRequest.bookingCode}
                 </span>
@@ -193,7 +199,7 @@ export function BookingLookupVerifyStep({
               <FormItem>
                 <div className="flex items-center justify-between gap-2">
                   <FormLabel>
-                    Verification code <span className="text-required">*</span>
+                    {t('Verification code')} <span className="text-required">*</span>
                   </FormLabel>
                   <Button
                     type="button"
@@ -204,10 +210,10 @@ export function BookingLookupVerifyStep({
                     onClick={() => void handleResendOtp()}
                   >
                     {resendMutation.isPending
-                      ? 'Sending...'
+                      ? t('Sending...')
                       : isRunning
-                        ? `Resend code (${remaining}s)`
-                        : 'Resend code'}
+                        ? t('Resend code ({{seconds}}s)', { seconds: remaining })
+                        : t('Resend code')}
                   </Button>
                 </div>
                 <FormControl>
@@ -216,8 +222,8 @@ export function BookingLookupVerifyStep({
                     onChange={field.onChange}
                     disabled={verifyMutation.isPending}
                     autoFocus
-                    aria-label="Verification code"
-                    digitLabel="Digit"
+                    aria-label={t('Verification code')}
+                    digitLabel={t('Digit')}
                     className="grid w-full grid-cols-6 gap-1.5 sm:flex sm:gap-2 [&>input]:h-11 [&>input]:w-full sm:[&>input]:size-12"
                   />
                 </FormControl>
@@ -235,7 +241,7 @@ export function BookingLookupVerifyStep({
             {verifyMutation.isPending && (
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             )}
-            {verifyMutation.isPending ? 'Verifying...' : 'Verify & view bookings'}
+            {verifyMutation.isPending ? t('Verifying...') : t('Verify & view bookings')}
           </Button>
         </form>
       </Form>
@@ -250,7 +256,7 @@ export function BookingLookupVerifyStep({
           className="text-muted-foreground hover:text-foreground"
         >
           <ArrowLeftIcon className="size-4" aria-hidden="true" />
-          Change email or start over
+          {t('Change email or start over')}
         </Button>
       </div>
     </div>

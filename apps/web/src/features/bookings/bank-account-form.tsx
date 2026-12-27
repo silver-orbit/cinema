@@ -1,6 +1,7 @@
 import { BANKS, bankAccountSchema, type BankAccount } from '@repo/contracts';
 import { ArrowLeftIcon, CheckCircle2Icon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -14,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { tKey } from '@/i18n';
 import { formatCurrency } from '@/lib/format';
 import { getBankName } from './booking.helpers';
 
@@ -35,12 +37,13 @@ type BankAccountFormProps = {
 export function BankAccountForm({
   idPrefix,
   refundAmount,
-  submitLabel = 'Confirm and submit',
+  submitLabel,
   isSubmitting = false,
   serverError,
   onSubmit,
   onCancel,
 }: BankAccountFormProps) {
+  const { t } = useTranslation('account');
   const [bankBin, setBankBin] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
@@ -63,9 +66,10 @@ export function BankAccountForm({
     if (!parsed.success) {
       const { fieldErrors: issues } = z.flattenError(parsed.error);
       setFieldErrors({
-        bankBin: issues.bankBin && 'Select a bank or MoMo wallet.',
+        bankBin: issues.bankBin && tKey('Select a bank or MoMo wallet.', 'account'),
         accountNumber: issues.accountNumber?.[0],
-        accountName: issues.accountName && 'Enter the name as shown on the account.',
+        accountName:
+          issues.accountName && tKey('Enter the name as shown on the account.', 'account'),
       });
       return;
     }
@@ -83,33 +87,34 @@ export function BankAccountForm({
             className="flex items-center gap-2 text-sm font-semibold text-foreground outline-none"
           >
             <CheckCircle2Icon className="size-4 text-primary" aria-hidden="true" />
-            Review receiving account
+            {t('Review receiving account')}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Double-check your details before submitting. Once submitted, you cannot edit the account
-            unless the cinema reports an issue.
+            {t(
+              'Double-check your details before submitting. Once submitted, you cannot edit the account unless the cinema reports an issue.',
+            )}
           </p>
         </div>
 
         <dl className="space-y-2 rounded-lg border border-white/10 bg-surface p-3.5 text-sm">
           {refundAmount !== undefined ? (
             <div className="flex flex-wrap justify-between gap-2">
-              <dt className="text-muted-foreground">Refund amount</dt>
+              <dt className="text-muted-foreground">{t('Refund amount')}</dt>
               <dd className="font-semibold text-foreground">{formatCurrency(refundAmount)}</dd>
             </div>
           ) : null}
           <div className="flex flex-wrap justify-between gap-2">
-            <dt className="text-muted-foreground">Bank / Wallet</dt>
+            <dt className="text-muted-foreground">{t('Bank / Wallet')}</dt>
             <dd className="font-medium text-foreground">{getBankName(reviewAccount.bankBin)}</dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-muted-foreground">
-              {reviewAccount.bankBin === MOMO_BIN ? 'MoMo phone number' : 'Account number'}
+              {reviewAccount.bankBin === MOMO_BIN ? t('MoMo phone number') : t('Account number')}
             </dt>
             <dd className="font-mono font-medium text-foreground">{reviewAccount.accountNumber}</dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
-            <dt className="text-muted-foreground">Account holder</dt>
+            <dt className="text-muted-foreground">{t('Account holder')}</dt>
             <dd className="font-medium text-foreground">{reviewAccount.accountName}</dd>
           </div>
         </dl>
@@ -117,7 +122,7 @@ export function BankAccountForm({
         {serverError ? (
           <Alert variant="error">
             <OctagonXIcon aria-hidden="true" />
-            <AlertTitle>Could not submit receiving account</AlertTitle>
+            <AlertTitle>{t('Could not submit receiving account')}</AlertTitle>
             <AlertDescription className="text-error">
               {getErrorMessage(serverError)}
             </AlertDescription>
@@ -134,7 +139,7 @@ export function BankAccountForm({
             {isSubmitting ? (
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             ) : null}
-            {submitLabel}
+            {submitLabel ?? t('Confirm and submit')}
           </Button>
           <Button
             type="button"
@@ -143,11 +148,11 @@ export function BankAccountForm({
             onClick={() => setReviewAccount(null)}
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Edit details
+            {t('Edit details')}
           </Button>
           {onCancel ? (
             <Button type="button" variant="ghost" disabled={isSubmitting} onClick={onCancel}>
-              Cancel
+              {t('Cancel')}
             </Button>
           ) : null}
         </div>
@@ -163,7 +168,7 @@ export function BankAccountForm({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor={`${idPrefix}-bank`}>Bank or wallet</Label>
+          <Label htmlFor={`${idPrefix}-bank`}>{t('Bank or wallet')}</Label>
           <Select
             value={bankBin}
             onValueChange={(value) => {
@@ -175,9 +180,10 @@ export function BankAccountForm({
               id={`${idPrefix}-bank`}
               autoFocus
               aria-invalid={Boolean(fieldErrors.bankBin) || undefined}
+              aria-describedby={fieldErrors.bankBin ? `${idPrefix}-bank-note` : undefined}
               className="w-full"
             >
-              <SelectValue placeholder="Select a bank or MoMo wallet" />
+              <SelectValue placeholder={t('Select a bank or MoMo wallet')} />
             </SelectTrigger>
             <SelectContent>
               {BANKS.map((bank) => (
@@ -188,15 +194,15 @@ export function BankAccountForm({
             </SelectContent>
           </Select>
           {fieldErrors.bankBin ? (
-            <p className="text-xs text-error" role="alert">
-              {fieldErrors.bankBin}
+            <p id={`${idPrefix}-bank-note`} className="text-xs text-error" role="alert">
+              {t(fieldErrors.bankBin)}
             </p>
           ) : null}
         </div>
 
         <div className="grid gap-1.5">
           <Label htmlFor={`${idPrefix}-number`}>
-            {bankBin === MOMO_BIN ? 'MoMo phone number' : 'Account number'}
+            {bankBin === MOMO_BIN ? t('MoMo phone number') : t('Account number')}
           </Label>
           <Input
             id={`${idPrefix}-number`}
@@ -209,24 +215,25 @@ export function BankAccountForm({
               setAccountNumber(e.target.value);
               setFieldErrors((prev) => ({ ...prev, accountNumber: undefined }));
             }}
-            placeholder={bankBin === MOMO_BIN ? 'e.g. 0901234567' : '6 to 19 letters or digits'}
+            placeholder={bankBin === MOMO_BIN ? 'e.g. 0901234567' : t('6 to 19 letters or digits')}
             aria-invalid={Boolean(fieldErrors.accountNumber) || undefined}
+            aria-describedby={`${idPrefix}-number-note`}
           />
           {fieldErrors.accountNumber ? (
-            <p className="text-xs text-error" role="alert">
-              {fieldErrors.accountNumber}
+            <p id={`${idPrefix}-number-note`} className="text-xs text-error" role="alert">
+              {t(fieldErrors.accountNumber)}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">
+            <p id={`${idPrefix}-number-note`} className="text-xs text-muted-foreground">
               {bankBin === MOMO_BIN
-                ? 'Enter the phone number registered to your MoMo wallet.'
-                : 'Spaces are ignored automatically.'}
+                ? t('Enter the phone number registered to your MoMo wallet.')
+                : t('Spaces are ignored automatically.')}
             </p>
           )}
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor={`${idPrefix}-name`}>Account holder name</Label>
+          <Label htmlFor={`${idPrefix}-name`}>{t('Account holder name')}</Label>
           <Input
             id={`${idPrefix}-name`}
             type="text"
@@ -237,26 +244,27 @@ export function BankAccountForm({
               setAccountName(e.target.value);
               setFieldErrors((prev) => ({ ...prev, accountName: undefined }));
             }}
-            placeholder="e.g. NGUYEN VAN AN"
+            placeholder={t('e.g. NGUYEN VAN AN')}
             aria-invalid={Boolean(fieldErrors.accountName) || undefined}
+            aria-describedby={`${idPrefix}-name-note`}
           />
           {fieldErrors.accountName ? (
-            <p className="text-xs text-error" role="alert">
-              {fieldErrors.accountName}
+            <p id={`${idPrefix}-name-note`} className="text-xs text-error" role="alert">
+              {t(fieldErrors.accountName)}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">
-              Saved in uppercase to match bank transfer records.
+            <p id={`${idPrefix}-name-note`} className="text-xs text-muted-foreground">
+              {t('Saved in uppercase to match bank transfer records.')}
             </p>
           )}
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
-        <Button type="submit">Review details</Button>
+        <Button type="submit">{t('Review details')}</Button>
         {onCancel ? (
           <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancel
+            {t('Cancel')}
           </Button>
         ) : null}
       </div>

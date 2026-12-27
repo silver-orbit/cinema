@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -46,6 +47,7 @@ export function BookingLookupRequestStep({
   sessionExpiredNotice = null,
   onCodeRequested,
 }: BookingLookupRequestStepProps) {
+  const { t } = useTranslation('account');
   const { user, status } = useSession();
   const [formError, setFormError] = useState<string | null>(null);
   const requestMutation = useRequestGuestBookingLookup();
@@ -88,21 +90,22 @@ export function BookingLookupRequestStep({
       <div className="space-y-2">
         <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
           <TicketIcon className="size-3.5" aria-hidden="true" />
-          Guest ticket lookup
+          {t('Guest ticket lookup')}
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-          Find your guest bookings
+          {t('Find your guest bookings')}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Enter the email address you used at guest checkout. We will send a 6-digit verification
-          code so you can view your bookings and electronic tickets from any browser.
+          {t(
+            'Enter the email address you used at guest checkout. We will send a 6-digit verification code so you can view your bookings and electronic tickets from any browser.',
+          )}
         </p>
       </div>
 
       {sessionExpiredNotice && (
         <Alert variant="warning">
           <AlertTriangleIcon aria-hidden="true" />
-          <AlertTitle>Verification session expired</AlertTitle>
+          <AlertTitle>{t('Verification session expired')}</AlertTitle>
           <AlertDescription>{sessionExpiredNotice}</AlertDescription>
         </Alert>
       )}
@@ -111,15 +114,18 @@ export function BookingLookupRequestStep({
         <Alert variant="info">
           <InfoIcon className="text-primary" aria-hidden="true" />
           <AlertDescription>
-            This form only looks up guest bookings made without signing in. Bookings placed with
-            your customer account are managed separately under{' '}
-            <Link
-              to="/account/orders"
-              className="font-semibold text-primary underline underline-offset-4"
-            >
-              your account
-            </Link>
-            .
+            <Trans
+              ns="account"
+              i18nKey="This form only looks up guest bookings made without signing in. Bookings placed with your customer account are managed separately under <link>your account</link>."
+              components={{
+                link: (
+                  <Link
+                    to="/account/orders"
+                    className="font-semibold text-primary underline underline-offset-4"
+                  />
+                ),
+              }}
+            />
           </AlertDescription>
         </Alert>
       )}
@@ -139,7 +145,7 @@ export function BookingLookupRequestStep({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Booking email <span className="text-required">*</span>
+                  {t('Booking email')} <span className="text-required">*</span>
                 </FormLabel>
                 <div className="relative">
                   <MailIcon
@@ -167,14 +173,14 @@ export function BookingLookupRequestStep({
             name="bookingCode"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Booking code (optional)</FormLabel>
+                <FormLabel>{t('Booking code (optional)')}</FormLabel>
                 <FormControl>
                   <Input
                     type="text"
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={16}
-                    placeholder="e.g. 7KDM3RXN8T"
+                    placeholder={t('e.g. 7KDM3RXN8T')}
                     disabled={requestMutation.isPending}
                     className="font-mono uppercase"
                     {...field}
@@ -182,8 +188,9 @@ export function BookingLookupRequestStep({
                   />
                 </FormControl>
                 <FormDescription>
-                  Leave blank to list all guest bookings for this email, or enter a 10-character
-                  booking code to jump straight to one booking.
+                  {t(
+                    'Leave blank to list all guest bookings for this email, or enter a 10-character booking code to jump straight to one booking.',
+                  )}
                 </FormDescription>
                 <FormMessage />
               </FormItem>
@@ -200,10 +207,10 @@ export function BookingLookupRequestStep({
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             )}
             {requestMutation.isPending
-              ? 'Sending verification code...'
+              ? t('Sending verification code...')
               : isRunning
-                ? `Send verification code (${remaining}s)`
-                : 'Send verification code'}
+                ? t('Send verification code ({{seconds}}s)', { seconds: remaining })
+                : t('Send verification code')}
           </Button>
         </form>
       </Form>

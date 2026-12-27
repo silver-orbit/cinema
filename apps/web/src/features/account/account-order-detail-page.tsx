@@ -9,6 +9,7 @@ import {
   TicketXIcon,
 } from 'lucide-react';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -32,8 +33,9 @@ type OrderDetailLocationState = {
 } | null;
 
 function OrderDetailSkeleton() {
+  const { t } = useTranslation('account');
   return (
-    <div aria-label="Loading booking details" aria-busy="true" className="space-y-6">
+    <div aria-label={t('Loading booking details')} aria-busy="true" className="space-y-6">
       <div className="space-y-3 rounded-2xl border border-border bg-panel p-6">
         <Skeleton className="h-5 w-28" />
         <Skeleton className="h-8 w-64" />
@@ -48,6 +50,7 @@ function OrderDetailSkeleton() {
 }
 
 export function AccountOrderDetailPage() {
+  const { t } = useTranslation('account');
   const { orderId } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -78,20 +81,22 @@ export function AccountOrderDetailPage() {
   if (!validId) {
     return (
       <section
-        aria-label="Booking not found"
+        aria-label={t('Booking not found')}
         className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-panel px-6 py-12 text-center"
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-muted-foreground">
           <TicketXIcon className="size-6" aria-hidden="true" />
         </div>
         <div className="space-y-1.5">
-          <h2 className="text-lg font-extrabold text-foreground">Booking not found</h2>
+          <h2 className="text-lg font-extrabold text-foreground">{t('Booking not found')}</h2>
           <p className="text-sm text-muted-foreground">
-            This booking link is invalid. Return to your booking history to open a valid booking.
+            {t(
+              'This booking link is invalid. Return to your booking history to open a valid booking.',
+            )}
           </p>
         </div>
         <Button asChild variant="outline">
-          <Link to={backPath}>Back to bookings</Link>
+          <Link to={backPath}>{t('Back to bookings')}</Link>
         </Button>
       </section>
     );
@@ -106,7 +111,7 @@ export function AccountOrderDetailPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
           <Link to={backPath}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to bookings
+            {t('Back to bookings')}
           </Link>
         </Button>
       </div>
@@ -116,31 +121,32 @@ export function AccountOrderDetailPage() {
       ) : detailQuery.isError ? (
         isOrderNotFoundError(detailQuery.error) ? (
           <section
-            aria-label="Booking not found"
+            aria-label={t('Booking not found')}
             className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-panel px-6 py-12 text-center"
           >
             <div className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-muted-foreground">
               <TicketXIcon className="size-6" aria-hidden="true" />
             </div>
             <div className="max-w-md space-y-1.5">
-              <h2 className="text-lg font-extrabold text-foreground">Booking not found</h2>
+              <h2 className="text-lg font-extrabold text-foreground">{t('Booking not found')}</h2>
               <p className="text-sm text-muted-foreground">
-                This booking does not exist or does not belong to your account. Guest checkout
-                bookings are not shown in customer account history.
+                {t(
+                  'This booking does not exist or does not belong to your account. Guest checkout bookings are not shown in customer account history.',
+                )}
               </p>
             </div>
             <Button asChild variant="outline">
-              <Link to={backPath}>Back to bookings</Link>
+              <Link to={backPath}>{t('Back to bookings')}</Link>
             </Button>
           </section>
         ) : (
           <section
-            aria-label="Booking load error"
+            aria-label={t('Booking load error')}
             className="space-y-4 rounded-2xl border border-border bg-panel p-6 sm:p-8"
           >
             <Alert variant="error">
               <OctagonXIcon aria-hidden="true" />
-              <AlertTitle>Could not load booking details</AlertTitle>
+              <AlertTitle>{t('Could not load booking details')}</AlertTitle>
               <AlertDescription className="text-error">
                 {getErrorMessage(detailQuery.error)}
               </AlertDescription>
@@ -159,10 +165,10 @@ export function AccountOrderDetailPage() {
                 ) : (
                   <RotateCwIcon className="size-4" aria-hidden="true" />
                 )}
-                Try again
+                {t('Try again')}
               </Button>
               <Button asChild size="sm" variant="ghost">
-                <Link to={backPath}>Back to bookings</Link>
+                <Link to={backPath}>{t('Back to bookings')}</Link>
               </Button>
             </div>
           </section>
@@ -177,18 +183,22 @@ export function AccountOrderDetailPage() {
               <InfoIcon className="text-primary" aria-hidden="true" />
               <AlertTitle>
                 {detail.status === 'pending'
-                  ? 'Reservation still open'
-                  : 'Payment is still in progress'}
+                  ? t('Reservation still open')
+                  : t('Payment is still in progress')}
               </AlertTitle>
               <AlertDescription className="space-y-3">
                 <p>
                   {detail.status === 'pending'
-                    ? 'You can continue to checkout to review, edit, cancel your pending reservation, or complete payment before the hold expires.'
-                    : 'Continue to checkout to check the latest payment status or finish paying before the payment window closes.'}
+                    ? t(
+                        'You can continue to checkout to review, edit, cancel your pending reservation, or complete payment before the hold expires.',
+                      )
+                    : t(
+                        'Continue to checkout to check the latest payment status or finish paying before the payment window closes.',
+                      )}
                 </p>
                 <Button asChild size="sm">
                   <Link to={buildCheckoutPath(detail.orderId)}>
-                    Continue to checkout
+                    {t('Continue to checkout')}
                     <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
                   </Link>
                 </Button>

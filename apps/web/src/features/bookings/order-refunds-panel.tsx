@@ -1,6 +1,7 @@
 import type { BankAccount, RefundSource, RefundStatus } from '@repo/contracts';
 import { AlertTriangleIcon, LandmarkIcon, RotateCcwIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -8,6 +9,7 @@ import { useSubmitRefundAccount } from '@/api/generated/endpoints/refunds/refund
 import { ErrorCode, type BookingDetailResponseDataRefundsItem } from '@/api/generated/model';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDateMinute } from '@/lib/format';
 import { BankAccountForm } from './bank-account-form';
@@ -18,37 +20,44 @@ const REFUND_STATUS_META: Record<
   { label: string; description: string; className: string }
 > = {
   awaiting_account: {
-    label: 'Account required',
-    description:
+    label: tKey('Account required', 'account'),
+    description: tKey(
       'Enter your receiving bank account or MoMo wallet so the cinema can send your refund.',
+      'account',
+    ),
     className: 'border-warning/35 bg-warning/15 text-warning',
   },
   requested: {
-    label: 'Pending transfer',
-    description:
+    label: tKey('Pending transfer', 'account'),
+    description: tKey(
       'Your receiving account has been submitted and is waiting for the cinema to transfer.',
+      'account',
+    ),
     className: 'border-primary/35 bg-primary/15 text-primary',
   },
   processing: {
-    label: 'Processing',
-    description: 'Your refund transfer is currently being processed.',
+    label: tKey('Processing', 'account'),
+    description: tKey('Your refund transfer is currently being processed.', 'account'),
     className: 'border-primary/35 bg-primary/15 text-primary',
   },
   succeeded: {
-    label: 'Refunded',
-    description: 'Your refund transfer has been completed.',
+    label: tKey('Refunded', 'account'),
+    description: tKey('Your refund transfer has been completed.', 'account'),
     className: 'border-success/35 bg-success/15 text-success',
   },
   failed: {
-    label: 'Failed',
-    description: 'This refund transfer failed. Please contact the cinema for assistance.',
+    label: tKey('Failed', 'account'),
+    description: tKey(
+      'This refund transfer failed. Please contact the cinema for assistance.',
+      'account',
+    ),
     className: 'border-error/35 bg-destructive/15 text-error',
   },
 };
 
 const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
-  cancellation: 'Ticket cancellation refund',
-  late_payment: 'Late payment refund',
+  cancellation: tKey('Ticket cancellation refund', 'account'),
+  late_payment: tKey('Late payment refund', 'account'),
 };
 
 const badgeClass =
@@ -71,6 +80,7 @@ export function OrderRefundsPanel({
   onOrderUpdated,
   onSessionExpired,
 }: OrderRefundsPanelProps) {
+  const { t } = useTranslation('account');
   const [editingRefundId, setEditingRefundId] = useState<string | null>(null);
   const submitMutation = useSubmitRefundAccount({
     mutation: { onSuccess: onOrderUpdated },
@@ -82,7 +92,7 @@ export function OrderRefundsPanel({
   const handleSubmitAccount = async (refundId: string, account: BankAccount) => {
     try {
       await submitMutation.mutateAsync({ id: orderId, refundId, data: account });
-      toast.success('Receiving account submitted.');
+      toast.success(t('Receiving account submitted.'));
       setEditingRefundId(null);
     } catch (error) {
       if (!(error instanceof ApiError)) return;
@@ -106,14 +116,14 @@ export function OrderRefundsPanel({
           className="flex items-center gap-2 text-base font-bold text-foreground"
         >
           <RotateCcwIcon className="size-4 text-primary" aria-hidden="true" />
-          Refunds
+          {t('Refunds')}
         </h2>
         <span className="text-xs text-muted-foreground">
-          {refunds.length === 1 ? '1 refund request' : `${refunds.length} refund requests`}
+          {t('{{count}} refund request', { count: refunds.length })}
         </span>
       </div>
 
-      <ul className="space-y-4" aria-label="Refund requests">
+      <ul className="space-y-4" aria-label={t('Refund requests')}>
         {refunds.map((refund) => {
           const status = REFUND_STATUS_META[refund.status];
           const canEnterAccount = refund.status === 'awaiting_account';
@@ -130,25 +140,27 @@ export function OrderRefundsPanel({
                     <span
                       className={cn(badgeClass, 'border-white/15 bg-surface-2 text-foreground')}
                     >
-                      {REFUND_SOURCE_LABELS[refund.source]}
+                      {t(REFUND_SOURCE_LABELS[refund.source])}
                     </span>
-                    <span className={cn(badgeClass, status.className)}>{status.label}</span>
+                    <span className={cn(badgeClass, status.className)}>{t(status.label)}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground">{status.description}</p>
+                  <p className="text-xs text-muted-foreground">{t(status.description)}</p>
                 </div>
 
                 <div className="sm:text-right">
                   <p className="text-lg font-extrabold text-foreground">
                     {formatCurrency(refund.amount)}
                   </p>
-                  <p className="text-xs text-muted-foreground">{refund.percent}% of payment</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('{{percent}}% of payment', { percent: refund.percent })}
+                  </p>
                 </div>
               </div>
 
               {canEnterAccount && refund.accountIssue ? (
                 <Alert variant="warning">
                   <AlertTriangleIcon className="size-4" aria-hidden="true" />
-                  <AlertTitle>Account issue reported</AlertTitle>
+                  <AlertTitle>{t('Account issue reported')}</AlertTitle>
                   <AlertDescription>{refund.accountIssue}</AlertDescription>
                 </Alert>
               ) : null}
@@ -157,7 +169,7 @@ export function OrderRefundsPanel({
                 <div className="flex flex-wrap items-baseline justify-between gap-2 sm:col-span-2">
                   <dt className="flex items-center gap-1.5 text-muted-foreground">
                     <LandmarkIcon className="size-3.5" aria-hidden="true" />
-                    Receiving account
+                    {t('Receiving account')}
                   </dt>
                   <dd className="ml-auto text-right font-medium text-foreground">
                     {refund.account ? (
@@ -169,18 +181,18 @@ export function OrderRefundsPanel({
                         </span>
                       </>
                     ) : (
-                      <span className="text-muted-foreground">Not provided yet</span>
+                      <span className="text-muted-foreground">{t('Not provided yet')}</span>
                     )}
                   </dd>
                 </div>
                 <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-muted-foreground">Requested</dt>
+                  <dt className="text-muted-foreground">{t('Requested')}</dt>
                   <dd className="font-medium text-foreground">
                     {formatDateMinute(refund.createdAt)}
                   </dd>
                 </div>
                 <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-muted-foreground">Completed</dt>
+                  <dt className="text-muted-foreground">{t('Completed')}</dt>
                   <dd className="font-medium text-foreground">
                     {refund.completedAt ? formatDateMinute(refund.completedAt) : '—'}
                   </dd>
@@ -199,8 +211,8 @@ export function OrderRefundsPanel({
                     }}
                   >
                     {refund.accountIssue || refund.account
-                      ? 'Update receiving account'
-                      : 'Enter receiving account'}
+                      ? t('Update receiving account')
+                      : t('Enter receiving account')}
                   </Button>
                 </div>
               ) : null}
@@ -209,7 +221,7 @@ export function OrderRefundsPanel({
                 <BankAccountForm
                   idPrefix={`refund-${refund.refundId}`}
                   refundAmount={refund.amount}
-                  submitLabel="Confirm and submit account"
+                  submitLabel={t('Confirm and submit account')}
                   isSubmitting={submitMutation.isPending}
                   serverError={submitMutation.error}
                   onSubmit={(account) => handleSubmitAccount(refund.refundId, account)}

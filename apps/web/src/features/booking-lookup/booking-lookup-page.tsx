@@ -2,6 +2,7 @@ import type { BookingLookup } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { parsePageParam } from '@/features/bookings';
 import { useCountdown } from '@/hooks/use-countdown';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import {
   clearBookingLookupCache,
@@ -32,10 +34,13 @@ type LookupLocationState = {
   sessionExpired?: boolean;
 } | null;
 
-const SESSION_EXPIRED_MESSAGE =
-  'Your 10-minute verification session has expired. Verify your email again to view your guest bookings.';
+const SESSION_EXPIRED_MESSAGE = tKey(
+  'Your 10-minute verification session has expired. Verify your email again to view your guest bookings.',
+  'account',
+);
 
 export function BookingLookupPage() {
+  const { t } = useTranslation('account');
   const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
@@ -178,7 +183,7 @@ export function BookingLookupPage() {
           <div className="w-full max-w-[520px] space-y-5 rounded-2xl border border-border bg-card p-6 shadow-2xl sm:p-8">
             <Alert variant="error">
               <OctagonXIcon aria-hidden="true" />
-              <AlertTitle>Connection problem</AlertTitle>
+              <AlertTitle>{t('Connection problem')}</AlertTitle>
               <AlertDescription className="text-error">
                 {getErrorMessage(resultsQuery.error)}
               </AlertDescription>
@@ -196,10 +201,10 @@ export function BookingLookupPage() {
                 ) : (
                   <RotateCwIcon className="size-4" aria-hidden="true" />
                 )}
-                Try again
+                {t('Try again')}
               </Button>
               <Button type="button" onClick={() => handleStartOver()}>
-                Start a new lookup
+                {t('Start a new lookup')}
               </Button>
             </div>
           </div>
@@ -215,7 +220,7 @@ export function BookingLookupPage() {
         )}
       >
         <div
-          aria-label="Checking lookup session"
+          aria-label={t('Checking lookup session')}
           aria-busy="true"
           className="w-full max-w-[520px] space-y-4 rounded-2xl border border-border bg-card p-6 shadow-2xl sm:p-8"
         >
@@ -276,7 +281,7 @@ export function BookingLookupPage() {
           <BookingLookupRequestStep
             key={`${prefillEmail || 'fresh'}-${sessionExpiredNotice ? 'expired' : 'active'}`}
             initialEmail={prefillEmail}
-            sessionExpiredNotice={sessionExpiredNotice}
+            sessionExpiredNotice={sessionExpiredNotice && t(sessionExpiredNotice)}
             onCodeRequested={handleCodeRequested}
           />
         )}

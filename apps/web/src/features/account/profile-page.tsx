@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -38,9 +39,10 @@ import {
 import { updateSessionUser } from '@/features/auth/session';
 
 function ProfileSkeleton() {
+  const { t } = useTranslation('account');
   return (
     <section
-      aria-label="Loading profile"
+      aria-label={t('Loading profile')}
       aria-busy="true"
       className="space-y-6 rounded-2xl border border-border bg-panel p-6 sm:p-8"
     >
@@ -63,6 +65,7 @@ function ProfileSkeleton() {
 }
 
 function ProfileForm({ me }: { me: Me }) {
+  const { t } = useTranslation('account');
   const queryClient = useQueryClient();
   const updateMutation = useUpdateMe();
   const [baseline, setBaseline] = useState<ProfileFormValues>(() => toProfileFormValues(me));
@@ -101,7 +104,7 @@ function ProfileForm({ me }: { me: Me }) {
       updateSessionUser(response.data);
       setBaseline(nextBaseline);
       form.reset(nextBaseline);
-      toast.success('Profile updated');
+      toast.success(t('Profile updated'));
     } catch (error) {
       const fieldErrors = toFieldErrors(error);
       let applied = false;
@@ -124,15 +127,15 @@ function ProfileForm({ me }: { me: Me }) {
     >
       <div className="space-y-1">
         <h2 id="profile-heading" className="text-lg font-bold text-foreground">
-          Profile
+          {t('Profile')}
         </h2>
-        <p className="text-sm text-muted-foreground">Update your personal information.</p>
+        <p className="text-sm text-muted-foreground">{t('Update your personal information.')}</p>
       </div>
 
       {/* Read-only email summary */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface/60 p-4 sm:flex-row sm:items-center sm:justify-between">
         <dl className="min-w-0 space-y-1.5">
-          <dt className="text-xs font-semibold text-muted-foreground">Email</dt>
+          <dt className="text-xs font-semibold text-muted-foreground">{t('Email')}</dt>
           <dd className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 text-sm font-medium break-all text-foreground">
               {me.email}
@@ -140,12 +143,12 @@ function ProfileForm({ me }: { me: Me }) {
             {me.emailVerified ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-semibold text-success">
                 <CheckCircle2Icon className="size-3" aria-hidden="true" />
-                Verified
+                {t('Verified')}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
                 <AlertCircleIcon className="size-3" aria-hidden="true" />
-                Unverified
+                {t('Unverified')}
               </span>
             )}
           </dd>
@@ -157,7 +160,7 @@ function ProfileForm({ me }: { me: Me }) {
           variant="outline"
           className="h-8 shrink-0 self-start px-3 text-xs sm:self-center"
         >
-          <Link to="/account/security">Change</Link>
+          <Link to="/account/security">{t('Change')}</Link>
         </Button>
       </div>
 
@@ -176,12 +179,12 @@ function ProfileForm({ me }: { me: Me }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Full name <span className="text-required">*</span>
+                  {t('Full name')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <Input
                     autoComplete="name"
-                    placeholder="Enter your full name"
+                    placeholder={t('Enter your full name')}
                     disabled={updateMutation.isPending}
                     {...field}
                   />
@@ -197,7 +200,7 @@ function ProfileForm({ me }: { me: Me }) {
               name="phone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Phone number</FormLabel>
+                  <FormLabel>{t('Phone number')}</FormLabel>
                   <FormControl>
                     <Input
                       type="tel"
@@ -217,7 +220,7 @@ function ProfileForm({ me }: { me: Me }) {
               name="dateOfBirth"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Date of birth</FormLabel>
+                  <FormLabel>{t('Date of birth')}</FormLabel>
                   <FormControl>
                     <Input
                       type="date"
@@ -241,7 +244,7 @@ function ProfileForm({ me }: { me: Me }) {
               disabled={!isChanged || updateMutation.isPending}
               onClick={handleCancel}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -251,7 +254,7 @@ function ProfileForm({ me }: { me: Me }) {
               {updateMutation.isPending && (
                 <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
               )}
-              {updateMutation.isPending ? 'Saving...' : 'Save'}
+              {updateMutation.isPending ? t('Saving...') : t('Save')}
             </Button>
           </div>
         </form>
@@ -261,6 +264,7 @@ function ProfileForm({ me }: { me: Me }) {
 }
 
 export function AccountProfilePage() {
+  const { t } = useTranslation('account');
   const { data, isPending, isError, error, refetch } = useGetMe();
 
   if (isPending) {
@@ -276,7 +280,7 @@ export function AccountProfilePage() {
         </Alert>
         <Button size="sm" variant="outline" onClick={() => void refetch()}>
           <RotateCwIcon className="size-4" aria-hidden="true" />
-          Try again
+          {t('Try again')}
         </Button>
       </section>
     );

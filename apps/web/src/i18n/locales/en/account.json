@@ -1,0 +1,14 @@
+{
+  "You can request a new code in {{count}} second._one": "You can request a new code in {{count}} second.",
+  "You can request a new code in {{count}} second._other": "You can request a new code in {{count}} seconds.",
+  "Showing {{shown}} of {{total}} booking_one": "Showing {{shown}} of {{total}} booking",
+  "Showing {{shown}} of {{total}} booking_other": "Showing {{shown}} of {{total}} bookings",
+  "Showing {{shown}} of {{total}} guest booking_one": "Showing {{shown}} of {{total}} guest booking",
+  "Showing {{shown}} of {{total}} guest booking_other": "Showing {{shown}} of {{total}} guest bookings",
+  "{{count}} refund request_one": "{{count}} refund request",
+  "{{count}} refund request_other": "{{count}} refund requests",
+  "{{count}} ticket, issued {{time}}_one": "{{count}} ticket, issued {{time}}",
+  "{{count}} ticket, issued {{time}}_other": "{{count}} tickets, issued {{time}}",
+  "{{count}} ticket, {{guests}} guests covered, issued {{time}}_one": "{{count}} ticket, {{guests}} guests covered, issued {{time}}",
+  "{{count}} ticket, {{guests}} guests covered, issued {{time}}_other": "{{count}} tickets, {{guests}} guests covered, issued {{time}}"
+}

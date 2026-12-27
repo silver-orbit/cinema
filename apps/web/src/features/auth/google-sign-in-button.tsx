@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { getAppLanguage } from '@/i18n';
 
 // Minimal typings for the Google Identity Services client (loaded from Google's CDN).
 type CredentialResponse = { credential?: string };
@@ -31,12 +33,12 @@ declare global {
 
 let scriptPromise: Promise<void> | undefined;
 
-const GIS_CLIENT_URL = 'https://accounts.google.com/gsi/client?hl=en';
+const GIS_CLIENT_URL = 'https://accounts.google.com/gsi/client';
 
 function loadGisClient(): Promise<void> {
   scriptPromise ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = GIS_CLIENT_URL;
+    script.src = `${GIS_CLIENT_URL}?hl=${getAppLanguage()}`;
     script.async = true;
     script.onload = () => resolve();
     script.onerror = () => reject(new Error('Failed to load Google sign-in'));
@@ -76,7 +78,9 @@ type GoogleSignInButtonProps = {
 
 /** Official GIS button when VITE_GOOGLE_CLIENT_ID is set, a disabled stand-in otherwise. */
 export function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignInButtonProps) {
+  const { t } = useTranslation('account');
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+  const language = getAppLanguage();
   const divRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
 
@@ -103,19 +107,19 @@ export function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignI
         size: 'large',
         text,
         width: Math.min(divRef.current.clientWidth, 400),
-        locale: 'en',
+        locale: language,
       });
     });
     return () => {
       cancelled = true;
     };
-  }, [clientId, text]);
+  }, [clientId, text, language]);
 
   if (!clientId) {
     return (
       <Button type="button" variant="outline" disabled className="h-10 w-full">
         <GoogleLogo />
-        {text === 'signup_with' ? 'Sign up with Google' : 'Sign in with Google'}
+        {text === 'signup_with' ? t('Sign up with Google') : t('Sign in with Google')}
       </Button>
     );
   }

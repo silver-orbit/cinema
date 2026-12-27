@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { ElectronicTicketsPanel } from '@/features/tickets';
+import { setAppLanguage } from '@/i18n';
 
 vi.mock('qrcode', () => ({
   default: {
@@ -520,4 +521,21 @@ describe('ElectronicTicketsPanel (#233)', () => {
 
     expect(screen.queryByRole('button', { name: /Resend tickets/i })).not.toBeInTheDocument();
   });
+});
+
+it('shows tickets in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  toDataUrlMock.mockImplementation(() => Promise.resolve('data:image/png;base64,qr'));
+  render(
+    <ElectronicTicketsPanel
+      {...sampleBooking}
+      orderStatus={sampleBooking.status}
+      onResendTickets={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByAltText('Mã QR vào rạp cho ghế A1')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Vé điện tử' })).toBeInTheDocument();
+  expect(screen.getByText(/^2 vé cho 3 khách, xuất lúc/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Gửi lại vé' })).toBeInTheDocument();
 });

@@ -120,5 +120,6 @@
   "Couldn't load more showtimes.": "Không tải thêm được suất chiếu.",
   "Couldn't refresh showtimes. Some times may be out of date.": "Không cập nhật được suất chiếu. Một số giờ chiếu có thể đã thay đổi.",
   "Load more showtimes": "Xem thêm suất chiếu",
-  "Book {{time}}, {{room}}, {{format}} at {{place}}": "Đặt vé suất {{time}}, {{room}}, {{format}}, {{place}}"
+  "Book {{time}}, {{room}}, {{format}} at {{place}}": "Đặt vé suất {{time}}, {{room}}, {{format}}, {{place}}",
+  "Loading account": "Đang tải tài khoản"
 }

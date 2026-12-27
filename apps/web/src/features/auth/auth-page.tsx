@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm, type FieldPath, type FieldValues, type UseFormReturn } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { ErrorCode } from '@/api/generated/model';
@@ -49,11 +50,12 @@ function RequiredMark() {
 }
 
 function Divider() {
+  const { t } = useTranslation('account');
   return (
     <div className="flex items-center gap-4 pt-2 pb-2" aria-hidden="true">
       <div className="h-px flex-1 bg-border" />
       <span className="text-[11px] font-semibold tracking-[0.55px] text-muted-foreground uppercase">
-        or
+        {t('or')}
       </span>
       <div className="h-px flex-1 bg-border" />
     </div>
@@ -74,6 +76,7 @@ function applyFieldErrors<T extends FieldValues>(form: UseFormReturn<T>, error: 
 }
 
 export function AuthPage() {
+  const { t } = useTranslation('account');
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -109,10 +112,10 @@ export function AuthPage() {
         >
           <TabsList>
             <TabsTrigger value="login" className={tabClass}>
-              Sign in
+              {t('Sign in')}
             </TabsTrigger>
             <TabsTrigger value="register" className={tabClass}>
-              Sign up
+              {t('Sign up')}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="login" className="p-6 sm:p-8">
@@ -148,6 +151,7 @@ function useGoogleSignIn(remember: () => boolean, returnTo: string | null) {
 }
 
 function LoginForm({ returnTo }: { returnTo: string | null }) {
+  const { t } = useTranslation('account');
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<LoginFormValues>({
@@ -195,7 +199,7 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Email
+                  {t('Email')}
                   <RequiredMark />
                 </FormLabel>
                 <FormControl>
@@ -219,13 +223,13 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Password
+                  {t('Password')}
                   <RequiredMark />
                 </FormLabel>
                 <FormControl>
                   <PasswordInput
                     autoComplete="current-password"
-                    placeholder="Enter your password"
+                    placeholder={t('Enter your password')}
                     aria-required="true"
                     disabled={pending}
                     className={fieldClass}
@@ -236,7 +240,7 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
               </FormItem>
             )}
           />
-          <div className="flex items-center justify-between pt-1 pb-2">
+          <div className="flex items-center justify-between gap-3 pt-1 pb-2">
             <FormField
               control={form.control}
               name="remember"
@@ -247,10 +251,12 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
                       checked={field.value}
                       onCheckedChange={field.onChange}
                       disabled={pending}
-                      aria-label="Remember me"
+                      aria-label={t('Remember me')}
                     />
                   </FormControl>
-                  <FormLabel className="font-medium text-muted-foreground">Remember me</FormLabel>
+                  <FormLabel className="font-medium text-muted-foreground">
+                    {t('Remember me')}
+                  </FormLabel>
                 </FormItem>
               )}
             />
@@ -258,11 +264,11 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
               to="/forgot-password"
               className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              Forgot password?
+              {t('Forgot password?')}
             </Link>
           </div>
           <Button type="submit" disabled={pending} className={submitClass}>
-            {pending ? 'Signing in…' : 'Sign in'}
+            {pending ? t('Signing in…') : t('Sign in')}
           </Button>
         </form>
       </Form>
@@ -278,6 +284,7 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
 }
 
 function RegisterForm({ returnTo }: { returnTo: string | null }) {
+  const { t } = useTranslation('account');
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
   const google = useGoogleSignIn(() => false, returnTo);
@@ -325,13 +332,13 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Full name
+                  {t('Full name')}
                   <RequiredMark />
                 </FormLabel>
                 <FormControl>
                   <Input
                     autoComplete="name"
-                    placeholder="Nguyen Van A"
+                    placeholder={t('Nguyen Van A')}
                     aria-required="true"
                     disabled={pending}
                     className={fieldClass}
@@ -348,7 +355,7 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Email
+                  {t('Email')}
                   <RequiredMark />
                 </FormLabel>
                 <FormControl>
@@ -372,13 +379,13 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Password
+                  {t('Password')}
                   <RequiredMark />
                 </FormLabel>
                 <FormControl>
                   <PasswordInput
                     autoComplete="new-password"
-                    placeholder="Create a password"
+                    placeholder={t('Create a password')}
                     aria-required="true"
                     disabled={pending}
                     className={fieldClass}
@@ -401,13 +408,13 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Confirm password
+                  {t('Confirm password')}
                   <RequiredMark />
                 </FormLabel>
                 <FormControl>
                   <PasswordInput
                     autoComplete="new-password"
-                    placeholder="Re-enter your password"
+                    placeholder={t('Re-enter your password')}
                     aria-required="true"
                     disabled={pending}
                     className={fieldClass}
@@ -419,7 +426,7 @@ function RegisterForm({ returnTo }: { returnTo: string | null }) {
             )}
           />
           <Button type="submit" disabled={pending} className={cn(submitClass, 'mt-2')}>
-            {pending ? 'Creating account…' : 'Create account'}
+            {pending ? t('Creating account…') : t('Create account')}
           </Button>
         </form>
       </Form>

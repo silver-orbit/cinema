@@ -1,6 +1,7 @@
 import type { BankAccount, CancellationBlock } from '@repo/contracts';
 import { AlertTriangleIcon, BanIcon, CheckCircle2Icon, InfoIcon, XCircleIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { useRequestOrderRefund } from '@/api/generated/endpoints/refunds/refunds';
@@ -12,20 +13,29 @@ import {
 } from '@/api/generated/model';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { tKey } from '@/i18n';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { BankAccountForm } from './bank-account-form';
 import { getBankName } from './booking.helpers';
 
 const CANCELLATION_BLOCK_MESSAGES: Record<CancellationBlock, string> = {
-  not_paid: 'Only paid bookings can be cancelled for a refund.',
-  deadline_passed:
+  not_paid: tKey('Only paid bookings can be cancelled for a refund.', 'account'),
+  deadline_passed: tKey(
     'The cancellation deadline has passed. Bookings can only be cancelled at least 24 hours before showtime.',
-  concessions_collected:
+    'account',
+  ),
+  concessions_collected: tKey(
     'This booking cannot be cancelled because concessions have already been collected.',
-  ticket_checked_in:
+    'account',
+  ),
+  ticket_checked_in: tKey(
     'This booking cannot be cancelled because at least one ticket has already been checked in.',
-  amount_too_small:
+    'account',
+  ),
+  amount_too_small: tKey(
     'This booking cannot be cancelled because the calculated refund amount is 0 VND.',
+    'account',
+  ),
 };
 
 const RELOAD_ERROR_CODES = new Set<string>([
@@ -65,6 +75,7 @@ export function OrderCancellationPanel({
   onOrderUpdated,
   onSessionExpired,
 }: OrderCancellationPanelProps) {
+  const { t } = useTranslation('account');
   const [formOpen, setFormOpen] = useState(false);
   const [submittedRefund, setSubmittedRefund] = useState<RefundResponseData | null>(null);
   const [reloadNotice, setReloadNotice] = useState<string | null>(null);
@@ -91,22 +102,26 @@ export function OrderCancellationPanel({
           className="flex items-center gap-2 text-base font-bold text-foreground"
         >
           <CheckCircle2Icon className="size-4 text-primary" aria-hidden="true" />
-          Booking cancelled
+          {t('Booking cancelled')}
         </h2>
         <Alert variant="info" className="mt-3">
           <CheckCircle2Icon className="size-4 text-primary" aria-hidden="true" />
-          <AlertTitle>Refund request submitted</AlertTitle>
+          <AlertTitle>{t('Refund request submitted')}</AlertTitle>
           <AlertDescription className="space-y-1.5">
             <p>
-              Your seats have been released and your tickets have been voided. Refund amount:{' '}
-              <strong className="font-semibold text-foreground">
-                {formatCurrency(submittedRefund.amount)}
-              </strong>{' '}
-              ({submittedRefund.percent}% of payment).
+              <Trans
+                ns="account"
+                i18nKey="Your seats have been released and your tickets have been voided. Refund amount: <strong>{{amount}}</strong> ({{percent}}% of payment)."
+                values={{
+                  amount: formatCurrency(submittedRefund.amount),
+                  percent: submittedRefund.percent,
+                }}
+                components={{ strong: <strong className="font-semibold text-foreground" /> }}
+              />
             </p>
             {submittedRefund.account ? (
               <p>
-                Receiving account:{' '}
+                {t('Receiving account:')}{' '}
                 <strong className="font-medium text-foreground">
                   {getBankName(submittedRefund.account.bankBin)} ·{' '}
                   <span className="font-mono">{submittedRefund.account.accountNumberMasked}</span> ·{' '}
@@ -173,14 +188,14 @@ export function OrderCancellationPanel({
           className="flex items-center gap-2 text-base font-bold text-foreground"
         >
           <XCircleIcon className="size-4 text-primary" aria-hidden="true" />
-          Cancellation & refund
+          {t('Cancellation & refund')}
         </h2>
       </div>
 
       {reloadNotice ? (
         <Alert variant="warning">
           <AlertTriangleIcon className="size-4" aria-hidden="true" />
-          <AlertTitle>Unable to cancel booking</AlertTitle>
+          <AlertTitle>{t('Unable to cancel booking')}</AlertTitle>
           <AlertDescription>{reloadNotice}</AlertDescription>
         </Alert>
       ) : null}
@@ -189,24 +204,28 @@ export function OrderCancellationPanel({
         <div className="space-y-4">
           <div className="rounded-xl border border-white/10 bg-background/40 p-4 text-sm">
             <p className="text-foreground">
-              You can cancel this entire booking
               {cancellation.deadline ? (
-                <>
-                  {' '}
-                  until{' '}
-                  <strong className="font-semibold">{formatDateTime(cancellation.deadline)}</strong>
-                </>
-              ) : null}
-              .
+                <Trans
+                  ns="account"
+                  i18nKey="You can cancel this entire booking until <strong>{{deadline}}</strong>."
+                  values={{ deadline: formatDateTime(cancellation.deadline) }}
+                  components={{ strong: <strong className="font-semibold" /> }}
+                />
+              ) : (
+                t('You can cancel this entire booking.')
+              )}
             </p>
             {cancellation.refundAmount !== null && cancellation.refundPercent !== null ? (
               <p className="mt-1 text-muted-foreground">
-                Estimated refund:{' '}
-                <strong className="font-semibold text-foreground">
-                  {formatCurrency(cancellation.refundAmount)}
-                </strong>{' '}
-                ({cancellation.refundPercent}% of payment). Individual seats cannot be cancelled
-                separately.
+                <Trans
+                  ns="account"
+                  i18nKey="Estimated refund: <strong>{{amount}}</strong> ({{percent}}% of payment). Individual seats cannot be cancelled separately."
+                  values={{
+                    amount: formatCurrency(cancellation.refundAmount),
+                    percent: cancellation.refundPercent,
+                  }}
+                  components={{ strong: <strong className="font-semibold text-foreground" /> }}
+                />
               </p>
             ) : null}
           </div>
@@ -222,14 +241,14 @@ export function OrderCancellationPanel({
                   setFormOpen(true);
                 }}
               >
-                Cancel booking & request refund
+                {t('Cancel booking & request refund')}
               </Button>
             </div>
           ) : (
             <BankAccountForm
               idPrefix={`cancel-${orderId}`}
               refundAmount={cancellation.refundAmount ?? undefined}
-              submitLabel="Confirm and cancel booking"
+              submitLabel={t('Confirm and cancel booking')}
               isSubmitting={cancelMutation.isPending}
               serverError={cancelMutation.error}
               onSubmit={handleSubmit}
@@ -247,14 +266,16 @@ export function OrderCancellationPanel({
           ) : (
             <BanIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           )}
-          <AlertTitle>Cancellation not available</AlertTitle>
+          <AlertTitle>{t('Cancellation not available')}</AlertTitle>
           <AlertDescription>
             {cancellation.reason
-              ? CANCELLATION_BLOCK_MESSAGES[cancellation.reason]
-              : 'This booking cannot be cancelled.'}
+              ? t(CANCELLATION_BLOCK_MESSAGES[cancellation.reason])
+              : t('This booking cannot be cancelled.')}
             {cancellation.reason === 'deadline_passed' && cancellation.deadline ? (
               <span className="mt-1 block text-xs text-muted-foreground">
-                Deadline was {formatDateTime(cancellation.deadline)}.
+                {t('Deadline was {{deadline}}.', {
+                  deadline: formatDateTime(cancellation.deadline),
+                })}
               </span>
             ) : null}
           </AlertDescription>

@@ -1,5 +1,6 @@
 import { BANKS, type OrderStatus } from '@repo/contracts';
 import { ApiError } from '@/api/client';
+import { i18n, tKey } from '@/i18n';
 
 export function parsePageParam(raw: string | null): number {
   if (!raw || !/^\d+$/.test(raw)) return 1;
@@ -18,32 +19,35 @@ export function getOrderStatusBadge(status: OrderStatus): {
   switch (status) {
     case 'paid':
       return {
-        label: 'Paid',
+        label: tKey('Paid', 'account'),
         className: 'border-success/35 bg-success/15 text-success',
       };
     case 'pending_payment':
       return {
-        label: 'Awaiting payment',
+        label: tKey('Awaiting payment', 'account'),
         className: 'border-warning/35 bg-warning/15 text-warning',
       };
     case 'pending':
       return {
-        label: 'Pending',
+        label: tKey('Pending', 'account'),
         className: 'border-white/15 bg-surface-2 text-soft-foreground',
       };
     case 'expired':
       return {
-        label: 'Expired',
+        label: tKey('Expired', 'account'),
         className: 'border-white/15 bg-surface-2 text-muted-foreground',
       };
     case 'cancelled':
       return {
-        label: 'Cancelled',
+        label: tKey('Cancelled', 'account'),
         className: 'border-error/35 bg-destructive/15 text-error',
       };
   }
 }
 
 export function getBankName(bankBin: string): string {
-  return BANKS.find((b) => b.bin === bankBin)?.name ?? `Bank (${bankBin})`;
+  return (
+    BANKS.find((b) => b.bin === bankBin)?.name ??
+    i18n.t('Bank ({{bin}})', { ns: 'account', bin: bankBin })
+  );
 }

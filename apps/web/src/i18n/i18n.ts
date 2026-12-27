@@ -10,6 +10,7 @@ import {
   writeStoredLanguage,
   type AppLanguage,
 } from './config';
+import enAccount from './locales/en/account.json';
 import enAdmin from './locales/en/admin.json';
 import enBooking from './locales/en/booking.json';
 import enCommon from './locales/en/common.json';
@@ -27,14 +28,16 @@ export const resources = {
   en: {
     common: enCommon,
     public: enPublic,
+    account: enAccount,
     admin: enAdmin,
     staff: enStaff,
     booking: enBooking,
   },
 } as const;
 
-// Fetched with the area that needs them, so visitors never download admin text.
+// Fetched with the area that needs them, so the first download stays small.
 const lazyNamespaces = {
+  account: () => import('./locales/vi/account.json'),
   admin: () => import('./locales/vi/admin.json'),
   staff: () => import('./locales/vi/staff.json'),
   booking: () => import('./locales/vi/booking.json'),

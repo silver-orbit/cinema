@@ -1,6 +1,7 @@
 import { bookingLookupSchema, verifyBookingLookupSchema } from '@repo/contracts';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
+import { tKey } from '@/i18n';
 
 export const LOOKUP_RESULTS_PAGE_SIZE = 20;
 export const LOOKUP_OTP_COOLDOWN_SECONDS = 60;
@@ -19,11 +20,11 @@ export const lookupRequestFormSchema = z.object({
   email: z
     .string()
     .trim()
-    .min(1, 'Enter your email address.')
+    .min(1, tKey('Enter your email address.', 'account'))
     .transform((value) => value.toLowerCase())
     .refine(
       (value) => bookingLookupSchema.shape.email.safeParse(value).success,
-      'Enter a valid email address.',
+      tKey('Enter a valid email address.', 'account'),
     ),
   bookingCode: z
     .string()
@@ -34,7 +35,7 @@ export const lookupRequestFormSchema = z.object({
     })
     .refine(
       (value) => value === '' || BOOKING_CODE_PATTERN.test(value),
-      'Booking code must be 10 characters (A–Z excluding I, O and digits 2–9).',
+      tKey('Booking code must be 10 characters (A–Z excluding I, O and digits 2–9).', 'account'),
     ),
 });
 
@@ -46,7 +47,7 @@ export const lookupVerifyFormSchema = z.object({
     .string()
     .refine(
       (value) => verifyBookingLookupSchema.shape.code.safeParse(value).success,
-      'Enter the 6-digit verification code.',
+      tKey('Enter the 6-digit verification code.', 'account'),
     ),
 });
 
@@ -82,7 +83,10 @@ export function isRateLimitError(error: unknown): error is ApiError {
 export function getLookupOtpErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     if (error.status === 422 || error.code === 'AUTH.OTP_INVALID') {
-      return 'The verification code is invalid or expired. Check your email or request a new code.';
+      return tKey(
+        'The verification code is invalid or expired. Check your email or request a new code.',
+        'account',
+      );
     }
   }
   return fallback;

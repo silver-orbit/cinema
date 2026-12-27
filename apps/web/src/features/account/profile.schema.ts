@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Me, UpdateMeRequest } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 /** `0` or `+84`, then 9 digits (matches apps/api/src/modules/users/http/me.dto.ts). */
 const VIETNAMESE_PHONE = /^(0|\+84)\d{9}$/;
@@ -16,27 +17,30 @@ export function createProfileSchema(today = todayInVietnam()) {
     fullName: z
       .string()
       .trim()
-      .min(1, 'Full name is required')
-      .max(100, 'Full name must be at most 100 characters'),
+      .min(1, tKey('Full name is required', 'account'))
+      .max(100, tKey('Full name must be at most 100 characters', 'account')),
     phone: z
       .string()
       .trim()
       .refine(
         (value) => value === '' || VIETNAMESE_PHONE.test(value),
-        'Phone must start with 0 or +84 followed by 9 digits',
+        tKey('Phone must start with 0 or +84 followed by 9 digits', 'account'),
       ),
     dateOfBirth: z
       .string()
       .trim()
       .refine(
         (value) => value === '' || isoDateSchema.safeParse(value).success,
-        'Enter a valid date (YYYY-MM-DD)',
+        tKey('Enter a valid date (YYYY-MM-DD)', 'account'),
       )
       .refine(
         (value) => value === '' || value >= MIN_DATE_OF_BIRTH,
-        `Date of birth must not be before ${MIN_DATE_OF_BIRTH}`,
+        tKey('Date of birth must not be before 1900-01-01', 'account'),
       )
-      .refine((value) => value === '' || value <= today, 'Date of birth cannot be in the future'),
+      .refine(
+        (value) => value === '' || value <= today,
+        tKey('Date of birth cannot be in the future', 'account'),
+      ),
   });
 }
 

@@ -8,7 +8,7 @@ const WEB_ROOT = path.resolve(__dirname, '..');
 const SRC_ROOT = path.join(WEB_ROOT, 'src');
 const LOCALES_ROOT = path.join(SRC_ROOT, 'i18n', 'locales');
 
-const NAMESPACES = ['common', 'public', 'admin', 'staff', 'booking'];
+const NAMESPACES = ['common', 'public', 'account', 'admin', 'staff', 'booking'];
 const DEFAULT_NS = 'common';
 const IGNORED_DIRS = new Set(['generated', 'i18n', 'assets']);
 

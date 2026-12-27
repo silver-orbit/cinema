@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon, Loader2Icon, OctagonXIcon, RotateCwIcon, TicketXIcon } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
@@ -30,8 +31,9 @@ type DetailLocationState = {
 } | null;
 
 function DetailSkeleton() {
+  const { t } = useTranslation('account');
   return (
-    <div aria-label="Loading booking details" aria-busy="true" className="space-y-6">
+    <div aria-label={t('Loading booking details')} aria-busy="true" className="space-y-6">
       <div className="space-y-3 rounded-2xl border border-white/10 bg-surface p-6">
         <Skeleton className="h-5 w-28" />
         <Skeleton className="h-8 w-64" />
@@ -46,6 +48,7 @@ function DetailSkeleton() {
 }
 
 export function BookingLookupDetailPage() {
+  const { t } = useTranslation('account');
   const { orderId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -104,13 +107,13 @@ export function BookingLookupDetailPage() {
             <TicketXIcon className="size-6" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-xl font-extrabold text-foreground">Booking not found</h1>
+            <h1 className="text-xl font-extrabold text-foreground">{t('Booking not found')}</h1>
             <p className="text-sm text-muted-foreground">
-              This booking link is invalid. Return to guest lookup to view your bookings.
+              {t('This booking link is invalid. Return to guest lookup to view your bookings.')}
             </p>
           </div>
           <Button asChild>
-            <Link to="/tickets">Back to guest lookup</Link>
+            <Link to="/tickets">{t('Back to guest lookup')}</Link>
           </Button>
         </div>
       </Container>
@@ -131,12 +134,12 @@ export function BookingLookupDetailPage() {
           <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
             <Link to={backToListPath}>
               <ArrowLeftIcon className="size-4" aria-hidden="true" />
-              Back to bookings
+              {t('Back to bookings')}
             </Link>
           </Button>
 
           <Button type="button" variant="outline" size="sm" onClick={handleStartOver}>
-            Change email / Start over
+            {t('Change email / Start over')}
           </Button>
         </div>
 
@@ -145,36 +148,37 @@ export function BookingLookupDetailPage() {
         ) : detailQuery.isError && !detail ? (
           isOrderNotFoundError(detailQuery.error) ? (
             <section
-              aria-label="Booking not found"
+              aria-label={t('Booking not found')}
               className="flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-surface px-6 py-12 text-center"
             >
               <div className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-muted-foreground">
                 <TicketXIcon className="size-6" aria-hidden="true" />
               </div>
               <div className="max-w-md space-y-1.5">
-                <h1 className="text-xl font-extrabold text-foreground">Booking not found</h1>
+                <h1 className="text-xl font-extrabold text-foreground">{t('Booking not found')}</h1>
                 <p className="text-sm text-muted-foreground">
-                  This booking could not be found in your verified guest session. Guest lookup only
-                  displays guest bookings linked to your verified email.
+                  {t(
+                    'This booking could not be found in your verified guest session. Guest lookup only displays guest bookings linked to your verified email.',
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <Button asChild variant="outline">
-                  <Link to={backToListPath}>Back to bookings</Link>
+                  <Link to={backToListPath}>{t('Back to bookings')}</Link>
                 </Button>
                 <Button type="button" onClick={handleStartOver}>
-                  Start new lookup
+                  {t('Start new lookup')}
                 </Button>
               </div>
             </section>
           ) : (
             <section
-              aria-label="Booking load error"
+              aria-label={t('Booking load error')}
               className="space-y-4 rounded-2xl border border-white/10 bg-surface p-6 sm:p-8"
             >
               <Alert variant="error">
                 <OctagonXIcon aria-hidden="true" />
-                <AlertTitle>Could not load booking details</AlertTitle>
+                <AlertTitle>{t('Could not load booking details')}</AlertTitle>
                 <AlertDescription className="text-error">
                   {getErrorMessage(detailQuery.error)}
                 </AlertDescription>
@@ -193,10 +197,10 @@ export function BookingLookupDetailPage() {
                   ) : (
                     <RotateCwIcon className="size-4" aria-hidden="true" />
                   )}
-                  Try again
+                  {t('Try again')}
                 </Button>
                 <Button asChild size="sm" variant="ghost">
-                  <Link to={backToListPath}>Back to bookings</Link>
+                  <Link to={backToListPath}>{t('Back to bookings')}</Link>
                 </Button>
               </div>
             </section>
