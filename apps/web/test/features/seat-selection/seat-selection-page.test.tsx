@@ -11,6 +11,7 @@ import type {
 import { useSession } from '@/features/auth/session';
 import { BookingLayout } from '@/features/booking/booking-context';
 import { SeatSelectionPage } from '@/features/seat-selection/seat-selection-page';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../../render';
 
 vi.mock('@/features/auth/session', () => ({
@@ -846,3 +847,18 @@ it.each([-10, 10])(
     expect(seatButton('A1')).toHaveAttribute('aria-disabled', String(skew < 0));
   },
 );
+
+it('shows seat names, the legend and seat warnings in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  vi.stubGlobal('fetch', stubFetch(defaultMap()));
+  renderPage();
+  expect(await screen.findByRole('grid', { name: 'Sơ đồ ghế' })).toBeInTheDocument();
+  expect(await screen.findByText(/Ghế đôi, 200.000 ₫/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Ghế C6, .*đã bán$/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /^Ghế A1, Ghế thường, .*còn trống$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Ghế A3,/ }));
+  expect(screen.getByText(/Ghế A2 sẽ bị trống lẻ/)).toBeInTheDocument();
+  expect(screen.getByText(/^2 ghế, 180.000 ₫$/)).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Tiếp tục' })[0]).toBeDisabled();
+});
