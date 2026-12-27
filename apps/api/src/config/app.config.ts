@@ -11,6 +11,7 @@ export function createAppConfig(env: Env) {
     /** Number of proxies in front of the app. */
     trustProxy: env.TRUST_PROXY,
     corsOrigins: env.CORS_ORIGINS,
+    webUrl: env.WEB_URL,
     rateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,
   });
 }

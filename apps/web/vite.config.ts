@@ -4,44 +4,50 @@ import { loadEnv } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-  },
-  server: {
-    proxy: {
-      '/api': loadEnv(mode, '.', 'API_PROXY_TARGET').API_PROXY_TARGET ?? 'http://localhost:3000',
+export default defineConfig(({ mode }) => {
+  const apiProxyTarget =
+    loadEnv(mode, '.', 'API_PROXY_TARGET').API_PROXY_TARGET ?? 'http://localhost:3000';
+
+  return {
+    plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
-  },
-  test: {
-    coverage: {
-      include: ['src/**'],
-      exclude: ['src/api/generated/**'],
+    server: {
+      proxy: {
+        '/api': apiProxyTarget,
+        '/share': apiProxyTarget,
+      },
     },
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: 'node',
-          include: [mode === 'integration' ? 'test/**/*.int.test.ts' : 'test/**/*.test.ts'],
-          exclude:
-            mode === 'integration'
-              ? [...configDefaults.exclude, 'e2e/**']
-              : [...configDefaults.exclude, '**/*.int.test.ts', 'e2e/**'],
-        },
+    test: {
+      coverage: {
+        include: ['src/**'],
+        exclude: ['src/api/generated/**'],
       },
-      {
-        extends: true,
-        test: {
-          name: 'dom',
-          include: mode === 'integration' ? [] : ['test/**/*.test.tsx'],
-          environment: 'jsdom',
-          setupFiles: ['./test/setup.ts'],
-          // Longer than asyncUtilTimeout, so a missing element is named instead of a bare timeout.
-          testTimeout: 15_000,
+      projects: [
+        {
+          extends: true,
+          test: {
+            name: 'node',
+            include: [mode === 'integration' ? 'test/**/*.int.test.ts' : 'test/**/*.test.ts'],
+            exclude:
+              mode === 'integration'
+                ? [...configDefaults.exclude, 'e2e/**']
+                : [...configDefaults.exclude, '**/*.int.test.ts', 'e2e/**'],
+          },
         },
-      },
-    ],
-  },
-}));
+        {
+          extends: true,
+          test: {
+            name: 'dom',
+            include: mode === 'integration' ? [] : ['test/**/*.test.tsx'],
+            environment: 'jsdom',
+            setupFiles: ['./test/setup.ts'],
+            // Longer than asyncUtilTimeout, so a missing element is named instead of a bare timeout.
+            testTimeout: 15_000,
+          },
+        },
+      ],
+    },
+  };
+});

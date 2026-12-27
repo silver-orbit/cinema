@@ -4,7 +4,7 @@ Dịch vụ chính quản lý tài khoản, rạp, phim, suất chiếu, giá v�
 
 ## Chạy local
 
-Làm theo [hướng dẫn local](../../docs/infra/local-development.md) để bật PostgreSQL, Redis và tạo khóa dịch vụ. Điền `.env` theo [file mẫu](.env.example), đặc biệt là `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `AUTH_OTP_SECRET` và `SERVICE_PRIVATE_KEY`. Bật [Notification](../notification/README.md) khi thử OTP và [Payment](../payment/README.md) (`PAYMENT_URL`) khi xác nhận đơn mở PayOS checkout.
+Làm theo [hướng dẫn local](../../docs/infra/local-development.md) để bật PostgreSQL, Redis và tạo khóa dịch vụ. Điền `.env` theo [file mẫu](.env.example), đặc biệt là `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `AUTH_OTP_SECRET` và `SERVICE_PRIVATE_KEY`. Đặt `WEB_URL` (mặc định `http://localhost:5173`) nếu web chạy ở origin khác để route chia sẻ phim `/share/movies/:slug` tạo đúng link chia sẻ (`og:url`, `canonical`) và link **Đặt vé**. Bật [Notification](../notification/README.md) khi thử OTP và [Payment](../payment/README.md) (`PAYMENT_URL`) khi xác nhận đơn mở PayOS checkout.
 
 Chạy trong `apps/api`:
 

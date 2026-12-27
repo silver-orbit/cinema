@@ -1,5 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MovieDetail } from '@/api/generated/model';
 import { PublicMovieDetailPage } from '@/features/movies/public-movie-detail-page';
@@ -100,10 +101,17 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
 });
 
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  if (originalClipboard) {
+    Object.defineProperty(navigator, 'clipboard', originalClipboard);
+  } else {
+    delete (navigator as { clipboard?: Clipboard }).clipboard;
+  }
 });
 
 describe('PublicMovieDetailPage', () => {
@@ -187,5 +195,24 @@ describe('PublicMovieDetailPage', () => {
       '2026-12-25',
     );
     expect(screen.getByRole('button', { name: 'Fri 25/12' })).toBeInTheDocument();
+  });
+
+  it('copies the movie share link and confirms success', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const successSpy = vi.spyOn(toast, 'success').mockReturnValue('1');
+
+    stubDetail(makeDetail());
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/share/movies/stellar-odyssey`,
+    );
+    await waitFor(() => expect(successSpy).toHaveBeenCalledWith('Share link copied.'));
   });
 });

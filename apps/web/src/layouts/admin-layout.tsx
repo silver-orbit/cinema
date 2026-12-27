@@ -11,6 +11,7 @@ import {
 import { useState } from 'react';
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -261,7 +262,8 @@ export function AdminLayout() {
             )}
           </Button>
           <AdminBreadcrumb pathname={location.pathname} />
-          <div className="ml-auto">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <LanguageSwitcher />
             <UserMenu />
           </div>
         </header>
