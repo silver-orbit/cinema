@@ -10,6 +10,7 @@ import {
   SearchIcon,
 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import { useListConcessions } from '@/api/generated/endpoints/concessions/concessions';
 import { ConcessionStatus, type Concession, type ListConcessionsType } from '@/api/generated/model';
@@ -55,6 +56,7 @@ export function CatalogConcessionPicker({
   onSelect,
   onEditConfigured,
 }: CatalogConcessionPickerProps) {
+  const { t } = useTranslation('admin');
   const radioGroupName = useId();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
@@ -102,8 +104,8 @@ export function CatalogConcessionPicker({
           />
           <Input
             type="search"
-            aria-label="Search catalog concessions"
-            placeholder="Search by code or name…"
+            aria-label={t('Search catalog concessions')}
+            placeholder={t('Search by code or name…')}
             value={searchInput}
             disabled={disabled}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -122,14 +124,14 @@ export function CatalogConcessionPicker({
             setPage(1);
           }}
         >
-          <SelectTrigger aria-label="Filter catalog type" className="h-10 sm:w-32">
+          <SelectTrigger aria-label={t('Filter catalog type')} className="h-10 sm:w-32">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL_TYPES}>All types</SelectItem>
+            <SelectItem value={ALL_TYPES}>{t('All types')}</SelectItem>
             {CONCESSION_TYPES.map((type) => (
               <SelectItem key={type} value={type}>
-                {CONCESSION_TYPE_LABELS[type]}
+                {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[type])}
               </SelectItem>
             ))}
           </SelectContent>
@@ -140,7 +142,7 @@ export function CatalogConcessionPicker({
         <div
           role="status"
           aria-busy="true"
-          aria-label="Loading catalog concessions"
+          aria-label={t('Loading catalog concessions')}
           className="space-y-2 py-1"
         >
           <Skeleton className="h-14 w-full rounded-lg" />
@@ -163,15 +165,15 @@ export function CatalogConcessionPicker({
             onClick={() => void catalogQuery.refetch()}
           >
             <RotateCwIcon className="size-4" aria-hidden="true" />
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="space-y-2 py-5 text-center">
           <p className="text-sm text-muted-foreground">
             {hasFilters
-              ? 'No catalog concessions match your search.'
-              : 'No catalog concessions yet.'}
+              ? t('No catalog concessions match your search.')
+              : t('No catalog concessions yet.')}
           </p>
           {hasFilters ? (
             <Button
@@ -185,14 +187,14 @@ export function CatalogConcessionPicker({
                 setPage(1);
               }}
             >
-              Clear search
+              {t('Clear search')}
             </Button>
           ) : null}
         </div>
       ) : (
         <div className="space-y-2">
           <fieldset className="grid gap-1.5 border-0 p-0">
-            <legend className="sr-only">Catalog concessions</legend>
+            <legend className="sr-only">{t('Catalog concessions')}</legend>
             {items.map((item) => {
               const isSelected = value === item.id;
               const isKnownConfigured = configuredIds?.has(item.id) ?? false;
@@ -238,22 +240,24 @@ export function CatalogConcessionPicker({
                             CONCESSION_TYPE_BADGE_STYLES[type],
                           )}
                         >
-                          {CONCESSION_TYPE_LABELS[type]}
+                          {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[type])}
                         </span>
                         {isKnownConfigured ? (
                           <span className="inline-flex items-center rounded-sm bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-soft-foreground">
-                            Configured
+                            {t('Configured')}
                           </span>
                         ) : null}
                       </div>
                       <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                         <span className="font-mono">{item.code}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">Default: {formatCurrency(item.price)}</span>
+                        <span className="tabular-nums">
+                          {t('Default: {{price}}', { price: formatCurrency(item.price) })}
+                        </span>
                         {item.status === ConcessionStatus.inactive ? (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-warning">Catalog inactive</span>
+                            <span className="text-warning">{t('Catalog inactive')}</span>
                           </>
                         ) : null}
                       </p>
@@ -267,11 +271,11 @@ export function CatalogConcessionPicker({
                       size="sm"
                       className="h-8 shrink-0 px-2.5"
                       disabled={disabled}
-                      aria-label={`Edit existing ${item.name}`}
+                      aria-label={t('Edit existing {{name}}', { name: item.name })}
                       onClick={() => onEditConfigured(item.id)}
                     >
                       <PencilIcon className="size-3.5" aria-hidden="true" />
-                      Edit
+                      {t('Edit')}
                     </Button>
                   ) : (
                     <div
@@ -294,8 +298,11 @@ export function CatalogConcessionPicker({
           {meta ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
               <span className="tabular-nums">
-                Page {meta.page} of {Math.max(1, meta.totalPages)} ({meta.total}{' '}
-                {meta.total === 1 ? 'item' : 'items'})
+                {t('Page {{page}} of {{totalPages}} ({{count}} item)', {
+                  page: meta.page,
+                  totalPages: Math.max(1, meta.totalPages),
+                  count: meta.total,
+                })}
               </span>
               {meta.totalPages > 1 ? (
                 <div className="flex items-center gap-1.5">
@@ -308,7 +315,7 @@ export function CatalogConcessionPicker({
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
                     <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
-                    Previous
+                    {t('Previous')}
                   </Button>
                   <Button
                     type="button"
@@ -318,7 +325,7 @@ export function CatalogConcessionPicker({
                     disabled={disabled || !meta.hasNextPage || catalogQuery.isFetching}
                     onClick={() => setPage((p) => p + 1)}
                   >
-                    Next
+                    {t('Next')}
                     <ChevronRightIcon className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>

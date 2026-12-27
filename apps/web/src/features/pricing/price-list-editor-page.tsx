@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useFormState, useWatch, type FieldPath } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { DIMENSIONS, EXPERIENCES, WEEKDAYS } from '@repo/contracts';
@@ -65,6 +66,7 @@ const GROUP_PATHS = new Set<GroupField>([
 ]);
 
 export function PriceListEditorPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const isEdit = id !== undefined;
   const validId = isEdit && isUuid(id);
@@ -81,26 +83,31 @@ export function PriceListEditorPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to="/admin/pricing">
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to pricing
+            {t('Back to pricing')}
           </Link>
         </Button>
         <h1 className="text-2xl font-extrabold tracking-tight">
-          {isEdit ? 'Price list' : 'New price list'}
+          {isEdit ? t('Price list') : t('New price list')}
         </h1>
       </div>
 
       {isNotFound ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground">Price list not found</h2>
+          <h2 className="text-lg font-bold text-foreground">{t('Price list not found')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This price list does not exist or was deleted.
+            {t('This price list does not exist or was deleted.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to="/admin/pricing">Return to pricing</Link>
+            <Link to="/admin/pricing">{t('Return to pricing')}</Link>
           </Button>
         </div>
       ) : isEdit && detailQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading price list" className="space-y-4">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={t('Loading price list')}
+          className="space-y-4"
+        >
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
         </div>
@@ -116,7 +123,7 @@ export function PriceListEditorPage() {
               disabled={detailQuery.isFetching}
               onClick={() => void detailQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -128,6 +135,7 @@ export function PriceListEditorPage() {
 }
 
 function Editor({ detail }: { detail?: PriceListDetail }) {
+  const { t } = useTranslation('admin');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isEdit = detail !== undefined;
@@ -178,27 +186,31 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
     if (detailCinemaId && !list.some((c) => c.id === detailCinemaId)) {
       list.push({
         id: detailCinemaId,
-        name: `Cinema ${detailCinemaId.slice(0, 8)}…`,
+        name: t('Cinema {{id}}…', { id: detailCinemaId.slice(0, 8) }),
       } as (typeof list)[number]);
     }
     return list;
-  }, [cinemasQuery.data, detailCinemaId]);
+  }, [cinemasQuery.data, detailCinemaId, t]);
 
   const seatTypesQuery = useAllSeatTypes();
   const seatRows = useMemo(() => {
-    const rows = (seatTypesQuery.data ?? []).map((t) => ({
-      code: t.code,
-      label: `${t.name} (${t.code})`,
-      hint: `per seat · covers ${t.maxOccupancy} ${t.maxOccupancy === 1 ? 'person' : 'people'}`,
+    const rows = (seatTypesQuery.data ?? []).map((type) => ({
+      code: type.code,
+      label: `${type.name} (${type.code})`,
+      hint: t('per seat · covers {{count}} person', { count: type.maxOccupancy }),
     }));
     // Codes saved on the list but gone from seat types must stay visible.
     for (const code of Object.keys(baselineValues.seatPrices)) {
       if (!rows.some((r) => r.code === code)) {
-        rows.push({ code, label: `${code} (removed seat type)`, hint: 'per seat' });
+        rows.push({
+          code,
+          label: t('{{code}} (removed seat type)', { code }),
+          hint: t('per seat'),
+        });
       }
     }
     return rows;
-  }, [seatTypesQuery.data, baselineValues.seatPrices]);
+  }, [seatTypesQuery.data, baselineValues.seatPrices, t]);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getListPriceListsQueryKey() });
@@ -208,7 +220,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
   const createMutation = useCreatePriceList({
     mutation: {
       onSuccess: (res) => {
-        toast.success('Price list created');
+        toast.success(t('Price list created'));
         invalidate();
         intentionalNav.current = true;
         navigate(`/admin/pricing/${res.data.id}`, { replace: true });
@@ -218,7 +230,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
   const updateMutation = useUpdatePriceList({
     mutation: {
       onSuccess: (res) => {
-        toast.success('Price list saved');
+        toast.success(t('Price list saved'));
         if (detail) {
           queryClient.setQueryData(getGetPriceListQueryKey(detail.id), {
             success: true,
@@ -266,11 +278,11 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
         return;
       case ErrorCode.PRICE_LISTINVALID_DATES:
         setField('validTo', getErrorMessage(error));
-        setFormError('Check the highlighted fields.');
+        setFormError(t('Check the highlighted fields.'));
         return;
       case ErrorCode.PRICE_LISTCINEMA_NOT_FOUND:
         setField('cinemaId', getErrorMessage(error));
-        setFormError('Check the highlighted fields.');
+        setFormError(t('Check the highlighted fields.'));
         return;
       case ErrorCode.PRICE_LISTIN_USE:
         setFormError(getErrorMessage(error));
@@ -280,7 +292,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
         for (const detail of error.errors) {
           if (detail.field && setGroupRow(detail.field, detail.message)) mapped = true;
         }
-        setFormError(mapped ? 'Check the highlighted fields.' : getErrorMessage(error));
+        setFormError(mapped ? t('Check the highlighted fields.') : getErrorMessage(error));
         return;
       }
       default: {
@@ -294,7 +306,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
             mapped = true;
           }
         }
-        setFormError(mapped ? 'Check the highlighted fields.' : getErrorMessage(error));
+        setFormError(mapped ? t('Check the highlighted fields.') : getErrorMessage(error));
       }
     }
   };
@@ -337,7 +349,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
 
   const amountRow = (group: GroupField, key: string, label: string, hint: string) => {
     const value = watched[group]?.[key] ?? '';
-    const state = value === '' ? 'Inherit' : value === '0' ? 'Free' : null;
+    const state = value === '' ? t('Inherit') : value === '0' ? t('Free') : null;
     const error = groupError(group, key);
     return (
       <div className="flex items-center gap-3 py-1.5" key={`${group}.${key}`}>
@@ -350,13 +362,14 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
             inputMode="numeric"
             aria-label={label}
             aria-invalid={!!error}
+            aria-describedby={`${group}.${key}-state`}
             disabled={pending}
-            className={cn('text-right', state === 'Free' && 'border-amber-500/50')}
+            className={cn('text-right', value === '0' && 'border-amber-500/50')}
             {...form.register(`${group}.${key}` as FieldPath<PriceListFormValues>)}
           />
         </div>
-        <div className="w-14 text-xs text-muted-foreground">
-          {error ? <span className="text-error">{error}</span> : state}
+        <div id={`${group}.${key}-state`} className="w-20 text-xs text-muted-foreground">
+          {error ? <span className="text-error">{/* i18n-dynamic */ t(error)}</span> : state}
         </div>
       </div>
     );
@@ -394,7 +407,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t('Name')}</FormLabel>
                   <FormControl>
                     <Input maxLength={200} disabled={pending} {...field} />
                   </FormControl>
@@ -408,7 +421,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
               name="scope"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Scope</FormLabel>
+                  <FormLabel>{t('Scope')}</FormLabel>
                   <div className="flex flex-wrap gap-4">
                     {(['chain', 'cinema'] as const).map((s) => (
                       <label key={s} className="flex items-center gap-2 text-sm">
@@ -420,7 +433,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                           disabled={pending}
                           className="accent-primary"
                         />
-                        {s === 'chain' ? 'Whole chain' : 'One cinema'}
+                        {s === 'chain' ? t('Whole chain') : t('One cinema')}
                       </label>
                     ))}
                   </div>
@@ -435,11 +448,11 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                 name="cinemaId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Cinema</FormLabel>
+                    <FormLabel>{t('Cinema')}</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange} disabled={pending}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select a cinema" />
+                          <SelectValue placeholder={t('Select a cinema')} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -461,7 +474,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
               name="validFrom"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Valid from</FormLabel>
+                  <FormLabel>{t('Valid from')}</FormLabel>
                   <FormControl>
                     <Input type="date" disabled={pending} {...field} />
                   </FormControl>
@@ -474,11 +487,13 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
               name="validTo"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Valid to (optional)</FormLabel>
+                  <FormLabel>{t('Valid to (optional)')}</FormLabel>
                   <FormControl>
                     <Input type="date" disabled={pending} {...field} />
                   </FormControl>
-                  <p className="text-xs text-muted-foreground">Leave empty. The list never ends.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('Leave empty. The list never ends.')}
+                  </p>
                   <FormMessage />
                 </FormItem>
               )}
@@ -497,7 +512,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                       disabled={pending}
                       className="accent-primary"
                     />
-                    Active · takes part in price resolution
+                    {t('Active · takes part in price resolution')}
                   </label>
                   <FormMessage />
                 </FormItem>
@@ -519,37 +534,41 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                     size="sm"
                     onClick={() => void seatTypesQuery.refetch()}
                   >
-                    Try again
+                    {t('Try again')}
                   </Button>
                 </AlertDescription>
               </Alert>
             ) : (
               amountGroup(
-                'Seat base prices',
-                'Amount per seat. Empty inherits the chain list (a chain list has no fallback). 0 means free.',
+                t('Seat base prices'),
+                t(
+                  'Amount per seat. Empty inherits the chain list (a chain list has no fallback). 0 means free.',
+                ),
                 seatRows.map((r) => ({ key: r.code, label: r.label, hint: r.hint })),
                 'seatPrices',
               )
             )}
             {amountGroup(
-              'Format surcharges',
-              'Amount per person. Empty inherits / not charged. 0 means free.',
-              DIMENSIONS.map((d) => ({ key: d, label: d, hint: 'per person' })),
+              t('Format surcharges'),
+              t('Amount per person. Empty inherits / not charged. 0 means free.'),
+              DIMENSIONS.map((d) => ({ key: d, label: d, hint: t('per person') })),
               'dimensionSurcharges',
             )}
             {amountGroup(
-              'Experience surcharges',
-              'Amount per person. Empty inherits / not charged. 0 means free.',
-              EXPERIENCES.map((x) => ({ key: x, label: x, hint: 'per person' })),
+              t('Experience surcharges'),
+              t('Amount per person. Empty inherits / not charged. 0 means free.'),
+              EXPERIENCES.map((x) => ({ key: x, label: x, hint: t('per person') })),
               'experienceSurcharges',
             )}
             {amountGroup(
-              'Weekday surcharges',
-              'Amount per seat, added once per seat. Empty inherits / not charged. 0 means free.',
+              t('Weekday surcharges'),
+              t(
+                'Amount per seat, added once per seat. Empty inherits / not charged. 0 means free.',
+              ),
               WEEKDAYS.map((w) => ({
                 key: String(w),
-                label: WEEKDAY_LABELS[w - 1],
-                hint: 'per seat',
+                label: /* i18n-dynamic */ t(WEEKDAY_LABELS[w - 1]),
+                hint: t('per seat'),
               })),
               'weekdaySurcharges',
             )}
@@ -558,7 +577,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={pending || (isEdit && !dirty)}>
               {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-              {isEdit ? 'Save changes' : 'Create price list'}
+              {isEdit ? t('Save changes') : t('Create price list')}
             </Button>
             {isEdit && (
               <Button
@@ -568,12 +587,12 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                 disabled={pending}
                 onClick={() => setDeleteOpen(true)}
               >
-                Delete
+                {t('Delete')}
               </Button>
             )}
             {dirty && (
               <>
-                <span className="text-sm text-amber-400">Unsaved changes</span>
+                <span className="text-sm text-amber-400">{t('Unsaved changes')}</span>
                 <Button
                   type="button"
                   variant="ghost"
@@ -581,7 +600,7 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
                   disabled={pending}
                   onClick={() => form.reset(saved.current)}
                 >
-                  Discard
+                  {t('Discard')}
                 </Button>
               </>
             )}
@@ -614,9 +633,9 @@ function Editor({ detail }: { detail?: PriceListDetail }) {
           }
         }}
         variant="destructive"
-        title="Discard unsaved changes?"
-        description="You have unsaved price list changes. Leaving now discards them."
-        confirmLabel="Discard changes"
+        title={t('Discard unsaved changes?')}
+        description={t('You have unsaved price list changes. Leaving now discards them.')}
+        confirmLabel={t('Discard changes')}
         onConfirm={async () => {
           setLeaveConfirm(false);
           blocker.proceed?.();

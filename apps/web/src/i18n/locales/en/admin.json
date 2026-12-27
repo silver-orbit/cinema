@@ -1,4 +1,8 @@
 {
+  "Page {{page}} of {{totalPages}} ({{count}} item)_one": "Page {{page}} of {{totalPages}} ({{count}} item)",
+  "Page {{page}} of {{totalPages}} ({{count}} item)_other": "Page {{page}} of {{totalPages}} ({{count}} items)",
+  "per seat · covers {{count}} person_one": "per seat · covers {{count}} person",
+  "per seat · covers {{count}} person_other": "per seat · covers {{count}} people",
   "{{count}} cell_one": "{{count}} cell",
   "{{count}} cell_other": "{{count}} cells",
   "{{count}} guest_one": "{{count}} guest",
