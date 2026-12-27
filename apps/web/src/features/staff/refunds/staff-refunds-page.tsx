@@ -275,7 +275,7 @@ export function StaffRefundsPage() {
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
                             sourceMeta.badgeClass,
                           )}
                         >
@@ -303,7 +303,7 @@ export function StaffRefundsPage() {
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
                             statusMeta.badgeClass,
                           )}
                         >
