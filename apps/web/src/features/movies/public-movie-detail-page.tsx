@@ -1,5 +1,6 @@
 import { ArrowLeft, Loader2, Play, Ticket } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useGetCatalogMovie } from '@/api/generated/endpoints/movies/movies';
 import type { MovieDetail } from '@/api/generated/model';
@@ -64,6 +65,7 @@ function DetailSkeleton() {
 }
 
 export function PublicMovieDetailPage() {
+  const { t } = useTranslation(['public', 'common']);
   const { slug = '' } = useParams();
   const query = useGetCatalogMovie(slug);
   const [trailerOpen, setTrailerOpen] = useState(false);
@@ -79,10 +81,12 @@ export function PublicMovieDetailPage() {
     if (notFound) {
       return (
         <Container className={`${headerOffset} flex flex-col items-center gap-4 py-24 text-center`}>
-          <h1 className="text-3xl font-extrabold">Movie not found</h1>
-          <p className="text-muted-foreground">This movie is not available or has been removed.</p>
+          <h1 className="text-3xl font-extrabold">{t('Movie not found')}</h1>
+          <p className="text-muted-foreground">
+            {t('This movie is not available or has been removed.')}
+          </p>
           <Button asChild variant="secondary">
-            <Link to="/movies">Back to movies</Link>
+            <Link to="/movies">{t('Back to movies')}</Link>
           </Button>
         </Container>
       );
@@ -94,7 +98,7 @@ export function PublicMovieDetailPage() {
         </Alert>
         <Button variant="secondary" onClick={() => query.refetch()} disabled={query.isFetching}>
           {query.isFetching && <Loader2 className="animate-spin" aria-hidden />}
-          Try again
+          {t('Try again')}
         </Button>
       </Container>
     );
@@ -126,7 +130,7 @@ export function PublicMovieDetailPage() {
             className="flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" aria-hidden />
-            Back to movies
+            {t('Back to movies')}
           </Link>
 
           <div className="flex flex-col gap-8 md:flex-row md:items-end">
@@ -150,14 +154,14 @@ export function PublicMovieDetailPage() {
               </div>
 
               <dl className="grid max-w-xl grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-[13px]">
-                <MetaRow label="Rating">
+                <MetaRow label={t('Rating')}>
                   {isAgeRating(movie.ageRating) ? (
                     <AgeBadge rating={movie.ageRating} />
                   ) : (
-                    (movie.ageRating ?? 'Unrated')
+                    (movie.ageRating ?? t('Unrated'))
                   )}
                 </MetaRow>
-                <MetaRow label="Genres">
+                <MetaRow label={t('Genres')}>
                   {movie.genres.length > 0 ? (
                     <span className="flex flex-wrap gap-1.5">
                       {movie.genres.map((g) => (
@@ -166,7 +170,10 @@ export function PublicMovieDetailPage() {
                           to={`/movies?genre=${encodeURIComponent(g)}`}
                           className="hover:underline"
                         >
-                          <GenreTag>{g}</GenreTag>
+                          <GenreTag>
+                            {/* i18n-dynamic */}
+                            {t(g)}
+                          </GenreTag>
                         </Link>
                       ))}
                     </span>
@@ -174,19 +181,24 @@ export function PublicMovieDetailPage() {
                     <span className="text-white/55">—</span>
                   )}
                 </MetaRow>
-                <MetaRow label="Release date">{formatDate(movie.releaseDate)}</MetaRow>
-                <MetaRow label="Duration">
-                  {movie.durationMinutes != null ? `${movie.durationMinutes} min` : '—'}
+                <MetaRow label={t('Release date')}>{formatDate(movie.releaseDate)}</MetaRow>
+                <MetaRow label={t('Duration')}>
+                  {movie.durationMinutes != null
+                    ? t('{{minutes}} min', { minutes: movie.durationMinutes })
+                    : '—'}
                 </MetaRow>
-                <MetaRow label="Status">{MOVIE_STATUS_LABELS[movie.status]}</MetaRow>
+                <MetaRow label={t('Status')}>
+                  {/* i18n-dynamic */}
+                  {t(MOVIE_STATUS_LABELS[movie.status])}
+                </MetaRow>
                 {movie.directorNames.length > 0 && (
-                  <MetaRow label="Director">{movie.directorNames.join(', ')}</MetaRow>
+                  <MetaRow label={t('Director')}>{movie.directorNames.join(', ')}</MetaRow>
                 )}
                 {movie.castNames.length > 0 && (
-                  <MetaRow label="Cast">{movie.castNames.join(', ')}</MetaRow>
+                  <MetaRow label={t('Cast')}>{movie.castNames.join(', ')}</MetaRow>
                 )}
                 {movie.formats.length > 0 && (
-                  <MetaRow label="Formats">
+                  <MetaRow label={t('Formats')}>
                     <span className="flex flex-wrap gap-1.5">
                       {movie.formats.map((f) => (
                         <GenreTag key={f.id} className="max-w-full whitespace-normal">
@@ -205,20 +217,20 @@ export function PublicMovieDetailPage() {
               <div className="flex flex-wrap gap-3">
                 <Button size="lg" onClick={scrollToShowtimes}>
                   <Ticket aria-hidden />
-                  Buy tickets
+                  {t('Buy tickets')}
                 </Button>
                 <ShareMovieButton slug={movie.slug} title={movie.title} />
                 {movie.trailerUrl &&
                   (embedUrl ? (
                     <Button size="lg" variant="secondary" onClick={() => setTrailerOpen(true)}>
                       <Play aria-hidden />
-                      Watch trailer
+                      {t('Watch trailer')}
                     </Button>
                   ) : (
                     <Button size="lg" variant="secondary" asChild>
                       <a href={movie.trailerUrl} target="_blank" rel="noopener noreferrer">
                         <Play aria-hidden />
-                        Watch trailer
+                        {t('Watch trailer')}
                       </a>
                     </Button>
                   ))}
@@ -236,7 +248,7 @@ export function PublicMovieDetailPage() {
             tabIndex={-1}
             className="scroll-mt-28 lg:scroll-mt-32 text-2xl font-extrabold outline-none"
           >
-            Showtimes
+            {t('Showtimes')}
           </h2>
           <ScreeningSelector movieId={movie.id} startDate={selectorStart} />
         </section>
@@ -245,11 +257,11 @@ export function PublicMovieDetailPage() {
       {embedUrl && (
         <Dialog open={trailerOpen} onOpenChange={setTrailerOpen}>
           <DialogContent className="max-w-3xl">
-            <DialogTitle>{movie.title} trailer</DialogTitle>
+            <DialogTitle>{t('{{title}} trailer', { title: movie.title })}</DialogTitle>
             <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
               <iframe
                 src={embedUrl}
-                title={`${movie.title} trailer`}
+                title={t('{{title}} trailer', { title: movie.title })}
                 className="size-full"
                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
                 allowFullScreen

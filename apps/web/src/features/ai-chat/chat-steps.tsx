@@ -1,19 +1,35 @@
 import { ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ChatToolName } from '@repo/contracts';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import type { ChatToolPart } from './chat.types';
 
 const STEP_LABELS: Record<ChatToolName, { running: string; done: string }> = {
-  findMovies: { running: 'Browsing movies', done: 'Browsed movies' },
-  findCinemas: { running: 'Finding cinemas', done: 'Found cinemas' },
-  findShowtimes: { running: 'Checking showtimes', done: 'Checked showtimes' },
-  getPrices: { running: 'Checking prices', done: 'Checked prices' },
+  findMovies: {
+    running: tKey('Browsing movies', 'public'),
+    done: tKey('Browsed movies', 'public'),
+  },
+  findCinemas: {
+    running: tKey('Finding cinemas', 'public'),
+    done: tKey('Found cinemas', 'public'),
+  },
+  findShowtimes: {
+    running: tKey('Checking showtimes', 'public'),
+    done: tKey('Checked showtimes', 'public'),
+  },
+  getPrices: {
+    running: tKey('Checking prices', 'public'),
+    done: tKey('Checked prices', 'public'),
+  },
 };
 
 type ChatStepsProps = { parts: ChatToolPart[]; working: boolean };
 
 /** Shows the work live, then folds it into one line once the answer starts. */
 export function ChatSteps({ parts, working }: ChatStepsProps) {
+  const { t } = useTranslation('public');
+
   if (parts.length === 0) return null;
   const steps = parts.map((part) => (
     <ChatStep key={part.toolCallId} part={part} working={working} />
@@ -31,7 +47,7 @@ export function ChatSteps({ parts, working }: ChatStepsProps) {
     <details className="group text-xs">
       <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-faint-foreground hover:text-body-foreground [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
-        Looked up {parts.length} {parts.length === 1 ? 'thing' : 'things'}
+        {t('Looked up {{count}} thing', { count: parts.length })}
       </summary>
       <ul className="mt-2 ml-1.5 space-y-1.5 border-l border-white/10 pl-3">{steps}</ul>
     </details>
@@ -39,9 +55,11 @@ export function ChatSteps({ parts, working }: ChatStepsProps) {
 }
 
 export function ChatThinking() {
+  const { t } = useTranslation('public');
+
   return (
     <p role="status" className="shimmer text-sm">
-      Thinking
+      {t('Thinking')}
     </p>
   );
 }
@@ -52,6 +70,7 @@ function isDone({ state }: ChatToolPart): boolean {
 
 /** A stopped answer keeps unfinished steps, which must not look busy forever. */
 function ChatStep({ part, working }: { part: ChatToolPart; working: boolean }) {
+  const { t } = useTranslation('public');
   const label = STEP_LABELS[part.type.slice('tool-'.length) as ChatToolName];
   const running = working && !isDone(part);
   const detail = describeInput(part.input);
@@ -66,10 +85,16 @@ function ChatStep({ part, working }: { part: ChatToolPart; working: boolean }) {
         )}
       />
       <span className={running ? 'shimmer' : 'text-body-foreground'}>
-        {running ? label.running : label.done}
+        {t(running ? label.running : label.done)}
       </span>
       {detail && <span className="min-w-0 truncate text-faint-foreground">{detail}</span>}
-      <span className="ml-auto shrink-0 text-faint-foreground">{resultOf(part)}</span>
+      <span className="ml-auto shrink-0 text-faint-foreground">
+        {part.state === 'output-available'
+          ? t('{{count}} found', { count: part.output.items.length })
+          : part.state === 'output-error'
+            ? t('failed')
+            : ''}
+      </span>
     </li>
   );
 }
@@ -78,11 +103,6 @@ function dotColor(state: ChatToolPart['state'], running: boolean): string {
   if (running) return 'animate-pulse bg-primary';
   if (state === 'output-available') return 'bg-success';
   return state === 'output-error' ? 'bg-error' : 'bg-faint-foreground';
-}
-
-function resultOf(part: ChatToolPart): string {
-  if (part.state === 'output-available') return `${part.output.items.length} found`;
-  return part.state === 'output-error' ? 'failed' : '';
 }
 
 /** `{ place: 'Sài Gòn', timeFrom: '18:00' }` becomes `Sài Gòn, 18:00`. */

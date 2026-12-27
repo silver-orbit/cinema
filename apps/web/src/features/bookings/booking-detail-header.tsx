@@ -1,4 +1,5 @@
 import type { BookingDetail } from '@repo/contracts';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { getOrderStatusBadge } from './booking.helpers';
@@ -14,6 +15,7 @@ export function BookingDetailHeader({
   >;
   heading: 'h1' | 'h2';
 }) {
+  const { t } = useTranslation(['booking', 'common']);
   const status = getOrderStatusBadge(booking.status);
   return (
     <header className="rounded-2xl border border-white/10 bg-surface p-5 sm:p-6">
@@ -36,13 +38,19 @@ export function BookingDetailHeader({
             {booking.screening.movieTitle}
           </Heading>
           <p className="text-xs text-muted-foreground">
-            Placed {formatDateTime(booking.createdAt)}
-            {booking.paidAt ? `, paid ${formatDateTime(booking.paidAt)}` : ''}
+            {booking.paidAt
+              ? t('Placed {{createdAt}}, paid {{paidAt}}', {
+                  createdAt: formatDateTime(booking.createdAt),
+                  paidAt: formatDateTime(booking.paidAt),
+                })
+              : t('Placed {{createdAt}}', { createdAt: formatDateTime(booking.createdAt) })}
           </p>
         </div>
 
         <div className="text-left sm:text-right">
-          <p className="text-xs text-muted-foreground">Total ({booking.currency})</p>
+          <p className="text-xs text-muted-foreground">
+            {t('Total ({{currency}})', { currency: booking.currency })}
+          </p>
           <p className="text-2xl font-extrabold text-primary tabular-nums">
             {formatCurrency(booking.totalAmount)}
           </p>

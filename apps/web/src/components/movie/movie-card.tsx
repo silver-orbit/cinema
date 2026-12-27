@@ -58,7 +58,10 @@ export function MovieCard({ movie, className }: MovieCardProps) {
           {movie.genres.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {movie.genres.map((genre) => (
-                <GenreTag key={genre}>{genre}</GenreTag>
+                <GenreTag key={genre}>
+                  {/* i18n-dynamic */}
+                  {t(genre)}
+                </GenreTag>
               ))}
             </div>
           )}

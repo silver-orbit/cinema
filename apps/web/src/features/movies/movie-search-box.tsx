@@ -1,5 +1,6 @@
 import { Loader2Icon, SearchIcon, XIcon } from 'lucide-react';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { useSuggestCatalogMovies } from '@/api/generated/endpoints/movies/movies';
 import { MoviePoster } from '@/components/movie';
@@ -20,6 +21,7 @@ type MovieSearchBoxProps = {
 };
 
 export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSearchBoxProps) {
+  const { t } = useTranslation(['public', 'common']);
   const navigate = useNavigate();
   const listId = useId();
   const [debounced, setDebounced] = useState(value);
@@ -93,8 +95,8 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={active >= 0 && showList ? optionId(active) : undefined}
-        aria-label="Search movies"
-        placeholder="Search movies by title…"
+        aria-label={t('Search movies')}
+        placeholder={t('Search movies by title…')}
         maxLength={100}
         value={value}
         className="h-10 pr-16 pl-9"
@@ -115,7 +117,7 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="Clear search"
+          aria-label={t('Clear search')}
           className="absolute top-1/2 right-9 size-7 -translate-y-1/2"
           onClick={() => {
             setActive(-1);
@@ -129,7 +131,7 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
         type="button"
         variant="ghost"
         size="icon"
-        aria-label="Search"
+        aria-label={t('Search')}
         className="absolute top-1/2 right-1.5 size-7 -translate-y-1/2"
         onClick={submitText}
       >
@@ -141,16 +143,16 @@ export function MovieSearchBox({ value, onChange, onSubmit, onClear }: MovieSear
           {suggestQuery.isFetching ? (
             <p className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted-foreground">
               <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
-              Searching…
+              {t('Searching…')}
             </p>
           ) : suggestQuery.isError ? (
             <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
-              Suggestions unavailable. Press Enter to search.
+              {t('Suggestions unavailable. Press Enter to search.')}
             </p>
           ) : suggestions.length === 0 ? (
-            <p className="px-3 py-2.5 text-xs text-muted-foreground">No matching movies</p>
+            <p className="px-3 py-2.5 text-xs text-muted-foreground">{t('No matching movies')}</p>
           ) : (
-            <ul id={listId} role="listbox" aria-label="Movie suggestions">
+            <ul id={listId} role="listbox" aria-label={t('Movie suggestions')}>
               {suggestions.map((m, index) => (
                 <li
                   key={m.id}
