@@ -6,13 +6,18 @@ import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 
 const accountNavItems = [
-  { label: tKey('Profile', 'public'), to: '/account', end: true, icon: UserIcon },
-  { label: tKey('Bookings', 'public'), to: '/account/orders', end: false, icon: TicketIcon },
-  { label: tKey('Security', 'public'), to: '/account/security', end: false, icon: ShieldCheckIcon },
+  { label: tKey('Profile', 'account'), to: '/account', end: true, icon: UserIcon },
+  { label: tKey('Bookings', 'account'), to: '/account/orders', end: false, icon: TicketIcon },
+  {
+    label: tKey('Security', 'account'),
+    to: '/account/security',
+    end: false,
+    icon: ShieldCheckIcon,
+  },
 ] as const;
 
 export function AccountLayout() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
 
   return (
     <Container className={cn(headerOffset, 'pb-12 lg:pb-16')}>

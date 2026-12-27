@@ -20,7 +20,7 @@ import { customerOrdersKeys, useCustomerOrders } from './customer-orders.api';
 import { buildAccountOrderDetailPath, CUSTOMER_ORDERS_PAGE_SIZE } from './customer-orders.helpers';
 
 function OrdersListSkeleton() {
-  const { t } = useTranslation('public');
+  const { t } = useTranslation('account');
 
   return (
     <div aria-label={t('Loading booking history')} aria-busy="true" className="space-y-4">
@@ -48,7 +48,7 @@ function OrdersListSkeleton() {
 }
 
 export function AccountOrdersPage() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const { user, status } = useSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -183,7 +183,7 @@ export function AccountOrdersPage() {
             >
               <p className="text-sm text-muted-foreground">
                 <Trans
-                  ns="public"
+                  ns="account"
                   i18nKey="Page <current>{{page}}</current> of <total>{{totalPages}}</total>"
                   values={{ page: meta.page, totalPages: meta.totalPages }}
                   components={{

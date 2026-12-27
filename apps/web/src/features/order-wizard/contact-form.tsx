@@ -1,6 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { BookingContact } from '@/features/booking/booking.state';
+
+export type ContactErrors = { name?: string; email?: string };
 
 export function ContactForm({
   value,
@@ -9,14 +12,16 @@ export function ContactForm({
   onChange,
 }: {
   value: BookingContact;
-  errors: { name?: string; email?: string };
+  /** Translation keys, so the text follows the language on screen. */
+  errors: ContactErrors;
   disabled: boolean;
   onChange: (value: BookingContact) => void;
 }) {
+  const { t } = useTranslation('booking');
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-1.5">
-        <Label htmlFor="contact-name">Full name</Label>
+        <Label htmlFor="contact-name">{t('Full name')}</Label>
         <Input
           id="contact-name"
           autoComplete="name"
@@ -25,10 +30,11 @@ export function ContactForm({
           aria-invalid={Boolean(errors.name)}
           onChange={(e) => onChange({ ...value, name: e.target.value })}
         />
-        {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+        {/* i18n-dynamic */}
+        {errors.name && <p className="text-xs text-destructive">{t(errors.name)}</p>}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="contact-email">Email</Label>
+        <Label htmlFor="contact-email">{t('Email')}</Label>
         <Input
           id="contact-email"
           type="email"
@@ -38,7 +44,8 @@ export function ContactForm({
           aria-invalid={Boolean(errors.email)}
           onChange={(e) => onChange({ ...value, email: e.target.value })}
         />
-        {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
+        {/* i18n-dynamic */}
+        {errors.email && <p className="text-xs text-destructive">{t(errors.email)}</p>}
       </div>
     </div>
   );

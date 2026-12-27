@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -37,9 +38,12 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { diffRoom, roomFormSchema, type RoomFormValues } from '@/features/rooms/room.schema';
+import { tKey } from '@/i18n';
 
-const SCHEDULED_EDIT_MESSAGE =
-  'Running or upcoming screenings need the formats you removed. Keep them or reschedule those screenings first.';
+const SCHEDULED_EDIT_MESSAGE = tKey(
+  'Running or upcoming screenings need the formats you removed. Keep them or reschedule those screenings first.',
+  'admin',
+);
 
 type RoomFormDialogProps = {
   open: boolean;
@@ -69,6 +73,7 @@ function RoomFormContent({
   room?: Room;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const isEdit = room !== undefined;
@@ -97,8 +102,8 @@ function RoomFormContent({
     toast.success(message);
     invalidate();
   };
-  const createMutation = useCreateRoom({ mutation: { onSuccess: savedToast('Room created') } });
-  const updateMutation = useUpdateRoom({ mutation: { onSuccess: savedToast('Room updated') } });
+  const createMutation = useCreateRoom({ mutation: { onSuccess: savedToast(t('Room created')) } });
+  const updateMutation = useUpdateRoom({ mutation: { onSuccess: savedToast(t('Room updated')) } });
 
   const pending = createMutation.isPending || updateMutation.isPending;
 
@@ -120,7 +125,7 @@ function RoomFormContent({
         return;
       }
       if (error instanceof ApiError && error.code === ErrorCode.ROOMSCHEDULED) {
-        setFormError(SCHEDULED_EDIT_MESSAGE);
+        setFormError(t(SCHEDULED_EDIT_MESSAGE));
         return;
       }
       if (error instanceof ApiError && error.code === ErrorCode.ROOMCLOSED) {
@@ -185,11 +190,15 @@ function RoomFormContent({
       }}
     >
       <DialogHeader>
-        <DialogTitle>{isEdit ? `Edit room ${room.code}` : 'New room'}</DialogTitle>
+        <DialogTitle>
+          {isEdit ? t('Edit room {{code}}', { code: room.code }) : t('New room')}
+        </DialogTitle>
         <DialogDescription>
           {isEdit
-            ? 'Formats and 3D support can only be narrowed while no running or upcoming screening needs them.'
-            : 'A room starts as a draft; activate it after its seat layout is published.'}
+            ? t(
+                'Formats and 3D support can only be narrowed while no running or upcoming screening needs them.',
+              )
+            : t('A room starts as a draft; activate it after its seat layout is published.')}
         </DialogDescription>
       </DialogHeader>
 
@@ -209,7 +218,7 @@ function RoomFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Code <span className="text-required">*</span>
+                    {t('Code')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -231,7 +240,7 @@ function RoomFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Name <span className="text-required">*</span>
+                    {t('Name')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -255,7 +264,7 @@ function RoomFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Experiences <span className="text-required">*</span>
+                  {t('Experiences')} <span className="text-required">*</span>
                 </FormLabel>
                 <div className="flex flex-wrap gap-4">
                   {EXPERIENCES.map((x) => {
@@ -293,10 +302,10 @@ function RoomFormContent({
                   <Checkbox
                     checked={field.value}
                     disabled={pending}
-                    aria-label="Supports 3D"
+                    aria-label={t('Supports 3D')}
                     onCheckedChange={(next) => field.onChange(next === true)}
                   />
-                  Supports 3D screenings
+                  {t('Supports 3D screenings')}
                 </label>
                 <FormMessage />
               </FormItem>
@@ -306,18 +315,18 @@ function RoomFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={pending || noChanges} aria-busy={pending || undefined}>
               {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
               {isEdit
                 ? pending
-                  ? 'Saving…'
-                  : 'Save changes'
+                  ? t('Saving…')
+                  : t('Save changes')
                 : pending
-                  ? 'Creating…'
-                  : 'Create room'}
+                  ? t('Creating…')
+                  : t('Create room')}
             </Button>
           </DialogFooter>
         </form>

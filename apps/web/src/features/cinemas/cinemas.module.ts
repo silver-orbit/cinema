@@ -5,7 +5,10 @@ import { tKey } from '@/i18n';
 export const cinemasModule: AdminModule = {
   path: 'cinemas',
   label: tKey('Cinemas', 'admin'),
-  description: 'Create, edit, activate, deactivate or close cinemas and open their rooms.',
+  description: tKey(
+    'Create, edit, activate, deactivate or close cinemas and open their rooms.',
+    'admin',
+  ),
   icon: Building2Icon,
   permission: 'cinemas:read',
   lazy: () =>

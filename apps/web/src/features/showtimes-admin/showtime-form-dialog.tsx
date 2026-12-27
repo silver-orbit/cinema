@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -59,10 +60,20 @@ import {
   vnLocalToIso,
   type ShowtimeFormValues,
 } from '@/features/showtimes-admin/showtime.schema';
+import { tKey } from '@/i18n';
 import { formatScreeningVersion } from '@/lib/format';
 
-const CONFLICT_MESSAGE =
-  'This room is already booked at this time (including cleanup). Choose another time or room.';
+const CINEMA_STATE_NAMES = {
+  draft: tKey('draft', 'admin'),
+  active: tKey('active', 'admin'),
+  inactive: tKey('inactive', 'admin'),
+  closed: tKey('closed', 'admin'),
+} as const;
+
+const CONFLICT_MESSAGE = tKey(
+  'This room is already booked at this time (including cleanup). Choose another time or room.',
+  'admin',
+);
 
 /** Maps an API field to a form field; everything else lands on the top alert. */
 const FIELD_MAP: Record<string, keyof ShowtimeFormValues> = {
@@ -110,6 +121,7 @@ function ShowtimeFormContent({
   movieTitle?: string;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -180,7 +192,7 @@ function ShowtimeFormContent({
   const createMutation = useCreateShowtime({
     mutation: {
       onSuccess: (res) => {
-        toast.success('Screening scheduled as a draft');
+        toast.success(t('Screening scheduled as a draft'));
         invalidate();
         onOpenChange(false);
         navigate(`/admin/showtimes/${res.data.id}`);
@@ -190,7 +202,7 @@ function ShowtimeFormContent({
   const updateMutation = useUpdateShowtime({
     mutation: {
       onSuccess: () => {
-        toast.success('Screening updated');
+        toast.success(t('Screening updated'));
         invalidate();
         onOpenChange(false);
       },
@@ -215,7 +227,7 @@ function ShowtimeFormContent({
     }
     if (error.code === ErrorCode.SHOWTIMESCHEDULE_CONFLICT) {
       form.setError('time', { message: CONFLICT_MESSAGE });
-      setFormError(CONFLICT_MESSAGE);
+      setFormError(t(CONFLICT_MESSAGE));
       return;
     }
     if (error.code === ErrorCode.SHOWTIMEROOM_NOT_FOUND) {
@@ -235,7 +247,7 @@ function ShowtimeFormContent({
         mapped = true;
       }
     }
-    setFormError(mapped ? 'Check the highlighted fields.' : getErrorMessage(error));
+    setFormError(mapped ? t('Check the highlighted fields.') : getErrorMessage(error));
   };
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -291,11 +303,11 @@ function ShowtimeFormContent({
       onInteractOutside={(e) => pending && e.preventDefault()}
     >
       <DialogHeader>
-        <DialogTitle>{isEdit ? 'Edit draft screening' : 'New screening'}</DialogTitle>
+        <DialogTitle>{isEdit ? t('Edit draft screening') : t('New screening')}</DialogTitle>
         <DialogDescription>
           {isEdit
-            ? 'Only changed fields are sent. Missing fields keep their current values.'
-            : 'The screening is created as a draft. Publish it when it is ready to go on sale.'}
+            ? t('Only changed fields are sent. Missing fields keep their current values.')
+            : t('The screening is created as a draft. Publish it when it is ready to go on sale.')}
         </DialogDescription>
       </DialogHeader>
       <Form {...form}>
@@ -312,7 +324,7 @@ function ShowtimeFormContent({
             name="cinemaId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Cinema</FormLabel>
+                <FormLabel>{t('Cinema')}</FormLabel>
                 <Select
                   value={field.value}
                   onValueChange={(v) => {
@@ -323,7 +335,7 @@ function ShowtimeFormContent({
                 >
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select a cinema" />
+                      <SelectValue placeholder={t('Select a cinema')} />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
@@ -334,7 +346,9 @@ function ShowtimeFormContent({
                         disabled={c.status !== CinemaAdminStatus.active}
                       >
                         {c.name}
-                        {c.status !== CinemaAdminStatus.active ? ` (${c.status})` : ''}
+                        {c.status !== CinemaAdminStatus.active
+                          ? ` (${t(CINEMA_STATE_NAMES[c.status])})`
+                          : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -349,7 +363,7 @@ function ShowtimeFormContent({
             name="roomId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Room</FormLabel>
+                <FormLabel>{t('Room')}</FormLabel>
                 <Select
                   value={field.value}
                   onValueChange={field.onChange}
@@ -358,7 +372,7 @@ function ShowtimeFormContent({
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue
-                        placeholder={cinemaId ? 'Select a room' : 'Select a cinema first'}
+                        placeholder={cinemaId ? t('Select a room') : t('Select a cinema first')}
                       />
                     </SelectTrigger>
                   </FormControl>
@@ -367,8 +381,8 @@ function ShowtimeFormContent({
                       <SelectItem key={r.id} value={r.id} disabled={!r.publishedLayout}>
                         {r.name}
                         {r.publishedLayout
-                          ? ` · Layout v${r.publishedLayout.version}`
-                          : ' · No published layout'}
+                          ? ` · ${t('Layout v{{layoutVersion}}', { layoutVersion: r.publishedLayout.version })}`
+                          : ` · ${t('No published layout')}`}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -383,7 +397,7 @@ function ShowtimeFormContent({
             name="movieId"
             render={() => (
               <FormItem>
-                <FormLabel>Movie</FormLabel>
+                <FormLabel>{t('Movie')}</FormLabel>
                 {movieId && selectedMovieTitle ? (
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
@@ -399,14 +413,14 @@ function ShowtimeFormContent({
                         form.setValue('movieVersionId', '');
                       }}
                     >
-                      Change
+                      {t('Change')}
                     </Button>
                   </div>
                 ) : (
                   <>
                     <FormControl>
                       <Input
-                        placeholder="Search published movies…"
+                        placeholder={t('Search published movies…')}
                         value={movieSearch}
                         onChange={(e) => setMovieSearch(e.target.value)}
                         disabled={pending}
@@ -414,7 +428,9 @@ function ShowtimeFormContent({
                     </FormControl>
                     <ul className="max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-border p-1">
                       {moviesQuery.isPending ? (
-                        <li className="px-2 py-1.5 text-sm text-muted-foreground">Searching…</li>
+                        <li className="px-2 py-1.5 text-sm text-muted-foreground">
+                          {t('Searching…')}
+                        </li>
                       ) : moviesQuery.isError ? (
                         <li className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm text-error">
                           {getErrorMessage(moviesQuery.error)}
@@ -424,12 +440,12 @@ function ShowtimeFormContent({
                             size="sm"
                             onClick={() => moviesQuery.refetch()}
                           >
-                            Try again
+                            {t('Try again')}
                           </Button>
                         </li>
                       ) : movies.length === 0 ? (
                         <li className="px-2 py-1.5 text-sm text-muted-foreground">
-                          No published movies found.
+                          {t('No published movies found.')}
                         </li>
                       ) : (
                         movies.map((m) => (
@@ -457,7 +473,7 @@ function ShowtimeFormContent({
             name="movieVersionId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Version</FormLabel>
+                <FormLabel>{t('Version')}</FormLabel>
                 <Select
                   value={field.value}
                   onValueChange={field.onChange}
@@ -466,7 +482,7 @@ function ShowtimeFormContent({
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue
-                        placeholder={movieId ? 'Select a version' : 'Select a movie first'}
+                        placeholder={movieId ? t('Select a version') : t('Select a movie first')}
                       />
                     </SelectTrigger>
                   </FormControl>
@@ -480,7 +496,7 @@ function ShowtimeFormContent({
                 </Select>
                 {formatMismatch && (
                   <p className="text-xs text-amber-400">
-                    This room may not support the selected format. The server will confirm.
+                    {t('This room may not support the selected format. The server will confirm.')}
                   </p>
                 )}
                 <FormMessage />
@@ -494,7 +510,7 @@ function ShowtimeFormContent({
               name="date"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Date</FormLabel>
+                  <FormLabel>{t('Date')}</FormLabel>
                   <FormControl>
                     <Input type="date" disabled={pending} {...field} />
                   </FormControl>
@@ -507,7 +523,7 @@ function ShowtimeFormContent({
               name="time"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Start time</FormLabel>
+                  <FormLabel>{t('Start time')}</FormLabel>
                   <FormControl>
                     <Input type="time" step={300} disabled={pending} {...field} />
                   </FormControl>
@@ -522,7 +538,7 @@ function ShowtimeFormContent({
             name="prerollMinutes"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Preroll minutes</FormLabel>
+                <FormLabel>{t('Preroll minutes')}</FormLabel>
                 <FormControl>
                   <Input
                     type="number"
@@ -543,12 +559,12 @@ function ShowtimeFormContent({
             name="salesOpen"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Sales open at (optional)</FormLabel>
+                <FormLabel>{t('Sales open at (optional)')}</FormLabel>
                 <FormControl>
                   <Input type="datetime-local" disabled={pending} {...field} />
                 </FormControl>
                 <p className="text-xs text-muted-foreground">
-                  Leave empty to let the server apply its default when publishing.
+                  {t('Leave empty to let the server apply its default when publishing.')}
                 </p>
                 <FormMessage />
               </FormItem>
@@ -558,12 +574,12 @@ function ShowtimeFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={pending || noChanges}>
               {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-              {isEdit ? 'Save changes' : 'Schedule screening'}
+              {isEdit ? t('Save changes') : t('Schedule screening')}
             </Button>
           </DialogFooter>
         </form>

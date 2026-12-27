@@ -17,29 +17,29 @@ export function createProfileSchema(today = todayInVietnam()) {
     fullName: z
       .string()
       .trim()
-      .min(1, tKey('Full name is required'))
-      .max(100, tKey('Full name must be at most 100 characters')),
+      .min(1, tKey('Full name is required', 'account'))
+      .max(100, tKey('Full name must be at most 100 characters', 'account')),
     phone: z
       .string()
       .trim()
       .refine(
         (value) => value === '' || VIETNAMESE_PHONE.test(value),
-        tKey('Phone must start with 0 or +84 followed by 9 digits'),
+        tKey('Phone must start with 0 or +84 followed by 9 digits', 'account'),
       ),
     dateOfBirth: z
       .string()
       .trim()
       .refine(
         (value) => value === '' || isoDateSchema.safeParse(value).success,
-        tKey('Enter a valid date (YYYY-MM-DD)'),
+        tKey('Enter a valid date (YYYY-MM-DD)', 'account'),
       )
       .refine(
         (value) => value === '' || value >= MIN_DATE_OF_BIRTH,
-        tKey('Date of birth must not be before 1900-01-01'),
+        tKey('Date of birth must not be before 1900-01-01', 'account'),
       )
       .refine(
         (value) => value === '' || value <= today,
-        tKey('Date of birth cannot be in the future'),
+        tKey('Date of birth cannot be in the future', 'account'),
       ),
   });
 }

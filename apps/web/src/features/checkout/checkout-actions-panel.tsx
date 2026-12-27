@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { CheckoutResponseData, OrderPaymentResponseDataQr } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,9 @@ export function CheckoutActionsPanel({
   onRequestCancel,
   onRefreshStatus,
 }: CheckoutActionsPanelProps) {
+  const { t } = useTranslation('booking');
+  // i18n-dynamic: deadline labels are marked in checkout.state.ts
+  const deadlineLabel = activeDeadline && t(activeDeadline.label);
   const zeroTotalBlocked = phase === 'pending' && checkout.totalAmount <= 0;
   const policy = checkout.cancellationPolicy;
   const showCancellationPolicy = phase === 'pending' || phase === 'pending_payment_active';
@@ -79,10 +83,10 @@ export function CheckoutActionsPanel({
         <Trash2 className="size-4" aria-hidden="true" />
       )}
       {isCancelling
-        ? 'Cancelling…'
+        ? t('Cancelling…')
         : cancelRetryRemainingSec > 0
-          ? `Try cancelling again in ${cancelRetryRemainingSec}s`
-          : 'Cancel order'}
+          ? t('Try cancelling again in {{seconds}}s', { seconds: cancelRetryRemainingSec })
+          : t('Cancel order')}
     </Button>
   );
 
@@ -92,21 +96,23 @@ export function CheckoutActionsPanel({
       className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6 lg:sticky lg:top-24"
     >
       <h2 id="checkout-actions-heading" className="text-base font-bold text-foreground">
-        Payment &amp; actions
+        {t('Payment & actions')}
       </h2>
 
       {activeDeadline ? (
         <div
           role="timer"
-          aria-label={`${activeDeadline.label} ${formatRemainingDuration(remainingMs)}`}
+          aria-label={`${deadlineLabel} ${formatRemainingDuration(remainingMs)}`}
           className="rounded-xl border border-primary/25 bg-panel/80 p-4"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="size-3.5 text-primary" aria-hidden="true" />
-              {activeDeadline.label}
+              {deadlineLabel}
             </span>
-            <span className="tabular-nums">Until {formatTime(activeDeadline.targetIso)}</span>
+            <span className="tabular-nums">
+              {t('Until {{time}}', { time: formatTime(activeDeadline.targetIso) })}
+            </span>
           </div>
           <p className="mt-2 font-mono text-3xl font-extrabold tracking-tight text-primary tabular-nums">
             {formatRemainingDuration(remainingMs)}
@@ -116,21 +122,24 @@ export function CheckoutActionsPanel({
         <div className="rounded-xl border border-white/10 bg-panel/60 p-4 text-sm text-muted-foreground">
           {phase === 'paid' && (
             <p className="font-medium text-success">
-              Payment complete. Seats and concessions are confirmed.
+              {t('Payment complete. Seats and concessions are confirmed.')}
             </p>
           )}
           {phase === 'expired' && (
             <p>
-              Reservation expired at {formatDate(checkout.expiresAt)}{' '}
-              {formatTime(checkout.expiresAt)}.
+              {t('Reservation expired at {{time}}.', {
+                time: `${formatDate(checkout.expiresAt)} ${formatTime(checkout.expiresAt)}`,
+              })}
             </p>
           )}
-          {phase === 'cancelled' && <p>Reservation cancelled. Seats have been released.</p>}
+          {phase === 'cancelled' && <p>{t('Reservation cancelled. Seats have been released.')}</p>}
         </div>
       )}
 
       <div className="flex items-baseline justify-between gap-2 border-y border-white/10 py-4">
-        <span className="text-sm text-muted-foreground">Total ({checkout.currency})</span>
+        <span className="text-sm text-muted-foreground">
+          {t('Total ({{currency}})', { currency: checkout.currency })}
+        </span>
         <span className="text-xl font-extrabold text-foreground tabular-nums">
           {formatCurrency(checkout.totalAmount)}
         </span>
@@ -138,26 +147,33 @@ export function CheckoutActionsPanel({
 
       {showCancellationPolicy && (
         <section
-          aria-label="Cancellation policy"
+          aria-label={t('Cancellation policy')}
           className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-panel/70 p-3.5 text-xs leading-5 text-soft-foreground"
         >
           <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="space-y-0.5">
-            <p className="font-semibold text-foreground">Cancellation policy</p>
+            <p className="font-semibold text-foreground">{t('Cancellation policy')}</p>
             {policy.refundable &&
             policy.deadline &&
             policy.refundPercent !== null &&
             policy.refundAmount !== null ? (
               <p>
-                Cancel before{' '}
-                <strong className="text-foreground">{formatDateMinute(policy.deadline)}</strong>{' '}
-                (Vietnam time) for a {policy.refundPercent}% refund (
-                <strong className="text-foreground">{formatCurrency(policy.refundAmount)}</strong>).
+                <Trans
+                  ns="booking"
+                  i18nKey="Cancel before <strong>{{deadline}}</strong> (Vietnam time) for a {{percent}}% refund (<strong>{{amount}}</strong>)."
+                  values={{
+                    deadline: formatDateMinute(policy.deadline),
+                    percent: policy.refundPercent,
+                    amount: formatCurrency(policy.refundAmount),
+                  }}
+                  components={{ strong: <strong className="text-foreground" /> }}
+                />
               </p>
             ) : (
               <p>
-                Tickets cannot be cancelled or refunded after payment (less than 24 hours before
-                showtime).
+                {t(
+                  'Tickets cannot be cancelled or refunded after payment (less than 24 hours before showtime).',
+                )}
               </p>
             )}
           </div>
@@ -180,24 +196,24 @@ export function CheckoutActionsPanel({
               <CreditCard className="size-4" aria-hidden="true" />
             )}
             {isConfirming
-              ? 'Opening payment…'
+              ? t('Opening payment…')
               : confirmLocked
                 ? isFetching
-                  ? 'Reloading updated bill…'
-                  : 'Reload bill to continue'
-                : 'Confirm & pay'}
+                  ? t('Reloading updated bill…')
+                  : t('Reload bill to continue')
+                : t('Confirm & pay')}
           </Button>
 
           {zeroTotalBlocked && (
             <p className="text-xs text-warning">
-              Orders with a 0 ₫ total cannot proceed to online payment yet.
+              {t('Orders with a 0 ₫ total cannot proceed to online payment yet.')}
             </p>
           )}
 
           {isMutating ? (
             <Button type="button" variant="secondary" className="w-full" disabled>
               <Pencil className="size-4" aria-hidden="true" />
-              Edit selection
+              {t('Edit selection')}
             </Button>
           ) : (
             <Button asChild variant="secondary" className="w-full">
@@ -206,7 +222,7 @@ export function CheckoutActionsPanel({
                 state={{ orderId: checkout.orderId, version: checkout.version }}
               >
                 <Pencil className="size-4" aria-hidden="true" />
-                Edit selection
+                {t('Edit selection')}
               </Link>
             </Button>
           )}
@@ -214,8 +230,9 @@ export function CheckoutActionsPanel({
           {cancelButton}
 
           <p className="text-xs leading-5 text-muted-foreground">
-            Confirming locks your seats and concessions and lets you open the payment page for up to
-            5 minutes.
+            {t(
+              'Confirming locks your seats and concessions and lets you open the payment page for up to 5 minutes.',
+            )}
           </p>
         </div>
       )}
@@ -243,7 +260,7 @@ export function CheckoutActionsPanel({
               ) : (
                 <ExternalLink className="size-4" aria-hidden="true" />
               )}
-              {isConfirming ? 'Opening payment…' : 'Continue to payment'}
+              {isConfirming ? t('Opening payment…') : t('Continue to payment')}
             </Button>
           )}
 
@@ -258,15 +275,15 @@ export function CheckoutActionsPanel({
               className={isFetching ? 'size-4 animate-spin' : 'size-4'}
               aria-hidden="true"
             />
-            Refresh status
+            {t('Refresh status')}
           </Button>
 
           {cancelButton}
 
           <p className="text-xs leading-5 text-muted-foreground">
-            Seats and concessions are locked while payment is in progress. Continuing reuses your
-            existing payment link without extending the deadline, or you can cancel the order to
-            release your seats.
+            {t(
+              'Seats and concessions are locked while payment is in progress. Continuing reuses your existing payment link without extending the deadline, or you can cancel the order to release your seats.',
+            )}
           </p>
         </div>
       )}
@@ -284,12 +301,14 @@ export function CheckoutActionsPanel({
               className={isFetching ? 'size-4 animate-spin' : 'size-4'}
               aria-hidden="true"
             />
-            Check status now
+            {t('Check status now')}
           </Button>
 
           <p className="text-xs leading-5 text-muted-foreground">
-            Checkout has closed. We are checking your payment until {formatTime(checkout.expiresAt)}{' '}
-            and will not create a new payment link.
+            {t(
+              'Checkout has closed. We are checking your payment until {{time}} and will not create a new payment link.',
+              { time: formatTime(checkout.expiresAt) },
+            )}
           </p>
         </div>
       )}
@@ -298,14 +317,14 @@ export function CheckoutActionsPanel({
         <div className="flex flex-col gap-3">
           {ticketsPath ? (
             <Button asChild className="w-full">
-              <Link to={ticketsPath}>View tickets</Link>
+              <Link to={ticketsPath}>{t('View tickets')}</Link>
             </Button>
           ) : null}
           <Button asChild className="w-full" variant={ticketsPath ? 'secondary' : 'default'}>
-            <Link to="/movies">Browse movies</Link>
+            <Link to="/movies">{t('Browse movies')}</Link>
           </Button>
           <Button asChild variant="outline" className="w-full">
-            <Link to="/">Back to home</Link>
+            <Link to="/">{t('Back to home')}</Link>
           </Button>
         </div>
       )}
@@ -314,11 +333,11 @@ export function CheckoutActionsPanel({
         <div className="flex flex-col gap-3">
           <Button asChild size="lg" className="w-full">
             <Link to={buildReselectSeatsPath(checkout.screening.showtimeId)}>
-              Choose seats again
+              {t('Choose seats again')}
             </Link>
           </Button>
           <Button asChild variant="outline" className="w-full">
-            <Link to="/movies">Browse movies</Link>
+            <Link to="/movies">{t('Browse movies')}</Link>
           </Button>
         </div>
       )}

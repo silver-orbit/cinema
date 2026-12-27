@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -22,11 +23,12 @@ export function DateRangeFilter({
   clampedHint,
   invalidHint,
 }: DateRangeFilterProps) {
+  const { t } = useTranslation('admin');
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor={`${idPrefix}-from`} className="text-xs">
-          From
+          {t('From')}
         </Label>
         <Input
           id={`${idPrefix}-from`}
@@ -38,7 +40,7 @@ export function DateRangeFilter({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${idPrefix}-to`} className="text-xs">
-          To
+          {t('To')}
         </Label>
         <Input
           id={`${idPrefix}-to`}

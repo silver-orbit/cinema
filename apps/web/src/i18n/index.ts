@@ -11,5 +11,12 @@ export {
   type AppLanguage,
   type AppNamespace,
 } from './config';
-export { getAppLanguage, i18n, resources, setAppLanguage } from './i18n';
+export {
+  getAppLanguage,
+  i18n,
+  loadNamespace,
+  resources,
+  setAppLanguage,
+  type LazyNamespace,
+} from './i18n';
 export { syncZodLocale } from './zod-locale';

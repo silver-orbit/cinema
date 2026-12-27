@@ -1,5 +1,7 @@
+import type { TFunction } from 'i18next';
 import { Loader2Icon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { checkInTicket, verifyTicket } from '@/api/generated/endpoints/tickets/tickets';
@@ -11,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { staffRequest } from '@/features/staff/request-timeout';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
 import { NoCinemaAssigned, WorkingCinemaSelect } from '@/features/staff/working-cinema';
+import { tKey } from '@/i18n';
 import { ResultCard, VerifyResult, type ScannedTicket } from './check-in-result';
 import {
   CameraError,
@@ -41,18 +44,19 @@ const STALE_TICKET_CODES = new Set<string>([
 ]);
 
 export function CheckInPage() {
+  const { t } = useTranslation('staff');
   const { working, cinemaId } = useWorkingCinema();
   if (working.mode === 'missing') return <NoCinemaAssigned />;
 
   return (
     <div className="grid max-w-2xl gap-4">
-      <h1 className="text-lg font-semibold">Ticket check-in</h1>
+      <h1 className="text-lg font-semibold">{t('Ticket check-in')}</h1>
       <WorkingCinemaSelect />
       {cinemaId ? (
         <CheckInGate key={cinemaId} cinemaId={cinemaId} />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Select a working cinema to start checking tickets.
+          {t('Select a working cinema to start checking tickets.')}
         </p>
       )}
     </div>
@@ -60,11 +64,12 @@ export function CheckInPage() {
 }
 
 function CheckInGate({ cinemaId }: { cinemaId: string }) {
+  const { t } = useTranslation('staff');
   const [mode, setMode] = useState<'camera' | 'manual'>(
     isBarcodeDetectorSupported() ? 'camera' : 'manual',
   );
   const [cameraIssue, setCameraIssue] = useState(
-    isBarcodeDetectorSupported() ? '' : 'This browser cannot scan QR codes.',
+    isBarcodeDetectorSupported() ? '' : tKey('This browser cannot scan QR codes.', 'staff'),
   );
   const [showtimeId, setShowtimeId] = useState<string>();
   const [manualCode, setManualCode] = useState('');
@@ -78,17 +83,17 @@ function CheckInGate({ cinemaId }: { cinemaId: string }) {
       setStage({ kind: 'verified', code, verified });
       return;
     }
-    setStage({ kind: 'busy', label: 'Verifying ticket' });
+    setStage({ kind: 'busy', label: tKey('Verifying ticket', 'staff') });
     try {
       const { data } = await verifyTicket({ code, showtimeId }, staffRequest());
       setStage({ kind: 'verified', code, verified: data });
     } catch (error) {
-      setStage({ kind: 'failed', code, ...describeFailure(error) });
+      setStage({ kind: 'failed', code, ...describeFailure(t, error) });
     }
   };
 
   const checkIn = async (code: string, ticket: ScannedTicket) => {
-    setStage({ kind: 'busy', label: 'Checking in' });
+    setStage({ kind: 'busy', label: tKey('Checking in', 'staff') });
     try {
       const { data } = await checkInTicket(ticket.ticketId, { showtimeId }, staffRequest());
       setStage({ kind: 'checked_in', ticket, checkedInAt: data.checkedInAt });
@@ -97,7 +102,7 @@ function CheckInGate({ cinemaId }: { cinemaId: string }) {
         await verify(code);
         return;
       }
-      setStage({ kind: 'failed', code, ...describeFailure(error, true) });
+      setStage({ kind: 'failed', code, ...describeFailure(t, error, true) });
     }
   };
 
@@ -129,15 +134,15 @@ function CheckInGate({ cinemaId }: { cinemaId: string }) {
       >
         <TabsList>
           <TabsTrigger value="camera" disabled={!isBarcodeDetectorSupported()}>
-            Camera
+            {t('Camera')}
           </TabsTrigger>
-          <TabsTrigger value="manual">Manual entry</TabsTrigger>
+          <TabsTrigger value="manual">{t('Manual entry')}</TabsTrigger>
         </TabsList>
       </Tabs>
 
       {cameraIssue && (
         <p role="status" className="text-sm text-warning">
-          {cameraIssue} Enter the code manually.
+          {t(cameraIssue)} {t('Enter the code manually.')}
         </p>
       )}
 
@@ -158,18 +163,18 @@ function CheckInGate({ cinemaId }: { cinemaId: string }) {
           }}
         >
           <div className="grid flex-1 gap-1.5">
-            <Label htmlFor="ticket-code">Ticket code</Label>
+            <Label htmlFor="ticket-code">{t('Ticket code')}</Label>
             <Input
               ref={inputRef}
               id="ticket-code"
               value={manualCode}
               onChange={(event) => setManualCode(event.target.value)}
-              placeholder="e.g. K7M2 P9XQ 4TBC DEFG"
+              placeholder={t('e.g. K7M2 P9XQ 4TBC DEFG')}
               autoComplete="off"
             />
           </div>
           <Button type="submit" disabled={!manualCode.trim() || stage.kind === 'busy'}>
-            Verify
+            {t('Verify')}
           </Button>
         </form>
       )}
@@ -178,7 +183,7 @@ function CheckInGate({ cinemaId }: { cinemaId: string }) {
         {stage.kind === 'busy' && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
-            {stage.label}…
+            {t(stage.label)}…
           </p>
         )}
         {stage.kind === 'verified' && (
@@ -193,18 +198,18 @@ function CheckInGate({ cinemaId }: { cinemaId: string }) {
         {stage.kind === 'checked_in' && (
           <ResultCard
             tone="good"
-            title="Checked in"
+            title={t('Checked in')}
             ticket={stage.ticket}
             checkedInAt={stage.checkedInAt}
           >
-            <Button onClick={scanNext}>Scan next ticket</Button>
+            <Button onClick={scanNext}>{t('Scan next ticket')}</Button>
           </ResultCard>
         )}
         {stage.kind === 'failed' && (
           <ResultCard tone="warn" title={stage.title} description={stage.description}>
-            <Button onClick={() => void verify(stage.code)}>Check again</Button>
+            <Button onClick={() => void verify(stage.code)}>{t('Check again')}</Button>
             <Button variant="outline" onClick={scanNext}>
-              Scan next ticket
+              {t('Scan next ticket')}
             </Button>
           </ResultCard>
         )}
@@ -219,6 +224,7 @@ type CameraPreviewProps = {
 };
 
 function CameraPreview({ onCode, onUnavailable }: CameraPreviewProps) {
+  const { t } = useTranslation('staff');
   const videoRef = useRef<HTMLVideoElement>(null);
   // The camera stays open between tickets, so it must always call the latest handlers.
   const handlers = useRef({ onCode, onUnavailable });
@@ -233,11 +239,16 @@ function CameraPreview({ onCode, onUnavailable }: CameraPreviewProps) {
     };
     const scanner = createScanner(videoRef.current!, {
       onCode: (raw) => handlers.current.onCode(raw),
-      onBroken: () => fail('The camera is on but this browser cannot read QR codes.'),
+      onBroken: () =>
+        fail(tKey('The camera is on but this browser cannot read QR codes.', 'staff')),
     });
     scanner.start().catch((error: unknown) => {
       const denied = error instanceof CameraError && error.reason === 'denied';
-      fail(denied ? 'Camera access was denied.' : 'No camera is available.');
+      fail(
+        denied
+          ? tKey('Camera access was denied.', 'staff')
+          : tKey('No camera is available.', 'staff'),
+      );
     });
     return () => {
       active = false;
@@ -251,21 +262,23 @@ function CameraPreview({ onCode, onUnavailable }: CameraPreviewProps) {
         ref={videoRef}
         muted
         playsInline
-        aria-label="Ticket camera preview"
+        aria-label={t('Ticket camera preview')}
         className="aspect-video w-full max-w-md rounded-xl border border-border bg-black object-cover"
       />
-      <p className="text-sm text-muted-foreground">Point the camera at the ticket QR code.</p>
+      <p className="text-sm text-muted-foreground">
+        {t('Point the camera at the ticket QR code.')}
+      </p>
     </div>
   );
 }
 
-function describeFailure(error: unknown, checkingIn = false) {
+function describeFailure(t: TFunction<'staff'>, error: unknown, checkingIn = false) {
   if (error instanceof ApiError && error.status > 0)
-    return { title: 'Could not check this ticket', description: getErrorMessage(error) };
+    return { title: t('Could not check this ticket'), description: getErrorMessage(error) };
   return {
-    title: 'No response from server',
+    title: t('No response from server'),
     description: checkingIn
-      ? 'The guest may already be checked in. Check the ticket again before letting them in.'
-      : 'Check the connection, then check the ticket again.',
+      ? t('The guest may already be checked in. Check the ticket again before letting them in.')
+      : t('Check the connection, then check the ticket again.'),
   };
 }

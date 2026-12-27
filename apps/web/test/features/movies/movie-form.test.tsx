@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MovieAdminStatus, type MovieAdmin } from '@/api/generated/model';
 import { MovieForm } from '@/features/movies/movie-form';
 import type { TmdbImportClient } from '@/features/movies/tmdb-prefill';
+import { i18n } from '@/i18n';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -317,5 +318,14 @@ describe('MovieForm', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive movie' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Prefill from TMDB' })).not.toBeInTheDocument();
+  });
+
+  it('shows labels and schema errors in Vietnamese', async () => {
+    await i18n.changeLanguage('vi');
+    renderForm();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo bản nháp' }));
+    expect(await screen.findByText('Vui lòng nhập tên phim')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Tên phim/)).toHaveAttribute('aria-invalid', 'true');
   });
 });

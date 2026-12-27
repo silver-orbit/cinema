@@ -50,7 +50,7 @@ function RequiredMark() {
 }
 
 function Divider() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
 
   return (
     <div className="flex items-center gap-4 pt-2 pb-2" aria-hidden="true">
@@ -77,7 +77,7 @@ function applyFieldErrors<T extends FieldValues>(form: UseFormReturn<T>, error: 
 }
 
 export function AuthPage() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -152,7 +152,7 @@ function useGoogleSignIn(remember: () => boolean, returnTo: string | null) {
 }
 
 function LoginForm({ returnTo }: { returnTo: string | null }) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<LoginFormValues>({
@@ -285,7 +285,7 @@ function LoginForm({ returnTo }: { returnTo: string | null }) {
 }
 
 function RegisterForm({ returnTo }: { returnTo: string | null }) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
   const google = useGoogleSignIn(() => false, returnTo);

@@ -1,5 +1,6 @@
 import type { BankAccount } from '@repo/contracts';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +19,7 @@ type EnterAccountDialogProps = {
 };
 
 export function EnterAccountDialog({ refundAmount, onSubmit, onClose }: EnterAccountDialogProps) {
+  const { t } = useTranslation('staff');
   const [transferNote, setTransferNote] = useState('');
   const [noteIssue, setNoteIssue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -26,7 +28,7 @@ export function EnterAccountDialog({ refundAmount, onSubmit, onClose }: EnterAcc
   const submit = async (account: BankAccount) => {
     const note = transferNote.trim();
     if (!note) {
-      setNoteIssue('Enter the transfer note from the receipt.');
+      setNoteIssue(t('Enter the transfer note from the receipt.'));
       return;
     }
     setServerError(undefined);
@@ -45,14 +47,15 @@ export function EnterAccountDialog({ refundAmount, onSubmit, onClose }: EnterAcc
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={!isSubmitting}>
         <DialogHeader>
-          <DialogTitle>Enter receiving account for customer</DialogTitle>
+          <DialogTitle>{t('Enter receiving account for customer')}</DialogTitle>
           <DialogDescription>
-            Ask the customer for the transfer note (DH and 7 digits) on their bank receipt to verify
-            the payment is theirs.
+            {t(
+              'Ask the customer for the transfer note (DH and 7 digits) on their bank receipt to verify the payment is theirs.',
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
-          <Label htmlFor="refund-transfer-note">Transfer note from receipt</Label>
+          <Label htmlFor="refund-transfer-note">{t('Transfer note from receipt')}</Label>
           <Input
             id="refund-transfer-note"
             value={transferNote}
@@ -61,7 +64,7 @@ export function EnterAccountDialog({ refundAmount, onSubmit, onClose }: EnterAcc
               setNoteIssue('');
             }}
             maxLength={100}
-            placeholder="e.g. DH7890123"
+            placeholder={t('e.g. DH7890123')}
             autoComplete="off"
             disabled={isSubmitting}
             aria-invalid={noteIssue !== '' || undefined}
@@ -75,7 +78,7 @@ export function EnterAccountDialog({ refundAmount, onSubmit, onClose }: EnterAcc
         <BankAccountForm
           idPrefix="staff-refund"
           refundAmount={refundAmount}
-          submitLabel="Save account"
+          submitLabel={t('Save account')}
           isSubmitting={isSubmitting}
           serverError={serverError}
           onSubmit={submit}

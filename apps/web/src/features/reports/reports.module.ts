@@ -5,7 +5,7 @@ import { tKey } from '@/i18n';
 export const reportsModule: AdminModule = {
   path: 'reports',
   label: tKey('Reports', 'admin'),
-  description: 'Revenue, tickets and occupancy.',
+  description: tKey('Revenue, tickets and occupancy.', 'admin'),
   icon: BarChart3Icon,
   permission: 'showtimes:read',
   // Provisional until #214 publishes order/report permissions.

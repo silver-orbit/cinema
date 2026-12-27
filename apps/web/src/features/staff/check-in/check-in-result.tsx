@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   VerifyTicketDtoResult as Outcome,
   type ScannedTicketDto,
   type VerifyTicketDto,
 } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDateMinute } from '@/lib/format';
 
@@ -18,42 +20,47 @@ const TONES = {
 type Tone = keyof typeof TONES;
 
 const OUTCOMES: Record<Outcome, { tone: Tone; title: string; description?: string }> = {
-  valid: { tone: 'good', title: 'Valid ticket' },
+  valid: { tone: 'good', title: tKey('Valid ticket', 'staff') },
   already_used: {
     tone: 'warn',
-    title: 'Already checked in',
-    description: 'This ticket has been used. Do not admit the guest again.',
+    title: tKey('Already checked in', 'staff'),
+    description: tKey('This ticket has been used. Do not admit the guest again.', 'staff'),
   },
   cancelled: {
     tone: 'bad',
-    title: 'Ticket cancelled',
-    description: 'This ticket was cancelled and cannot be used.',
+    title: tKey('Ticket cancelled', 'staff'),
+    description: tKey('This ticket was cancelled and cannot be used.', 'staff'),
   },
   wrong_showtime: {
     tone: 'warn',
-    title: 'Wrong showtime',
-    description: 'This ticket is for the showtime below, not the one you selected.',
+    title: tKey('Wrong showtime', 'staff'),
+    description: tKey('This ticket is for the showtime below, not the one you selected.', 'staff'),
   },
   too_early: {
     tone: 'warn',
-    title: 'Too early',
-    description: 'Check-in opens 60 minutes before the screening starts.',
+    title: tKey('Too early', 'staff'),
+    description: tKey('Check-in opens 60 minutes before the screening starts.', 'staff'),
   },
   ended: {
     tone: 'bad',
-    title: 'Screening ended',
-    description: 'This screening has already ended.',
+    title: tKey('Screening ended', 'staff'),
+    description: tKey('This screening has already ended.', 'staff'),
   },
   not_a_ticket: {
     tone: 'warn',
-    title: 'Booking code, not a ticket',
-    description:
+    title: tKey('Booking code, not a ticket', 'staff'),
+    description: tKey(
       'Ask the guest for their ticket QR code, or print paper tickets for them at the counter.',
+      'staff',
+    ),
   },
   not_found: {
     tone: 'bad',
-    title: 'Ticket not found',
-    description: 'No ticket at this cinema matches this code. Check the code and try again.',
+    title: tKey('Ticket not found', 'staff'),
+    description: tKey(
+      'No ticket at this cinema matches this code. Check the code and try again.',
+      'staff',
+    ),
   },
 };
 
@@ -91,12 +98,19 @@ type VerifyResultProps = {
 };
 
 export function VerifyResult({ verified, onCheckIn, onNext }: VerifyResultProps) {
+  const { t } = useTranslation('staff');
+  const outcome = OUTCOMES[verified.result];
   const isValid = verified.result === Outcome.valid;
   return (
-    <ResultCard {...OUTCOMES[verified.result]} {...verified}>
-      {isValid && <Button onClick={onCheckIn}>Check in</Button>}
+    <ResultCard
+      {...verified}
+      tone={outcome.tone}
+      title={t(outcome.title)}
+      description={outcome.description && t(outcome.description)}
+    >
+      {isValid && <Button onClick={onCheckIn}>{t('Check in')}</Button>}
       <Button variant="outline" onClick={onNext}>
-        Scan next ticket
+        {t('Scan next ticket')}
       </Button>
     </ResultCard>
   );
@@ -105,15 +119,16 @@ export function VerifyResult({ verified, onCheckIn, onNext }: VerifyResultProps)
 type TicketDetailsProps = { ticket: ScannedTicket; checkedInAt?: string | null };
 
 function TicketDetails({ ticket, checkedInAt }: TicketDetailsProps) {
+  const { t } = useTranslation('staff');
   const { screening } = ticket;
   const rows = [
-    ['Seat', `${ticket.seatLabel} (${ticket.seatTypeCode})`],
-    ['Admits', ticket.maxOccupancy === 1 ? '1 person' : `${ticket.maxOccupancy} people`],
-    ['Movie', screening.movieTitle],
-    ['Showtime', formatDateMinute(screening.startAt)],
-    ['Room', `${screening.roomName}, ${screening.cinemaName}`],
-    ['Ticket', `ends in ${ticket.ticketCodeSuffix}`],
-    ...(checkedInAt ? [['Checked in', formatDateMinute(checkedInAt)]] : []),
+    [t('Seat'), `${ticket.seatLabel} (${t(ticket.seatTypeCode)})`],
+    [t('Admits'), t('{{count}} person', { count: ticket.maxOccupancy })],
+    [t('Movie'), screening.movieTitle],
+    [t('Showtime'), formatDateMinute(screening.startAt)],
+    [t('Room'), `${screening.roomName}, ${screening.cinemaName}`],
+    [t('Ticket'), t('ends in {{suffix}}', { suffix: ticket.ticketCodeSuffix })],
+    ...(checkedInAt ? [[t('Checked in'), formatDateMinute(checkedInAt)]] : []),
   ];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-foreground">

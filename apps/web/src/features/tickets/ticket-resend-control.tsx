@@ -49,7 +49,7 @@ export function TicketResendControl({
   onSessionExpired,
   disabled = false,
 }: TicketResendControlProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const activeOrderRef = useRef(orderId);
   const inFlightRef = useRef(false);
   const [rawState, setRawState] = useState<ResendUiState>(() => initialResendState(orderId));

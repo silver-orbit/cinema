@@ -31,6 +31,7 @@ import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { seatTypeLabel } from '@/features/booking/seat-type-label';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatTime } from '@/lib/format';
 import { formatTicketCode, getTicketStatusMeta } from './ticket-format';
@@ -58,7 +59,7 @@ export type ElectronicTicketsPanelProps = {
 
 function getUnpaidNotice(
   orderStatus: OrderStatus,
-  t: TFunction<'booking'>,
+  t: TFunction<'account'>,
 ): { title: string; body: string } {
   switch (orderStatus) {
     case 'pending':
@@ -94,7 +95,7 @@ function getUnpaidNotice(
 }
 
 function TicketsHeading() {
-  const { t } = useTranslation('booking');
+  const { t } = useTranslation('account');
 
   return (
     <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -117,7 +118,7 @@ function TicketsSection({ children }: { children: ReactNode }) {
 }
 
 function TicketsSkeleton() {
-  const { t } = useTranslation('booking');
+  const { t } = useTranslation('account');
 
   return (
     <section
@@ -164,7 +165,7 @@ export function ElectronicTicketsPanel({
   onRefresh,
   isRefreshing = false,
 }: ElectronicTicketsPanelProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const [selection, setSelection] = useState({ forOrderId: orderId, index: 0 });
   const [copiedState, setCopiedState] = useState<{ forOrderId: string; ticketId: string } | null>(
     null,
@@ -276,7 +277,7 @@ export function ElectronicTicketsPanel({
           <AlertDescription className="space-y-3">
             <p>
               <Trans
-                ns="booking"
+                ns="account"
                 i18nKey="Payment for booking <code>{{bookingCode}}</code> is confirmed. Your electronic tickets are still being issued and will appear here shortly."
                 values={{ bookingCode }}
                 components={{ code: <strong className="font-mono text-foreground" /> }}
@@ -312,7 +313,7 @@ export function ElectronicTicketsPanel({
           <AlertTitle>{t('Ticket codes are not available to view')}</AlertTitle>
           <AlertDescription>
             <Trans
-              ns="booking"
+              ns="account"
               i18nKey="This session does not currently have permission to display entry QR codes for booking <code>{{bookingCode}}</code>."
               values={{ bookingCode }}
               components={{ code: <strong className="font-mono text-foreground" /> }}
@@ -340,7 +341,7 @@ export function ElectronicTicketsPanel({
           <AlertDescription className="space-y-3">
             <p>
               <Trans
-                ns="booking"
+                ns="account"
                 i18nKey="Ticket details for booking <code>{{bookingCode}}</code> are not available right now. Refresh to check again or request an email copy."
                 values={{ bookingCode }}
                 components={{ code: <strong className="font-mono text-foreground" /> }}
@@ -470,7 +471,9 @@ export function ElectronicTicketsPanel({
                   )}
                 >
                   <span>{t('Seat {{seat}}', { seat: ticket.seatLabel })}</span>
-                  <span className="text-[10px] uppercase opacity-75">{ticket.seatTypeCode}</span>
+                  <span className="text-[10px] uppercase opacity-75">
+                    {seatTypeLabel(ticket.seatTypeCode)}
+                  </span>
                 </button>
               );
             })}
@@ -484,7 +487,7 @@ export function ElectronicTicketsPanel({
         aria-label={t('Ticket for seat {{seat}}', { seat: activeTicket.seatLabel })}
         className="overflow-hidden rounded-2xl border border-white/10 bg-panel/70"
       >
-        <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           {/* Screening & seat details */}
           <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -500,7 +503,7 @@ export function ElectronicTicketsPanel({
                 {t('Seat {{seat}}', { seat: activeTicket.seatLabel })}
               </span>
               <span className="rounded-md border border-white/10 bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-soft-foreground uppercase">
-                {activeTicket.seatTypeCode}
+                {seatTypeLabel(activeTicket.seatTypeCode)}
               </span>
             </div>
 

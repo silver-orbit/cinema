@@ -85,12 +85,12 @@ describe('refund email templates', () => {
       'guest@cinema.local',
     );
 
-    expect(rendered.subject).toBe('Refund request received (K7M2P9XQ4T)');
+    expect(rendered.subject).toBe('Đã nhận yêu cầu hoàn tiền (K7M2P9XQ4T)');
     expect(rendered.text).toContain('20:00, 26/12/2026 (GMT+7)');
     expect(rendered.text).toContain('184.000 VND (80%)');
     expect(rendered.text).toContain('******6789');
     expect(rendered.text).not.toMatch(/https?:\/\//);
-    expect(rendered.text).not.toMatch(/you cancelled/i);
+    expect(rendered.text).not.toMatch(/bạn đã hủy/i);
     expect(rendered.html).toContain('&lt;IMAX&gt;');
     expect(rendered.html).not.toContain('href=');
     expect(rendered).toMatchSnapshot();
@@ -108,7 +108,7 @@ describe('refund email templates', () => {
       'guest@cinema.local',
     );
 
-    expect(rendered.subject).toBe('Refund completed (K7M2P9XQ4T)');
+    expect(rendered.subject).toBe('Đã hoàn tiền (K7M2P9XQ4T)');
     expect(rendered.text).toContain('184.000 VND');
     expect(rendered.text).toContain('FT26358123456');
     expect(rendered.text).toContain('******6789');
@@ -129,9 +129,9 @@ describe('refund email templates', () => {
       'guest@cinema.local',
     );
 
-    expect(rendered.subject).toBe('Action needed: bank account for refund (K7M2P9XQ4T)');
+    expect(rendered.subject).toBe('Cần bổ sung tài khoản nhận tiền hoàn (K7M2P9XQ4T)');
     expect(rendered.text).toContain('184.000 VND');
-    expect(rendered.text).toContain('Reason: Account number does not exist <check>');
+    expect(rendered.text).toContain('Lý do: Account number does not exist <check>');
     expect(rendered.text).not.toMatch(/https?:\/\//);
     expect(rendered.html).toContain('&lt;check&gt;');
     expect(rendered.html).not.toContain('href=');
@@ -140,13 +140,13 @@ describe('refund email templates', () => {
 
   it('explains each late payment reason accurately', () => {
     const cases = [
-      { reason: 'order_expired' as const, phrase: 'expired, so no tickets were issued' },
+      { reason: 'order_expired' as const, phrase: 'đơn hàng hết hạn nên không thể xuất vé' },
       {
         reason: 'seats_released' as const,
-        phrase: 'seats were released, so no tickets were issued',
+        phrase: 'ghế không còn được giữ nên không thể xuất vé',
       },
-      { reason: 'order_cancelled' as const, phrase: 'order was cancelled' },
-      { reason: 'additional_payment' as const, phrase: 'existing tickets remain valid' },
+      { reason: 'order_cancelled' as const, phrase: 'đơn hàng đã hủy' },
+      { reason: 'additional_payment' as const, phrase: 'Vé của bạn vẫn có hiệu lực' },
     ];
 
     for (const item of cases) {
@@ -161,7 +161,7 @@ describe('refund email templates', () => {
         'guest@cinema.local',
       );
       expect(rendered.text).toContain(item.phrase);
-      expect(rendered.text).not.toContain('Reason:');
+      expect(rendered.text).not.toContain('Lý do:');
     }
   });
 });

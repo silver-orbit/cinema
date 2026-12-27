@@ -11,6 +11,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -72,6 +73,7 @@ type PendingAction =
   | { kind: 'delete'; concession: Concession };
 
 export function ConcessionsPage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -145,7 +147,7 @@ export function ConcessionsPage() {
         queryClient.removeQueries({ queryKey: getGetConcessionQueryKey(variables.id) });
         invalidateList();
         setActionError(null);
-        toast.success('Concession deleted');
+        toast.success(t('Concession deleted'));
       },
     },
   });
@@ -177,8 +179,8 @@ export function ConcessionsPage() {
       await updateMutation.mutateAsync({ id: concession.id, data: { status: nextStatus } });
       toast.success(
         kind === 'deactivate'
-          ? `Stopped selling "${concession.name}"`
-          : `"${concession.name}" is now active`,
+          ? t('Stopped selling "{{name}}"', { name: concession.name })
+          : t('"{{name}}" is now active', { name: concession.name }),
       );
     } catch (error) {
       const message = getErrorMessage(error);
@@ -194,14 +196,14 @@ export function ConcessionsPage() {
     return [
       {
         accessorKey: 'code',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Code')} />,
         cell: ({ row }) => (
           <span className="font-mono text-xs whitespace-nowrap">{row.original.code}</span>
         ),
       },
       {
         accessorKey: 'name',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Concession" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Concession')} />,
         cell: ({ row }) => {
           const concession = row.original;
           return (
@@ -220,7 +222,7 @@ export function ConcessionsPage() {
       {
         accessorKey: 'type',
         enableSorting: false,
-        header: 'Type',
+        header: t('Type'),
         cell: ({ row }) => {
           const type = row.original.type as ConcessionType;
           return (
@@ -230,14 +232,16 @@ export function ConcessionsPage() {
                 TYPE_BADGE_STYLES[type],
               )}
             >
-              {CONCESSION_TYPE_LABELS[type]}
+              {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[type])}
             </span>
           );
         },
       },
       {
         accessorKey: 'price',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Default price" />,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t('Default price')} />
+        ),
         cell: ({ row }) => (
           <span className="font-semibold whitespace-nowrap tabular-nums">
             {formatCurrency(row.original.price)}
@@ -247,7 +251,7 @@ export function ConcessionsPage() {
       {
         accessorKey: 'status',
         enableSorting: false,
-        header: 'Status',
+        header: t('Status'),
         cell: ({ row }) => {
           const active = row.original.status === ConcessionStatus.active;
           return (
@@ -259,14 +263,14 @@ export function ConcessionsPage() {
                   : 'border-border bg-white/5 text-muted-foreground',
               )}
             >
-              {active ? 'Active' : 'Inactive'}
+              {active ? t('Active') : t('Inactive')}
             </span>
           );
         },
       },
       {
         accessorKey: 'createdAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Created')} />,
         cell: ({ row }) => (
           <span className="whitespace-nowrap">{formatDate(row.original.createdAt)}</span>
         ),
@@ -282,7 +286,11 @@ export function ConcessionsPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${canManage ? 'Edit' : 'View'} ${concession.name}`}
+                aria-label={
+                  canManage
+                    ? t('Edit {{name}}', { name: concession.name })
+                    : t('View {{name}}', { name: concession.name })
+                }
                 onClick={() => {
                   setSelectedId(concession.id);
                   setDialogOpen(true);
@@ -296,7 +304,9 @@ export function ConcessionsPage() {
                     variant="ghost"
                     size="icon"
                     aria-label={
-                      isActive ? `Stop selling ${concession.name}` : `Activate ${concession.name}`
+                      isActive
+                        ? t('Stop selling {{name}}', { name: concession.name })
+                        : t('Activate {{name}}', { name: concession.name })
                     }
                     onClick={() =>
                       setPendingAction({
@@ -314,7 +324,7 @@ export function ConcessionsPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Delete ${concession.name}`}
+                    aria-label={t('Delete {{name}}', { name: concession.name })}
                     onClick={() => setPendingAction({ kind: 'delete', concession })}
                   >
                     <Trash2Icon className="size-4" />
@@ -326,15 +336,15 @@ export function ConcessionsPage() {
         },
       },
     ];
-  }, [canManage]);
+  }, [canManage, t]);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Concessions</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Concessions')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage chain-wide food, drink and combo concession items and default VND pricing.
+            {t('Manage chain-wide food, drink and combo concession items and default VND pricing.')}
           </p>
         </div>
         {canManage ? (
@@ -345,7 +355,7 @@ export function ConcessionsPage() {
             }}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
-            New concession
+            {t('New concession')}
           </Button>
         ) : null}
       </div>
@@ -360,11 +370,11 @@ export function ConcessionsPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="concessions-search" className="text-xs">
-            Search
+            {t('Search')}
           </Label>
           <Input
             id="concessions-search"
-            placeholder="Code or name…"
+            placeholder={t('Code or name…')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="w-60"
@@ -373,7 +383,7 @@ export function ConcessionsPage() {
 
         <div className="grid gap-1.5">
           <Label htmlFor="concessions-type" className="text-xs">
-            Type
+            {t('Type')}
           </Label>
           <Select
             value={query.type ?? ALL}
@@ -385,10 +395,10 @@ export function ConcessionsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All types</SelectItem>
+              <SelectItem value={ALL}>{t('All types')}</SelectItem>
               {CONCESSION_TYPES.map((type) => (
                 <SelectItem key={type} value={type}>
-                  {CONCESSION_TYPE_LABELS[type]}
+                  {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[type])}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -397,7 +407,7 @@ export function ConcessionsPage() {
 
         <div className="grid gap-1.5">
           <Label htmlFor="concessions-status" className="text-xs">
-            Status
+            {t('Status')}
           </Label>
           <Select
             value={query.status ?? ALL}
@@ -412,9 +422,9 @@ export function ConcessionsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All statuses</SelectItem>
-              <SelectItem value={ListConcessionsStatus.active}>Active</SelectItem>
-              <SelectItem value={ListConcessionsStatus.inactive}>Inactive</SelectItem>
+              <SelectItem value={ALL}>{t('All statuses')}</SelectItem>
+              <SelectItem value={ListConcessionsStatus.active}>{t('Active')}</SelectItem>
+              <SelectItem value={ListConcessionsStatus.inactive}>{t('Inactive')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -428,7 +438,7 @@ export function ConcessionsPage() {
               update({ q: undefined, type: undefined, status: undefined, page: 1 }, true);
             }}
           >
-            Clear filters
+            {t('Clear filters')}
           </Button>
         ) : null}
       </div>
@@ -436,11 +446,13 @@ export function ConcessionsPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Concessions"
+        label={t('Concessions')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No concessions match your filters.' : 'No concessions yet.'}
+        emptyMessage={
+          hasFilters ? t('No concessions match your filters.') : t('No concessions yet.')
+        }
         sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
         onSortingChange={(sorting: SortingState) => {
           const next = sorting[0]
@@ -469,26 +481,30 @@ export function ConcessionsPage() {
         variant={pendingAction?.kind === 'delete' ? 'destructive' : 'default'}
         title={
           pendingAction?.kind === 'deactivate'
-            ? `Stop selling "${pendingAction.concession.name}"?`
+            ? t('Stop selling "{{name}}"?', { name: pendingAction.concession.name })
             : pendingAction?.kind === 'activate'
-              ? `Activate "${pendingAction.concession.name}"?`
+              ? t('Activate "{{name}}"?', { name: pendingAction.concession.name })
               : pendingAction
-                ? `Delete concession "${pendingAction.concession.code}"?`
+                ? t('Delete concession "{{code}}"?', { code: pendingAction.concession.code })
                 : ''
         }
         description={
           pendingAction?.kind === 'deactivate'
-            ? 'Stopping sales marks this concession inactive across the catalog without removing existing cinema offerings.'
+            ? t(
+                'Stopping sales marks this concession inactive across the catalog without removing existing cinema offerings.',
+              )
             : pendingAction?.kind === 'activate'
-              ? 'This concession will become available for sale again.'
-              : 'This cannot be undone. Concessions referenced by cinema offerings or orders cannot be deleted.'
+              ? t('This concession will become available for sale again.')
+              : t(
+                  'This cannot be undone. Concessions referenced by cinema offerings or orders cannot be deleted.',
+                )
         }
         confirmLabel={
           pendingAction?.kind === 'deactivate'
-            ? 'Stop selling'
+            ? t('Stop selling')
             : pendingAction?.kind === 'activate'
-              ? 'Activate'
-              : 'Delete concession'
+              ? t('Activate')
+              : t('Delete concession')
         }
         onConfirm={handleConfirmAction}
       />

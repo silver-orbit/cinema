@@ -16,6 +16,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -61,6 +62,7 @@ type PendingAction =
   | { kind: 'remove'; offering: CinemaConcession };
 
 export function CinemaConcessionsPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const location = useLocation();
   const validId = isUuid(id);
@@ -74,16 +76,16 @@ export function CinemaConcessionsPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to={returnTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to cinemas
+            {t('Back to cinemas')}
           </Link>
         </Button>
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h1 className="text-lg font-bold text-foreground">Cinema not found</h1>
+          <h1 className="text-lg font-bold text-foreground">{t('Cinema not found')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            This cinema does not exist, was deleted or is outside your assigned scope.
+            {t('This cinema does not exist, was deleted or is outside your assigned scope.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to={returnTo}>Return to cinemas</Link>
+            <Link to={returnTo}>{t('Return to cinemas')}</Link>
           </Button>
         </div>
       </div>
@@ -95,6 +97,7 @@ export function CinemaConcessionsPage() {
 }
 
 function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; returnTo: string }) {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -192,6 +195,8 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
     },
   });
 
+  const cinemaName = cinema?.name ?? t('this cinema');
+
   const handleConfirmAction = async () => {
     if (!pendingAction) return;
     const { kind, offering } = pendingAction;
@@ -203,7 +208,9 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
           id: cinemaId,
           concessionId: offering.concessionId,
         });
-        toast.success(`Removed "${offering.name}" from ${cinema?.name ?? 'this cinema'}`);
+        toast.success(
+          t('Removed "{{name}}" from {{cinemaName}}', { name: offering.name, cinemaName }),
+        );
         return;
       }
 
@@ -218,8 +225,8 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       });
       toast.success(
         nextActive
-          ? `"${offering.name}" is now active at ${cinema?.name ?? 'this cinema'}`
-          : `Paused "${offering.name}" at ${cinema?.name ?? 'this cinema'}`,
+          ? t('"{{name}}" is now active at {{cinemaName}}', { name: offering.name, cinemaName })
+          : t('Paused "{{name}}" at {{cinemaName}}', { name: offering.name, cinemaName }),
       );
     } catch (error) {
       const message = getErrorMessage(error);
@@ -241,7 +248,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       {
         accessorKey: 'code',
         enableSorting: false,
-        header: 'Code',
+        header: t('Code'),
         cell: ({ row }) => (
           <span className="font-mono text-xs whitespace-nowrap">{row.original.code}</span>
         ),
@@ -249,7 +256,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       {
         accessorKey: 'name',
         enableSorting: false,
-        header: 'Concession',
+        header: t('Concession'),
         cell: ({ row }) => {
           const item = row.original;
           return (
@@ -268,7 +275,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       {
         accessorKey: 'type',
         enableSorting: false,
-        header: 'Type',
+        header: t('Type'),
         cell: ({ row }) => {
           const type = row.original.type as ConcessionType;
           return (
@@ -278,7 +285,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
                 CONCESSION_TYPE_BADGE_STYLES[type],
               )}
             >
-              {CONCESSION_TYPE_LABELS[type]}
+              {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[type])}
             </span>
           );
         },
@@ -286,7 +293,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       {
         accessorKey: 'catalogPrice',
         enableSorting: false,
-        header: 'Catalog price',
+        header: t('Catalog price'),
         cell: ({ row }) => (
           <span className="whitespace-nowrap tabular-nums text-muted-foreground">
             {formatCurrency(row.original.catalogPrice)}
@@ -296,7 +303,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       {
         accessorKey: 'effectivePrice',
         enableSorting: false,
-        header: 'Cinema price',
+        header: t('Cinema price'),
         cell: ({ row }) => {
           const { priceOverride, effectivePrice } = row.original;
           const isOverride = priceOverride !== null;
@@ -308,9 +315,9 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
               <p className="text-[11px] text-muted-foreground">
                 {isOverride
                   ? priceOverride === 0
-                    ? 'Override · Free'
-                    : 'Override'
-                  : 'Catalog default'}
+                    ? t('Override · Free')
+                    : t('Override')
+                  : t('Catalog default')}
               </p>
             </div>
           );
@@ -319,7 +326,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       {
         accessorKey: 'active',
         enableSorting: false,
-        header: 'Status',
+        header: t('Status'),
         cell: ({ row }) => {
           const { active, concessionStatus } = row.original;
           return (
@@ -332,11 +339,11 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
                     : 'border-border bg-white/5 text-muted-foreground',
                 )}
               >
-                {active ? 'Active' : 'Inactive'}
+                {active ? t('Active') : t('Inactive')}
               </span>
               {concessionStatus === ConcessionStatus.inactive ? (
                 <span className="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-warning">
-                  Catalog paused
+                  {t('Catalog paused')}
                 </span>
               ) : null}
             </div>
@@ -353,7 +360,11 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${canEditCinema ? 'Edit' : 'View'} ${offering.name}`}
+                aria-label={
+                  canEditCinema
+                    ? t('Edit {{name}}', { name: offering.name })
+                    : t('View {{name}}', { name: offering.name })
+                }
                 onClick={() => {
                   setSelectedConcessionId(offering.concessionId);
                   setDialogOpen(true);
@@ -367,7 +378,9 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
                     variant="ghost"
                     size="icon"
                     aria-label={
-                      offering.active ? `Pause ${offering.name}` : `Activate ${offering.name}`
+                      offering.active
+                        ? t('Pause {{name}}', { name: offering.name })
+                        : t('Activate {{name}}', { name: offering.name })
                     }
                     onClick={() =>
                       setPendingAction({
@@ -385,7 +398,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Remove ${offering.name}`}
+                    aria-label={t('Remove {{name}}', { name: offering.name })}
                     onClick={() => setPendingAction({ kind: 'remove', offering })}
                   >
                     <Trash2Icon className="size-4" />
@@ -397,7 +410,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
         },
       },
     ];
-  }, [canEditCinema]);
+  }, [canEditCinema, t]);
 
   if (isNotFound) {
     return (
@@ -405,16 +418,16 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to={returnTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to cinemas
+            {t('Back to cinemas')}
           </Link>
         </Button>
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h1 className="text-lg font-bold text-foreground">Cinema not found</h1>
+          <h1 className="text-lg font-bold text-foreground">{t('Cinema not found')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            This cinema does not exist, was deleted or is outside your assigned scope.
+            {t('This cinema does not exist, was deleted or is outside your assigned scope.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to={returnTo}>Return to cinemas</Link>
+            <Link to={returnTo}>{t('Return to cinemas')}</Link>
           </Button>
         </div>
       </div>
@@ -428,22 +441,30 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
           <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
             <Link to={returnTo}>
               <ArrowLeftIcon className="size-4" aria-hidden="true" />
-              Back to cinemas
+              {t('Back to cinemas')}
             </Link>
           </Button>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-extrabold tracking-tight">
-              {cinema ? `${cinema.name} · Concessions` : 'Cinema concessions'}
+              {cinema
+                ? t('{{name}} · Concessions', { name: cinema.name })
+                : t('Cinema concessions')}
             </h1>
             {cinema ? <CinemaStatusBadge status={cinema.status} /> : null}
           </div>
           <p className="text-sm text-muted-foreground">
-            Configure which catalog items are sold at this cinema and optional VND price overrides.
-            Chain-wide catalog prices are managed separately in{' '}
-            <Link to="/admin/concessions" className="font-medium text-primary hover:underline">
-              Concessions
-            </Link>
-            .
+            <Trans
+              ns="admin"
+              i18nKey="Configure which catalog items are sold at this cinema and optional VND price overrides. Chain-wide catalog prices are managed separately in <catalog>Concessions</catalog>."
+              components={{
+                catalog: (
+                  <Link
+                    to="/admin/concessions"
+                    className="font-medium text-primary hover:underline"
+                  />
+                ),
+              }}
+            />
           </p>
         </div>
 
@@ -451,7 +472,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
           <Button asChild variant="outline" size="sm">
             <Link to={`/admin/cinemas/${cinemaId}`} state={{ returnTo }}>
               <Building2Icon className="size-4" aria-hidden="true" />
-              Cinema details
+              {t('Cinema details')}
             </Link>
           </Button>
           {canEditCinema ? (
@@ -463,7 +484,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
               }}
             >
               <PlusIcon className="size-4" aria-hidden="true" />
-              Add offering
+              {t('Add offering')}
             </Button>
           ) : null}
         </div>
@@ -474,7 +495,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
           className="h-14 w-full rounded-xl"
           role="status"
           aria-busy="true"
-          aria-label="Loading cinema"
+          aria-label={t('Loading cinema')}
         />
       ) : cinemaQuery.isError ? (
         <Alert variant="error">
@@ -489,7 +510,7 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
               onClick={() => void cinemaQuery.refetch()}
             >
               <RotateCwIcon className="size-3.5" aria-hidden="true" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -499,16 +520,18 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
         <Alert>
           <LockIcon aria-hidden="true" />
           <AlertDescription>
-            This cinema is permanently closed. Concession offerings are read-only and cannot be
-            modified.
+            {t(
+              'This cinema is permanently closed. Concession offerings are read-only and cannot be modified.',
+            )}
           </AlertDescription>
         </Alert>
       ) : !canManage && cinema ? (
         <Alert>
           <PopcornIcon aria-hidden="true" />
           <AlertDescription>
-            Read-only view. Only administrators can add, update or remove cinema concession
-            offerings.
+            {t(
+              'Read-only view. Only administrators can add, update or remove cinema concession offerings.',
+            )}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -523,11 +546,11 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Cinema concessions"
+        label={t('Cinema concessions')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage="No concessions configured for this cinema yet."
+        emptyMessage={t('No concessions configured for this cinema yet.')}
         pagination={{ pageIndex: pageNumber - 1, pageSize: CINEMA_CONCESSIONS_PAGE_SIZE }}
         onPaginationChange={(p) => updatePage(p.pageIndex + 1)}
         rowCount={page?.meta.total ?? 0}
@@ -555,28 +578,44 @@ function CinemaConcessionsContent({ cinemaId, returnTo }: { cinemaId: string; re
         variant={pendingAction?.kind === 'remove' ? 'destructive' : 'default'}
         title={
           pendingAction?.kind === 'pause'
-            ? `Pause "${pendingAction.offering.name}" at ${cinema?.name ?? 'this cinema'}?`
+            ? t('Pause "{{name}}" at {{cinemaName}}?', {
+                name: pendingAction.offering.name,
+                cinemaName,
+              })
             : pendingAction?.kind === 'activate'
-              ? `Activate "${pendingAction.offering.name}" at ${cinema?.name ?? 'this cinema'}?`
+              ? t('Activate "{{name}}" at {{cinemaName}}?', {
+                  name: pendingAction.offering.name,
+                  cinemaName,
+                })
               : pendingAction
-                ? `Remove "${pendingAction.offering.name}" from ${cinema?.name ?? 'this cinema'}?`
+                ? t('Remove "{{name}}" from {{cinemaName}}?', {
+                    name: pendingAction.offering.name,
+                    cinemaName,
+                  })
                 : ''
         }
         description={
           pendingAction?.kind === 'pause'
-            ? 'Pausing stops sales of this offering at this cinema while keeping its custom price configuration.'
+            ? t(
+                'Pausing stops sales of this offering at this cinema while keeping its custom price configuration.',
+              )
             : pendingAction?.kind === 'activate'
-              ? 'This offering will be available for sale at this cinema again (provided the catalog concession is active).'
+              ? t(
+                  'This offering will be available for sale at this cinema again (provided the catalog concession is active).',
+                )
               : pendingAction
-                ? `This removes only this cinema's offering link and price override. The catalog concession (${pendingAction.offering.code}) stays intact for other cinemas.`
+                ? t(
+                    "This removes only this cinema's offering link and price override. The catalog concession ({{code}}) stays intact for other cinemas.",
+                    { code: pendingAction.offering.code },
+                  )
                 : ''
         }
         confirmLabel={
           pendingAction?.kind === 'pause'
-            ? 'Pause offering'
+            ? t('Pause offering')
             : pendingAction?.kind === 'activate'
-              ? 'Activate offering'
-              : 'Remove offering'
+              ? t('Activate offering')
+              : t('Remove offering')
         }
         onConfirm={handleConfirmAction}
       />

@@ -51,7 +51,7 @@ export function BookingLookupVerifyStep({
   onVerified,
   onStartOver,
 }: BookingLookupVerifyStepProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
@@ -89,9 +89,7 @@ export function BookingLookupVerifyStep({
         const seconds = resendCooldownSeconds(error, lastSentAt, Date.now());
         if (seconds !== undefined) {
           onStartCountdown(seconds);
-          setFormError(
-            t('You can request a new code in {{count}} second.', { ns: 'common', count: seconds }),
-          );
+          setFormError(t('You can request a new code in {{count}} second.', { count: seconds }));
           return;
         }
       }
@@ -157,7 +155,7 @@ export function BookingLookupVerifyStep({
           <AlertDescription className="min-w-0 space-y-1 break-words">
             <p>
               <Trans
-                ns="booking"
+                ns="account"
                 i18nKey="If guest bookings exist for <email>{{email}}</email>, we sent a 6-digit verification code. It expires in {{minutes}} minutes (up to {{attempts}} attempts)."
                 values={{
                   email: lookupRequest.email,

@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -47,8 +48,12 @@ import {
   sameVersionCombo,
   type MovieVersionFormValues,
 } from '@/features/movies/movie-version.schema';
+import { tKey } from '@/i18n';
 
-const DUPLICATE_MESSAGE = 'This movie already has a version with the same format and languages.';
+const DUPLICATE_MESSAGE = tKey(
+  'This movie already has a version with the same format and languages.',
+  'admin',
+);
 
 type MovieVersionFormDialogProps = {
   open: boolean;
@@ -99,6 +104,7 @@ function MovieVersionFormContent({
   allVersionsComplete: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const isEdit = version !== undefined;
@@ -126,10 +132,10 @@ function MovieVersionFormContent({
     invalidate();
   };
   const createMutation = useCreateMovieVersion({
-    mutation: { onSuccess: savedToast('Version created') },
+    mutation: { onSuccess: savedToast(t('Version created')) },
   });
   const updateMutation = useUpdateMovieVersion({
-    mutation: { onSuccess: savedToast('Version updated') },
+    mutation: { onSuccess: savedToast(t('Version updated')) },
   });
 
   const pending = createMutation.isPending || updateMutation.isPending;
@@ -158,29 +164,31 @@ function MovieVersionFormContent({
       allVersionsComplete &&
       allVersions?.some((v) => v.id !== version?.id && sameVersionCombo(v, combo))
     ) {
-      setFormError(DUPLICATE_MESSAGE);
+      setFormError(t(DUPLICATE_MESSAGE));
       return;
     }
 
     const handleError = (error: unknown) => {
       if (error instanceof ApiError && error.code === ErrorCode.MOVIE_VERSIONDUPLICATE) {
-        setFormError(DUPLICATE_MESSAGE);
+        setFormError(t(DUPLICATE_MESSAGE));
         return;
       }
       if (error instanceof ApiError && error.code === ErrorCode.MOVIE_VERSIONIN_USE) {
         setFormError(
-          "Screenings already use this version, so its format and languages can't change. Deactivate it and add a new version instead.",
+          t(
+            "Screenings already use this version, so its format and languages can't change. Deactivate it and add a new version instead.",
+          ),
         );
         return;
       }
       if (error instanceof ApiError && error.code === ErrorCode.MOVIE_VERSIONSCHEDULED) {
         setFormError(
-          "This version has running or upcoming screenings, so it can't be deactivated.",
+          t("This version has running or upcoming screenings, so it can't be deactivated."),
         );
         return;
       }
       if (error instanceof ApiError && error.code === ErrorCode.MOVIE_VERSIONLAST_ACTIVE) {
-        setFormError('A published movie must keep at least one active version.');
+        setFormError(t('A published movie must keep at least one active version.'));
         return;
       }
       if (
@@ -253,13 +261,15 @@ function MovieVersionFormContent({
       <DialogHeader>
         <DialogTitle>
           {isEdit
-            ? `Edit version ${formatLabel(version.dimension, version.experience)}`
-            : 'New version'}
+            ? t('Edit version {{dimension}}', {
+                dimension: formatLabel(version.dimension, version.experience),
+              })
+            : t('New version')}
         </DialogTitle>
         <DialogDescription>
           {isEdit
-            ? 'Format and languages can change only while no screening uses this version.'
-            : 'A version combines a format with audio and subtitle languages.'}
+            ? t('Format and languages can change only while no screening uses this version.')
+            : t('A version combines a format with audio and subtitle languages.')}
         </DialogDescription>
       </DialogHeader>
 
@@ -279,7 +289,7 @@ function MovieVersionFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Dimension <span className="text-required">*</span>
+                    {t('Dimension')} <span className="text-required">*</span>
                   </FormLabel>
                   <Select value={field.value} onValueChange={field.onChange} disabled={pending}>
                     <FormControl>
@@ -305,7 +315,7 @@ function MovieVersionFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Experience <span className="text-required">*</span>
+                    {t('Experience')} <span className="text-required">*</span>
                   </FormLabel>
                   <Select value={field.value} onValueChange={field.onChange} disabled={pending}>
                     <FormControl>
@@ -333,7 +343,7 @@ function MovieVersionFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Audio language <span className="text-required">*</span>
+                    {t('Audio language')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -346,7 +356,7 @@ function MovieVersionFormContent({
                     />
                   </FormControl>
                   <p className="text-xs text-muted-foreground">
-                    Two-letter ISO 639-1 code, e.g. vi, en
+                    {t('Two-letter ISO 639-1 code, e.g. vi, en')}
                   </p>
                   <FormMessage />
                 </FormItem>
@@ -357,7 +367,7 @@ function MovieVersionFormContent({
               name="subtitleLanguageCode"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Subtitles</FormLabel>
+                  <FormLabel>{t('Subtitles')}</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="vi"
@@ -367,7 +377,9 @@ function MovieVersionFormContent({
                       {...field}
                     />
                   </FormControl>
-                  <p className="text-xs text-muted-foreground">Leave empty for no subtitles</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('Leave empty for no subtitles')}
+                  </p>
                   <FormMessage />
                 </FormItem>
               )}
@@ -379,7 +391,7 @@ function MovieVersionFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Status <span className="text-required">*</span>
+                  {t('Status')} <span className="text-required">*</span>
                 </FormLabel>
                 <Select value={field.value} onValueChange={field.onChange} disabled={pending}>
                   <FormControl>
@@ -388,8 +400,8 @@ function MovieVersionFormContent({
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="active">{t('Active')}</SelectItem>
+                    <SelectItem value="inactive">{t('Inactive')}</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormMessage />
@@ -399,18 +411,18 @@ function MovieVersionFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={pending || noChanges} aria-busy={pending || undefined}>
               {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
               {isEdit
                 ? pending
-                  ? 'Saving…'
-                  : 'Save changes'
+                  ? t('Saving…')
+                  : t('Save changes')
                 : pending
-                  ? 'Creating…'
-                  : 'Create version'}
+                  ? t('Creating…')
+                  : t('Create version')}
             </Button>
           </DialogFooter>
         </form>

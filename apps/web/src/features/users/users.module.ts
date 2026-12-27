@@ -5,7 +5,7 @@ import { tKey } from '@/i18n';
 export const usersModule: AdminModule = {
   path: 'users',
   label: tKey('Users', 'admin'),
-  description: 'Browse customer and employee accounts, roles and account statuses.',
+  description: tKey('Browse customer and employee accounts, roles and account statuses.', 'admin'),
   icon: UsersIcon,
   permission: 'users:read',
   lazy: () =>

@@ -5,7 +5,7 @@ import { tKey } from '@/i18n';
 export const showtimesAdminModule: AdminModule = {
   path: 'showtimes',
   label: tKey('Showtimes', 'admin'),
-  description: 'Schedule, publish and cancel screenings.',
+  description: tKey('Schedule, publish and cancel screenings.', 'admin'),
   icon: CalendarClockIcon,
   permission: 'showtimes:read',
   lazy: () =>

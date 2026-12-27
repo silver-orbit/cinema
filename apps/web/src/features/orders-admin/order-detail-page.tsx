@@ -12,6 +12,7 @@ import {
   TicketIcon,
   XCircleIcon,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -34,6 +35,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useSession } from '@/features/auth/session';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
@@ -48,43 +50,43 @@ const TICKET_STATUS_META: Record<
   { label: string; className: string }
 > = {
   checked_in: {
-    label: 'Checked in',
+    label: tKey('Checked in', 'admin'),
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   issued: {
-    label: 'Not checked in',
+    label: tKey('Not checked in', 'admin'),
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
   cancelled: {
-    label: 'Cancelled',
+    label: tKey('Cancelled', 'admin'),
     className: 'border-rose-500/30 bg-rose-500/15 text-rose-300',
   },
 };
 
 const REFUND_SOURCE_LABELS: Record<AdminOrderDtoRefundsItemSource, string> = {
-  cancellation: 'Cancellation refund',
-  late_payment: 'Late payment refund',
+  cancellation: tKey('Cancellation refund', 'admin'),
+  late_payment: tKey('Late payment refund', 'admin'),
 };
 
 const REFUND_STATUS_STYLES: Record<RefundStatus, { label: string; className: string }> = {
   awaiting_account: {
-    label: 'Awaiting account',
+    label: tKey('Awaiting account', 'admin'),
     className: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
   },
   requested: {
-    label: 'Requested',
+    label: tKey('Requested', 'admin'),
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
   processing: {
-    label: 'Processing',
+    label: tKey('Processing', 'admin'),
     className: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300',
   },
   succeeded: {
-    label: 'Succeeded',
+    label: tKey('Succeeded', 'admin'),
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   failed: {
-    label: 'Failed',
+    label: tKey('Failed', 'admin'),
     className: 'border-rose-500/30 bg-rose-500/15 text-rose-300',
   },
 };
@@ -93,14 +95,14 @@ const TIMELINE_META: Record<
   AdminOrderDtoTimelineItemType,
   { label: string; icon: typeof ShoppingCartIcon }
 > = {
-  created: { label: 'Order created', icon: ShoppingCartIcon },
-  confirmed: { label: 'Order confirmed', icon: CreditCardIcon },
-  paid: { label: 'Payment completed', icon: CircleCheckIcon },
-  cancelled: { label: 'Order cancelled', icon: XCircleIcon },
-  concessions_collected: { label: 'Concessions collected', icon: PopcornIcon },
-  ticket_checked_in: { label: 'Ticket checked in', icon: ScanLineIcon },
-  refund_requested: { label: 'Refund requested', icon: RotateCcwIcon },
-  refund_completed: { label: 'Refund completed', icon: CircleCheckIcon },
+  created: { label: tKey('Order created', 'admin'), icon: ShoppingCartIcon },
+  confirmed: { label: tKey('Order confirmed', 'admin'), icon: CreditCardIcon },
+  paid: { label: tKey('Payment completed', 'admin'), icon: CircleCheckIcon },
+  cancelled: { label: tKey('Order cancelled', 'admin'), icon: XCircleIcon },
+  concessions_collected: { label: tKey('Concessions collected', 'admin'), icon: PopcornIcon },
+  ticket_checked_in: { label: tKey('Ticket checked in', 'admin'), icon: ScanLineIcon },
+  refund_requested: { label: tKey('Refund requested', 'admin'), icon: RotateCcwIcon },
+  refund_completed: { label: tKey('Refund completed', 'admin'), icon: CircleCheckIcon },
 };
 
 function resolveTimelineMeta(type: string): { label: string; icon: typeof ShoppingCartIcon } {
@@ -108,7 +110,9 @@ function resolveTimelineMeta(type: string): { label: string; icon: typeof Shoppi
     return TIMELINE_META[type as AdminOrderDtoTimelineItemType];
   }
   const readable = type.replaceAll('_', ' ').trim();
-  const label = readable ? readable[0].toUpperCase() + readable.slice(1) : 'Order event';
+  const label = readable
+    ? readable[0].toUpperCase() + readable.slice(1)
+    : tKey('Order event', 'admin');
   return { label, icon: ClockIcon };
 }
 
@@ -122,6 +126,7 @@ function effectiveTicketStatus(
 }
 
 function ItemsTable({ detail }: { detail: AdminOrderDto }) {
+  const { t } = useTranslation('admin');
   const total = detail.items.reduce((sum, item) => sum + item.lineAmount, 0);
   return (
     <section
@@ -133,16 +138,16 @@ function ItemsTable({ detail }: { detail: AdminOrderDto }) {
         className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
       >
         <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-        Line items
+        {t('Line items')}
       </h2>
       <div className="mt-3 overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Item</TableHead>
-              <TableHead className="w-20 text-right">Qty</TableHead>
-              <TableHead className="w-28 text-right">Unit price</TableHead>
-              <TableHead className="w-28 text-right">Amount</TableHead>
+              <TableHead>{t('Item')}</TableHead>
+              <TableHead className="w-20 text-right">{t('Qty')}</TableHead>
+              <TableHead className="w-28 text-right">{t('Unit price')}</TableHead>
+              <TableHead className="w-28 text-right">{t('Amount')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -151,7 +156,7 @@ function ItemsTable({ detail }: { detail: AdminOrderDto }) {
                 <TableCell>
                   <span className="font-medium">{item.label}</span>
                   <span className="ml-2 text-xs text-muted-foreground">
-                    {item.kind === 'seat' ? item.seatTypeCode : 'Concession'}
+                    {item.kind === 'seat' ? item.seatTypeCode : t('Concession')}
                   </span>
                 </TableCell>
                 <TableCell className="text-right">{item.quantity}</TableCell>
@@ -163,7 +168,7 @@ function ItemsTable({ detail }: { detail: AdminOrderDto }) {
             ))}
             <TableRow>
               <TableCell colSpan={3} className="text-right font-semibold">
-                Total
+                {t('Total')}
               </TableCell>
               <TableCell className="text-right font-bold">{formatCurrency(total)}</TableCell>
             </TableRow>
@@ -175,6 +180,7 @@ function ItemsTable({ detail }: { detail: AdminOrderDto }) {
 }
 
 export function OrderDetailPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const { user } = useSession();
@@ -187,9 +193,9 @@ export function OrderDetailPage() {
   if (missingCinema) {
     return (
       <Alert variant="warning">
-        <AlertTitle>No cinema assigned</AlertTitle>
+        <AlertTitle>{t('No cinema assigned')}</AlertTitle>
         <AlertDescription>
-          Your account is not linked to a cinema — ask an administrator to assign one.
+          {t('Your account is not linked to a cinema — ask an administrator to assign one.')}
         </AlertDescription>
       </Alert>
     );
@@ -202,23 +208,23 @@ export function OrderDetailPage() {
     return (
       <div className="space-y-4">
         <Alert variant={notFound ? 'warning' : 'error'}>
-          <AlertTitle>{notFound ? 'Order not found' : 'Could not load the order'}</AlertTitle>
+          <AlertTitle>{notFound ? t('Order not found') : t('Could not load the order')}</AlertTitle>
           <AlertDescription>
             {notFound
-              ? 'It may have been removed, or it belongs to a different cinema.'
+              ? t('It may have been removed, or it belongs to a different cinema.')
               : getErrorMessage(detailQuery.error)}
           </AlertDescription>
         </Alert>
         <div className="flex gap-2">
           {!notFound && (
             <Button variant="outline" onClick={() => void detailQuery.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           )}
           <Button variant="ghost" asChild>
             <Link to={`/admin/orders${backSearch}`}>
               <ArrowLeftIcon className="size-4" aria-hidden="true" />
-              Back to orders
+              {t('Back to orders')}
             </Link>
           </Button>
         </div>
@@ -227,10 +233,15 @@ export function OrderDetailPage() {
   }
 
   const concessionsText = detail.concessionsCollectedAt
-    ? `Collected ${dateTime(detail.concessionsCollectedAt)}${detail.concessionsCollectedBy ? ` by ${detail.concessionsCollectedBy}` : ''}`
+    ? detail.concessionsCollectedBy
+      ? t('Collected {{time}} by {{name}}', {
+          time: dateTime(detail.concessionsCollectedAt),
+          name: detail.concessionsCollectedBy,
+        })
+      : t('Collected {{time}}', { time: dateTime(detail.concessionsCollectedAt) })
     : detail.concessionCount === 0
-      ? 'No concessions'
-      : 'Not collected';
+      ? t('No concessions')
+      : t('Not collected');
 
   return (
     <div className="space-y-5">
@@ -238,17 +249,17 @@ export function OrderDetailPage() {
         <Button variant="ghost" size="sm" asChild className="-ml-2 mb-1">
           <Link to={`/admin/orders${backSearch}`}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to orders
+            {t('Back to orders')}
           </Link>
         </Button>
         <h1 className="text-2xl font-extrabold tracking-tight">
-          Order <span className="font-mono">{detail.bookingCode}</span>
+          {t('Order')} <span className="font-mono">{detail.bookingCode}</span>
         </h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <OrderStatusBadge status={detail.status} />
           <span className="text-sm text-muted-foreground">
             {detail.customerName} · {detail.customerEmailMasked}
-            {detail.isGuest && ' · Guest'}
+            {detail.isGuest && ` · ${t('Guest')}`}
           </span>
         </div>
       </div>
@@ -261,7 +272,7 @@ export function OrderDetailPage() {
           id="order-screening-heading"
           className="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
         >
-          Screening
+          {t('Screening')}
         </h2>
         <p className="mt-2 text-lg font-bold text-foreground">{detail.movieTitle}</p>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -279,24 +290,24 @@ export function OrderDetailPage() {
             className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
           >
             <CreditCardIcon className="size-4 text-primary" aria-hidden="true" />
-            Payment & timestamps
+            {t('Payment & timestamps')}
           </h2>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex justify-between gap-2">
-              <dt className="text-muted-foreground">Total</dt>
+              <dt className="text-muted-foreground">{t('Total')}</dt>
               <dd className="font-semibold">{formatCurrency(detail.totalAmount)}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted-foreground">Booked at</dt>
+              <dt className="text-muted-foreground">{t('Booked at')}</dt>
               <dd className="font-medium">{dateTime(detail.createdAt)}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted-foreground">Paid at</dt>
+              <dt className="text-muted-foreground">{t('Paid at')}</dt>
               <dd className="font-medium">{detail.paidAt ? dateTime(detail.paidAt) : '—'}</dd>
             </div>
             {detail.cancelledAt ? (
               <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Cancelled at</dt>
+                <dt className="text-muted-foreground">{t('Cancelled at')}</dt>
                 <dd className="font-medium">{dateTime(detail.cancelledAt)}</dd>
               </div>
             ) : null}
@@ -312,15 +323,15 @@ export function OrderDetailPage() {
             className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
           >
             <PopcornIcon className="size-4 text-primary" aria-hidden="true" />
-            Concessions
+            {t('Concessions')}
           </h2>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex justify-between gap-2">
-              <dt className="text-muted-foreground">Items</dt>
+              <dt className="text-muted-foreground">{t('Items')}</dt>
               <dd className="font-medium">{detail.concessionCount}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted-foreground">Collection</dt>
+              <dt className="text-muted-foreground">{t('Collection')}</dt>
               <dd className="text-right font-medium">{concessionsText}</dd>
             </div>
           </dl>
@@ -339,27 +350,29 @@ export function OrderDetailPage() {
             className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
           >
             <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-            Tickets
+            {t('Tickets')}
           </h2>
           <div className="mt-3 overflow-x-auto">
-            <Table aria-label="Order tickets">
+            <Table aria-label={t('Order tickets')}>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Seat</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-44">Checked in</TableHead>
-                  <TableHead>Checked in by</TableHead>
+                  <TableHead>{t('Seat')}</TableHead>
+                  <TableHead>{t('Code')}</TableHead>
+                  <TableHead>{t('Status')}</TableHead>
+                  <TableHead className="w-44">{t('Checked in', { context: 'time' })}</TableHead>
+                  <TableHead>{t('Checked in by')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {detail.tickets.map((t) => {
-                  const status = effectiveTicketStatus(t, detail.status);
+                {detail.tickets.map((ticket) => {
+                  const status = effectiveTicketStatus(ticket, detail.status);
                   const badge = TICKET_STATUS_META[status];
                   return (
-                    <TableRow key={t.ticketId}>
-                      <TableCell className="font-medium">{t.seatLabel}</TableCell>
-                      <TableCell className="font-mono text-xs">…{t.ticketCodeSuffix}</TableCell>
+                    <TableRow key={ticket.ticketId}>
+                      <TableCell className="font-medium">{ticket.seatLabel}</TableCell>
+                      <TableCell className="font-mono text-xs">
+                        …{ticket.ticketCodeSuffix}
+                      </TableCell>
                       <TableCell>
                         <span
                           className={cn(
@@ -367,11 +380,13 @@ export function OrderDetailPage() {
                             badge.className,
                           )}
                         >
-                          {badge.label}
+                          {t(badge.label)}
                         </span>
                       </TableCell>
-                      <TableCell>{t.checkedInAt ? dateTime(t.checkedInAt) : '—'}</TableCell>
-                      <TableCell>{t.checkedInBy ?? '—'}</TableCell>
+                      <TableCell>
+                        {ticket.checkedInAt ? dateTime(ticket.checkedInAt) : '—'}
+                      </TableCell>
+                      <TableCell>{ticket.checkedInBy ?? '—'}</TableCell>
                     </TableRow>
                   );
                 })}
@@ -390,18 +405,18 @@ export function OrderDetailPage() {
           className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
         >
           <RotateCcwIcon className="size-4 text-primary" aria-hidden="true" />
-          Refunds
+          {t('Refunds')}
         </h2>
         {detail.refunds.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No refunds for this order.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{t('No refunds for this order.')}</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <Table aria-label="Order refunds">
+            <Table aria-label={t('Order refunds')}>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>{t('Source')}</TableHead>
+                  <TableHead>{t('Status')}</TableHead>
+                  <TableHead className="text-right">{t('Amount')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -413,7 +428,9 @@ export function OrderDetailPage() {
                   return (
                     <TableRow key={refund.refundId}>
                       <TableCell className="font-medium">
-                        {REFUND_SOURCE_LABELS[refund.source] ?? refund.source.replaceAll('_', ' ')}
+                        {t(
+                          REFUND_SOURCE_LABELS[refund.source] ?? refund.source.replaceAll('_', ' '),
+                        )}
                       </TableCell>
                       <TableCell>
                         <span
@@ -422,7 +439,7 @@ export function OrderDetailPage() {
                             statusMeta.className,
                           )}
                         >
-                          {statusMeta.label}
+                          {t(statusMeta.label)}
                         </span>
                       </TableCell>
                       <TableCell className="text-right font-semibold">
@@ -446,19 +463,19 @@ export function OrderDetailPage() {
           className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
         >
           <ReceiptIcon className="size-4 text-primary" aria-hidden="true" />
-          Activity
+          {t('Activity')}
         </h2>
         {detail.timeline.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No activity recorded yet.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{t('No activity recorded yet.')}</p>
         ) : (
-          <ul className="mt-3 space-y-3 text-sm" aria-label="Order activity">
+          <ul className="mt-3 space-y-3 text-sm" aria-label={t('Order activity')}>
             {detail.timeline.map((event, i) => {
               const { label, icon: Icon } = resolveTimelineMeta(event.type);
               return (
                 <li key={`${event.type}-${event.at}-${i}`} className="flex items-start gap-3">
                   <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{label}</p>
+                    <p className="font-medium">{t(label)}</p>
                     <p className="text-xs text-muted-foreground">
                       {dateTime(event.at)}
                       {event.by ? ` · ${event.by}` : ''}

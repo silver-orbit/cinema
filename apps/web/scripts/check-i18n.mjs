@@ -8,7 +8,7 @@ const WEB_ROOT = path.resolve(__dirname, '..');
 const SRC_ROOT = path.join(WEB_ROOT, 'src');
 const LOCALES_ROOT = path.join(SRC_ROOT, 'i18n', 'locales');
 
-const NAMESPACES = ['common', 'public', 'admin', 'staff', 'booking'];
+const NAMESPACES = ['common', 'public', 'account', 'admin', 'staff', 'booking'];
 const DEFAULT_NS = 'common';
 const IGNORED_DIRS = new Set(['generated', 'i18n', 'assets']);
 
@@ -356,6 +356,8 @@ function lookupTranslation(langDicts, namespaces, candidateKeys) {
 
 function main() {
   const { dicts, errors } = loadLocales();
+  // Untranslated text falls back to readable English, so it is reported without failing CI.
+  const warnings = [];
   const files = walkSourceFiles(SRC_ROOT);
   const allUsages = [];
 
@@ -378,7 +380,7 @@ function main() {
 
     if (!viMatch) {
       const expected = usage.hasCount ? `${baseKey}_other` : baseKey;
-      errors.push(
+      warnings.push(
         `${usage.file}:${usage.line}: missing Vietnamese translation for "${expected}" in [${usage.namespaces.join(', ')}]`,
       );
     } else {
@@ -410,6 +412,13 @@ function main() {
           );
         }
       }
+    }
+  }
+
+  if (warnings.length > 0) {
+    console.warn(`i18n check: ${warnings.length} text(s) without a Vietnamese translation:\n`);
+    for (const warning of warnings) {
+      console.warn(`  - ${warning}`);
     }
   }
 

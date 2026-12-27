@@ -1,4 +1,5 @@
 import { Ticket } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation } from 'react-router';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { buildCheckoutPath, readPaymentOrder } from './checkout.navigation';
  * from these params or this page; no payment API is called here.
  */
 export function CheckoutReturnPage() {
+  const { t } = useTranslation('booking');
   const { pathname } = useLocation();
   const session = useSession();
   const hint = pathname.endsWith('/cancel') ? 'cancel' : 'return';
@@ -33,24 +35,25 @@ export function CheckoutReturnPage() {
         <Ticket className="size-7" aria-hidden="true" />
       </div>
       <h1 className="text-3xl font-extrabold tracking-tight">
-        We couldn't match this payment to an order
+        {t("We couldn't match this payment to an order")}
       </h1>
       <p className="max-w-md text-sm leading-6 text-muted-foreground">
-        The payment result is confirmed only by our server. If you just paid, your booking status
-        updates as soon as the transaction is verified. It is never read from this redirect.
+        {t(
+          'The payment result is confirmed only by our server. If you just paid, your booking status updates as soon as the transaction is verified. It is never read from this redirect.',
+        )}
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
         {isCustomer ? (
           <Button asChild>
-            <Link to="/account">My account</Link>
+            <Link to="/account">{t('My account')}</Link>
           </Button>
         ) : (
           <Button asChild>
-            <Link to={loginPath('/')}>Sign in</Link>
+            <Link to={loginPath('/')}>{t('Sign in')}</Link>
           </Button>
         )}
         <Button asChild variant="outline">
-          <Link to="/movies">Browse movies</Link>
+          <Link to="/movies">{t('Browse movies')}</Link>
         </Button>
       </div>
     </Container>

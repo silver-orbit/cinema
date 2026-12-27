@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CounterOrderDto, PrintableTicketsDto } from '@/api/generated/model';
 import { useSession } from '@/features/auth/session';
 import { CounterPage } from '@/features/staff/counter/counter-page';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../../../render';
 import {
   cinemaAdmin,
@@ -241,4 +242,15 @@ describe('CounterPage', () => {
     await openOrder();
     expect(screen.getByText(/from 24 hours before the screening/)).toBeInTheDocument();
   });
+});
+
+it('shows an order in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  renderWithProviders(<CounterPage />, { path: '/staff/counter' });
+  fireEvent.change(screen.getByLabelText('Mã đặt chỗ'), { target: { value: CODE } });
+  click('Tìm kiếm');
+
+  expect(await screen.findByText('Đã thanh toán')).toBeInTheDocument();
+  expect(screen.getByText('D5 (Đôi, 2 khách)')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Giao bắp nước' })).toBeInTheDocument();
 });

@@ -5,7 +5,7 @@ import { tKey } from '@/i18n';
 export const moviesModule: AdminModule = {
   path: 'movies',
   label: tKey('Movies', 'admin'),
-  description: 'Create, edit, publish and archive movies in the catalog.',
+  description: tKey('Create, edit, publish and archive movies in the catalog.', 'admin'),
   icon: FilmIcon,
   permission: 'movies:read',
   lazy: () =>
