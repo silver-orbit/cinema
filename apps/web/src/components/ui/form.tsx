@@ -88,7 +88,7 @@ export function FormDescription({ className, ...props }: ComponentProps<'p'>) {
 
 export function FormMessage({ className, children, ...props }: ComponentProps<'p'>) {
   const { error, messageId } = useFormField();
-  const { t } = useTranslation(I18N_NAMESPACES);
+  const { t } = useTranslation(I18N_NAMESPACES, { nsMode: 'fallback' });
   const raw = error?.message ?? children;
   if (!raw) return null;
   // Custom schema messages are written in English and translated once here; Zod built-in messages

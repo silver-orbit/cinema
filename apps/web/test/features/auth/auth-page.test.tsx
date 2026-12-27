@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import { login, register } from '@/api/generated/endpoints/auth/auth';
 import { AuthPage } from '@/features/auth/auth-page';
 import { signIn, useSession } from '@/features/auth/session';
+import { setAppLanguage } from '@/i18n';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
@@ -225,4 +226,13 @@ describe('AuthPage session redirect', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/movies'));
   });
+});
+
+it('shows form errors in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  renderAt('/login');
+  fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+  expect(await screen.findByText('Email không hợp lệ')).toBeInTheDocument();
+  expect(screen.getByText('Vui lòng nhập mật khẩu')).toBeInTheDocument();
 });
