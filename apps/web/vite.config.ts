@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => {
           extends: true,
           test: {
             name: 'node',
+            setupFiles: ['./test/setup-i18n.ts'],
             include: [mode === 'integration' ? 'test/**/*.int.test.ts' : 'test/**/*.test.ts'],
             exclude:
               mode === 'integration'
@@ -42,7 +43,7 @@ export default defineConfig(({ mode }) => {
             name: 'dom',
             include: mode === 'integration' ? [] : ['test/**/*.test.tsx'],
             environment: 'jsdom',
-            setupFiles: ['./test/setup.ts'],
+            setupFiles: ['./test/setup-i18n.ts', './test/setup.ts'],
             // Longer than asyncUtilTimeout, so a missing element is named instead of a bare timeout.
             testTimeout: 15_000,
           },

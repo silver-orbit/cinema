@@ -7,6 +7,7 @@ import {
   UserIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -24,6 +25,8 @@ import { canEnterAdmin } from '@/features/admin/admin-modules';
 import { signOut, useSession } from '@/features/auth/session';
 import { staffModules, visibleStaffModules } from '@/features/staff/staff-modules';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
+import { tKey } from '@/i18n';
+import { getRoleLabel } from '@/layouts/role-label';
 import { SiteLogo } from '@/layouts/site-logo';
 import { cn } from '@/lib/cn';
 
@@ -36,32 +39,38 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   );
 
 function StaffNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useTranslation(['staff', 'common']);
   const { user } = useSession();
   const modules = user ? visibleStaffModules(user.role) : [];
 
   return (
-    <nav aria-label="Staff" className="grid gap-1">
+    <nav aria-label={t('Staff')} className="grid gap-1">
       <NavLink to="/staff" end onClick={onNavigate} className={navLinkClass}>
         <LayoutGridIcon className="size-4 shrink-0" aria-hidden="true" />
-        Overview
+        {t('Overview')}
       </NavLink>
       {modules.map((m) => (
         <NavLink key={m.path} to={`/staff/${m.path}`} onClick={onNavigate} className={navLinkClass}>
           <m.icon className="size-4 shrink-0" aria-hidden="true" />
-          {m.label}
+          {/* i18n-dynamic */}
+          {t(m.label)}
         </NavLink>
       ))}
     </nav>
   );
 }
 
+const ATTENDANCE_TITLE = tKey('Attendance', 'staff');
+const OVERVIEW_TITLE = tKey('Overview');
+
 function sectionTitle(pathname: string): string {
-  if (matchPath('/staff/showtimes/:id/attendance', pathname)) return 'Attendance';
+  if (matchPath('/staff/showtimes/:id/attendance', pathname)) return ATTENDANCE_TITLE;
   const segment = pathname.replace(/^\/staff\/?/, '').split('/')[0];
-  return staffModules.find((m) => m.path === segment)?.label ?? 'Overview';
+  return staffModules.find((m) => m.path === segment)?.label ?? OVERVIEW_TITLE;
 }
 
 function UserMenu() {
+  const { t } = useTranslation();
   const { user } = useSession();
   const navigate = useNavigate();
   if (!user) return null;
@@ -83,18 +92,18 @@ function UserMenu() {
           <span className="truncate">{user.fullName}</span>
           <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
           <span className="mt-1 inline-flex w-fit rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-primary uppercase">
-            {user.role}
+            {getRoleLabel(user.role, t)}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/">Back to site</Link>
+          <Link to="/">{t('Back to site')}</Link>
         </DropdownMenuItem>
         {canEnterAdmin(user.role) && (
           <DropdownMenuItem asChild>
             <Link to="/admin">
               <ShieldIcon className="size-4" aria-hidden="true" />
-              Admin
+              {t('Admin')}
             </Link>
           </DropdownMenuItem>
         )}
@@ -102,11 +111,13 @@ function UserMenu() {
           onSelect={() => {
             void signOut()
               .then(() => navigate('/login'))
-              .catch(() => toast.error('Could not sign out. Check your connection and try again.'));
+              .catch(() =>
+                toast.error(t('Could not sign out. Check your connection and try again.')),
+              );
           }}
         >
           <LogOutIcon className="size-4" aria-hidden="true" />
-          Sign out
+          {t('Sign out')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -114,6 +125,7 @@ function UserMenu() {
 }
 
 export function StaffLayout() {
+  const { t } = useTranslation(['staff', 'common']);
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const { cinemaName } = useWorkingCinema();
@@ -124,7 +136,7 @@ export function StaffLayout() {
         href="#staff-main"
         className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
 
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col gap-6 border-r border-border bg-panel p-4 lg:flex print:hidden">
@@ -137,14 +149,15 @@ export function StaffLayout() {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Open menu"
+            aria-label={t('Open menu')}
             className="lg:hidden"
             onClick={() => setMenuOpen(true)}
           >
             <MenuIcon className="size-5" />
           </Button>
           <div className="flex min-w-0 flex-col sm:flex-row sm:items-center sm:gap-3">
-            <p className="truncate text-sm font-semibold">{sectionTitle(location.pathname)}</p>
+            {/* i18n-dynamic */}
+            <p className="truncate text-sm font-semibold">{t(sectionTitle(location.pathname))}</p>
             {cinemaName && (
               <p className="truncate text-xs text-muted-foreground sm:text-sm">{cinemaName}</p>
             )}
@@ -158,7 +171,7 @@ export function StaffLayout() {
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="w-72 gap-6 bg-panel p-4">
             <SheetHeader className="p-0">
-              <SheetTitle className="sr-only">Staff menu</SheetTitle>
+              <SheetTitle className="sr-only">{t('Staff menu')}</SheetTitle>
               <SiteLogo />
             </SheetHeader>
             <StaffNav onNavigate={() => setMenuOpen(false)} />

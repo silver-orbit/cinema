@@ -1,9 +1,10 @@
 import { CalendarClockIcon } from 'lucide-react';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const showtimesAdminModule: AdminModule = {
   path: 'showtimes',
-  label: 'Showtimes',
+  label: tKey('Showtimes', 'admin'),
   description: 'Schedule, publish and cancel screenings.',
   icon: CalendarClockIcon,
   permission: 'showtimes:read',
@@ -15,7 +16,7 @@ export const showtimesAdminModule: AdminModule = {
 
 export const showtimeDetailRoute: AdminRoute = {
   path: 'showtimes/:id',
-  label: 'Screening',
+  label: tKey('Screening', 'admin'),
   permission: 'showtimes:read',
   lazy: () =>
     import('@/features/showtimes-admin/showtime-detail-page').then((m) => ({

@@ -1,7 +1,7 @@
 import { confirmViaUi } from './support/checkout';
 import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { formatCurrency, formatTime } from '../src/lib/format';
+import { formatCurrency, formatTime } from '../src/lib/format-core';
 import { countPayments, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
 import { e2eLocaleStorageState } from './support/locale';

@@ -1,5 +1,6 @@
 import { Loader2Icon } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,15 +39,18 @@ export function ConfirmDialog({
   title,
   description,
   children,
-  confirmLabel = 'Confirm',
+  confirmLabel,
   pendingLabel,
-  cancelLabel = 'Cancel',
+  cancelLabel,
   variant = 'default',
   onConfirm,
   trigger,
   open: openProp,
   onOpenChange,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation();
+  const resolvedConfirmLabel = confirmLabel ?? t('Confirm');
+  const resolvedCancelLabel = cancelLabel ?? t('Cancel');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const returnFocusTo = useRef<HTMLElement | null>(null);
@@ -120,7 +124,7 @@ export function ConfirmDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline" disabled={pending}>
-              {cancelLabel}
+              {resolvedCancelLabel}
             </Button>
           </DialogClose>
           <Button
@@ -130,7 +134,7 @@ export function ConfirmDialog({
             onClick={handleConfirm}
           >
             {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-            {pending && pendingLabel ? pendingLabel : confirmLabel}
+            {pending && pendingLabel ? pendingLabel : resolvedConfirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

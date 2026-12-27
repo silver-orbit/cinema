@@ -1,4 +1,5 @@
 import { useRef, type ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { sanitizeOtp } from '@/lib/otp';
 
@@ -25,10 +26,13 @@ export function OtpInput({
   autoFocus,
   className,
   'aria-invalid': ariaInvalid,
-  'aria-label': ariaLabel = 'Mã xác thực',
-  digitLabel = 'Chữ số',
+  'aria-label': ariaLabel,
+  digitLabel,
   id,
 }: OtpInputProps) {
+  const { t } = useTranslation();
+  const resolvedAriaLabel = ariaLabel ?? t('Verification code');
+  const resolvedDigitLabel = digitLabel ?? t('Digit');
   const boxesRef = useRef<Array<HTMLInputElement | null>>([]);
 
   const focusBox = (index: number) => {
@@ -87,7 +91,7 @@ export function OtpInput({
   };
 
   return (
-    <div role="group" aria-label={ariaLabel} className={cn('flex gap-2', className)}>
+    <div role="group" aria-label={resolvedAriaLabel} className={cn('flex gap-2', className)}>
       {Array.from({ length }, (_, i) => (
         <input
           key={i}
@@ -99,7 +103,7 @@ export function OtpInput({
           inputMode="numeric"
           autoComplete={i === 0 ? 'one-time-code' : 'off'}
           maxLength={1}
-          aria-label={`${digitLabel} ${i + 1}`}
+          aria-label={`${resolvedDigitLabel} ${i + 1}`}
           aria-invalid={ariaInvalid}
           value={value[i] ?? ''}
           disabled={disabled}
