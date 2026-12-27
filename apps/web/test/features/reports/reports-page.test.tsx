@@ -151,6 +151,12 @@ const SAMPLE_CONCESSIONS: ConcessionReportItemDto[] = [
     quantity: 45,
     revenue: 2250000,
   },
+  {
+    concessionId: 'bb000000-0000-4000-8000-000000000002',
+    name: 'Gift combo',
+    quantity: 9,
+    revenue: 4500000,
+  },
 ];
 
 type ReportFetchOverrides = {
@@ -309,7 +315,15 @@ describe('ReportsPage (#223 + #303)', () => {
 
     // Companion screen-reader tables for bar charts + top concessions table.
     expect(screen.getByRole('table', { name: 'Cinema comparison chart data' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Top concessions chart data' })).toBeInTheDocument();
+    // Concessions rank by quantity, so the bars follow quantity and revenue is a detail.
+    const concessionData = screen.getByRole('table', { name: 'Top concessions chart data' });
+    const popcorn = within(concessionData).getByText('Popcorn L').closest('tr');
+    expect(popcorn).toHaveTextContent('45 sold');
+    expect(popcorn).toHaveTextContent('2.250.000');
+    const concessionBars = screen
+      .getByRole('img', { name: /^Top concessions bar chart/ })
+      .querySelectorAll<HTMLElement>('[style]');
+    expect([...concessionBars].map((bar) => bar.style.width)).toEqual(['100%', '20%']);
     expect(
       within(screen.getByRole('table', { name: 'Top concessions table' })).getByText('Popcorn L'),
     ).toBeInTheDocument();

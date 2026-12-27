@@ -76,22 +76,26 @@ export function HorizontalBarChart({
         })}
       </div>
 
-      <table className="sr-only" aria-label={`${label} chart data`}>
-        <thead>
-          <tr>
-            <th scope="col">Item</th>
-            <th scope="col">Value</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td>{item.label}</td>
-              <td>{formatValue(item.value)}</td>
+      <div className="sr-only">
+        <table aria-label={`${label} chart data`}>
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col">Value</th>
+              <th scope="col">Details</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id}>
+                <td>{item.label}</td>
+                <td>{formatValue(item.value)}</td>
+                <td>{item.meta}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

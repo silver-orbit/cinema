@@ -357,8 +357,8 @@ export function ReportsPage() {
       (concessionRows ?? []).map((item) => ({
         id: item.concessionId,
         label: item.name,
-        value: item.revenue,
-        meta: `${item.quantity} sold`,
+        value: item.quantity,
+        meta: formatCurrency(item.revenue),
       })),
     [concessionRows],
   );
@@ -727,7 +727,7 @@ export function ReportsPage() {
                       <HorizontalBarChart
                         label="Top concessions"
                         items={concessionBars}
-                        formatValue={formatCurrency}
+                        formatValue={(quantity) => `${quantity} sold`}
                         isLoading={concessionsQuery.isPending}
                         emptyMessage="No concession sales in this period"
                       />
