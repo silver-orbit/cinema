@@ -2,7 +2,6 @@ import { fireEvent, screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { API_BASE } from '@/api/client';
 import type { MovieDetail } from '@/api/generated/model';
 import { PublicMovieDetailPage } from '@/features/movies/public-movie-detail-page';
 import { renderWithProviders } from '../../render';
@@ -211,8 +210,9 @@ describe('PublicMovieDetailPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
 
-    const expectedOrigin = new URL(API_BASE, window.location.origin).origin;
-    expect(writeText).toHaveBeenCalledWith(`${expectedOrigin}/share/movies/stellar-odyssey`);
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/share/movies/stellar-odyssey`,
+    );
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
     expect(successSpy).toHaveBeenCalledWith('Share link copied.');
   });

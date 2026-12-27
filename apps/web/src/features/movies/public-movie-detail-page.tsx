@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { useGetCatalogMovie } from '@/api/generated/endpoints/movies/movies';
 import type { MovieDetail } from '@/api/generated/model';
-import { API_BASE, ApiError } from '@/api/client';
+import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
 import {
@@ -40,8 +40,7 @@ function youtubeEmbedUrl(url: string): string | null {
 }
 
 function getMovieShareUrl(slug: string): string {
-  const origin = new URL(API_BASE, window.location.origin).origin;
-  return `${origin}/share/movies/${encodeURIComponent(slug)}`;
+  return `${window.location.origin}/share/movies/${encodeURIComponent(slug)}`;
 }
 
 function MetaRow({ label, children }: { label: string; children: ReactNode }) {
