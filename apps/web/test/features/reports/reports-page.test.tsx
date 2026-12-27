@@ -434,6 +434,20 @@ describe('ReportsPage (#223 + #303)', () => {
     });
   });
 
+  it('goes to the last movie page when the URL asks for one past the end', async () => {
+    vi.stubGlobal('fetch', stubAllReportsFetch());
+    const { router } = renderWithProviders(<ReportsPage />, {
+      path: '/admin/reports?moviePage=99',
+    });
+
+    await waitFor(() => expect(router.state.location.search).not.toContain('moviePage='));
+    expect(
+      await within(await screen.findByRole('table', { name: 'Movie rankings' })).findByText(
+        MOVIE_A.title,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('marks every overview figure as busy while a new filter loads', async () => {
     let finish = () => {};
     vi.stubGlobal(

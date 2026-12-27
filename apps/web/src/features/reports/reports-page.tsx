@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { FilmIcon, RotateCwIcon } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import type {
@@ -324,6 +324,16 @@ export function ReportsPage() {
     };
     setSearchParams(serializeReportsParams(next));
   };
+
+  // Replace an out-of-range page (e.g. a direct ?moviePage=99 link) with the last valid one.
+  const movieMeta = movieRankingsQuery.data?.meta;
+  useEffect(() => {
+    if (query.invalid || movieRankingsQuery.isPlaceholderData || !movieMeta) return;
+    const lastPage = Math.max(DEFAULT_MOVIE_PAGE, movieMeta.totalPages);
+    if (query.moviePage > lastPage) {
+      setSearchParams(serializeReportsParams({ ...query, moviePage: lastPage }), { replace: true });
+    }
+  }, [query, movieMeta, movieRankingsQuery.isPlaceholderData, setSearchParams]);
 
   const overview = overviewQuery.data?.data;
   const summary = overview?.summary ?? null;
