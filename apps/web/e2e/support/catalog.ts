@@ -39,7 +39,7 @@ interface Layout {
 const DAY = 86_400_000;
 
 /** VN business date for a timestamp n days ahead. */
-function businessDate(inDays: number): string {
+export function businessDate(inDays: number): string {
   return businessDateOf(new Date(Date.now() + inDays * DAY));
 }
 
