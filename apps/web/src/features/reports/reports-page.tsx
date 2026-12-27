@@ -1,7 +1,9 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCwIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
+import { getErrorMessage } from '@/api/errors';
+import type { ReportOverviewDayDto, ReportOverviewDto } from '@/api/generated/model';
 import { DataTable } from '@/components/data-table/data-table';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -19,9 +21,10 @@ import { KpiCard } from '@/features/admin/filters/kpi-card';
 import { useSession } from '@/features/auth/session';
 import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate } from '@/lib/format';
-import type { ReportDay, ReportMovie } from './reports.fixture';
-import { useAllMovies, useReport } from './reports.queries';
+import { TimeSeriesChart, type ChartPoint } from './charts/time-series-chart';
+import { useAllMovies, useOverviewReport } from './reports.queries';
 import { parseReportsParams, serializeReportsParams, type ReportsQuery } from './reports.search';
 
 const ALL = '__all__';
@@ -34,7 +37,37 @@ const INVALID_HINTS = {
 
 const percent = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
 
-const dayColumns: ColumnDef<ReportDay>[] = [
+function formatChangeHint(current: number, previous: number | null | undefined): string {
+  if (previous === null || previous === undefined) return 'No prior period data';
+  if (previous === 0) {
+    return current === 0 ? 'No change vs prior period' : 'Up from 0 in prior period';
+  }
+  const pct = Math.round(((current - previous) / previous) * 100);
+  if (pct === 0) return 'No change vs prior period';
+  return `${pct > 0 ? '+' : ''}${pct}% vs prior period`;
+}
+
+function formatOccupancyHint(
+  current: number | null,
+  previous: number | null | undefined,
+  hasPriorSummary: boolean,
+): string {
+  if (!hasPriorSummary || previous === null || previous === undefined) {
+    return 'No prior period data';
+  }
+  if (current === null) return 'No seat capacity';
+  const pts = Math.round((current - previous) * 100);
+  if (pts === 0) return 'No change vs prior period';
+  return `${pts > 0 ? '+' : ''}${pts} pts vs prior period`;
+}
+
+const chartPoints = (
+  report: ReportOverviewDto | undefined,
+  key: 'revenue' | 'ticketsSold' | 'occupancyRate',
+): ChartPoint[] =>
+  (Array.isArray(report?.byDay) ? report.byDay : []).map((d) => ({ date: d.date, value: d[key] }));
+
+const dayColumns: ColumnDef<ReportOverviewDayDto>[] = [
   {
     id: 'date',
     header: 'Date',
@@ -43,9 +76,18 @@ const dayColumns: ColumnDef<ReportDay>[] = [
   {
     id: 'revenue',
     header: 'Revenue',
-    cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span>,
+    cell: ({ row }) =>
+      row.original.revenue === null ? (
+        <span className="text-muted-foreground">No screenings</span>
+      ) : (
+        <span className="font-medium">{formatCurrency(row.original.revenue)}</span>
+      ),
   },
-  { id: 'tickets', header: 'Tickets sold', cell: ({ row }) => row.original.ticketsSold },
+  {
+    id: 'tickets',
+    header: 'Tickets sold',
+    cell: ({ row }) => row.original.ticketsSold ?? '—',
+  },
   {
     id: 'occupancy',
     header: 'Occupancy',
@@ -53,19 +95,21 @@ const dayColumns: ColumnDef<ReportDay>[] = [
   },
 ];
 
-const movieColumns: ColumnDef<ReportMovie>[] = [
-  { id: 'movie', header: 'Movie', cell: ({ row }) => row.original.movieTitle },
-  {
-    id: 'revenue',
-    header: 'Revenue',
-    cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span>,
-  },
-  { id: 'tickets', header: 'Tickets sold', cell: ({ row }) => row.original.ticketsSold },
-];
+type BusyAreaProps = { busy: boolean; className?: string; children: ReactNode };
+
+/** Dims figures that still belong to the previous filter while new ones load. */
+function BusyArea({ busy, className, children }: BusyAreaProps) {
+  return (
+    <div aria-busy={busy || undefined} className={cn(busy && 'opacity-60', className)}>
+      {children}
+    </div>
+  );
+}
 
 export function ReportsPage() {
   const { user } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isAdmin = user?.role === 'admin';
   const lockedCinemaId = user?.role === 'manager' ? (user.cinemaId ?? undefined) : undefined;
   const missingCinema = user?.role === 'manager' && !user.cinemaId;
 
@@ -75,48 +119,47 @@ export function ReportsPage() {
   );
   const effectiveCinemaId = lockedCinemaId ?? query.cinemaId;
 
-  const cinemasQuery = useAllCinemas({}, !missingCinema);
+  const cinemasQuery = useAllCinemas({}, isAdmin && !missingCinema);
   const moviesQuery = useAllMovies(!missingCinema);
   const cinemas = useMemo(() => cinemasQuery.data ?? [], [cinemasQuery.data]);
   const movies = useMemo(() => moviesQuery.data ?? [], [moviesQuery.data]);
-  const reportOptions = useMemo(
+
+  const reportReady = !missingCinema && !query.invalid;
+  const baseFilter = useMemo(
     () => ({
-      cinemas: cinemas.length > 0 ? cinemas.map((c) => ({ id: c.id, name: c.name })) : undefined,
-      movies: movies.length > 0 ? movies.map((m) => ({ id: m.id, title: m.title })) : undefined,
+      from: query.from,
+      to: query.to,
+      cinemaId: isAdmin ? query.cinemaId : undefined,
+      movieId: query.movieId,
     }),
-    [cinemas, movies],
+    [query.from, query.to, isAdmin, query.cinemaId, query.movieId],
   );
 
-  const refsReady = !missingCinema && !cinemasQuery.isLoading && !moviesQuery.isLoading;
-  const reportReady = refsReady && !query.invalid;
-  const reportQuery = useReport(
-    { cinemaId: effectiveCinemaId, movieId: query.movieId, from: query.from, to: query.to },
-    reportReady,
-    reportOptions,
-  );
-  const report = reportQuery.data;
+  const overviewQuery = useOverviewReport(baseFilter, reportReady);
 
   const update = (patch: Partial<ReportsQuery>) => {
     setSearchParams(serializeReportsParams({ ...query, ...patch }));
   };
 
-  const summary = report?.summary;
+  const overview = overviewQuery.data?.data;
+  const summary = overview?.summary ?? null;
+  const previousSummary = overview?.previous?.summary ?? null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Reports</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Revenue, tickets sold and occupancy per period.
+            Revenue, ticket sales and occupancy by show date.
           </p>
         </div>
         <Button
           variant="outline"
           onClick={() => {
-            if (reportReady) void reportQuery.refetch();
+            if (reportReady) void overviewQuery.refetch();
           }}
-          disabled={!reportReady || reportQuery.isFetching}
+          disabled={!reportReady || overviewQuery.isFetching}
         >
           <RotateCwIcon className="size-4" aria-hidden="true" />
           Refresh
@@ -140,13 +183,14 @@ export function ReportsPage() {
               onChange={(next) => update(next)}
               invalidHint={query.invalid ? INVALID_HINTS[query.invalid] : null}
             />
-            <CinemaFilter
-              id="reports-cinema"
-              value={effectiveCinemaId}
-              cinemas={cinemas}
-              locked={!!lockedCinemaId}
-              onChange={(cinemaId) => update({ cinemaId })}
-            />
+            {isAdmin ? (
+              <CinemaFilter
+                id="reports-cinema"
+                value={effectiveCinemaId}
+                cinemas={cinemas}
+                onChange={(cinemaId) => update({ cinemaId })}
+              />
+            ) : null}
             <div className="grid gap-1.5">
               <Label htmlFor="reports-movie" className="text-xs">
                 Movie
@@ -177,77 +221,179 @@ export function ReportsPage() {
                 Adjust the start and end dates to view this report.
               </AlertDescription>
             </Alert>
-          ) : reportQuery.isError ? (
-            <Alert variant="error">
-              <AlertTitle>Could not load the report</AlertTitle>
-              <AlertDescription className="flex items-center gap-3">
-                Please try again.
-                <Button variant="outline" size="sm" onClick={() => void reportQuery.refetch()}>
-                  Try again
-                </Button>
-              </AlertDescription>
-            </Alert>
           ) : (
-            <>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-                <KpiCard
-                  label="Revenue"
-                  isLoading={reportQuery.isPending}
-                  value={summary ? formatCurrency(summary.revenue) : 'No data'}
-                />
-                <KpiCard
-                  label="Tickets sold"
-                  isLoading={reportQuery.isPending}
-                  value={summary ? String(summary.ticketsSold) : 'No data'}
-                />
-                <KpiCard
-                  label="Paid orders"
-                  isLoading={reportQuery.isPending}
-                  value={summary ? String(summary.ordersPaid) : 'No data'}
-                />
-                <KpiCard
-                  label="Cancelled / refunded"
-                  isLoading={reportQuery.isPending}
-                  value={
-                    summary ? `${summary.ordersCancelled} / ${summary.ordersRefunded}` : 'No data'
-                  }
-                />
-                <KpiCard
-                  label="Occupancy"
-                  isLoading={reportQuery.isPending}
-                  value={summary ? percent(summary.occupancyRate) : 'No data'}
-                />
+            <section aria-labelledby="report-overview-heading" className="space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="report-overview-heading" className="text-base font-semibold">
+                  Overview
+                </h2>
+                {overview?.previous ? (
+                  <BusyArea busy={overviewQuery.isFetching}>
+                    <p className="text-xs text-muted-foreground">
+                      Compared with {formatDate(overview.previous.from)} –{' '}
+                      {formatDate(overview.previous.to)}
+                    </p>
+                  </BusyArea>
+                ) : null}
               </div>
 
-              <div className="grid gap-4 xl:grid-cols-2">
-                <section aria-labelledby="report-by-day" className="space-y-2">
-                  <h2 id="report-by-day" className="text-sm font-semibold">
-                    By day
-                  </h2>
-                  <DataTable
-                    label="Revenue by day"
-                    columns={dayColumns}
-                    data={report?.byDay}
-                    isLoading={reportQuery.isPending}
-                    emptyMessage="No data in this period"
-                    getRowId={(row) => row.date}
-                  />
-                </section>
-                <section aria-labelledby="report-by-movie" className="space-y-2">
-                  <h2 id="report-by-movie" className="text-sm font-semibold">
-                    By movie
-                  </h2>
-                  <DataTable
-                    label="Revenue by movie"
-                    columns={movieColumns}
-                    data={report?.byMovie}
-                    isLoading={reportQuery.isPending}
-                    emptyMessage="No data in this period"
-                    getRowId={(row) => row.movieId}
-                  />
-                </section>
-              </div>
-            </>
+              {overviewQuery.isError ? (
+                <Alert variant="error">
+                  <AlertTitle>Could not load the overview report</AlertTitle>
+                  <AlertDescription className="flex flex-wrap items-center gap-3">
+                    <span>{getErrorMessage(overviewQuery.error)}</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void overviewQuery.refetch()}
+                    >
+                      Try again
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <BusyArea busy={overviewQuery.isFetching} className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                    <KpiCard
+                      className="sm:col-span-2"
+                      label="Revenue"
+                      isLoading={overviewQuery.isPending}
+                      value={summary ? formatCurrency(summary.revenue) : 'No data'}
+                      hint={
+                        summary
+                          ? formatChangeHint(summary.revenue, previousSummary?.revenue)
+                          : undefined
+                      }
+                    />
+                    <KpiCard
+                      label="Tickets sold"
+                      isLoading={overviewQuery.isPending}
+                      value={summary ? String(summary.ticketsSold) : 'No data'}
+                      hint={
+                        summary
+                          ? `${summary.seatsSold} seats · ${formatChangeHint(summary.ticketsSold, previousSummary?.ticketsSold)}`
+                          : undefined
+                      }
+                    />
+                    <KpiCard
+                      label="Occupancy"
+                      isLoading={overviewQuery.isPending}
+                      value={summary ? percent(summary.occupancyRate) : 'No data'}
+                      hint={
+                        summary
+                          ? formatOccupancyHint(
+                              summary.occupancyRate,
+                              previousSummary?.occupancyRate,
+                              previousSummary !== null,
+                            )
+                          : undefined
+                      }
+                    />
+                    <KpiCard
+                      label="Paid orders"
+                      isLoading={overviewQuery.isPending}
+                      value={summary ? String(summary.paidOrders) : 'No data'}
+                      hint={
+                        summary
+                          ? formatChangeHint(summary.paidOrders, previousSummary?.paidOrders)
+                          : undefined
+                      }
+                    />
+                    <KpiCard
+                      label="Cancelled orders"
+                      isLoading={overviewQuery.isPending}
+                      value={summary ? String(summary.cancelledOrders) : 'No data'}
+                      hint={
+                        summary ? `Retained ${formatCurrency(summary.retainedRevenue)}` : undefined
+                      }
+                    />
+                  </div>
+
+                  {summary ? (
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-white/10 bg-surface/60 px-4 py-2.5 text-xs text-muted-foreground">
+                      <span>
+                        Tickets:{' '}
+                        <strong className="font-medium text-foreground">
+                          {formatCurrency(summary.ticketRevenue)}
+                        </strong>
+                      </span>
+                      <span>
+                        Concessions:{' '}
+                        <strong className="font-medium text-foreground">
+                          {formatCurrency(summary.concessionRevenue)}
+                        </strong>
+                      </span>
+                      <span>
+                        Retained (cancellation fee):{' '}
+                        <strong className="font-medium text-foreground">
+                          {formatCurrency(summary.retainedRevenue)}
+                        </strong>
+                      </span>
+                    </div>
+                  ) : null}
+
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <section
+                      aria-labelledby="chart-revenue"
+                      className="space-y-2 rounded-xl border border-white/10 bg-surface p-4 lg:col-span-2"
+                    >
+                      <h3 id="chart-revenue" className="text-sm font-semibold">
+                        Revenue
+                      </h3>
+                      <TimeSeriesChart
+                        label="Revenue"
+                        variant="bar"
+                        points={chartPoints(overview, 'revenue')}
+                        formatValue={formatCurrency}
+                      />
+                    </section>
+                    <section
+                      aria-labelledby="chart-tickets"
+                      className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
+                    >
+                      <h3 id="chart-tickets" className="text-sm font-semibold">
+                        Tickets sold
+                      </h3>
+                      <TimeSeriesChart
+                        label="Tickets sold"
+                        variant="bar"
+                        points={chartPoints(overview, 'ticketsSold')}
+                        formatValue={(v) => String(Math.round(v))}
+                      />
+                    </section>
+                    <section
+                      aria-labelledby="chart-occupancy"
+                      className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
+                    >
+                      <h3 id="chart-occupancy" className="text-sm font-semibold">
+                        Occupancy
+                      </h3>
+                      <TimeSeriesChart
+                        label="Occupancy"
+                        variant="line"
+                        points={chartPoints(overview, 'occupancyRate')}
+                        formatValue={percent}
+                        formatTick={(v) => `${Math.round(v * 100)}%`}
+                      />
+                    </section>
+                  </div>
+
+                  <section aria-labelledby="report-by-day" className="space-y-2">
+                    <h3 id="report-by-day" className="text-sm font-semibold">
+                      By day
+                    </h3>
+                    <DataTable
+                      label="Revenue by day"
+                      columns={dayColumns}
+                      data={Array.isArray(overview?.byDay) ? overview.byDay : undefined}
+                      isLoading={overviewQuery.isPending}
+                      emptyMessage="No data in this period"
+                      getRowId={(row) => row.date}
+                    />
+                  </section>
+                </BusyArea>
+              )}
+            </section>
           )}
         </>
       )}
