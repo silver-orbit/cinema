@@ -1,5 +1,6 @@
 import { CheckCircle2Icon, Loader2Icon, MailIcon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/client';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,7 @@ export function TicketResendControl({
   onSessionExpired,
   disabled = false,
 }: TicketResendControlProps) {
+  const { t } = useTranslation(['booking', 'common']);
   const activeOrderRef = useRef(orderId);
   const inFlightRef = useRef(false);
   const [rawState, setRawState] = useState<ResendUiState>(() => initialResendState(orderId));
@@ -94,8 +96,9 @@ export function TicketResendControl({
         forOrderId: currentOrderId,
         pendingKey: null,
         isSending: false,
-        acceptedNotice:
+        acceptedNotice: t(
           'Ticket resend request accepted. Your electronic tickets will be emailed to the booking address shortly.',
+        ),
         errorMessage: null,
       });
       setCooldownOrderId(currentOrderId);
@@ -150,9 +153,13 @@ export function TicketResendControl({
     <div className="space-y-3 border-t border-white/10 pt-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-0.5">
-          <h3 className="text-sm font-semibold text-foreground">Need another copy by email?</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            {t('Need another copy by email?')}
+          </h3>
           <p className="text-xs text-muted-foreground">
-            Resends your existing electronic tickets to the email address saved on this booking.
+            {t(
+              'Resends your existing electronic tickets to the email address saved on this booking.',
+            )}
           </p>
         </div>
         <Button
@@ -169,12 +176,12 @@ export function TicketResendControl({
             <MailIcon className="size-4" aria-hidden="true" />
           )}
           {state.isSending
-            ? 'Sending request...'
+            ? t('Sending request...')
             : isCooldownActive
-              ? `Resend tickets (${remaining}s)`
+              ? t('Resend tickets ({{seconds}}s)', { seconds: remaining })
               : state.errorMessage && state.pendingKey
-                ? 'Retry resend tickets'
-                : 'Resend tickets'}
+                ? t('Retry resend tickets')
+                : t('Resend tickets')}
         </Button>
       </div>
 

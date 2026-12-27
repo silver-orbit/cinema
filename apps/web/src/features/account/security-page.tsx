@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -103,6 +104,7 @@ function AccountCardSkeleton({ label }: { label: string }) {
 }
 
 function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
+  const { t } = useTranslation(['public', 'common']);
   const queryClient = useQueryClient();
   const changeMutation = useChangePassword();
   const [formError, setFormError] = useState<string | null>(null);
@@ -134,7 +136,7 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
         prev ? { ...prev, data: prev.data.filter((session) => session.current) } : prev,
       );
       void queryClient.invalidateQueries({ queryKey: getListMySessionsQueryKey() });
-      toast.success('Password changed');
+      toast.success(t('Password changed'));
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === ErrorCode.AUTHCURRENT_PASSWORD_INVALID) {
@@ -178,12 +180,12 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Current password <span className="text-required">*</span>
+                  {t('Current password')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <PasswordInput
                     autoComplete="current-password"
-                    placeholder="Enter your current password"
+                    placeholder={t('Enter your current password')}
                     disabled={changeMutation.isPending}
                     {...field}
                   />
@@ -200,12 +202,12 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    New password <span className="text-required">*</span>
+                    {t('New password')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <PasswordInput
                       autoComplete="new-password"
-                      placeholder="At least 8 characters"
+                      placeholder={t('At least 8 characters')}
                       disabled={changeMutation.isPending}
                       {...field}
                     />
@@ -221,12 +223,12 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Confirm new password <span className="text-required">*</span>
+                    {t('Confirm new password')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <PasswordInput
                       autoComplete="new-password"
-                      placeholder="Re-enter your new password"
+                      placeholder={t('Re-enter your new password')}
                       disabled={changeMutation.isPending}
                       {...field}
                     />
@@ -244,7 +246,7 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               disabled={changeMutation.isPending}
               onClick={onCancel}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -254,7 +256,7 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               {changeMutation.isPending && (
                 <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
               )}
-              {changeMutation.isPending ? 'Updating...' : 'Change password'}
+              {changeMutation.isPending ? t('Updating...') : t('Change password')}
             </Button>
           </div>
         </form>
@@ -264,6 +266,7 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
 }
 
 function SetPasswordViaEmailNotice() {
+  const { t } = useTranslation(['public', 'common']);
   const noticeHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -277,18 +280,19 @@ function SetPasswordViaEmailNotice() {
         tabIndex={-1}
         className="text-sm font-semibold text-foreground outline-none"
       >
-        Set a password via email
+        {t('Set a password via email')}
       </h3>
       <Alert variant="info">
         <InfoIcon className="text-primary" aria-hidden="true" />
         <AlertDescription>
-          This account does not have a password yet. Go to Forgot password to request a verification
-          code and set your password. No code will be sent until you confirm on that page.
+          {t(
+            'This account does not have a password yet. Go to Forgot password to request a verification code and set your password. No code will be sent until you confirm on that page.',
+          )}
         </AlertDescription>
       </Alert>
       <div>
         <Button asChild variant="outline">
-          <Link to="/forgot-password">Forgot password</Link>
+          <Link to="/forgot-password">{t('Forgot password')}</Link>
         </Button>
       </div>
     </div>
@@ -296,6 +300,7 @@ function SetPasswordViaEmailNotice() {
 }
 
 function PasswordSection() {
+  const { t } = useTranslation(['public', 'common']);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [requested, setRequested] = useState(false);
   const optionsQuery = useGetPasswordOptions({ query: { enabled: requested } });
@@ -322,10 +327,12 @@ function PasswordSection() {
           tabIndex={-1}
           className="text-lg font-bold text-foreground outline-none"
         >
-          Password
+          {t('Password')}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Update your password regularly. Changing your password signs out your other devices.
+          {t(
+            'Update your password regularly. Changing your password signs out your other devices.',
+          )}
         </p>
       </div>
 
@@ -349,7 +356,7 @@ function PasswordSection() {
             ) : (
               <RotateCwIcon className="size-4" aria-hidden="true" />
             )}
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : (
@@ -361,7 +368,7 @@ function PasswordSection() {
             onClick={() => setRequested(true)}
           >
             {isChecking && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-            {isChecking ? 'Checking...' : 'Change password'}
+            {isChecking ? t('Checking...') : t('Change password')}
           </Button>
         </div>
       )}
@@ -386,6 +393,7 @@ function ConfirmEmailStep({
   onCancel,
   onConfirmed,
 }: ConfirmEmailStepProps) {
+  const { t } = useTranslation(['public', 'common']);
   const queryClient = useQueryClient();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const requestMutation = useRequestEmailChange();
@@ -408,7 +416,7 @@ function ConfirmEmailStep({
     try {
       await requestMutation.mutateAsync({ data: { newEmail: pendingEmail } });
       form.resetField('code');
-      setResendNotice('A new verification code has been sent.');
+      setResendNotice(t('A new verification code has been sent.'));
       onStartCountdown(RESEND_COOLDOWN_SECONDS);
     } catch (error) {
       if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
@@ -425,7 +433,7 @@ function ConfirmEmailStep({
       const response = await confirmMutation.mutateAsync({ data: { code: values.code } });
       queryClient.setQueryData(getGetMeQueryKey(), response);
       updateSessionUser(response.data);
-      toast.success('Email updated');
+      toast.success(t('Email updated'));
       onConfirmed();
     } catch (error) {
       if (error instanceof ApiError && OTP_FIELD_ERROR_CODES.has(error.code)) {
@@ -453,14 +461,18 @@ function ConfirmEmailStep({
           tabIndex={-1}
           className="text-sm font-semibold text-foreground outline-none"
         >
-          Verify your new email
+          {t('Verify your new email')}
         </h3>
         <Alert variant="info">
           <InfoIcon className="text-primary" aria-hidden="true" />
           <AlertDescription className="min-w-0 break-words">
             <span>
-              We sent a 6-digit verification code to{' '}
-              <span className="font-semibold text-foreground">{pendingEmail}</span>.
+              <Trans
+                ns="public"
+                i18nKey="We sent a 6-digit verification code to <email>{{email}}</email>."
+                values={{ email: pendingEmail }}
+                components={{ email: <span className="font-semibold text-foreground" /> }}
+              />
             </span>
           </AlertDescription>
         </Alert>
@@ -482,7 +494,7 @@ function ConfirmEmailStep({
               <FormItem>
                 <div className="flex items-center justify-between gap-2">
                   <FormLabel>
-                    Verification code <span className="text-required">*</span>
+                    {t('Verification code')} <span className="text-required">*</span>
                   </FormLabel>
                   <Button
                     type="button"
@@ -493,10 +505,10 @@ function ConfirmEmailStep({
                     onClick={handleResend}
                   >
                     {requestMutation.isPending
-                      ? 'Sending...'
+                      ? t('Sending...')
                       : isRunning
-                        ? `Resend code (${remaining}s)`
-                        : 'Resend code'}
+                        ? t('Resend code ({{seconds}}s)', { seconds: remaining })
+                        : t('Resend code')}
                   </Button>
                 </div>
                 <FormControl>
@@ -504,7 +516,7 @@ function ConfirmEmailStep({
                     value={field.value}
                     onChange={field.onChange}
                     disabled={confirmMutation.isPending}
-                    aria-label="Verification code"
+                    aria-label={t('Verification code')}
                     className="grid w-full grid-cols-6 gap-1.5 sm:flex sm:gap-2 [&>input]:h-11 [&>input]:w-full sm:[&>input]:size-12"
                   />
                 </FormControl>
@@ -515,7 +527,7 @@ function ConfirmEmailStep({
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
             <Button type="button" variant="outline" disabled={isBusy} onClick={onCancel}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -525,7 +537,7 @@ function ConfirmEmailStep({
               {confirmMutation.isPending && (
                 <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
               )}
-              {confirmMutation.isPending ? 'Confirming...' : 'Confirm email'}
+              {confirmMutation.isPending ? t('Confirming...') : t('Confirm email')}
             </Button>
           </div>
         </form>
@@ -535,6 +547,7 @@ function ConfirmEmailStep({
 }
 
 function EmailSection({ me }: { me: Me }) {
+  const { t } = useTranslation(['public', 'common']);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const requestMutation = useRequestEmailChange();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
@@ -609,23 +622,23 @@ function EmailSection({ me }: { me: Me }) {
           Email
         </h2>
         <p className="text-sm text-muted-foreground">
-          Change the email address used to sign in and receive booking confirmations.
+          {t('Change the email address used to sign in and receive booking confirmations.')}
         </p>
       </div>
 
       <dl className="rounded-xl border border-border bg-surface/60 p-4">
-        <dt className="text-xs font-semibold text-muted-foreground">Current email</dt>
+        <dt className="text-xs font-semibold text-muted-foreground">{t('Current email')}</dt>
         <dd className="mt-1.5 flex flex-wrap items-center gap-2">
           <span className="min-w-0 text-sm font-medium break-all text-foreground">{me.email}</span>
           {me.emailVerified ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-semibold text-success">
               <CheckCircle2Icon className="size-3" aria-hidden="true" />
-              Verified
+              {t('Verified')}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
               <AlertCircleIcon className="size-3" aria-hidden="true" />
-              Unverified
+              {t('Unverified')}
             </span>
           )}
         </dd>
@@ -652,7 +665,7 @@ function EmailSection({ me }: { me: Me }) {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      New email <span className="text-required">*</span>
+                      {t('New email')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -677,7 +690,7 @@ function EmailSection({ me }: { me: Me }) {
                   {requestMutation.isPending && (
                     <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
                   )}
-                  {requestMutation.isPending ? 'Sending code...' : 'Send verification code'}
+                  {requestMutation.isPending ? t('Sending code...') : t('Send verification code')}
                 </Button>
               </div>
             </form>
@@ -689,6 +702,7 @@ function EmailSection({ me }: { me: Me }) {
 }
 
 function DevicesSection() {
+  const { t } = useTranslation(['public', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const devicesHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -710,7 +724,7 @@ function DevicesSection() {
         prev ? { ...prev, data: prev.data.filter((item) => item.id !== targetId) } : prev,
       );
       void queryClient.invalidateQueries({ queryKey: getListMySessionsQueryKey() });
-      toast.success('Device signed out');
+      toast.success(t('Device signed out'));
       requestAnimationFrame(() => {
         if (document.activeElement === document.body) {
           devicesHeadingRef.current?.focus();
@@ -728,7 +742,7 @@ function DevicesSection() {
   const handleSignOutAll = async () => {
     try {
       await signOut({ all: true });
-      toast.success('Signed out of all devices');
+      toast.success(t('Signed out of all devices'));
       navigate('/login', { replace: true });
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -748,15 +762,17 @@ function DevicesSection() {
           tabIndex={-1}
           className="text-lg font-bold text-foreground outline-none"
         >
-          Devices
+          {t('Devices')}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Review devices currently signed in to your account and sign out any you do not recognize.
+          {t(
+            'Review devices currently signed in to your account and sign out any you do not recognize.',
+          )}
         </p>
       </div>
 
       {sessionsQuery.isPending ? (
-        <div aria-label="Loading devices" aria-busy="true" className="space-y-3">
+        <div aria-label={t('Loading devices')} aria-busy="true" className="space-y-3">
           <Skeleton className="h-18 w-full rounded-xl" />
           <Skeleton className="h-18 w-full rounded-xl" />
         </div>
@@ -765,17 +781,17 @@ function DevicesSection() {
           <ErrorBanner message={getErrorMessage(sessionsQuery.error)} />
           <Button size="sm" variant="outline" onClick={() => void sessionsQuery.refetch()}>
             <RotateCwIcon className="size-4" aria-hidden="true" />
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : sessions.length === 0 ? (
         <p className="rounded-xl border border-border bg-surface/60 p-4 text-sm text-muted-foreground">
-          No active devices found.
+          {t('No active devices found.')}
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-surface/60">
           {sessions.map((session) => {
-            const deviceLabel = session.device || 'Unknown device';
+            const deviceLabel = session.device || t('Unknown device');
             return (
               <li
                 key={session.id}
@@ -792,7 +808,7 @@ function DevicesSection() {
                       </span>
                       {session.current && (
                         <span className="inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                          This device
+                          {t('This device')}
                         </span>
                       )}
                     </div>
@@ -804,8 +820,10 @@ function DevicesSection() {
                         </>
                       )}
                       <span>
-                        Last active {formatDate(session.lastUsedAt)}{' '}
-                        {formatTime(session.lastUsedAt)}
+                        {t('Last active {{date}} {{time}}', {
+                          date: formatDate(session.lastUsedAt),
+                          time: formatTime(session.lastUsedAt),
+                        })}
                       </span>
                     </p>
                   </div>
@@ -819,7 +837,7 @@ function DevicesSection() {
                       variant="outline"
                       onClick={() => setSessionToRevoke(session)}
                     >
-                      Sign out
+                      {t('Sign out')}
                     </Button>
                   </div>
                 )}
@@ -834,31 +852,40 @@ function DevicesSection() {
         onOpenChange={(open) => {
           if (!open) setSessionToRevoke(null);
         }}
-        title="Sign out of this device?"
+        title={t('Sign out of this device?')}
         description={
           sessionToRevoke
-            ? `Sign out "${sessionToRevoke.device || 'Unknown device'}"${sessionToRevoke.ipAddress ? ` (${sessionToRevoke.ipAddress})` : ''}? That device will need to sign in again.`
+            ? sessionToRevoke.ipAddress
+              ? t('Sign out "{{device}}" ({{ip}})? That device will need to sign in again.', {
+                  device: sessionToRevoke.device || t('Unknown device'),
+                  ip: sessionToRevoke.ipAddress,
+                })
+              : t('Sign out "{{device}}"? That device will need to sign in again.', {
+                  device: sessionToRevoke.device || t('Unknown device'),
+                })
             : undefined
         }
-        confirmLabel="Sign out"
+        confirmLabel={t('Sign out')}
         variant="destructive"
         onConfirm={handleConfirmRevoke}
       />
 
       <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          Sign out of every active session, including this device.
+          {t('Sign out of every active session, including this device.')}
         </p>
         <ConfirmDialog
-          title="Sign out of all devices?"
-          description="This will sign you out on all devices, including this one, and return you to the sign-in page."
-          confirmLabel="Sign out of all devices"
+          title={t('Sign out of all devices?')}
+          description={t(
+            'This will sign you out on all devices, including this one, and return you to the sign-in page.',
+          )}
+          confirmLabel={t('Sign out of all devices')}
           variant="destructive"
           onConfirm={handleSignOutAll}
           trigger={
             <Button type="button" variant="destructive" className="shrink-0">
               <LogOutIcon className="size-4" aria-hidden="true" />
-              Sign out of all devices
+              {t('Sign out of all devices')}
             </Button>
           }
         />
@@ -868,6 +895,7 @@ function DevicesSection() {
 }
 
 export function AccountSecurityPage() {
+  const { t } = useTranslation(['public', 'common']);
   const meQuery = useGetMe();
 
   return (
@@ -875,13 +903,13 @@ export function AccountSecurityPage() {
       <PasswordSection />
 
       {meQuery.isPending ? (
-        <AccountCardSkeleton label="Loading email settings" />
+        <AccountCardSkeleton label={t('Loading email settings')} />
       ) : meQuery.isError || !meQuery.data?.data ? (
         <section className="space-y-4 rounded-2xl border border-border bg-panel p-6 sm:p-8">
           <ErrorBanner message={getErrorMessage(meQuery.error)} />
           <Button size="sm" variant="outline" onClick={() => void meQuery.refetch()}>
             <RotateCwIcon className="size-4" aria-hidden="true" />
-            Try again
+            {t('Try again')}
           </Button>
         </section>
       ) : (

@@ -1,5 +1,6 @@
 import type { ChatPrices } from '@repo/contracts';
 import { ArrowRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
@@ -17,6 +18,16 @@ export function PriceCards({ prices }: { prices: ChatPrices[] }) {
 }
 
 function PriceCard({ showtime, prices }: ChatPrices) {
+  const { t } = useTranslation('public');
+
+  const formatSeatType = (seatTypeCode: string) => {
+    const normalized = seatTypeCode.toLowerCase();
+    if (normalized === 'standard') return t('Standard seat');
+    if (normalized === 'vip') return t('VIP seat');
+    if (normalized === 'couple') return t('Couple seat');
+    return t('{{seatType}} seat', { seatType: normalized });
+  };
+
   return (
     <li className={cn(cardSurface, 'overflow-hidden')}>
       <div className="border-b border-white/5 px-4 py-3">
@@ -28,7 +39,9 @@ function PriceCard({ showtime, prices }: ChatPrices) {
       <dl className="px-4 py-1">
         {prices.map(({ seatTypeCode, amount }) => (
           <div key={seatTypeCode} className="flex justify-between py-1.5 text-sm">
-            <dt className="text-body-foreground capitalize">{seatTypeCode.toLowerCase()} seat</dt>
+            <dt className="text-body-foreground first-letter:uppercase">
+              {formatSeatType(seatTypeCode)}
+            </dt>
             <dd className="font-bold text-primary">{formatCurrency(amount)}</dd>
           </div>
         ))}
@@ -38,7 +51,7 @@ function PriceCard({ showtime, prices }: ChatPrices) {
           to={`/showtimes/${showtime.id}/seats`}
           className="flex items-center justify-center gap-1.5 bg-primary/10 py-2.5 text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
         >
-          Choose seats <ArrowRight className="size-4" />
+          {t('Choose seats')} <ArrowRight className="size-4" />
         </Link>
       )}
     </li>

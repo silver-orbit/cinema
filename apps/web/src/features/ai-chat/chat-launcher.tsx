@@ -1,4 +1,5 @@
 import { MessageCircleMore } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 type ChatLauncherProps = {
@@ -10,10 +11,12 @@ type ChatLauncherProps = {
 };
 
 export function ChatLauncher({ isNew, autoFocus, onClick }: ChatLauncherProps) {
+  const { t } = useTranslation('public');
+
   return (
     <button
       type="button"
-      aria-label="Open assistant"
+      aria-label={t('Open assistant')}
       autoFocus={autoFocus}
       onClick={onClick}
       className="group fixed right-4 bottom-4 z-40 rounded-full outline-offset-4 sm:right-6 sm:bottom-6"

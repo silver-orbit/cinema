@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ApiError } from '@/api/client';
 import { getListConversationsQueryKey, useGetConversation } from '@/api/generated/endpoints/ai/ai';
 import type { ConversationDetailResponse } from '@/api/generated/model';
@@ -22,6 +23,7 @@ type Conversation = { id: string; saved: boolean };
 
 /** Picks the conversation to show: the one this tab had open, or a new one. */
 export function ChatSession({ user, controls }: ChatSessionProps) {
+  const { t } = useTranslation('public');
   const queryClient = useQueryClient();
   const [{ id, saved }, setConversation] = useState(() => openConversation(user.id));
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -86,7 +88,7 @@ export function ChatSession({ user, controls }: ChatSessionProps) {
                 <ChatError error={error} onRetry={() => void refetch()} />
               ) : (
                 <p role="status" className="shimmer text-sm">
-                  Opening your conversation
+                  {t('Opening your conversation')}
                 </p>
               )}
             </div>
@@ -110,7 +112,7 @@ export function ChatSession({ user, controls }: ChatSessionProps) {
       </div>
       {historyOpen && (
         <div className="absolute inset-0 flex flex-col">
-          <ChatHeader subtitle="Past conversations">
+          <ChatHeader subtitle={t('Past conversations')}>
             <HistoryButton active autoFocus onClick={() => setHistoryOpen(false)} />
             <NewChatButton onClick={startNew} />
             {controls}

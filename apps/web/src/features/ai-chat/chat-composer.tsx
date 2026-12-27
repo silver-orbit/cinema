@@ -1,6 +1,7 @@
 import { CHAT_MAX_QUESTION_LENGTH } from '@repo/contracts';
 import { ArrowUp, Square } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 const roundButton =
   'grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary-strong disabled:bg-white/10 disabled:text-faint-foreground';
@@ -12,6 +13,7 @@ type ChatComposerProps = {
 };
 
 export function ChatComposer({ busy, onSend, onStop }: ChatComposerProps) {
+  const { t } = useTranslation(['public', 'common']);
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const question = text.trim();
@@ -37,8 +39,8 @@ export function ChatComposer({ busy, onSend, onStop }: ChatComposerProps) {
         <textarea
           ref={inputRef}
           rows={1}
-          aria-label="Your question"
-          placeholder="Ask about movies or showtimes"
+          aria-label={t('Your question')}
+          placeholder={t('Ask about movies or showtimes')}
           maxLength={CHAT_MAX_QUESTION_LENGTH}
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -46,17 +48,17 @@ export function ChatComposer({ busy, onSend, onStop }: ChatComposerProps) {
           className="field-sizing-content max-h-32 flex-1 resize-none self-center bg-transparent py-1.5 text-sm/6 outline-none placeholder:text-faint-foreground"
         />
         {busy ? (
-          <button type="button" aria-label="Stop" onClick={onStop} className={roundButton}>
+          <button type="button" aria-label={t('Stop')} onClick={onStop} className={roundButton}>
             <Square className="size-3.5 fill-current" />
           </button>
         ) : (
-          <button aria-label="Send" disabled={!question} className={roundButton}>
+          <button aria-label={t('Send')} disabled={!question} className={roundButton}>
             <ArrowUp className="size-4.5" />
           </button>
         )}
       </div>
       <p className="mt-2 text-center text-[11px] text-faint-foreground">
-        The assistant can make mistakes.
+        {t('The assistant can make mistakes.')}
       </p>
     </form>
   );

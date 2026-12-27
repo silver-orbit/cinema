@@ -2,6 +2,7 @@ import { useChat } from '@ai-sdk/react';
 import { suggestionsIn } from '@repo/contracts';
 import { ArrowDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SessionUser } from '@/features/auth/session';
 import { cn } from '@/lib/cn';
 import { ChatAnswer } from './chat-answer';
@@ -37,6 +38,7 @@ export function ChatConversation({
   onAnswerFinish,
   onNewChat,
 }: ChatConversationProps) {
+  const { t } = useTranslation(['public', 'common']);
   const [savedIds] = useState(() => new Set(savedMessages.map((message) => message.id)));
   const service = useChatStatus();
   const { messages, sendMessage, status, stop, error, regenerate } = useChat<ChatUiMessage>({
@@ -76,7 +78,7 @@ export function ChatConversation({
       >
         <div
           role="log"
-          aria-label="Conversation"
+          aria-label={t('Conversation')}
           aria-busy={busy}
           className="mx-auto min-h-full w-full max-w-3xl space-y-6 px-4 py-5"
         >
@@ -103,7 +105,9 @@ export function ChatConversation({
           })}
           {status === 'submitted' && <ChatThinking />}
           {error && <ChatError error={error} onRetry={askAgain} />}
-          {unanswered && <ChatNotice text="This question has no answer yet." onRetry={askAgain} />}
+          {unanswered && (
+            <ChatNotice text={t('This question has no answer yet.')} onRetry={askAgain} />
+          )}
         </div>
       </div>
 
@@ -138,10 +142,12 @@ function ChatQuestion({ isNew, children }: { isNew: boolean; children: string })
 }
 
 function JumpToLatest({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation('public');
+
   return (
     <button
       type="button"
-      aria-label="Jump to latest"
+      aria-label={t('Jump to latest')}
       onClick={onClick}
       className="absolute -top-10 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-white/10 bg-surface shadow-lg hover:bg-surface-2"
     >

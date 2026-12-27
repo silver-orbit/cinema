@@ -1,5 +1,6 @@
 import type { ChatCard } from '@repo/contracts';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CinemaCards } from './cinema-cards';
 import { MovieCards } from './movie-cards';
 import { PriceCards } from './price-cards';
@@ -10,6 +11,7 @@ const SHOWN_AT_FIRST = 6;
 type ItemOf<Kind extends ChatCard['kind']> = Extract<ChatCard, { kind: Kind }>['item'];
 
 export function CardGroup({ cards }: { cards: ChatCard[] }) {
+  const { t } = useTranslation('public');
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? cards : cards.slice(0, SHOWN_AT_FIRST);
 
@@ -22,7 +24,7 @@ export function CardGroup({ cards }: { cards: ChatCard[] }) {
           onClick={() => setExpanded(true)}
           className="text-sm font-semibold text-primary hover:underline"
         >
-          Show all {cards.length}
+          {t('Show all {{count}}', { count: cards.length })}
         </button>
       )}
     </>
