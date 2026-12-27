@@ -2,6 +2,8 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCwIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
+import { getErrorMessage } from '@/api/errors';
+import type { ReportOverviewDayDto, ReportOverviewDto } from '@/api/generated/model';
 import { DataTable } from '@/components/data-table/data-table';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,7 +23,6 @@ import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { TimeSeriesChart, type ChartPoint } from './charts/time-series-chart';
-import type { OverviewDay, OverviewReportResponse } from './reports.fixture';
 import { useAllMovies, useOverviewReport } from './reports.queries';
 import { parseReportsParams, serializeReportsParams, type ReportsQuery } from './reports.search';
 
@@ -60,11 +61,12 @@ function formatOccupancyHint(
 }
 
 const chartPoints = (
-  report: OverviewReportResponse | undefined,
+  report: ReportOverviewDto | undefined,
   key: 'revenue' | 'ticketsSold' | 'occupancyRate',
-): ChartPoint[] => (report?.byDay ?? []).map((d) => ({ date: d.date, value: d[key] }));
+): ChartPoint[] =>
+  (Array.isArray(report?.byDay) ? report.byDay : []).map((d) => ({ date: d.date, value: d[key] }));
 
-const dayColumns: ColumnDef<OverviewDay>[] = [
+const dayColumns: ColumnDef<ReportOverviewDayDto>[] = [
   {
     id: 'date',
     header: 'Date',
@@ -109,42 +111,27 @@ export function ReportsPage() {
   const moviesQuery = useAllMovies(!missingCinema);
   const cinemas = useMemo(() => cinemasQuery.data ?? [], [cinemasQuery.data]);
   const movies = useMemo(() => moviesQuery.data ?? [], [moviesQuery.data]);
-  const reportOptions = useMemo(
-    () => ({
-      cinemas:
-        isAdmin && cinemas.length > 0
-          ? cinemas.map((c) => ({ id: c.id, name: c.name }))
-          : undefined,
-      movies:
-        movies.length > 0
-          ? movies.map((m) => ({ id: m.id, title: m.title, posterUrl: m.posterUrl ?? null }))
-          : undefined,
-    }),
-    [isAdmin, cinemas, movies],
-  );
 
-  const refsReady =
-    !missingCinema && (!isAdmin || !cinemasQuery.isLoading) && !moviesQuery.isLoading;
-  const reportReady = refsReady && !query.invalid;
+  const reportReady = !missingCinema && !query.invalid;
   const baseFilter = useMemo(
     () => ({
       from: query.from,
       to: query.to,
-      cinemaId: effectiveCinemaId,
+      cinemaId: isAdmin ? query.cinemaId : undefined,
       movieId: query.movieId,
     }),
-    [query.from, query.to, effectiveCinemaId, query.movieId],
+    [query.from, query.to, isAdmin, query.cinemaId, query.movieId],
   );
 
-  const overviewQuery = useOverviewReport(baseFilter, reportReady, reportOptions);
+  const overviewQuery = useOverviewReport(baseFilter, reportReady);
 
   const update = (patch: Partial<ReportsQuery>) => {
     setSearchParams(serializeReportsParams({ ...query, ...patch }));
   };
 
-  const overview = overviewQuery.data;
+  const overview = overviewQuery.data?.data;
   const summary = overview?.summary ?? null;
-  const previousSummary = overview?.previous.summary ?? null;
+  const previousSummary = overview?.previous?.summary ?? null;
 
   return (
     <div className="space-y-6">
@@ -240,7 +227,7 @@ export function ReportsPage() {
                 <Alert variant="error">
                   <AlertTitle>Could not load the overview report</AlertTitle>
                   <AlertDescription className="flex flex-wrap items-center gap-3">
-                    <span>Please try again.</span>
+                    <span>{getErrorMessage(overviewQuery.error)}</span>
                     <Button
                       variant="outline"
                       size="sm"
@@ -334,9 +321,6 @@ export function ReportsPage() {
                     className={`space-y-3 ${overviewQuery.isFetching ? 'opacity-60' : ''}`}
                     aria-busy={overviewQuery.isFetching}
                   >
-                    <p className="text-xs text-muted-foreground">
-                      Fixture data (awaiting #273 API)
-                    </p>
                     <div className="grid gap-4 lg:grid-cols-2">
                       <section
                         aria-labelledby="chart-revenue"
@@ -391,7 +375,7 @@ export function ReportsPage() {
                     <DataTable
                       label="Revenue by day"
                       columns={dayColumns}
-                      data={overview?.byDay}
+                      data={Array.isArray(overview?.byDay) ? overview.byDay : undefined}
                       isLoading={overviewQuery.isPending}
                       emptyMessage="No data in this period"
                       getRowId={(row) => row.date}
