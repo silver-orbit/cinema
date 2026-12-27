@@ -8,6 +8,7 @@ import {
   TicketIcon,
 } from 'lucide-react';
 import { useEffect } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -19,8 +20,10 @@ import { customerOrdersKeys, useCustomerOrders } from './customer-orders.api';
 import { buildAccountOrderDetailPath, CUSTOMER_ORDERS_PAGE_SIZE } from './customer-orders.helpers';
 
 function OrdersListSkeleton() {
+  const { t } = useTranslation('public');
+
   return (
-    <div aria-label="Loading booking history" aria-busy="true" className="space-y-4">
+    <div aria-label={t('Loading booking history')} aria-busy="true" className="space-y-4">
       {Array.from({ length: 3 }, (_, index) => (
         <div
           key={index}
@@ -45,6 +48,7 @@ function OrdersListSkeleton() {
 }
 
 export function AccountOrdersPage() {
+  const { t } = useTranslation(['public', 'common']);
   const { user, status } = useSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -80,11 +84,12 @@ export function AccountOrdersPage() {
     >
       <div className="space-y-1">
         <h2 id="account-orders-heading" className="text-lg font-bold text-foreground">
-          Booking history
+          {t('Booking history')}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Bookings made with your account, newest first. Open any booking to view its snapshot bill
-          and electronic tickets.
+          {t(
+            'Bookings made with your account, newest first. Open any booking to view its snapshot bill and electronic tickets.',
+          )}
         </p>
       </div>
 
@@ -94,7 +99,7 @@ export function AccountOrdersPage() {
         <div className="space-y-4">
           <Alert variant="error">
             <OctagonXIcon aria-hidden="true" />
-            <AlertTitle>Could not load your booking history</AlertTitle>
+            <AlertTitle>{t('Could not load your booking history')}</AlertTitle>
             <AlertDescription className="text-error">
               {getErrorMessage(ordersQuery.error)}
             </AlertDescription>
@@ -112,7 +117,7 @@ export function AccountOrdersPage() {
             ) : (
               <RotateCwIcon className="size-4" aria-hidden="true" />
             )}
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : bookings.length === 0 ? (
@@ -122,22 +127,26 @@ export function AccountOrdersPage() {
           </div>
           <div className="max-w-md space-y-1.5">
             <h3 className="text-base font-bold text-foreground">
-              {page > 1 ? 'No bookings on this page' : 'No bookings yet'}
+              {page > 1 ? t('No bookings on this page') : t('No bookings yet')}
             </h3>
             <p className="text-sm text-muted-foreground">
               {page > 1
-                ? 'There are no bookings on this page. Return to page 1 to see your recent bookings.'
-                : 'You have not placed any bookings with this account yet. Bookings made as a guest without signing in are separate from your account history.'}
+                ? t(
+                    'There are no bookings on this page. Return to page 1 to see your recent bookings.',
+                  )
+                : t(
+                    'You have not placed any bookings with this account yet. Bookings made as a guest without signing in are separate from your account history.',
+                  )}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             {page > 1 ? (
               <Button type="button" variant="outline" onClick={() => handlePageChange(1)}>
-                Back to page 1
+                {t('Back to page 1')}
               </Button>
             ) : (
               <Button asChild>
-                <Link to="/showtimes">Browse showtimes</Link>
+                <Link to="/showtimes">{t('Browse showtimes')}</Link>
               </Button>
             )}
           </div>
@@ -146,7 +155,11 @@ export function AccountOrdersPage() {
         <div className="space-y-5">
           {meta && (
             <p className="text-xs text-muted-foreground">
-              Showing {bookings.length} of {meta.total} {meta.total === 1 ? 'booking' : 'bookings'}
+              {t('Showing {{shown}} of {{total}} booking', {
+                shown: bookings.length,
+                total: meta.total,
+                count: meta.total,
+              })}
             </p>
           )}
 
@@ -158,19 +171,26 @@ export function AccountOrdersPage() {
                 fromPage={page}
                 to={buildAccountOrderDetailPath(booking.orderId)}
                 heading="h3"
-                openLabel="View booking & checkout"
+                openLabel={t('View booking & checkout')}
               />
             ))}
           </div>
 
           {meta && meta.totalPages > 1 && (
             <nav
-              aria-label="Booking history pagination"
+              aria-label={t('Booking history pagination')}
               className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5"
             >
               <p className="text-sm text-muted-foreground">
-                Page <span className="font-semibold text-foreground">{meta.page}</span> of{' '}
-                <span className="font-semibold text-foreground">{meta.totalPages}</span>
+                <Trans
+                  ns="public"
+                  i18nKey="Page <current>{{page}}</current> of <total>{{totalPages}}</total>"
+                  values={{ page: meta.page, totalPages: meta.totalPages }}
+                  components={{
+                    current: <span className="font-semibold text-foreground" />,
+                    total: <span className="font-semibold text-foreground" />,
+                  }}
+                />
               </p>
               <div className="flex items-center gap-2">
                 <Button
@@ -181,7 +201,7 @@ export function AccountOrdersPage() {
                   onClick={() => handlePageChange(meta.page - 1)}
                 >
                   <ChevronLeftIcon className="size-4" aria-hidden="true" />
-                  Previous
+                  {t('Previous')}
                 </Button>
                 <Button
                   type="button"
@@ -190,7 +210,7 @@ export function AccountOrdersPage() {
                   disabled={!meta.hasNextPage || ordersQuery.isFetching}
                   onClick={() => handlePageChange(meta.page + 1)}
                 >
-                  Next
+                  {t('Next')}
                   <ChevronRightIcon className="size-4" aria-hidden="true" />
                 </Button>
               </div>

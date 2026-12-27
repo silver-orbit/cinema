@@ -24,6 +24,8 @@ import {
   UsersIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -54,41 +56,50 @@ export type ElectronicTicketsPanelProps = {
   isRefreshing?: boolean;
 };
 
-function getUnpaidNotice(orderStatus: OrderStatus): { title: string; body: string } {
+function getUnpaidNotice(
+  orderStatus: OrderStatus,
+  t: TFunction<'booking'>,
+): { title: string; body: string } {
   switch (orderStatus) {
     case 'pending':
       return {
-        title: 'Payment not completed yet',
-        body: 'Electronic tickets are issued only after payment is confirmed. Complete your payment before the hold expires.',
+        title: t('Payment not completed yet'),
+        body: t(
+          'Electronic tickets are issued only after payment is confirmed. Complete your payment before the hold expires.',
+        ),
       };
     case 'pending_payment':
       return {
-        title: 'Waiting for payment confirmation',
-        body: 'Electronic tickets will be issued once our server confirms your payment.',
+        title: t('Waiting for payment confirmation'),
+        body: t('Electronic tickets will be issued once our server confirms your payment.'),
       };
     case 'expired':
       return {
-        title: 'Booking expired',
-        body: 'This reservation expired before payment was completed, so no electronic tickets were issued.',
+        title: t('Booking expired'),
+        body: t(
+          'This reservation expired before payment was completed, so no electronic tickets were issued.',
+        ),
       };
     case 'cancelled':
       return {
-        title: 'Booking cancelled',
-        body: 'This booking was cancelled and has no valid electronic tickets.',
+        title: t('Booking cancelled'),
+        body: t('This booking was cancelled and has no valid electronic tickets.'),
       };
     case 'paid':
       return {
-        title: 'Electronic tickets',
-        body: 'Tickets are ready below.',
+        title: t('Electronic tickets'),
+        body: t('Tickets are ready below.'),
       };
   }
 }
 
 function TicketsHeading() {
+  const { t } = useTranslation('booking');
+
   return (
     <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
       <TicketIcon className="size-4 text-primary" aria-hidden="true" />
-      <h2 id="electronic-tickets-heading">Electronic tickets</h2>
+      <h2 id="electronic-tickets-heading">{t('Electronic tickets')}</h2>
     </div>
   );
 }
@@ -106,9 +117,11 @@ function TicketsSection({ children }: { children: ReactNode }) {
 }
 
 function TicketsSkeleton() {
+  const { t } = useTranslation('booking');
+
   return (
     <section
-      aria-label="Loading electronic tickets"
+      aria-label={t('Loading electronic tickets')}
       aria-busy="true"
       className="space-y-4 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6"
     >
@@ -151,6 +164,7 @@ export function ElectronicTicketsPanel({
   onRefresh,
   isRefreshing = false,
 }: ElectronicTicketsPanelProps) {
+  const { t } = useTranslation(['booking', 'common']);
   const [selection, setSelection] = useState({ forOrderId: orderId, index: 0 });
   const [copiedState, setCopiedState] = useState<{ forOrderId: string; ticketId: string } | null>(
     null,
@@ -177,7 +191,7 @@ export function ElectronicTicketsPanel({
       <TicketsSection>
         <Alert variant="error">
           <OctagonXIcon aria-hidden="true" />
-          <AlertTitle>Could not load electronic tickets</AlertTitle>
+          <AlertTitle>{t('Could not load electronic tickets')}</AlertTitle>
           <AlertDescription className="text-error">{getErrorMessage(error)}</AlertDescription>
         </Alert>
         {onRetry && (
@@ -194,7 +208,7 @@ export function ElectronicTicketsPanel({
             ) : (
               <RotateCwIcon className="size-4" aria-hidden="true" />
             )}
-            Try again
+            {t('Try again')}
           </Button>
         )}
       </TicketsSection>
@@ -219,7 +233,7 @@ export function ElectronicTicketsPanel({
       if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedState(null), 2000);
     } catch {
-      toast.error('Could not copy the ticket code.');
+      toast.error(t('Could not copy the ticket code.'));
     }
   };
 
@@ -241,7 +255,7 @@ export function ElectronicTicketsPanel({
   };
 
   if (orderStatus !== 'paid') {
-    const notice = getUnpaidNotice(orderStatus);
+    const notice = getUnpaidNotice(orderStatus, t);
     return (
       <TicketsSection>
         <Alert variant="info">
@@ -258,12 +272,15 @@ export function ElectronicTicketsPanel({
       <TicketsSection>
         <Alert variant="info">
           <RefreshCwIcon className="text-primary" aria-hidden="true" />
-          <AlertTitle>Preparing your electronic tickets</AlertTitle>
+          <AlertTitle>{t('Preparing your electronic tickets')}</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>
-              Payment for booking{' '}
-              <strong className="font-mono text-foreground">{bookingCode}</strong> is confirmed.
-              Your electronic tickets are still being issued and will appear here shortly.
+              <Trans
+                ns="booking"
+                i18nKey="Payment for booking <code>{{bookingCode}}</code> is confirmed. Your electronic tickets are still being issued and will appear here shortly."
+                values={{ bookingCode }}
+                components={{ code: <strong className="font-mono text-foreground" /> }}
+              />
             </p>
             {onRefresh && (
               <Button
@@ -278,7 +295,7 @@ export function ElectronicTicketsPanel({
                   className={cn('size-3.5', isRefreshing && 'animate-spin')}
                   aria-hidden="true"
                 />
-                {isRefreshing ? 'Checking...' : 'Check for tickets'}
+                {isRefreshing ? t('Checking...') : t('Check for tickets')}
               </Button>
             )}
           </AlertDescription>
@@ -292,10 +309,14 @@ export function ElectronicTicketsPanel({
       <TicketsSection>
         <Alert variant="warning">
           <LockIcon aria-hidden="true" />
-          <AlertTitle>Ticket codes are not available to view</AlertTitle>
+          <AlertTitle>{t('Ticket codes are not available to view')}</AlertTitle>
           <AlertDescription>
-            This session does not currently have permission to display entry QR codes for booking{' '}
-            <strong className="font-mono text-foreground">{bookingCode}</strong>.
+            <Trans
+              ns="booking"
+              i18nKey="This session does not currently have permission to display entry QR codes for booking <code>{{bookingCode}}</code>."
+              values={{ bookingCode }}
+              components={{ code: <strong className="font-mono text-foreground" /> }}
+            />
           </AlertDescription>
         </Alert>
         {onResendTickets && (
@@ -315,12 +336,15 @@ export function ElectronicTicketsPanel({
       <TicketsSection>
         <Alert variant="info">
           <InfoIcon aria-hidden="true" />
-          <AlertTitle>No ticket details available</AlertTitle>
+          <AlertTitle>{t('No ticket details available')}</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>
-              Ticket details for booking{' '}
-              <strong className="font-mono text-foreground">{bookingCode}</strong> are not available
-              right now. Refresh to check again or request an email copy.
+              <Trans
+                ns="booking"
+                i18nKey="Ticket details for booking <code>{{bookingCode}}</code> are not available right now. Refresh to check again or request an email copy."
+                values={{ bookingCode }}
+                components={{ code: <strong className="font-mono text-foreground" /> }}
+              />
             </p>
             {onRefresh && (
               <Button
@@ -335,7 +359,7 @@ export function ElectronicTicketsPanel({
                   className={cn('size-3.5', isRefreshing && 'animate-spin')}
                   aria-hidden="true"
                 />
-                {isRefreshing ? 'Refreshing...' : 'Refresh tickets'}
+                {isRefreshing ? t('Refreshing...') : t('Refresh tickets')}
               </Button>
             )}
           </AlertDescription>
@@ -364,11 +388,16 @@ export function ElectronicTicketsPanel({
         <div className="space-y-1">
           <TicketsHeading />
           <p className="text-xs text-muted-foreground">
-            {visibleTickets.length} {visibleTickets.length === 1 ? 'ticket' : 'tickets'}
             {totalSeatsCovered > visibleTickets.length
-              ? `, ${totalSeatsCovered} guests covered`
-              : ''}
-            {', '}issued {formatDateTime(ticketsIssuedAt)}
+              ? t('{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}', {
+                  count: visibleTickets.length,
+                  guests: totalSeatsCovered,
+                  issuedAt: formatDateTime(ticketsIssuedAt),
+                })
+              : t('{{count}} ticket, issued {{issuedAt}}', {
+                  count: visibleTickets.length,
+                  issuedAt: formatDateTime(ticketsIssuedAt),
+                })}
           </p>
         </div>
 
@@ -382,27 +411,30 @@ export function ElectronicTicketsPanel({
         <div className="space-y-2.5" onKeyDown={handleSwitcherKeyDown}>
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-muted-foreground" aria-live="polite">
-              Ticket {safeIndex + 1} of {visibleTickets.length}
+              {t('Ticket {{current}} of {{total}}', {
+                current: safeIndex + 1,
+                total: visibleTickets.length,
+              })}
             </p>
             <div className="flex items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label="Previous ticket"
+                aria-label={t('Previous ticket')}
                 disabled={safeIndex === 0}
                 onClick={() =>
                   setSelection({ forOrderId: orderId, index: Math.max(0, safeIndex - 1) })
                 }
               >
                 <ChevronLeftIcon className="size-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">Prev</span>
+                <span className="sr-only sm:not-sr-only">{t('Prev')}</span>
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label="Next ticket"
+                aria-label={t('Next ticket')}
                 disabled={safeIndex === visibleTickets.length - 1}
                 onClick={() =>
                   setSelection({
@@ -411,13 +443,17 @@ export function ElectronicTicketsPanel({
                   })
                 }
               >
-                <span className="sr-only sm:not-sr-only">Next</span>
+                <span className="sr-only sm:not-sr-only">{t('Next')}</span>
                 <ChevronRightIcon className="size-4" aria-hidden="true" />
               </Button>
             </div>
           </div>
 
-          <div role="group" aria-label="Select ticket by seat" className="flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label={t('Select ticket by seat')}
+            className="flex flex-wrap gap-2"
+          >
             {visibleTickets.map((ticket, index) => {
               const isSelected = index === safeIndex;
               return (
@@ -433,7 +469,7 @@ export function ElectronicTicketsPanel({
                       : 'border-white/10 bg-panel/70 text-soft-foreground hover:border-white/25 hover:text-foreground',
                   )}
                 >
-                  <span>Seat {ticket.seatLabel}</span>
+                  <span>{t('Seat {{seat}}', { seat: ticket.seatLabel })}</span>
                   <span className="text-[10px] uppercase opacity-75">{ticket.seatTypeCode}</span>
                 </button>
               );
@@ -445,7 +481,7 @@ export function ElectronicTicketsPanel({
       {/* Active electronic ticket card */}
       <article
         key={activeTicket.ticketId}
-        aria-label={`Ticket for seat ${activeTicket.seatLabel}`}
+        aria-label={t('Ticket for seat {{seat}}', { seat: activeTicket.seatLabel })}
         className="overflow-hidden rounded-2xl border border-white/10 bg-panel/70"
       >
         <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
@@ -461,7 +497,7 @@ export function ElectronicTicketsPanel({
                 {ticketStatusMeta.label}
               </span>
               <span className="rounded-md bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-foreground">
-                Seat {activeTicket.seatLabel}
+                {t('Seat {{seat}}', { seat: activeTicket.seatLabel })}
               </span>
               <span className="rounded-md border border-white/10 bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-soft-foreground uppercase">
                 {activeTicket.seatTypeCode}
@@ -471,10 +507,10 @@ export function ElectronicTicketsPanel({
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <FilmIcon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                <span>Movie</span>
+                <span>{t('Movie')}</span>
               </div>
               <h3 className="text-lg font-extrabold tracking-tight break-words text-foreground sm:text-xl">
-                {screening.movieTitle || 'Untitled screening'}
+                {screening.movieTitle || t('Untitled screening')}
               </h3>
             </div>
 
@@ -482,7 +518,7 @@ export function ElectronicTicketsPanel({
               <div className="flex items-start gap-2">
                 <MapPinIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                 <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Cinema &amp; room</dt>
+                  <dt className="text-xs text-muted-foreground">{t('Cinema & room')}</dt>
                   <dd className="font-semibold break-words text-foreground">
                     {[screening.cinemaName, screening.roomName].filter(Boolean).join(', ') || '—'}
                   </dd>
@@ -495,7 +531,7 @@ export function ElectronicTicketsPanel({
                   aria-hidden="true"
                 />
                 <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Showtime</dt>
+                  <dt className="text-xs text-muted-foreground">{t('Showtime')}</dt>
                   <dd className="flex flex-wrap items-center gap-x-2 font-semibold text-foreground">
                     <span>{formatDate(screening.startAt)}</span>
                     <span className="inline-flex items-center gap-1 text-primary tabular-nums">
@@ -511,8 +547,9 @@ export function ElectronicTicketsPanel({
               <p className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface/80 px-3 py-1.5 text-xs text-soft-foreground">
                 <UsersIcon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span>
-                  Covers {activeTicket.maxOccupancy} guests. Scan this ticket once for the whole
-                  seat.
+                  {t('Covers {{count}} guests. Scan this ticket once for the whole seat.', {
+                    count: activeTicket.maxOccupancy,
+                  })}
                 </span>
               </p>
             )}
@@ -522,25 +559,27 @@ export function ElectronicTicketsPanel({
               <div className="space-y-1.5 rounded-xl border border-white/10 bg-surface/90 p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted-foreground">
-                    Manual entry code
+                    {t('Manual entry code')}
                   </span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     className="h-7 px-2 text-xs"
-                    aria-label={`Copy ticket code for seat ${activeTicket.seatLabel}`}
+                    aria-label={t('Copy ticket code for seat {{seat}}', {
+                      seat: activeTicket.seatLabel,
+                    })}
                     onClick={() => void handleCopyCode(activeTicket)}
                   >
                     {copiedTicketId === activeTicket.ticketId ? (
                       <>
                         <CheckIcon className="size-3.5 text-success" aria-hidden="true" />
-                        Copied
+                        {t('Copied')}
                       </>
                     ) : (
                       <>
                         <CopyIcon className="size-3.5" aria-hidden="true" />
-                        Copy
+                        {t('Copy')}
                       </>
                     )}
                   </Button>
@@ -564,7 +603,7 @@ export function ElectronicTicketsPanel({
             />
             {activeTicket.status === 'issued' && activeTicket.qrPayload && (
               <p className="text-center text-xs text-muted-foreground">
-                Present this QR at the cinema entrance
+                {t('Present this QR at the cinema entrance')}
               </p>
             )}
           </div>
