@@ -8,7 +8,7 @@ import { getErrorMessage } from '@/api/errors';
 import { useListCatalogMovies } from '@/api/generated/endpoints/movies/movies';
 import type { ListCatalogMoviesStatus } from '@/api/generated/model';
 import { Container, headerOffset } from '@/components/layout/container';
-import { MovieCard } from '@/components/movie';
+import { genreLabel, MovieCard } from '@/components/movie';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -177,7 +177,7 @@ export function MoviesPage() {
                   <SelectItem value={ALL}>{t('All genres')}</SelectItem>
                   {MOVIE_GENRES.map((g) => (
                     <SelectItem key={g} value={g}>
-                      {t(g)}
+                      {genreLabel(g)}
                     </SelectItem>
                   ))}
                 </SelectContent>

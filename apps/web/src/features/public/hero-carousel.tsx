@@ -11,7 +11,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/container';
-import { GenreTag, MOVIE_STATUS_LABELS, MoviePoster, type MovieSummary } from '@/components/movie';
+import {
+  genreLabel,
+  GenreTag,
+  MOVIE_STATUS_LABELS,
+  MoviePoster,
+  type MovieSummary,
+} from '@/components/movie';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { parseReleaseYear } from '@/lib/format';
@@ -226,8 +232,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               <div className="flex flex-wrap gap-2">
                 {active.genres.map((genre) => (
                   <GenreTag key={genre} variant="hero">
-                    {/* i18n-dynamic */}
-                    {t(genre)}
+                    {genreLabel(genre)}
                   </GenreTag>
                 ))}
               </div>

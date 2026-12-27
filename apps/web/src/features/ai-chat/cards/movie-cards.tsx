@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { MovieCardStatus } from '@/api/generated/model';
 import { AgeBadge } from '@/components/movie/age-badge';
+import { genreLabel } from '@/components/movie/genre-label';
 import { MoviePoster } from '@/components/movie/movie-poster';
 import { isAgeRating } from '@/components/movie/types';
 import { formatDate } from '@/lib/format';
@@ -53,7 +54,6 @@ function movieMeta(
   if (status === MovieCardStatus.coming_soon)
     return t('From {{date}}', { date: formatDate(releaseDate) });
   const length = durationMinutes && t('{{minutes}} min', { minutes: durationMinutes });
-  // i18n-dynamic
-  const genre = genres[0] && t(genres[0]);
+  const genre = genres[0] && genreLabel(genres[0]);
   return [length, genre].filter(Boolean).join(', ');
 }
