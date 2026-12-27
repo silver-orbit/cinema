@@ -4,17 +4,18 @@ import type {
   PriceListDetail,
   UpdatePriceListRequest,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 import { isCalendarDate } from '@/lib/calendar-date';
 
 export const MAX_AMOUNT = 2_147_483_647;
 export const WEEKDAY_LABELS = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
+  tKey('Monday', 'admin'),
+  tKey('Tuesday', 'admin'),
+  tKey('Wednesday', 'admin'),
+  tKey('Thursday', 'admin'),
+  tKey('Friday', 'admin'),
+  tKey('Saturday', 'admin'),
+  tKey('Sunday', 'admin'),
 ] as const;
 
 export type PriceListScope = 'chain' | 'cinema';
@@ -23,16 +24,25 @@ export type PriceListScope = 'chain' | 'cinema';
 const amountCell = z
   .string()
   .optional()
-  .refine((v) => v === undefined || v === '' || /^\d+$/.test(v), 'Whole number only')
-  .refine((v) => v === undefined || v === '' || Number(v) <= MAX_AMOUNT, `At most ${MAX_AMOUNT}`);
+  .refine((v) => v === undefined || v === '' || /^\d+$/.test(v), tKey('Whole number only', 'admin'))
+  .refine(
+    (v) => v === undefined || v === '' || Number(v) <= MAX_AMOUNT,
+    tKey('At most 2147483647', 'admin'),
+  );
 
 export const priceListFormSchema = z
   .object({
-    name: z.string().trim().min(1, 'Name the price list').max(200, 'At most 200 characters'),
+    name: z
+      .string()
+      .trim()
+      .min(1, tKey('Name the price list', 'admin'))
+      .max(200, tKey('At most 200 characters', 'admin')),
     scope: z.enum(['chain', 'cinema']),
     cinemaId: z.string(),
-    validFrom: z.string().refine(isCalendarDate, 'Pick a valid start date'),
-    validTo: z.string().refine((v) => v === '' || isCalendarDate(v), 'Pick a valid end date'),
+    validFrom: z.string().refine(isCalendarDate, tKey('Pick a valid start date', 'admin')),
+    validTo: z
+      .string()
+      .refine((v) => v === '' || isCalendarDate(v), tKey('Pick a valid end date', 'admin')),
     active: z.boolean(),
     seatPrices: z.record(z.string(), amountCell),
     dimensionSurcharges: z.record(z.string(), amountCell),
@@ -41,7 +51,11 @@ export const priceListFormSchema = z
   })
   .superRefine((values, ctx) => {
     if (values.scope === 'cinema' && !values.cinemaId) {
-      ctx.addIssue({ code: 'custom', path: ['cinemaId'], message: 'Select a cinema' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['cinemaId'],
+        message: tKey('Select a cinema', 'admin'),
+      });
     }
     if (
       values.validTo &&
@@ -52,7 +66,7 @@ export const priceListFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['validTo'],
-        message: 'The end date must not be before the start date',
+        message: tKey('The end date must not be before the start date', 'admin'),
       });
     }
   });

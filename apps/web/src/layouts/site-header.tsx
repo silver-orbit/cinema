@@ -162,7 +162,7 @@ function AccountArea() {
       <DropdownMenuTrigger asChild>
         <button type="button" className={cn(accountPillClass, 'inline-flex items-center gap-2')}>
           <User className="size-3.5 shrink-0" />
-          <span className="max-w-40 truncate">{user.fullName}</span>
+          <span className="max-w-20 truncate sm:max-w-40">{user.fullName}</span>
           <ChevronDown className="size-3.5 shrink-0" />
         </button>
       </DropdownMenuTrigger>
@@ -241,7 +241,7 @@ export function SiteHeader() {
 
   return (
     <header className="absolute inset-x-0 top-0 z-40 h-16 lg:h-[85px]">
-      <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-6 px-4 md:px-6 lg:px-10">
+      <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-3 px-4 sm:gap-6 md:px-6 lg:px-10">
         <div className="flex shrink-0 items-center gap-6">
           <SiteLogo textClassName="hidden md:inline" />
           <SearchForm className="hidden md:block" />

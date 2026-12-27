@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminOrderDto, AdminOrderDtoTimelineItem } from '@/api/generated/model';
 import { useSession } from '@/features/auth/session';
 import { OrderDetailPage } from '@/features/orders-admin/order-detail-page';
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 import { adminUser, jsonResponse } from '../showtimes-admin/showtimes-admin.mocks';
 
@@ -278,5 +279,26 @@ describe('OrderDetailPage', () => {
     renderDetail(ORDER_ID);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: /Order K7M2P9XQ4T/ })).toBeInTheDocument();
+  });
+
+  it('shows status and ticket labels in Vietnamese', async () => {
+    await i18n.changeLanguage('vi');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          success: true,
+          data: makeOrderDetail(),
+          message: 'OK',
+          timestamp: '2026-12-26T12:00:00.000Z',
+        }),
+      ),
+    );
+    renderDetail(ORDER_ID);
+
+    const ticketsTable = await screen.findByRole('table', { name: 'Vé của đơn hàng' });
+    expect(ticketsTable).toHaveTextContent('Chưa soát vé');
+    expect(screen.getByRole('heading', { name: 'Đơn hàng K7M2P9XQ4T' })).toBeInTheDocument();
+    expect(screen.getAllByText('Đã thanh toán').length).toBeGreaterThan(0);
   });
 });

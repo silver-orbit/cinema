@@ -1,7 +1,9 @@
+import type { TFunction } from 'i18next';
 import { keepPreviousData } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { useListPriceLists } from '@/api/generated/endpoints/pricing/pricing';
@@ -30,6 +32,7 @@ import {
   serializePricingParams,
   toListPriceListsParams,
 } from '@/features/pricing/pricing.search';
+import { getAppLanguage } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 
@@ -42,15 +45,17 @@ const validDateFmt = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 });
 
-/** Shows '2026-12-01' as '1 Dec 2026'. */
-const formatValidDate = (d: string) => validDateFmt.format(new Date(`${d}T00:00:00Z`));
+/** Shows '2026-12-01' as '1 Dec 2026' in English and '01/12/2026' in Vietnamese. */
+const formatValidDate = (d: string) =>
+  getAppLanguage() === 'vi' ? formatDate(d) : validDateFmt.format(new Date(`${d}T00:00:00Z`));
 
-const formatRange = (list: PriceList) =>
+const formatRange = (t: TFunction<'admin'>, list: PriceList) =>
   list.validTo
     ? `${formatValidDate(list.validFrom)} – ${formatValidDate(list.validTo)}`
-    : `from ${formatValidDate(list.validFrom)} · no end date`;
+    : t('from {{date}} · no end date', { date: formatValidDate(list.validFrom) });
 
 function StatusBadge({ active }: { active: boolean }) {
+  const { t } = useTranslation('admin');
   return (
     <span
       className={cn(
@@ -60,12 +65,13 @@ function StatusBadge({ active }: { active: boolean }) {
           : 'border-border bg-white/5 text-muted-foreground',
       )}
     >
-      {active ? 'Active' : 'Inactive'}
+      {active ? t('Active') : t('Inactive')}
     </span>
   );
 }
 
 export function PricingPage() {
+  const { t } = useTranslation('admin');
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parsePricingParams(searchParams), [searchParams]);
   const apiParams = useMemo(() => toListPriceListsParams(query), [query]);
@@ -107,7 +113,7 @@ export function PricingPage() {
       {
         id: 'name',
         accessorKey: 'name',
-        header: 'Name',
+        header: t('Name'),
         enableSorting: false,
         cell: ({ row }) => (
           <Link
@@ -120,28 +126,28 @@ export function PricingPage() {
       },
       {
         id: 'scope',
-        header: 'Scope',
+        header: t('Scope'),
         enableSorting: false,
         cell: ({ row }) =>
-          row.original.cinemaId ? cinemaName(row.original.cinemaId) : 'Whole chain',
+          row.original.cinemaId ? cinemaName(row.original.cinemaId) : t('Whole chain'),
       },
       {
         id: 'valid',
-        header: 'Valid',
+        header: t('Valid'),
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-sm">{formatRange(row.original)}</span>
+          <span className="whitespace-nowrap text-sm">{formatRange(t, row.original)}</span>
         ),
       },
       {
         id: 'status',
-        header: 'Status',
+        header: t('Status'),
         enableSorting: false,
         cell: ({ row }) => <StatusBadge active={row.original.active} />,
       },
       {
         id: 'updated',
-        header: 'Updated',
+        header: t('Updated'),
         enableSorting: false,
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground">
@@ -157,16 +163,20 @@ export function PricingPage() {
           <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label={`Actions for ${row.original.name}`}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('Actions for {{name}}', { name: row.original.name })}
+                >
                   <EllipsisIcon className="size-4" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem asChild>
-                  <Link to={`/admin/pricing/${row.original.id}`}>Open</Link>
+                  <Link to={`/admin/pricing/${row.original.id}`}>{t('Open')}</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem className="text-error" onSelect={() => setDeleting(row.original)}>
-                  Delete
+                  {t('Delete')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -182,7 +192,7 @@ export function PricingPage() {
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="pricing-scope" className="text-xs">
-          Scope
+          {t('Scope')}
         </Label>
         <Select
           value={query.scope ?? ALL}
@@ -201,16 +211,16 @@ export function PricingPage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
-            <SelectItem value="chain">Whole chain</SelectItem>
-            <SelectItem value="cinema">One cinema</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
+            <SelectItem value="chain">{t('Whole chain')}</SelectItem>
+            <SelectItem value="cinema">{t('One cinema')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       {query.scope === 'cinema' && (
         <div className="grid gap-1.5">
           <Label htmlFor="pricing-cinema" className="text-xs">
-            Cinema
+            {t('Cinema')}
           </Label>
           <Select
             value={query.cinemaId ?? ALL}
@@ -220,7 +230,7 @@ export function PricingPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All cinemas</SelectItem>
+              <SelectItem value={ALL}>{t('All cinemas')}</SelectItem>
               {cinemas.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
@@ -232,7 +242,7 @@ export function PricingPage() {
       )}
       <div className="grid gap-1.5">
         <Label htmlFor="pricing-active" className="text-xs">
-          Status
+          {t('Status')}
         </Label>
         <Select
           value={query.active === undefined ? ALL : String(query.active)}
@@ -244,15 +254,15 @@ export function PricingPage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
-            <SelectItem value="true">Active</SelectItem>
-            <SelectItem value="false">Inactive</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
+            <SelectItem value="true">{t('Active')}</SelectItem>
+            <SelectItem value="false">{t('Inactive')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="pricing-date" className="text-xs">
-          In effect on
+          {t('In effect on')}
         </Label>
         <Input
           id="pricing-date"
@@ -279,7 +289,7 @@ export function PricingPage() {
             )
           }
         >
-          Clear filters
+          {t('Clear filters')}
         </Button>
       )}
     </div>
@@ -289,15 +299,15 @@ export function PricingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Pricing</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Pricing')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Price lists for the whole chain or one cinema, and the screenings they cover.
+            {t('Price lists for the whole chain or one cinema, and the screenings they cover.')}
           </p>
         </div>
         <Button asChild>
           <Link to="/admin/pricing/new">
             <PlusIcon className="size-4" aria-hidden="true" />
-            New price list
+            {t('New price list')}
           </Link>
         </Button>
       </div>
@@ -307,11 +317,13 @@ export function PricingPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Price lists"
+        label={t('Price lists')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No price lists match your filters.' : 'No price lists yet.'}
+        emptyMessage={
+          hasFilters ? t('No price lists match your filters.') : t('No price lists yet.')
+        }
         pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
         onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
         rowCount={page?.meta.total ?? 0}
@@ -322,7 +334,7 @@ export function PricingPage() {
         <Button asChild variant="outline" size="sm" className="-mt-2">
           <Link to="/admin/pricing/new">
             <PlusIcon className="size-4" aria-hidden="true" />
-            New price list
+            {t('New price list')}
           </Link>
         </Button>
       )}

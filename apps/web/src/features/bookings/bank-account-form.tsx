@@ -21,7 +21,7 @@ import { getBankName } from './booking.helpers';
 
 const MOMO_BIN = '971025';
 // Registered so i18n:check verifies the contract error string from @repo/contracts bankAccountSchema.
-const ACCOUNT_NUMBER_FORMAT_ERROR = tKey('Use 6 to 19 letters or digits', 'booking');
+const ACCOUNT_NUMBER_FORMAT_ERROR = tKey('Use 6 to 19 letters or digits', 'account');
 
 type FieldErrors = Partial<Record<keyof BankAccount, string>>;
 
@@ -45,7 +45,7 @@ export function BankAccountForm({
   onSubmit,
   onCancel,
 }: BankAccountFormProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const resolvedSubmitLabel = submitLabel ?? t('Confirm and submit');
   const [bankBin, setBankBin] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
@@ -186,6 +186,7 @@ export function BankAccountForm({
               id={`${idPrefix}-bank`}
               autoFocus
               aria-invalid={Boolean(fieldErrors.bankBin) || undefined}
+              aria-describedby={fieldErrors.bankBin ? `${idPrefix}-bank-note` : undefined}
               className="w-full"
             >
               <SelectValue placeholder={t('Select a bank or MoMo wallet')} />
@@ -199,7 +200,7 @@ export function BankAccountForm({
             </SelectContent>
           </Select>
           {fieldErrors.bankBin ? (
-            <p className="text-xs text-error" role="alert">
+            <p id={`${idPrefix}-bank-note`} className="text-xs text-error" role="alert">
               {fieldErrors.bankBin}
             </p>
           ) : null}
@@ -224,13 +225,14 @@ export function BankAccountForm({
               bankBin === MOMO_BIN ? t('e.g. 0901234567') : t('6 to 19 letters or digits')
             }
             aria-invalid={Boolean(fieldErrors.accountNumber) || undefined}
+            aria-describedby={`${idPrefix}-number-note`}
           />
           {fieldErrors.accountNumber ? (
-            <p className="text-xs text-error" role="alert">
+            <p id={`${idPrefix}-number-note`} className="text-xs text-error" role="alert">
               {fieldErrors.accountNumber}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">
+            <p id={`${idPrefix}-number-note`} className="text-xs text-muted-foreground">
               {bankBin === MOMO_BIN
                 ? t('Enter the phone number registered to your MoMo wallet.')
                 : t('Spaces are ignored automatically.')}
@@ -252,13 +254,14 @@ export function BankAccountForm({
             }}
             placeholder={t('e.g. NGUYEN VAN AN')}
             aria-invalid={Boolean(fieldErrors.accountName) || undefined}
+            aria-describedby={`${idPrefix}-name-note`}
           />
           {fieldErrors.accountName ? (
-            <p className="text-xs text-error" role="alert">
+            <p id={`${idPrefix}-name-note`} className="text-xs text-error" role="alert">
               {fieldErrors.accountName}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">
+            <p id={`${idPrefix}-name-note`} className="text-xs text-muted-foreground">
               {t('Saved in uppercase to match bank transfer records.')}
             </p>
           )}

@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2, Info, RefreshCw, TicketCheck } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { CheckoutResponseData } from '@/api/generated/model';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -26,17 +27,22 @@ export function CheckoutStatusNotice({
   onCheckTickets?: () => void;
   isFetching?: boolean;
 }) {
+  const { t } = useTranslation('booking');
   if (phase === 'paid') {
     if (ticketState === 'ready') {
       return (
         <Alert variant="info" className="border-success/35 bg-success/10 text-success">
           <TicketCheck aria-hidden="true" />
-          <AlertTitle>Your tickets are ready</AlertTitle>
+          <AlertTitle>{t('Your tickets are ready')}</AlertTitle>
           <AlertDescription className="text-soft-foreground">
             <p>
-              Payment has been verified and your tickets were issued for booking code{' '}
-              <strong className="font-mono text-foreground">{checkout.bookingCode}</strong>.
-              {ticketsPath === null && ' Use your booking code to look up your tickets.'}
+              <Trans
+                ns="booking"
+                i18nKey="Payment has been verified and your tickets were issued for booking code <strong>{{code}}</strong>."
+                values={{ code: checkout.bookingCode }}
+                components={{ strong: <strong className="font-mono text-foreground" /> }}
+              />
+              {ticketsPath === null && ` ${t('Use your booking code to look up your tickets.')}`}
             </p>
           </AlertDescription>
         </Alert>
@@ -47,16 +53,19 @@ export function CheckoutStatusNotice({
       return (
         <Alert variant="info">
           <RefreshCw aria-hidden="true" />
-          <AlertTitle>Payment confirmed. Preparing your tickets</AlertTitle>
+          <AlertTitle>{t('Payment confirmed. Preparing your tickets')}</AlertTitle>
           <AlertDescription className="text-soft-foreground">
             <p>
-              Your payment was verified by our server. Tickets for booking code{' '}
-              <strong className="font-mono text-foreground">{checkout.bookingCode}</strong> are
-              being issued now and will appear here shortly.
+              <Trans
+                ns="booking"
+                i18nKey="Your payment was verified by our server. Tickets for booking code <strong>{{code}}</strong> are being issued now and will appear here shortly."
+                values={{ code: checkout.bookingCode }}
+                components={{ strong: <strong className="font-mono text-foreground" /> }}
+              />
             </p>
             {ticketPollSlow && (
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <p>This is taking longer than usual.</p>
+                <p>{t('This is taking longer than usual.')}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -65,7 +74,7 @@ export function CheckoutStatusNotice({
                   disabled={isFetching}
                 >
                   {isFetching && <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />}
-                  Check again
+                  {t('Check again')}
                 </Button>
               </div>
             )}
@@ -77,13 +86,15 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="info" className="border-success/35 bg-success/10 text-success">
         <CheckCircle2 aria-hidden="true" />
-        <AlertTitle>Booking confirmed</AlertTitle>
+        <AlertTitle>{t('Booking confirmed')}</AlertTitle>
         <AlertDescription className="text-soft-foreground">
           <p>
-            Payment has been verified by our server. Your QR tickets for booking code{' '}
-            <strong className="font-mono text-foreground">{checkout.bookingCode}</strong> will
-            appear here once issued so you can head straight to the screening room. Visit the
-            counter only if you need concessions or paper tickets.
+            <Trans
+              ns="booking"
+              i18nKey="Payment has been verified by our server. Your QR tickets for booking code <strong>{{code}}</strong> will appear here once issued so you can head straight to the screening room. Visit the counter only if you need concessions or paper tickets."
+              values={{ code: checkout.bookingCode }}
+              components={{ strong: <strong className="font-mono text-foreground" /> }}
+            />
           </p>
         </AlertDescription>
       </Alert>
@@ -94,11 +105,12 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="warning">
         <AlertCircle aria-hidden="true" />
-        <AlertTitle>This order has expired</AlertTitle>
+        <AlertTitle>{t('This order has expired')}</AlertTitle>
         <AlertDescription>
-          The reservation window ended on {formatDate(checkout.expiresAt)} at{' '}
-          {formatTime(checkout.expiresAt)}. Actions are locked and no replacement order was created
-          automatically. If you already transferred money, contact the cinema before paying again.
+          {t(
+            'The reservation window ended on {{date}} at {{time}}. Actions are locked and no replacement order was created automatically. If you already transferred money, contact the cinema before paying again.',
+            { date: formatDate(checkout.expiresAt), time: formatTime(checkout.expiresAt) },
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -108,10 +120,11 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="info">
         <Info aria-hidden="true" />
-        <AlertTitle>This order was cancelled</AlertTitle>
+        <AlertTitle>{t('This order was cancelled')}</AlertTitle>
         <AlertDescription>
-          Your seats were released back to the screening. You can choose seats again whenever you
-          are ready.
+          {t(
+            'Your seats were released back to the screening. You can choose seats again whenever you are ready.',
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -121,13 +134,17 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="warning">
         <RefreshCw className="animate-spin" aria-hidden="true" />
-        <AlertTitle>Checking payment status</AlertTitle>
+        <AlertTitle>{t('Checking payment status')}</AlertTitle>
         <AlertDescription>
           {payosHint === 'return'
-            ? 'We received your return from the payment page and are still waiting for server verification. '
-            : 'Checkout has closed. '}
-          We are reconciling any payment already submitted until {formatTime(checkout.expiresAt)}.
-          Do not start a new payment while verification is in progress.
+            ? t(
+                'We received your return from the payment page and are still waiting for server verification.',
+              )
+            : t('Checkout has closed.')}{' '}
+          {t(
+            'We are reconciling any payment already submitted until {{time}}. Do not start a new payment while verification is in progress.',
+            { time: formatTime(checkout.expiresAt) },
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -137,10 +154,11 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="info">
         <Info aria-hidden="true" />
-        <AlertTitle>Returned from the payment page</AlertTitle>
+        <AlertTitle>{t('Returned from the payment page')}</AlertTitle>
         <AlertDescription>
-          Your payment has not been confirmed by our server yet. Wait a moment or click Refresh
-          status to check again, or return to the payment page if you have not finished paying.
+          {t(
+            'Your payment has not been confirmed by our server yet. Wait a moment or click Refresh status to check again, or return to the payment page if you have not finished paying.',
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -150,11 +168,11 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="warning">
         <AlertCircle aria-hidden="true" />
-        <AlertTitle>Payment was not completed on the payment page</AlertTitle>
+        <AlertTitle>{t('Payment was not completed on the payment page')}</AlertTitle>
         <AlertDescription>
-          Your order is still open while awaiting payment. You can continue to the payment page
-          before checkout closes, refresh to check the latest server status, or cancel the order to
-          release your seats.
+          {t(
+            'Your order is still open while awaiting payment. You can continue to the payment page before checkout closes, refresh to check the latest server status, or cancel the order to release your seats.',
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -164,9 +182,9 @@ export function CheckoutStatusNotice({
     return (
       <Alert variant="info">
         <Info aria-hidden="true" />
-        <AlertTitle>Server status loaded</AlertTitle>
+        <AlertTitle>{t('Server status loaded')}</AlertTitle>
         <AlertDescription>
-          This order has not been paid yet. Review your bill and confirm when ready to pay.
+          {t('This order has not been paid yet. Review your bill and confirm when ready to pay.')}
         </AlertDescription>
       </Alert>
     );

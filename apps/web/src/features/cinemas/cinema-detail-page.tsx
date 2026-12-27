@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -62,6 +63,7 @@ const FORM_FIELDS = ['name', 'slug', 'streetAddress', 'ward', 'province', 'phone
 type PendingLifecycle = 'activate' | 'deactivate' | 'close' | 'delete';
 
 export function CinemaDetailPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -91,11 +93,11 @@ export function CinemaDetailPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to={returnTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to cinemas
+            {t('Back to cinemas')}
           </Link>
         </Button>
         <h1 className="text-2xl font-extrabold tracking-tight">
-          {cinema ? cinema.name : 'Cinema details'}
+          {cinema ? cinema.name : t('Cinema details')}
         </h1>
         {cinema ? (
           <p className="text-sm text-muted-foreground">
@@ -106,16 +108,16 @@ export function CinemaDetailPage() {
 
       {isNotFound ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground">Cinema not found</h2>
+          <h2 className="text-lg font-bold text-foreground">{t('Cinema not found')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This cinema does not exist, was deleted or is outside your assigned scope.
+            {t('This cinema does not exist, was deleted or is outside your assigned scope.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to={returnTo}>Return to cinemas</Link>
+            <Link to={returnTo}>{t('Return to cinemas')}</Link>
           </Button>
         </div>
       ) : cinemaQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading cinema" className="space-y-4">
+        <div role="status" aria-busy="true" aria-label={t('Loading cinema')} className="space-y-4">
           <Skeleton className="h-16 w-full rounded-xl" />
           <Skeleton className="h-80 w-full rounded-xl" />
         </div>
@@ -132,7 +134,7 @@ export function CinemaDetailPage() {
               onClick={() => void cinemaQuery.refetch()}
             >
               <RotateCwIcon className="size-3.5" aria-hidden="true" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -165,6 +167,7 @@ function CinemaDetailEditor({
   returnTo: string;
   onDeleted: () => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const isClosed = cinema.status === CinemaAdminStatus.closed;
   const readOnly = !canManage || isClosed;
@@ -198,7 +201,7 @@ function CinemaDetailEditor({
       onSuccess: (_data, variables) => {
         queryClient.removeQueries({ queryKey: getGetCinemaQueryKey(variables.id) });
         invalidateCinemas();
-        toast.success('Draft cinema deleted');
+        toast.success(t('Draft cinema deleted'));
         onDeleted();
       },
     },
@@ -234,7 +237,7 @@ function CinemaDetailEditor({
         onSuccess: (response) => {
           form.reset(cinemaToFormValues(response.data));
           setFormError(null);
-          toast.success('Cinema saved');
+          toast.success(t('Cinema saved'));
         },
         onError: (error) => {
           if (error instanceof ApiError) {
@@ -294,10 +297,10 @@ function CinemaDetailEditor({
       }
       toast.success(
         action === 'activate'
-          ? 'Cinema is now active'
+          ? t('Cinema is now active')
           : action === 'deactivate'
-            ? 'Cinema deactivated'
-            : 'Cinema permanently closed',
+            ? t('Cinema deactivated')
+            : t('Cinema permanently closed'),
       );
     } catch (error) {
       let message = getErrorMessage(error);
@@ -305,13 +308,21 @@ function CinemaDetailEditor({
         if (error.code === ErrorCode.CINEMASCHEDULED) {
           message =
             action === 'deactivate'
-              ? 'Cannot deactivate this cinema while running or upcoming screenings exist. Cancel or finish those screenings first.'
-              : 'Cannot close this cinema while running or upcoming screenings exist. Cancel or finish those screenings first.';
+              ? t(
+                  'Cannot deactivate this cinema while running or upcoming screenings exist. Cancel or finish those screenings first.',
+                )
+              : t(
+                  'Cannot close this cinema while running or upcoming screenings exist. Cancel or finish those screenings first.',
+                );
         } else if (error.code === ErrorCode.CINEMAIN_USE) {
           message =
             action === 'close'
-              ? 'Cannot close this cinema while employees are still assigned to it. Reassign those employees first.'
-              : 'Cannot delete this draft while rooms, assigned employees, screenings or related records still reference it.';
+              ? t(
+                  'Cannot close this cinema while employees are still assigned to it. Reassign those employees first.',
+                )
+              : t(
+                  'Cannot delete this draft while rooms, assigned employees, screenings or related records still reference it.',
+                );
         }
       }
       setActionError(message);
@@ -326,7 +337,7 @@ function CinemaDetailEditor({
           <CinemaStatusBadge status={cinema.status} />
           <span className="font-mono text-xs text-muted-foreground">{cinema.slug}</span>
           <span className="text-xs text-muted-foreground">
-            Created {formatDate(cinema.createdAt)}
+            {t('Created {{createdAt}}', { createdAt: formatDate(cinema.createdAt) })}
           </span>
         </div>
 
@@ -334,14 +345,14 @@ function CinemaDetailEditor({
           <Button asChild variant="outline" size="sm">
             <Link to={`/admin/cinemas/${cinema.id}/rooms`}>
               <DoorOpenIcon className="size-4" aria-hidden="true" />
-              Manage rooms
+              {t('Manage rooms')}
             </Link>
           </Button>
           {canReadConcessions ? (
             <Button asChild variant="outline" size="sm">
               <Link to={`/admin/cinemas/${cinema.id}/concessions`} state={{ returnTo }}>
                 <PopcornIcon className="size-4" aria-hidden="true" />
-                Concessions
+                {t('Concessions')}
               </Link>
             </Button>
           ) : null}
@@ -357,8 +368,8 @@ function CinemaDetailEditor({
             >
               <PlayCircleIcon className="size-4" aria-hidden="true" />
               {cinema.status === CinemaAdminStatus.inactive
-                ? 'Reactivate cinema'
-                : 'Activate cinema'}
+                ? t('Reactivate cinema')
+                : t('Activate cinema')}
             </Button>
           ) : null}
 
@@ -371,7 +382,7 @@ function CinemaDetailEditor({
               onClick={() => setPendingAction('deactivate')}
             >
               <PauseCircleIcon className="size-4" aria-hidden="true" />
-              Deactivate cinema
+              {t('Deactivate cinema')}
             </Button>
           ) : null}
 
@@ -384,7 +395,7 @@ function CinemaDetailEditor({
               onClick={() => setPendingAction('close')}
             >
               <BanIcon className="size-4" aria-hidden="true" />
-              Close cinema
+              {t('Close cinema')}
             </Button>
           ) : null}
 
@@ -397,7 +408,7 @@ function CinemaDetailEditor({
               onClick={() => setPendingAction('delete')}
             >
               <Trash2Icon className="size-4" aria-hidden="true" />
-              Delete draft
+              {t('Delete draft')}
             </Button>
           ) : null}
         </div>
@@ -407,16 +418,18 @@ function CinemaDetailEditor({
         <Alert>
           <LockIcon aria-hidden="true" />
           <AlertDescription>
-            This cinema is permanently closed and read-only. Details and status can no longer be
-            modified.
+            {t(
+              'This cinema is permanently closed and read-only. Details and status can no longer be modified.',
+            )}
           </AlertDescription>
         </Alert>
       ) : !canManage ? (
         <Alert>
           <Building2Icon aria-hidden="true" />
           <AlertDescription>
-            Read-only view. Only administrators can edit cinema details or change operational
-            status.
+            {t(
+              'Read-only view. Only administrators can edit cinema details or change operational status.',
+            )}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -439,9 +452,11 @@ function CinemaDetailEditor({
         <form onSubmit={onSubmit} noValidate className="space-y-6">
           <section className="space-y-4 rounded-xl border border-border bg-panel p-5">
             <div>
-              <h2 className="text-base font-bold text-foreground">Cinema details</h2>
+              <h2 className="text-base font-bold text-foreground">{t('Cinema details')}</h2>
               <p className="text-xs text-muted-foreground">
-                Location and contact information shown across admin tools and the public catalog.
+                {t(
+                  'Location and contact information shown across admin tools and the public catalog.',
+                )}
               </p>
             </div>
 
@@ -452,7 +467,7 @@ function CinemaDetailEditor({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Cinema name <span className="text-required">*</span>
+                      {t('Cinema name')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input disabled={disabled} aria-required="true" {...field} />
@@ -469,7 +484,7 @@ function CinemaDetailEditor({
                   <FormItem>
                     <div className="flex items-center justify-between gap-2">
                       <FormLabel>
-                        Slug <span className="text-required">*</span>
+                        {t('Slug')} <span className="text-required">*</span>
                       </FormLabel>
                       {!readOnly ? (
                         <button
@@ -483,7 +498,7 @@ function CinemaDetailEditor({
                             });
                           }}
                         >
-                          Generate from name
+                          {t('Generate from name')}
                         </button>
                       ) : null}
                     </div>
@@ -495,7 +510,9 @@ function CinemaDetailEditor({
                         {...field}
                       />
                     </FormControl>
-                    <FormDescription>Lower-case URL segment used in public links.</FormDescription>
+                    <FormDescription>
+                      {t('Lower-case URL segment used in public links.')}
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -508,7 +525,7 @@ function CinemaDetailEditor({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Street address <span className="text-required">*</span>
+                    {t('Street address')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input disabled={disabled} aria-required="true" {...field} />
@@ -525,7 +542,7 @@ function CinemaDetailEditor({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Ward / Commune <span className="text-required">*</span>
+                      {t('Ward / Commune')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input disabled={disabled} aria-required="true" {...field} />
@@ -541,7 +558,7 @@ function CinemaDetailEditor({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Province / City <span className="text-required">*</span>
+                      {t('Province / City')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input disabled={disabled} aria-required="true" {...field} />
@@ -556,11 +573,11 @@ function CinemaDetailEditor({
                 name="phone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Contact phone</FormLabel>
+                    <FormLabel>{t('Contact phone')}</FormLabel>
                     <FormControl>
                       <Input
                         type="tel"
-                        placeholder="1900 1234 (optional)"
+                        placeholder={t('1900 1234 (optional)')}
                         disabled={disabled}
                         {...field}
                       />
@@ -583,7 +600,7 @@ function CinemaDetailEditor({
                       setFormError(null);
                     }}
                   >
-                    Discard changes
+                    {t('Discard changes')}
                   </Button>
                 ) : null}
                 <Button
@@ -594,7 +611,7 @@ function CinemaDetailEditor({
                   {saving ? (
                     <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
                   ) : null}
-                  {saving ? 'Saving…' : 'Save changes'}
+                  {saving ? t('Saving…') : t('Save changes')}
                 </Button>
               </div>
             ) : null}
@@ -613,32 +630,40 @@ function CinemaDetailEditor({
           }
           title={
             pendingAction === 'activate'
-              ? `Activate "${cinema.name}"?`
+              ? t('Activate "{{name}}"?', { name: cinema.name })
               : pendingAction === 'deactivate'
-                ? `Deactivate "${cinema.name}"?`
+                ? t('Deactivate "{{name}}"?', { name: cinema.name })
                 : pendingAction === 'close'
-                  ? `Permanently close "${cinema.name}"?`
-                  : `Delete draft "${cinema.name}"?`
+                  ? t('Permanently close "{{name}}"?', { name: cinema.name })
+                  : t('Delete draft "{{name}}"?', { name: cinema.name })
           }
           description={
             pendingAction === 'activate'
-              ? 'Active cinemas appear in the public catalog and can schedule screenings.'
+              ? t('Active cinemas appear in the public catalog and can schedule screenings.')
               : pendingAction === 'deactivate'
-                ? 'Deactivating removes the cinema from the public catalog. Cinemas with running or upcoming screenings cannot be deactivated.'
+                ? t(
+                    'Deactivating removes the cinema from the public catalog. Cinemas with running or upcoming screenings cannot be deactivated.',
+                  )
                 : pendingAction === 'close'
                   ? hasChanges
-                    ? 'Unsaved form changes will be discarded. Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.'
-                    : 'Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.'
-                  : 'This cannot be undone. Draft cinemas with rooms, assigned employees or screenings cannot be deleted.'
+                    ? t(
+                        'Unsaved form changes will be discarded. Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.',
+                      )
+                    : t(
+                        'Closing is permanent and switches the cinema to read-only mode. Reassign employees and finish or cancel screenings before closing.',
+                      )
+                  : t(
+                      'This cannot be undone. Draft cinemas with rooms, assigned employees or screenings cannot be deleted.',
+                    )
           }
           confirmLabel={
             pendingAction === 'activate'
-              ? 'Activate'
+              ? t('Activate')
               : pendingAction === 'deactivate'
-                ? 'Deactivate'
+                ? t('Deactivate')
                 : pendingAction === 'close'
-                  ? 'Close permanently'
-                  : 'Delete draft'
+                  ? t('Close permanently')
+                  : t('Delete draft')
           }
           onConfirm={handleLifecycleConfirm}
         />

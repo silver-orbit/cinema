@@ -39,7 +39,7 @@ import {
 import { updateSessionUser } from '@/features/auth/session';
 
 function ProfileSkeleton() {
-  const { t } = useTranslation('public');
+  const { t } = useTranslation('account');
 
   return (
     <section
@@ -66,7 +66,7 @@ function ProfileSkeleton() {
 }
 
 function ProfileForm({ me }: { me: Me }) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const queryClient = useQueryClient();
   const updateMutation = useUpdateMe();
   const [baseline, setBaseline] = useState<ProfileFormValues>(() => toProfileFormValues(me));
@@ -265,7 +265,7 @@ function ProfileForm({ me }: { me: Me }) {
 }
 
 export function AccountProfilePage() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const { data, isPending, isError, error, refetch } = useGetMe();
 
   if (isPending) {

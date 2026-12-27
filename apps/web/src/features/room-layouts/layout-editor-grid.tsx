@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import {
   seatTypeClasses,
@@ -35,6 +36,7 @@ export function LayoutEditorGrid({
   invalidAnchor,
   onPaint,
 }: LayoutEditorGridProps) {
+  const { t } = useTranslation('admin');
   const [focusCell, setFocusCell] = useState<Cell>({ x: 0, y: 0 });
   // Keep a valid tab stop after the grid shrinks.
   if (focusCell.x >= grid.cols || focusCell.y >= grid.rows) {
@@ -118,10 +120,18 @@ export function LayoutEditorGrid({
 
   const describeCell = (cell: Cell): string => {
     const seat = cover.get(key(cell));
-    if (!seat) return `Row ${cell.y + 1}, column ${cell.x + 1}, aisle`;
+    if (!seat) return t('Row {{y}}, column {{x}}, aisle', { y: cell.y + 1, x: cell.x + 1 });
     const meta = metaFor(seat);
-    const label = meta ? `${seat.seatTypeCode} seat ${meta.seatCode}` : `${seat.seatTypeCode} seat`;
-    return `Row ${cell.y + 1}, column ${cell.x + 1}, ${label}${isInvalidSeat(seat) ? ', invalid' : ''}`;
+    const label = meta
+      ? t('{{seatTypeCode}} seat {{seatCode}}', {
+          seatTypeCode: seat.seatTypeCode,
+          seatCode: meta.seatCode,
+        })
+      : t('{{seatTypeCode}} seat', { seatTypeCode: seat.seatTypeCode });
+    const position = { y: cell.y + 1, x: cell.x + 1, label };
+    return isInvalidSeat(seat)
+      ? t('Row {{y}}, column {{x}}, {{label}}, invalid', position)
+      : t('Row {{y}}, column {{x}}, {{label}}', position);
   };
 
   const cells: Cell[] = [];
@@ -133,7 +143,7 @@ export function LayoutEditorGrid({
     <div className="overflow-x-auto rounded-xl border border-border bg-deep p-3">
       <div
         role="grid"
-        aria-label="Seat layout grid"
+        aria-label={t('Seat layout grid')}
         aria-readonly={disabled || undefined}
         className="grid w-max gap-[3px]"
         style={{

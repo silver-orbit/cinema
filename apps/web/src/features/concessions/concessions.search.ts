@@ -5,6 +5,7 @@ import {
   type ListConcessionsSortItem,
   type ListConcessionsType,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const PAGE_SIZE = 20;
 
@@ -17,9 +18,9 @@ export const DEFAULT_CONCESSION_SORT: { id: ConcessionSortField; desc: boolean }
 };
 
 export const CONCESSION_TYPE_LABELS: Record<ConcessionType, string> = {
-  food: 'Food',
-  drink: 'Drink',
-  combo: 'Combo',
+  food: tKey('Food', 'admin'),
+  drink: tKey('Drink', 'admin'),
+  combo: tKey('Combo', 'admin'),
 };
 
 const VALID_TYPES = new Set<string>(CONCESSION_TYPES);

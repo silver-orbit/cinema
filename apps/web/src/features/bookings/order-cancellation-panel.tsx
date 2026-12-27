@@ -19,22 +19,22 @@ import { BankAccountForm } from './bank-account-form';
 import { getBankName } from './booking.helpers';
 
 const CANCELLATION_BLOCK_MESSAGES: Record<CancellationBlock, string> = {
-  not_paid: tKey('Only paid bookings can be cancelled for a refund.', 'booking'),
+  not_paid: tKey('Only paid bookings can be cancelled for a refund.', 'account'),
   deadline_passed: tKey(
     'The cancellation deadline has passed. Bookings can only be cancelled at least 24 hours before showtime.',
-    'booking',
+    'account',
   ),
   concessions_collected: tKey(
     'This booking cannot be cancelled because concessions have already been collected.',
-    'booking',
+    'account',
   ),
   ticket_checked_in: tKey(
     'This booking cannot be cancelled because at least one ticket has already been checked in.',
-    'booking',
+    'account',
   ),
   amount_too_small: tKey(
     'This booking cannot be cancelled because the calculated refund amount is 0 VND.',
-    'booking',
+    'account',
   ),
 };
 
@@ -75,7 +75,7 @@ export function OrderCancellationPanel({
   onOrderUpdated,
   onSessionExpired,
 }: OrderCancellationPanelProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const [formOpen, setFormOpen] = useState(false);
   const [submittedRefund, setSubmittedRefund] = useState<RefundResponseData | null>(null);
   const [reloadNotice, setReloadNotice] = useState<string | null>(null);
@@ -110,7 +110,7 @@ export function OrderCancellationPanel({
           <AlertDescription className="space-y-1.5">
             <p>
               <Trans
-                ns="booking"
+                ns="account"
                 i18nKey="Your seats have been released and your tickets have been voided. Refund amount: <amount>{{amount}}</amount> ({{percent}}% of payment)."
                 values={{
                   amount: formatCurrency(submittedRefund.amount),
@@ -206,7 +206,7 @@ export function OrderCancellationPanel({
             <p className="text-foreground">
               {cancellation.deadline ? (
                 <Trans
-                  ns="booking"
+                  ns="account"
                   i18nKey="You can cancel this entire booking until <deadline>{{deadline}}</deadline>."
                   values={{ deadline: formatDateTime(cancellation.deadline) }}
                   components={{ deadline: <strong className="font-semibold" /> }}
@@ -218,7 +218,7 @@ export function OrderCancellationPanel({
             {cancellation.refundAmount !== null && cancellation.refundPercent !== null ? (
               <p className="mt-1 text-muted-foreground">
                 <Trans
-                  ns="booking"
+                  ns="account"
                   i18nKey="Estimated refund: <amount>{{amount}}</amount> ({{percent}}% of payment). Individual seats cannot be cancelled separately."
                   values={{
                     amount: formatCurrency(cancellation.refundAmount),

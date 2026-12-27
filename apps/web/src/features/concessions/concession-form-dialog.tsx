@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -109,19 +110,20 @@ function ConcessionDetailLoader({
   readOnly: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const detailQuery = useGetConcession(concessionId);
 
   if (detailQuery.isPending) {
     return (
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{readOnly ? 'Concession details' : 'Edit concession'}</DialogTitle>
-          <DialogDescription>Loading concession details…</DialogDescription>
+          <DialogTitle>{readOnly ? t('Concession details') : t('Edit concession')}</DialogTitle>
+          <DialogDescription>{t('Loading concession details…')}</DialogDescription>
         </DialogHeader>
         <div
           role="status"
           aria-busy="true"
-          aria-label="Loading concession"
+          aria-label={t('Loading concession')}
           className="space-y-3 py-2"
         >
           <Skeleton className="h-11 w-full" />
@@ -141,11 +143,11 @@ function ConcessionDetailLoader({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {isNotFound ? 'Concession not found' : 'Could not load concession'}
+            {isNotFound ? t('Concession not found') : t('Could not load concession')}
           </DialogTitle>
           <DialogDescription>
             {isNotFound
-              ? 'This concession no longer exists or may have been deleted.'
+              ? t('This concession no longer exists or may have been deleted.')
               : getErrorMessage(detailQuery.error)}
           </DialogDescription>
         </DialogHeader>
@@ -158,11 +160,11 @@ function ConcessionDetailLoader({
               onClick={() => void detailQuery.refetch()}
             >
               <RotateCwIcon className="size-4" aria-hidden="true" />
-              Try again
+              {t('Try again')}
             </Button>
           ) : null}
           <DialogClose asChild>
-            <Button type="button">Close</Button>
+            <Button type="button">{t('Close')}</Button>
           </DialogClose>
         </DialogFooter>
       </DialogContent>
@@ -188,6 +190,7 @@ function ConcessionFormContent({
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const isEdit = concession !== undefined;
 
@@ -208,7 +211,7 @@ function ConcessionFormContent({
       onSuccess: (response) => {
         queryClient.setQueryData(getGetConcessionQueryKey(response.data.id), response);
         void invalidateList();
-        toast.success(`Concession ${response.data.code} created`);
+        toast.success(t('Concession {{code}} created', { code: response.data.code }));
       },
     },
   });
@@ -218,7 +221,7 @@ function ConcessionFormContent({
       onSuccess: (response) => {
         queryClient.setQueryData(getGetConcessionQueryKey(response.data.id), response);
         void invalidateList();
-        toast.success(`Concession ${response.data.code} updated`);
+        toast.success(t('Concession {{code}} updated', { code: response.data.code }));
       },
     },
   });
@@ -322,17 +325,21 @@ function ConcessionFormContent({
         <DialogHeader>
           <DialogTitle>
             {readOnly
-              ? `Concession ${concession?.code ?? ''}`
+              ? t('Concession {{code}}', { code: concession?.code ?? '' })
               : isEdit
-                ? `Edit concession ${concession.code}`
-                : 'New concession'}
+                ? t('Edit concession {{code}}', { code: concession.code })
+                : t('New concession')}
           </DialogTitle>
           <DialogDescription>
             {readOnly
-              ? 'Read-only catalog item details. Only administrators can edit concessions.'
+              ? t('Read-only catalog item details. Only administrators can edit concessions.')
               : isEdit
-                ? 'Update default catalog details, type and price in VND. Per-cinema overrides are managed separately.'
-                : 'Add a food, drink or combo item to the chain-wide catalog with a default price in VND.'}
+                ? t(
+                    'Update default catalog details, type and price in VND. Per-cinema overrides are managed separately.',
+                  )
+                : t(
+                    'Add a food, drink or combo item to the chain-wide catalog with a default price in VND.',
+                  )}
           </DialogDescription>
         </DialogHeader>
 
@@ -352,7 +359,7 @@ function ConcessionFormContent({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Code <span className="text-required">*</span>
+                      {t('Code')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -370,7 +377,7 @@ function ConcessionFormContent({
                         }}
                       />
                     </FormControl>
-                    <FormDescription>Stored in upper case.</FormDescription>
+                    <FormDescription>{t('Stored in upper case.')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -382,7 +389,7 @@ function ConcessionFormContent({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Type <span className="text-required">*</span>
+                      {t('Type')} <span className="text-required">*</span>
                     </FormLabel>
                     <Select
                       value={field.value}
@@ -390,19 +397,19 @@ function ConcessionFormContent({
                       disabled={disabled}
                     >
                       <FormControl>
-                        <SelectTrigger aria-label="Type">
+                        <SelectTrigger aria-label={t('Type')}>
                           <SelectValue />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
                         {CONCESSION_TYPES.map((type) => (
                           <SelectItem key={type} value={type}>
-                            {CONCESSION_TYPE_LABELS[type]}
+                            {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[type])}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormDescription>Food, drink or combo.</FormDescription>
+                    <FormDescription>{t('Food, drink or combo.')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -415,11 +422,11 @@ function ConcessionFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Name <span className="text-required">*</span>
+                    {t('Name')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="Caramel Popcorn (Large)"
+                      placeholder={t('Caramel Popcorn (Large)')}
                       disabled={disabled}
                       aria-required="true"
                       {...field}
@@ -437,7 +444,7 @@ function ConcessionFormContent({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Default price (VND) <span className="text-required">*</span>
+                      {t('Default price (VND)')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -450,8 +457,10 @@ function ConcessionFormContent({
                     </FormControl>
                     <FormDescription>
                       {parsedPrice !== null
-                        ? `Preview: ${formatCurrency(parsedPrice)}`
-                        : 'Non-negative whole number in VND.'}
+                        ? t('Preview: {{parsedPrice}}', {
+                            parsedPrice: formatCurrency(parsedPrice),
+                          })
+                        : t('Non-negative whole number in VND.')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -463,21 +472,23 @@ function ConcessionFormContent({
                 name="status"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Status</FormLabel>
+                    <FormLabel>{t('Status')}</FormLabel>
                     <Select
                       value={field.value}
                       onValueChange={(v) => field.onChange(v as ConcessionStatus)}
                       disabled={disabled}
                     >
                       <FormControl>
-                        <SelectTrigger aria-label="Status">
+                        <SelectTrigger aria-label={t('Status')}>
                           <SelectValue />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value={ConcessionStatus.active}>Active (selling)</SelectItem>
+                        <SelectItem value={ConcessionStatus.active}>
+                          {t('Active (selling)')}
+                        </SelectItem>
                         <SelectItem value={ConcessionStatus.inactive}>
-                          Inactive (stopped)
+                          {t('Inactive (stopped)')}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -492,11 +503,11 @@ function ConcessionFormContent({
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Description</FormLabel>
+                  <FormLabel>{t('Description')}</FormLabel>
                   <FormControl>
                     <textarea
                       rows={3}
-                      placeholder="1 large popcorn + 2 soft drinks (optional)"
+                      placeholder={t('1 large popcorn + 2 soft drinks (optional)')}
                       disabled={disabled}
                       className={TEXTAREA_CLASS}
                       {...field}
@@ -512,11 +523,11 @@ function ConcessionFormContent({
               name="imageUrl"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Image URL</FormLabel>
+                  <FormLabel>{t('Image URL')}</FormLabel>
                   <FormControl>
                     <Input
                       type="url"
-                      placeholder="https://… (optional)"
+                      placeholder={t('https://… (optional)')}
                       disabled={disabled}
                       {...field}
                     />
@@ -529,7 +540,7 @@ function ConcessionFormContent({
             {isPreviewableImageUrl(currentValues.imageUrl) ? (
               <ConcessionThumbnail
                 src={currentValues.imageUrl}
-                alt={currentValues.name || 'Concession preview'}
+                alt={currentValues.name || t('Concession preview')}
                 size="preview"
               />
             ) : null}
@@ -537,7 +548,7 @@ function ConcessionFormContent({
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline" disabled={pending}>
-                  {readOnly ? 'Close' : 'Cancel'}
+                  {readOnly ? t('Close') : t('Cancel')}
                 </Button>
               </DialogClose>
               {!readOnly ? (
@@ -551,11 +562,11 @@ function ConcessionFormContent({
                   ) : null}
                   {isEdit
                     ? pending
-                      ? 'Saving…'
-                      : 'Save changes'
+                      ? t('Saving…')
+                      : t('Save changes')
                     : pending
-                      ? 'Creating…'
-                      : 'Create concession'}
+                      ? t('Creating…')
+                      : t('Create concession')}
                 </Button>
               ) : null}
             </DialogFooter>
@@ -568,9 +579,11 @@ function ConcessionFormContent({
         onOpenChange={(next) => {
           if (!next) setConfirmDeactivatePatch(null);
         }}
-        title={`Stop selling "${concession?.name ?? ''}"?`}
-        description="Setting this concession to inactive stops new sales across cinemas without deleting existing cinema offerings."
-        confirmLabel="Stop selling"
+        title={t('Stop selling "{{name}}"?', { name: concession?.name ?? '' })}
+        description={t(
+          'Setting this concession to inactive stops new sales across cinemas without deleting existing cinema offerings.',
+        )}
+        confirmLabel={t('Stop selling')}
         onConfirm={() => {
           if (!confirmDeactivatePatch) return;
           const patch = confirmDeactivatePatch;

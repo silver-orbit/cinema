@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon, InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -43,7 +44,8 @@ import {
   type EmployeeRole,
 } from '@/features/users/user-actions.schema';
 import { userQueryKeys } from '@/features/users/users.queries';
-import { resolveUsersReturnTo, USER_ROLE_LABELS } from '@/features/users/users.search';
+import { resolveUsersReturnTo } from '@/features/users/users.search';
+import { getRoleLabel } from '@/layouts/role-label';
 
 const EMPTY_FORM_VALUES: CreateEmployeeValues = {
   fullName: '',
@@ -57,6 +59,7 @@ const EMPTY_FORM_VALUES: CreateEmployeeValues = {
 const CREATE_FIELDS = ['fullName', 'email', 'role', 'cinemaId', 'password'] as const;
 
 export function UserNewPage() {
+  const { t } = useTranslation('admin');
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -85,7 +88,9 @@ export function UserNewPage() {
       onSuccess: (response) => {
         queryClient.setQueryData(userQueryKeys.detail(response.data.id), response);
         void queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
-        toast.success(`Employee account created for ${response.data.fullName}`);
+        toast.success(
+          t('Employee account created for {{fullName}}', { fullName: response.data.fullName }),
+        );
       },
     },
   });
@@ -96,7 +101,7 @@ export function UserNewPage() {
     if (error instanceof ApiError) {
       if (error.code === ErrorCode.USEREMAIL_TAKEN) {
         form.setError('email', {
-          message: 'This email address is already in use by another account.',
+          message: t('This email address is already in use by another account.'),
         });
         return;
       }
@@ -152,18 +157,19 @@ export function UserNewPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to={backTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to users
+            {t('Back to users')}
           </Link>
         </Button>
-        <h1 className="text-2xl font-extrabold tracking-tight">New employee</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight">{t('New employee')}</h1>
         <p className="text-sm text-muted-foreground">
-          Create an employee account for Staff, Manager, or Admin. Customers register themselves on
-          the public site.
+          {t(
+            'Create an employee account for Staff, Manager, or Admin. Customers register themselves on the public site.',
+          )}
         </p>
       </div>
 
       <section
-        aria-label="Create employee form"
+        aria-label={t('Create employee form')}
         className="rounded-2xl border border-border bg-panel p-5 sm:p-6 lg:p-8"
       >
         {formError ? (
@@ -182,7 +188,7 @@ export function UserNewPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Full name <span className="text-required">*</span>
+                      {t('Full name')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -204,7 +210,7 @@ export function UserNewPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Email <span className="text-required">*</span>
+                      {t('Email')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -217,7 +223,7 @@ export function UserNewPage() {
                       />
                     </FormControl>
                     <FormDescription>
-                      Counted as verified immediately; no verification email is sent.
+                      {t('Counted as verified immediately; no verification email is sent.')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -231,7 +237,7 @@ export function UserNewPage() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Role <span className="text-required">*</span>
+                    {t('Role')} <span className="text-required">*</span>
                   </FormLabel>
                   <Select
                     value={field.value}
@@ -248,20 +254,22 @@ export function UserNewPage() {
                     }}
                   >
                     <FormControl>
-                      <SelectTrigger aria-label="Role" className="sm:max-w-xs">
+                      <SelectTrigger aria-label={t('Role')} className="sm:max-w-xs">
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       {EMPLOYEE_ROLES.map((employeeRole) => (
                         <SelectItem key={employeeRole} value={employeeRole}>
-                          {USER_ROLE_LABELS[employeeRole]}
+                          {getRoleLabel(employeeRole, t)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    Staff and Manager require one assigned cinema. Admin has chain-wide access.
+                    {t(
+                      'Staff and Manager require one assigned cinema. Admin has chain-wide access.',
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -275,7 +283,7 @@ export function UserNewPage() {
                 render={({ field, fieldState }) => (
                   <FormItem>
                     <FormLabel>
-                      Assigned cinema <span className="text-required">*</span>
+                      {t('Assigned cinema')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <CinemaAssignmentPicker
@@ -291,7 +299,7 @@ export function UserNewPage() {
                       />
                     </FormControl>
                     <FormDescription>
-                      Search and pick one open cinema. Closed cinemas cannot be assigned.
+                      {t('Search and pick one open cinema. Closed cinemas cannot be assigned.')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -301,7 +309,9 @@ export function UserNewPage() {
               <Alert variant="info">
                 <InfoIcon className="text-primary" aria-hidden="true" />
                 <AlertDescription>
-                  Admin accounts operate chain-wide and are not assigned to a specific cinema.
+                  {t(
+                    'Admin accounts operate chain-wide and are not assigned to a specific cinema.',
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -313,18 +323,18 @@ export function UserNewPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Password <span className="text-required">*</span>
+                      {t('Password')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <PasswordInput
                         autoComplete="new-password"
-                        placeholder="At least 8 characters"
+                        placeholder={t('At least 8 characters')}
                         disabled={pending}
                         aria-required="true"
                         {...field}
                       />
                     </FormControl>
-                    <FormDescription>Must be between 8 and 72 bytes.</FormDescription>
+                    <FormDescription>{t('Must be between 8 and 72 bytes.')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -336,12 +346,12 @@ export function UserNewPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Confirm password <span className="text-required">*</span>
+                      {t('Confirm password')} <span className="text-required">*</span>
                     </FormLabel>
                     <FormControl>
                       <PasswordInput
                         autoComplete="new-password"
-                        placeholder="Re-enter the password"
+                        placeholder={t('Re-enter the password')}
                         disabled={pending}
                         aria-required="true"
                         {...field}
@@ -356,18 +366,18 @@ export function UserNewPage() {
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
               {pending ? (
                 <Button type="button" variant="outline" disabled>
-                  Cancel
+                  {t('Cancel')}
                 </Button>
               ) : (
                 <Button variant="outline" asChild>
-                  <Link to={backTo}>Cancel</Link>
+                  <Link to={backTo}>{t('Cancel')}</Link>
                 </Button>
               )}
               <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
                 {pending ? (
                   <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
                 ) : null}
-                {pending ? 'Creating…' : 'Create employee'}
+                {pending ? t('Creating…') : t('Create employee')}
               </Button>
             </div>
           </form>

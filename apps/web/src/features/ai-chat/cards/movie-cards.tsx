@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { MovieCardStatus } from '@/api/generated/model';
 import { AgeBadge } from '@/components/movie/age-badge';
+import { genreLabel } from '@/components/movie/genre-label';
 import { MoviePoster } from '@/components/movie/movie-poster';
 import { isAgeRating } from '@/components/movie/types';
 import { formatDate } from '@/lib/format';
@@ -18,8 +19,7 @@ export function MovieCards({ movies }: { movies: ChatMovie[] }) {
             ? t('From {{date}}', { date: formatDate(movie.releaseDate) })
             : [
                 movie.durationMinutes && t('{{minutes}} min', { minutes: movie.durationMinutes }),
-                // i18n-dynamic
-                movie.genres[0] ? t(movie.genres[0]) : undefined,
+                movie.genres[0] && genreLabel(movie.genres[0]),
               ]
                 .filter(Boolean)
                 .join(', ');

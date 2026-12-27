@@ -1,12 +1,18 @@
 {
-  "Showing {{shown}} of {{total}} guest booking_one": "Showing {{shown}} of {{total}} guest booking",
-  "Showing {{shown}} of {{total}} guest booking_other": "Showing {{shown}} of {{total}} guest bookings",
-  "{{count}} refund request_one": "{{count}} refund request",
-  "{{count}} refund request_other": "{{count}} refund requests",
-  "{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}_one": "{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}",
-  "{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}_other": "{{count}} tickets, {{guests}} guests covered, issued {{issuedAt}}",
-  "{{count}} ticket, issued {{issuedAt}}_one": "{{count}} ticket, issued {{issuedAt}}",
-  "{{count}} ticket, issued {{issuedAt}}_other": "{{count}} tickets, issued {{issuedAt}}",
-  "Covers {{count}} guests. Scan this ticket once for the whole seat._one": "Covers {{count}} guest. Scan this ticket once for the whole seat.",
-  "Covers {{count}} guests. Scan this ticket once for the whole seat._other": "Covers {{count}} guests. Scan this ticket once for the whole seat."
+  "{{count}} seat_one": "{{count}} seat",
+  "{{count}} seat_other": "{{count}} seats",
+  "{{count}} seat is no longer available._one": "{{count}} seat is no longer available.",
+  "{{count}} seat is no longer available._other": "{{count}} seats are no longer available.",
+  "{{count}} seat is no longer available and was removed from your selection._one": "A seat is no longer available and was removed from your selection.",
+  "{{count}} seat is no longer available and was removed from your selection._other": "{{count}} seats are no longer available and were removed from your selection.",
+  "Seat {{seats}} is no longer available._one": "Seat {{seats}} is no longer available.",
+  "Seat {{seats}} is no longer available._other": "Seats {{seats}} are no longer available.",
+  "Seat {{seats}} is no longer available and was removed from your selection._one": "Seat {{seats}} is no longer available and was removed from your selection.",
+  "Seat {{seats}} is no longer available and was removed from your selection._other": "Seats {{seats}} are no longer available and were removed from your selection.",
+  "{{seats}} and {{count}} more seat are no longer available._one": "{{seats}} and {{count}} more seat are no longer available.",
+  "{{seats}} and {{count}} more seat are no longer available._other": "{{seats}} and {{count}} more seats are no longer available.",
+  "{{seats}} and {{count}} more seat are no longer available and were removed from your selection._one": "{{seats}} and {{count}} more seat are no longer available and were removed from your selection.",
+  "{{seats}} and {{count}} more seat are no longer available and were removed from your selection._other": "{{seats}} and {{count}} more seats are no longer available and were removed from your selection.",
+  "{{items}} is no longer available and was removed from your selection._one": "{{items}} is no longer available and was removed from your selection.",
+  "{{items}} is no longer available and was removed from your selection._other": "{{items}} are no longer available and were removed from your selection."
 }

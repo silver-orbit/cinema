@@ -31,7 +31,7 @@ type DetailLocationState = {
 } | null;
 
 function DetailSkeleton() {
-  const { t } = useTranslation('booking');
+  const { t } = useTranslation('account');
 
   return (
     <div aria-label={t('Loading booking details')} aria-busy="true" className="space-y-6">
@@ -49,7 +49,7 @@ function DetailSkeleton() {
 }
 
 export function BookingLookupDetailPage() {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const { orderId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();

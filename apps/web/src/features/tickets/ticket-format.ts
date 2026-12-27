@@ -23,32 +23,32 @@ export function getTicketStatusMeta(status: TicketStatus): {
   switch (status) {
     case 'issued':
       return {
-        label: i18n.t('Valid', { ns: 'booking' }),
+        label: i18n.t('Valid', { ns: 'account' }),
         badgeClass: 'border-success/35 bg-success/15 text-success',
-        unavailableTitle: i18n.t('QR code unavailable', { ns: 'booking' }),
+        unavailableTitle: i18n.t('QR code unavailable', { ns: 'account' }),
         unavailableDescription: i18n.t(
           'This ticket does not have a scannable QR code available right now.',
-          { ns: 'booking' },
+          { ns: 'account' },
         ),
       };
     case 'checked_in':
       return {
-        label: i18n.t('Checked in', { ns: 'booking' }),
+        label: i18n.t('Checked in', { ns: 'account' }),
         badgeClass: 'border-white/15 bg-surface-2 text-muted-foreground',
-        unavailableTitle: i18n.t('Ticket already used', { ns: 'booking' }),
+        unavailableTitle: i18n.t('Ticket already used', { ns: 'account' }),
         unavailableDescription: i18n.t(
           'This ticket has already been checked in at the cinema, so its entry QR code is no longer active.',
-          { ns: 'booking' },
+          { ns: 'account' },
         ),
       };
     case 'cancelled':
       return {
-        label: i18n.t('Cancelled', { ns: 'booking' }),
+        label: i18n.t('Cancelled', { ns: 'account' }),
         badgeClass: 'border-error/35 bg-destructive/15 text-error',
-        unavailableTitle: i18n.t('Ticket cancelled', { ns: 'booking' }),
+        unavailableTitle: i18n.t('Ticket cancelled', { ns: 'account' }),
         unavailableDescription: i18n.t(
           'This ticket has been cancelled and can no longer be scanned for entry.',
-          { ns: 'booking' },
+          { ns: 'account' },
         ),
       };
   }
@@ -59,22 +59,22 @@ export function getTicketResendErrorMessage(error: unknown): string {
     if (error.status === 401 || error.status === 403) {
       return i18n.t(
         'Your session no longer has permission to resend tickets. Please verify or sign in again.',
-        { ns: 'booking' },
+        { ns: 'account' },
       );
     }
     if (error.status === 404 || error.code === 'ORDER.NOT_FOUND') {
       return i18n.t('This booking could not be found or is no longer accessible in this session.', {
-        ns: 'booking',
+        ns: 'account',
       });
     }
     if (error.status === 408 || error.status === 504 || error.code === 'TIMEOUT') {
       return i18n.t(
         'The resend request timed out. Retry to confirm without sending duplicate emails.',
-        { ns: 'booking' },
+        { ns: 'account' },
       );
     }
     if (error.status === 409 || error.status === 422) {
-      return i18n.t('Tickets cannot be resent for this booking right now.', { ns: 'booking' });
+      return i18n.t('Tickets cannot be resent for this booking right now.', { ns: 'account' });
     }
   }
   return getErrorMessage(error);

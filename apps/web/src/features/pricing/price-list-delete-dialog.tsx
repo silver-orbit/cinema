@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
 import {
@@ -51,6 +52,7 @@ function Content({
   onOpenChange: (open: boolean) => void;
   onDeleted?: () => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -58,7 +60,7 @@ function Content({
   const mutation = useDeletePriceList({
     mutation: {
       onSuccess: () => {
-        toast.success(`Price list "${priceList.name}" deleted`);
+        toast.success(t('Price list "{{name}}" deleted', { name: priceList.name }));
         void queryClient.invalidateQueries({ queryKey: getListPriceListsQueryKey() });
         void queryClient.invalidateQueries({
           queryKey: getGetPriceListQueryKey(priceList.id),
@@ -92,9 +94,9 @@ function Content({
       onInteractOutside={(e) => pending && e.preventDefault()}
     >
       <DialogHeader>
-        <DialogTitle>Delete price list "{priceList.name}"?</DialogTitle>
+        <DialogTitle>{t('Delete price list "{{name}}"?', { name: priceList.name })}</DialogTitle>
         <DialogDescription>
-          This cannot be undone. To keep history, deactivate the list instead.
+          {t('This cannot be undone. To keep history, deactivate the list instead.')}
         </DialogDescription>
       </DialogHeader>
       {error && (
@@ -106,7 +108,7 @@ function Content({
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="ghost" disabled={pending}>
-            Keep list
+            {t('Keep list')}
           </Button>
         </DialogClose>
         <Button
@@ -116,7 +118,7 @@ function Content({
           onClick={() => void submit()}
         >
           {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-          Delete
+          {t('Delete')}
         </Button>
       </DialogFooter>
     </DialogContent>
