@@ -1,12 +1,13 @@
 import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { z } from 'zod';
 import type { MovieVersion, UpdateMovieVersionRequest } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 const languageCode = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(/^[a-z]{2}$/, 'Two-letter ISO 639-1 code, e.g. vi, en');
+  .regex(/^[a-z]{2}$/, tKey('Two-letter ISO 639-1 code, e.g. vi, en', 'admin'));
 
 export const movieVersionFormSchema = z.object({
   dimension: z.enum(DIMENSIONS),

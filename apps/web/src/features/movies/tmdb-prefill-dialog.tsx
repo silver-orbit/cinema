@@ -1,5 +1,6 @@
 import { Loader2Icon, OctagonXIcon, SearchIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -70,6 +71,7 @@ function TmdbPrefillContent({
   onApply: (nextValues: MovieFormValues) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('admin');
   const [query, setQuery] = useState(currentValues.title.trim());
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -134,21 +136,22 @@ function TmdbPrefillContent({
     <>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Prefill from TMDB</DialogTitle>
+          <DialogTitle>{t('Prefill from TMDB')}</DialogTitle>
           <DialogDescription>
-            Search TMDB through the server and preview details before filling the form. Nothing is
-            saved until you submit the movie form.
+            {t(
+              'Search TMDB through the server and preview details before filling the form. Nothing is saved until you submit the movie form.',
+            )}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={(e) => void handleSearch(e)} className="flex items-end gap-2">
           <div className="grid flex-1 gap-1.5">
             <Label htmlFor="tmdb-search-input" className="text-xs">
-              Movie title
+              {t('Movie title')}
             </Label>
             <Input
               id="tmdb-search-input"
-              placeholder="Search TMDB by title…"
+              placeholder={t('Search TMDB by title…')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               disabled={searching}
@@ -160,7 +163,7 @@ function TmdbPrefillContent({
             ) : (
               <SearchIcon className="size-4" aria-hidden="true" />
             )}
-            Search
+            {t('Search')}
           </Button>
         </form>
 
@@ -184,7 +187,7 @@ function TmdbPrefillContent({
               {preview.posterUrl ? (
                 <img
                   src={preview.posterUrl}
-                  alt={preview.title ?? 'Movie poster'}
+                  alt={preview.title ?? t('Movie poster')}
                   width={80}
                   height={120}
                   className="h-30 w-20 shrink-0 rounded-md object-cover"
@@ -192,7 +195,7 @@ function TmdbPrefillContent({
               ) : null}
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="text-base font-bold text-foreground">
-                  {preview.title ?? 'Untitled'}
+                  {preview.title ?? t('Untitled')}
                 </h3>
                 {preview.originalTitle && preview.originalTitle !== preview.title ? (
                   <p className="text-xs text-muted-foreground">{preview.originalTitle}</p>
@@ -200,12 +203,14 @@ function TmdbPrefillContent({
                 <p className="text-xs text-muted-foreground">
                   TMDB #{preview.tmdbId}
                   {preview.releaseDate ? ` · ${preview.releaseDate}` : ''}
-                  {preview.durationMinutes ? ` · ${preview.durationMinutes} min` : ''}
+                  {preview.durationMinutes
+                    ? ` · ${t('{{minutes}} min', { minutes: preview.durationMinutes })}`
+                    : ''}
                   {preview.ageRating ? ` · ${preview.ageRating}` : ''}
                 </p>
                 {preview.genres?.length ? (
                   <p className="text-xs text-muted-foreground">
-                    Genres: {preview.genres.join(', ')}
+                    {t('Genres: {{genres}}', { genres: preview.genres.join(', ') })}
                   </p>
                 ) : null}
                 {preview.synopsis ? (
@@ -214,20 +219,24 @@ function TmdbPrefillContent({
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Review genres and age rating after prefilling; only supported fields are filled.
+              {t(
+                'Review genres and age rating after prefilling; only supported fields are filled.',
+              )}
             </p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setPreview(null)}>
-                Back to results
+                {t('Back to results')}
               </Button>
               <Button type="button" onClick={handleApplyPreview}>
-                Use this movie
+                {t('Use this movie')}
               </Button>
             </div>
           </div>
         ) : results !== null ? (
           results.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No TMDB matches found.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {t('No TMDB matches found.')}
+            </p>
           ) : (
             <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {results.map((item) => {
@@ -257,7 +266,7 @@ function TmdbPrefillContent({
                       {loading && (
                         <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
                       )}
-                      Preview
+                      {t('Preview')}
                     </Button>
                   </li>
                 );
@@ -272,10 +281,12 @@ function TmdbPrefillContent({
         onOpenChange={(next) => {
           if (!next) setPendingOverwrite(null);
         }}
-        title="Overwrite current form fields?"
-        description="Applying this TMDB record will replace values you already entered in the form. You can still review everything before saving."
-        confirmLabel="Overwrite form"
-        cancelLabel="Keep current values"
+        title={t('Overwrite current form fields?')}
+        description={t(
+          'Applying this TMDB record will replace values you already entered in the form. You can still review everything before saving.',
+        )}
+        confirmLabel={t('Overwrite form')}
+        cancelLabel={t('Keep current values')}
         onConfirm={() => {
           if (!pendingOverwrite) return;
           onApply(pendingOverwrite.nextValues);
@@ -286,7 +297,7 @@ function TmdbPrefillContent({
         {pendingOverwrite ? (
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
             {pendingOverwrite.conflicts.map((field) => (
-              <li key={field}>{TMDB_FIELD_LABELS[field]}</li>
+              <li key={field}>{/* i18n-dynamic */ t(TMDB_FIELD_LABELS[field])}</li>
             ))}
           </ul>
         ) : null}
