@@ -5,7 +5,10 @@ import { tKey } from '@/i18n';
 export const concessionsModule: AdminModule = {
   path: 'concessions',
   label: tKey('Concessions', 'admin'),
-  description: 'Manage food, drink and combo concession items and default VND prices.',
+  description: tKey(
+    'Manage food, drink and combo concession items and default VND prices.',
+    'admin',
+  ),
   icon: PopcornIcon,
   permission: 'concessions:read',
   lazy: () =>

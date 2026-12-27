@@ -5,7 +5,7 @@ import { tKey } from '@/i18n';
 export const seatTypesModule: AdminModule = {
   path: 'seat-types',
   label: tKey('Seat types', 'admin'),
-  description: 'Manage seat type codes, cell widths and occupancy.',
+  description: tKey('Manage seat type codes, cell widths and occupancy.', 'admin'),
   icon: ArmchairIcon,
   permission: 'seat-types:read',
   lazy: () =>

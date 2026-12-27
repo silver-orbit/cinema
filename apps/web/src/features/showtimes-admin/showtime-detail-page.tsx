@@ -2,6 +2,7 @@ import { can } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon, OctagonXIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -35,30 +36,31 @@ import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
 import { availableActions } from '@/features/showtimes-admin/showtime-actions';
 import { ShowtimeFormDialog } from '@/features/showtimes-admin/showtime-form-dialog';
 import { SalesWindowDialog } from '@/features/showtimes-admin/sales-window-dialog';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 
 const STATUS_STYLES: Record<ShowtimeSchedule['status'], { label: string; className: string }> = {
   draft: {
-    label: 'Draft',
+    label: tKey('Draft', 'admin'),
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
   published: {
-    label: 'Published',
+    label: tKey('Published', 'admin'),
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   cancelled: {
-    label: 'Cancelled',
+    label: tKey('Cancelled', 'admin'),
     className: 'border-border bg-white/5 text-muted-foreground',
   },
 };
 
 const PHASE_LABELS: Record<string, string> = {
-  draft: 'Draft',
-  scheduled: 'Scheduled',
-  started: 'Started',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
+  draft: tKey('Draft', 'admin'),
+  scheduled: tKey('Scheduled', 'admin'),
+  started: tKey('Started', 'admin'),
+  completed: tKey('Completed', 'admin'),
+  cancelled: tKey('Cancelled', 'admin'),
 };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -71,17 +73,20 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function PricePreview({ showtime }: { showtime: ShowtimeSchedule }) {
+  const { t } = useTranslation('admin');
   const pricesQuery = usePreviewShowtimePrices(showtime.id);
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-bold">Ticket prices</h2>
+      <h2 className="text-lg font-bold">{t('Ticket prices')}</h2>
       {pricesQuery.isPending ? (
         <Skeleton className="h-24 w-full rounded-xl" />
       ) : pricesQuery.error instanceof ApiError &&
         pricesQuery.error.code === ErrorCode.PRICINGNO_MATCH ? (
         <Alert>
           <AlertDescription>
-            No base price matches this screening. Publishing will fail until a price list covers it.
+            {t(
+              'No base price matches this screening. Publishing will fail until a price list covers it.',
+            )}
           </AlertDescription>
         </Alert>
       ) : pricesQuery.isError ? (
@@ -96,7 +101,7 @@ function PricePreview({ showtime }: { showtime: ShowtimeSchedule }) {
               disabled={pricesQuery.isFetching}
               onClick={() => void pricesQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -105,8 +110,8 @@ function PricePreview({ showtime }: { showtime: ShowtimeSchedule }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Seat type</TableHead>
-                <TableHead className="text-right">Price</TableHead>
+                <TableHead>{t('Seat type')}</TableHead>
+                <TableHead className="text-right">{t('Price')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -127,6 +132,7 @@ function PricePreview({ showtime }: { showtime: ShowtimeSchedule }) {
 type PendingAction = 'edit' | 'salesWindow' | 'cancel' | 'publish' | 'delete';
 
 export function ShowtimeDetailPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -163,8 +169,10 @@ export function ShowtimeDetailPage() {
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Screening published. Sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
-            : 'Screening published',
+            ? t('Screening published. Sales open at {{salesOpenAt}}', {
+                salesOpenAt: formatScreeningDateTime(res.data.salesOpenAt),
+              })
+            : t('Screening published'),
         );
         invalidate();
       },
@@ -177,7 +185,7 @@ export function ShowtimeDetailPage() {
   const deleteMutation = useDeleteShowtime({
     mutation: {
       onSuccess: () => {
-        toast.success('Draft screening deleted');
+        toast.success(t('Draft screening deleted'));
         void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
         navigate(returnTo);
       },
@@ -190,7 +198,7 @@ export function ShowtimeDetailPage() {
     try {
       if (action === 'publish') {
         if (!availableActions(showtime).includes('publish')) {
-          toast.error('This screening can no longer be published. Check its start time.');
+          toast.error(t('This screening can no longer be published. Check its start time.'));
           invalidate();
           return;
         }
@@ -212,12 +220,12 @@ export function ShowtimeDetailPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to={returnTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to showtimes
+            {t('Back to showtimes')}
           </Link>
         </Button>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-extrabold tracking-tight">
-            {showtime ? showtime.movie.title : 'Screening'}
+            {showtime ? showtime.movie.title : t('Screening')}
           </h1>
           {showtime && (
             <span
@@ -226,12 +234,12 @@ export function ShowtimeDetailPage() {
                 STATUS_STYLES[showtime.status].className,
               )}
             >
-              {STATUS_STYLES[showtime.status].label}
+              {t(STATUS_STYLES[showtime.status].label)}
             </span>
           )}
           {showtime && (
             <span className="text-sm text-muted-foreground">
-              {PHASE_LABELS[showtime.phase] ?? showtime.phase}
+              {t(PHASE_LABELS[showtime.phase] ?? showtime.phase)}
             </span>
           )}
         </div>
@@ -239,16 +247,21 @@ export function ShowtimeDetailPage() {
 
       {isNotFound ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground">Screening not found</h2>
+          <h2 className="text-lg font-bold text-foreground">{t('Screening not found')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This screening does not exist or is outside your assigned scope.
+            {t('This screening does not exist or is outside your assigned scope.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to="/admin/showtimes">Return to showtimes</Link>
+            <Link to="/admin/showtimes">{t('Return to showtimes')}</Link>
           </Button>
         </div>
       ) : showtimeQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading screening" className="space-y-4">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={t('Loading screening')}
+          className="space-y-4"
+        >
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-48 w-full rounded-xl" />
         </div>
@@ -264,7 +277,7 @@ export function ShowtimeDetailPage() {
               disabled={showtimeQuery.isFetching}
               onClick={() => void showtimeQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -274,17 +287,17 @@ export function ShowtimeDetailPage() {
             <div className="flex flex-wrap gap-2">
               {actions.includes('edit') && (
                 <Button variant="outline" size="sm" onClick={() => setAction('edit')}>
-                  Edit
+                  {t('Edit')}
                 </Button>
               )}
               {actions.includes('publish') && (
                 <Button size="sm" onClick={() => setAction('publish')}>
-                  Publish
+                  {t('Publish')}
                 </Button>
               )}
               {actions.includes('salesWindow') && (
                 <Button variant="outline" size="sm" onClick={() => setAction('salesWindow')}>
-                  Change sales opening
+                  {t('Change sales opening')}
                 </Button>
               )}
               {actions.includes('cancel') && (
@@ -294,7 +307,7 @@ export function ShowtimeDetailPage() {
                   className="text-error"
                   onClick={() => setAction('cancel')}
                 >
-                  Cancel screening
+                  {t('Cancel screening')}
                 </Button>
               )}
               {actions.includes('delete') && (
@@ -304,7 +317,7 @@ export function ShowtimeDetailPage() {
                   className="text-error"
                   onClick={() => setAction('delete')}
                 >
-                  Delete
+                  {t('Delete')}
                 </Button>
               )}
             </div>
@@ -312,35 +325,48 @@ export function ShowtimeDetailPage() {
 
           <section className="rounded-xl border border-border bg-panel p-5">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-              <Field label="Cinema">{showtime.cinema.name}</Field>
-              <Field label="Room">
-                {showtime.room.name} · Layout v{showtime.layoutVersion}
+              <Field label={t('Cinema')}>{showtime.cinema.name}</Field>
+              <Field label={t('Room')}>
+                {t('{{name}} · Layout v{{layoutVersion}}', {
+                  name: showtime.room.name,
+                  layoutVersion: showtime.layoutVersion,
+                })}
               </Field>
-              <Field label="Version">{formatScreeningVersion(showtime.version)}</Field>
-              <Field label="Business date">{formatDate(showtime.showDate)}</Field>
-              <Field label="Start">{formatScreeningDateTime(showtime.startAt)}</Field>
-              <Field label="End">{formatTime(showtime.endAt)}</Field>
-              <Field label="Cleanup until">{formatTime(showtime.blockedUntil)}</Field>
-              <Field label="Preroll">{showtime.prerollMinutes} min</Field>
-              <Field label="Duration">{showtime.durationMinutes} min</Field>
-              <Field label="Phase">{PHASE_LABELS[showtime.phase] ?? showtime.phase}</Field>
-              <Field label="Sales open">
+              <Field label={t('Version')}>{formatScreeningVersion(showtime.version)}</Field>
+              <Field label={t('Business date')}>{formatDate(showtime.showDate)}</Field>
+              <Field label={t('Start')}>{formatScreeningDateTime(showtime.startAt)}</Field>
+              <Field label={t('End')}>{formatTime(showtime.endAt)}</Field>
+              <Field label={t('Cleanup until')}>{formatTime(showtime.blockedUntil)}</Field>
+              <Field label={t('Preroll')}>
+                {t('{{minutes}} min', { minutes: showtime.prerollMinutes })}
+              </Field>
+              <Field label={t('Duration')}>
+                {t('{{minutes}} min', { minutes: showtime.durationMinutes })}
+              </Field>
+              <Field label={t('Phase')}>{t(PHASE_LABELS[showtime.phase] ?? showtime.phase)}</Field>
+              <Field label={t('Sales open')}>
                 {showtime.salesOpenAt
                   ? formatScreeningDateTime(showtime.salesOpenAt)
-                  : 'Default (05:00 three days before)'}
+                  : t('Default (05:00 three days before)')}
               </Field>
-              <Field label="Sales close">{formatScreeningDateTime(showtime.salesCloseAt)}</Field>
-              <Field label="On sale">{showtime.isOnSale ? 'Yes' : 'No'}</Field>
-              <Field label="Published at">
+              <Field label={t('Sales close')}>
+                {formatScreeningDateTime(showtime.salesCloseAt)}
+              </Field>
+              <Field label={t('On sale')}>{showtime.isOnSale ? t('Yes') : t('No')}</Field>
+              <Field label={t('Published at')}>
                 {showtime.publishedAt ? formatScreeningDateTime(showtime.publishedAt) : '—'}
               </Field>
               {showtime.status === 'cancelled' && (
                 <>
-                  <Field label="Cancelled at">
+                  <Field label={t('Cancelled at')}>
                     {showtime.cancelledAt ? formatScreeningDateTime(showtime.cancelledAt) : '—'}
                   </Field>
-                  <Field label="Cancel reason">{showtime.cancelReason ?? '—'}</Field>
-                  {showtime.cancelNote && <Field label="Cancel note">{showtime.cancelNote}</Field>}
+                  <Field label={t('Cancel reason')}>
+                    {showtime.cancelReason ? t(showtime.cancelReason) : '—'}
+                  </Field>
+                  {showtime.cancelNote && (
+                    <Field label={t('Cancel note')}>{showtime.cancelNote}</Field>
+                  )}
                 </>
               )}
             </dl>
@@ -386,15 +412,19 @@ export function ShowtimeDetailPage() {
               if (!o) setAction(null);
             }}
             variant={action === 'delete' ? 'destructive' : 'default'}
-            title={action === 'publish' ? 'Publish this screening?' : 'Delete this draft?'}
+            title={action === 'publish' ? t('Publish this screening?') : t('Delete this draft?')}
             description={
               action === 'publish'
                 ? showtime.salesOpenAt
-                  ? `Sales open at ${formatScreeningDateTime(showtime.salesOpenAt)}.`
-                  : 'No sales opening is set. The server applies its default (05:00 three days before the business date).'
-                : 'This cannot be undone.'
+                  ? t('Sales open at {{salesOpenAt}}.', {
+                      salesOpenAt: formatScreeningDateTime(showtime.salesOpenAt),
+                    })
+                  : t(
+                      'No sales opening is set. The server applies its default (05:00 three days before the business date).',
+                    )
+                : t('This cannot be undone.')
             }
-            confirmLabel={action === 'publish' ? 'Publish' : 'Delete'}
+            confirmLabel={action === 'publish' ? t('Publish') : t('Delete')}
             onConfirm={confirmAction}
           />
         </>

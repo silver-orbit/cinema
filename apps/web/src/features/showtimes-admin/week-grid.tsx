@@ -1,10 +1,13 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Room, ShowtimeSchedule as Show } from '@/api/generated/model';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { tKey } from '@/i18n';
 import { formatScreeningVersion } from '@/lib/format';
 import { formatScreeningDateTime } from './format';
 import { DAY, dayStart, slot } from './schedule';
+import { STATE_NAMES } from './showtime-actions';
 import { toVnTime } from './showtime.schema';
 
 export type TimelineMode = 'day' | '3days' | 'week';
@@ -15,7 +18,17 @@ const colors = {
   unsaved: 'border border-sky-300/60 bg-sky-300/85 text-sky-950',
 };
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const STATES = ['published', 'draft', 'unsaved'] as const;
+
+const WEEKDAYS = [
+  tKey('Sun', 'admin'),
+  tKey('Mon', 'admin'),
+  tKey('Tue', 'admin'),
+  tKey('Wed', 'admin'),
+  tKey('Thu', 'admin'),
+  tKey('Fri', 'admin'),
+  tKey('Sat', 'admin'),
+] as const;
 const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
 
 export function WeekGrid({
@@ -43,6 +56,7 @@ export function WeekGrid({
   add?: (room: Room, start: string) => void;
   pick: (row: Show) => void;
 }) {
+  const { t } = useTranslation('admin');
   const [hover, setHover] = useState('');
   const [expanded, setExpanded] = useState(false);
 
@@ -66,7 +80,18 @@ export function WeekGrid({
   const status = (s: Show) =>
     pending.includes(s) ? 'unsaved' : s.status === 'published' ? 'published' : 'draft';
   const describe = (s: Show) =>
-    `${s.movie.title}, ${formatScreeningVersion(s.version)}, ${s.room.name}, ${formatScreeningDateTime(s.startAt)} – ${toVnTime(s.endAt)}, ${status(s)}, cleanup until ${toVnTime(s.blockedUntil)}`;
+    t(
+      '{{title}}, {{version}}, {{name}}, {{startAt}} – {{endAt}}, {{status}}, cleanup until {{blockedUntil}}',
+      {
+        title: s.movie.title,
+        version: formatScreeningVersion(s.version),
+        name: s.room.name,
+        startAt: formatScreeningDateTime(s.startAt),
+        endAt: toVnTime(s.endAt),
+        status: t(STATE_NAMES[status(s)]),
+        blockedUntil: toVnTime(s.blockedUntil),
+      },
+    );
   const active = visible.find((s) => s.id === hover);
 
   return (
@@ -86,23 +111,23 @@ export function WeekGrid({
         }
       >
         <div className="flex flex-wrap items-center gap-3 border-b border-border/70 px-3 py-2 text-[11px]">
-          {Object.entries(colors).map(([name, color]) => (
-            <span key={name} className="flex items-center gap-1.5 font-medium capitalize">
-              <span className={`size-2.5 rounded-sm ${color}`} />
-              {name}
+          {STATES.map((name) => (
+            <span key={name} className="flex items-center gap-1.5 font-medium">
+              <span className={`size-2.5 rounded-sm ${colors[name]}`} />
+              <span className="inline-block first-letter:uppercase">{t(STATE_NAMES[name])}</span>
             </span>
           ))}
           <div className="ml-auto flex items-center gap-1.5">
             <div
               role="group"
-              aria-label="Timeline range"
+              aria-label={t('Timeline range')}
               className="inline-flex h-7 items-center rounded-md border border-border bg-background/60 p-0.5 text-[11px]"
             >
               {(
                 [
-                  { label: 'Day', value: 'day' },
-                  { label: '3 Days', value: '3days' },
-                  { label: 'Week', value: 'week' },
+                  { label: t('Day'), value: 'day' },
+                  { label: t('3 Days'), value: '3days' },
+                  { label: t('Week'), value: 'week' },
                 ] as const
               ).map((preset) => (
                 <button
@@ -122,8 +147,8 @@ export function WeekGrid({
             </div>
             <button
               type="button"
-              aria-label={expanded ? 'Exit full screen' : 'Expand timeline'}
-              title={expanded ? 'Exit full screen (Esc)' : 'Expand timeline'}
+              aria-label={expanded ? t('Exit full screen') : t('Expand timeline')}
+              title={expanded ? t('Exit full screen (Esc)') : t('Expand timeline')}
               onClick={() => setExpanded((v) => !v)}
               className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2"
             >
@@ -142,13 +167,13 @@ export function WeekGrid({
               : 'max-h-[max(16rem,calc(100dvh-21rem))] overflow-auto border-b border-border'
           }
           role="region"
-          aria-label="Screenings by room"
+          aria-label={t('Screenings by room')}
           tabIndex={0}
         >
           <div className="min-w-[640px] w-full">
             <div className="sticky top-0 z-20 flex border-b border-border bg-panel/95 text-center text-[11px] font-semibold backdrop-blur">
               <span className="sticky left-0 z-10 flex w-28 shrink-0 items-center border-r border-border bg-panel px-3 py-2 text-left text-muted-foreground sm:w-40">
-                Room
+                {t('Room')}
               </span>
               {days.map((date) => {
                 const isToday = mode !== 'day' && date === today;
@@ -161,7 +186,7 @@ export function WeekGrid({
                   >
                     <button
                       type="button"
-                      aria-label={`View ${date}`}
+                      aria-label={t('View {{date}}', { date })}
                       className={`inline-flex w-full items-center justify-center gap-1.5 rounded px-1 hover:underline focus-visible:ring-2 ${
                         isToday ? 'text-rose-300' : 'hover:text-primary'
                       }`}
@@ -174,7 +199,7 @@ export function WeekGrid({
                         />
                       )}
                       <span>
-                        <span className="hidden sm:inline">{weekdayOf(date)} </span>
+                        <span className="hidden sm:inline">{t(weekdayOf(date))} </span>
                         {date.slice(-2)}
                       </span>
                       <span className="hidden text-[10px] font-normal text-muted-foreground lg:inline">
@@ -214,7 +239,7 @@ export function WeekGrid({
                         key={date}
                         type="button"
                         disabled={!add}
-                        aria-label={`Add in ${room.name} on ${date}`}
+                        aria-label={t('Add in {{name}} on {{date}}', { name: room.name, date })}
                         style={{
                           backgroundImage:
                             'linear-gradient(to right, rgb(255 255 255 / 5%) 1px, transparent 1px)',
@@ -275,8 +300,10 @@ export function WeekGrid({
           {active
             ? describe(active)
             : add
-              ? 'Click an open slot to add a screening. Use the exact time field for finer control.'
-              : 'Select a day to view its schedule. Focus or tap a screening for details.'}
+              ? t(
+                  'Click an open slot to add a screening. Use the exact time field for finer control.',
+                )
+              : t('Select a day to view its schedule. Focus or tap a screening for details.')}
         </p>
       </div>
     </>
