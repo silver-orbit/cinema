@@ -19,6 +19,7 @@ const envSchema = databaseEnvSchema.extend({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  WEB_URL: z.url().default('http://localhost:5173'),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),

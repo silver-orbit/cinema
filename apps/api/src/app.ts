@@ -1,3 +1,4 @@
+import { movieShareRoutes } from '@/modules/movies';
 import { verifyCallback } from '@/modules/orders';
 import type { createAppModule } from '@/app.module';
 import { MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
@@ -22,7 +23,13 @@ import swaggerUi from 'swagger-ui-express';
 export function createApp(
   config: ConfigService,
   logger: Logger,
-  { routeGroups, authenticate, checkAccess }: ReturnType<typeof createAppModule>,
+  {
+    routeGroups,
+    catalogMovies,
+    authenticate,
+    checkAccess,
+    rateLimitStore,
+  }: ReturnType<typeof createAppModule>,
 ) {
   const openApiDocument = buildOpenApiDocument(routeGroups);
 
@@ -60,6 +67,15 @@ export function createApp(
   for (const group of routeGroups) {
     app.use(`${API_PREFIX}${group.prefix}`, mountRoutes(group, authenticate, checkAccess));
   }
+
+  app.use(
+    '/share/movies',
+    movieShareRoutes(catalogMovies, {
+      webUrl: config.app.webUrl,
+      rateLimitPerMinute: config.app.rateLimitPerMinute,
+      rateLimitStore,
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(MODULE_ERROR_HTTP_STATUS));
