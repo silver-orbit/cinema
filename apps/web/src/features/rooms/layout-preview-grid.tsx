@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { RoomLayout } from '@/api/generated/model';
 import { seatTypeClasses } from '@/features/room-layouts/layout-grid';
 import { cn } from '@/lib/cn';
@@ -17,6 +18,7 @@ export function LayoutPreviewGrid({
   gridCols: number;
   seats: LayoutSeat[];
 }) {
+  const { t } = useTranslation('admin');
   // Map each covered cell to the seat that owns it.
   const covered = new Map<string, LayoutSeat>();
   for (const seat of seats) {
@@ -34,7 +36,7 @@ export function LayoutPreviewGrid({
     <div className="overflow-x-auto">
       <div
         role="grid"
-        aria-label="Seat layout"
+        aria-label={t('Seat layout')}
         className="grid w-fit gap-1"
         style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
       >
@@ -45,7 +47,7 @@ export function LayoutPreviewGrid({
                 <div
                   key={`${y}:${x}`}
                   role="gridcell"
-                  aria-label={`Aisle at row ${y + 1}, column ${x + 1}`}
+                  aria-label={t('Aisle at row {{y}}, column {{x}}', { y: y + 1, x: x + 1 })}
                   className="size-6 rounded-sm"
                 />
               );
@@ -56,7 +58,17 @@ export function LayoutPreviewGrid({
               <div
                 key={`${y}:${x}`}
                 role="gridcell"
-                aria-label={`Seat ${seat.seatCode}, ${seat.seatTypeCode}${inactive ? ', inactive' : ''}`}
+                aria-label={
+                  inactive
+                    ? t('Seat {{seatCode}}, {{seatTypeCode}}, inactive', {
+                        seatCode: seat.seatCode,
+                        seatTypeCode: seat.seatTypeCode,
+                      })
+                    : t('Seat {{seatCode}}, {{seatTypeCode}}', {
+                        seatCode: seat.seatCode,
+                        seatTypeCode: seat.seatTypeCode,
+                      })
+                }
                 style={{ gridColumn: `span ${seat.width} / span ${seat.width}` }}
                 className={cn(
                   'flex h-6 min-w-6 items-center justify-center rounded-sm border px-1 text-[9px] font-medium text-white',
@@ -79,11 +91,11 @@ export function LayoutPreviewGrid({
         ))}
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3 rounded-sm border border-dashed border-muted-foreground/40" />
-          Aisle
+          {t('Aisle')}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3 rounded-sm border border-border bg-surface-2 opacity-40" />
-          Inactive seat
+          {t('Inactive seat')}
         </span>
       </div>
     </div>

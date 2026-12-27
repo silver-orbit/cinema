@@ -10,6 +10,7 @@ import {
   ShieldIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -31,8 +32,14 @@ import { isUuid, resolveUsersReturnTo } from '@/features/users/users.search';
 type ActiveDialog = 'edit' | 'role' | 'cinema' | 'password' | 'ban' | 'unban' | null;
 
 function UserDetailSkeleton() {
+  const { t } = useTranslation('admin');
   return (
-    <div role="status" aria-busy="true" aria-label="Loading user details" className="space-y-6">
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={t('Loading user details')}
+      className="space-y-6"
+    >
       <div className="space-y-2">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-4 w-72" />
@@ -58,6 +65,7 @@ function UserDetailSkeleton() {
 }
 
 export function UserDetailPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const location = useLocation();
   const { user: currentUser } = useSession();
@@ -97,13 +105,13 @@ export function UserDetailPage() {
         {canUpdate ? (
           <Button type="button" variant="outline" size="sm" onClick={() => setActiveDialog('edit')}>
             <PencilIcon className="size-4" aria-hidden="true" />
-            Edit profile
+            {t('Edit profile')}
           </Button>
         ) : null}
         {canChangeRole ? (
           <Button type="button" variant="outline" size="sm" onClick={() => setActiveDialog('role')}>
             <ShieldIcon className="size-4" aria-hidden="true" />
-            Change role
+            {t('Change role')}
           </Button>
         ) : null}
         {canUpdateCinema ? (
@@ -114,7 +122,7 @@ export function UserDetailPage() {
             onClick={() => setActiveDialog('cinema')}
           >
             <Building2Icon className="size-4" aria-hidden="true" />
-            Reassign cinema
+            {t('Reassign cinema')}
           </Button>
         ) : null}
         {canResetPassword ? (
@@ -125,7 +133,7 @@ export function UserDetailPage() {
             onClick={() => setActiveDialog('password')}
           >
             <KeyRoundIcon className="size-4" aria-hidden="true" />
-            Reset password
+            {t('Reset password')}
           </Button>
         ) : null}
         {canBan ? (
@@ -137,7 +145,7 @@ export function UserDetailPage() {
               onClick={() => setActiveDialog('unban')}
             >
               <ShieldCheckIcon className="size-4" aria-hidden="true" />
-              Unban user
+              {t('Unban user')}
             </Button>
           ) : (
             <Button
@@ -147,7 +155,7 @@ export function UserDetailPage() {
               onClick={() => setActiveDialog('ban')}
             >
               <BanIcon className="size-4" aria-hidden="true" />
-              Ban user
+              {t('Ban user')}
             </Button>
           )
         ) : null}
@@ -160,18 +168,20 @@ export function UserDetailPage() {
         <Button variant="ghost" size="sm" asChild className="-ml-2.5 text-muted-foreground">
           <Link to={backTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to users
+            {t('Back to users')}
           </Link>
         </Button>
       </div>
 
       {isNotFound ? (
         <Alert variant="error">
-          <AlertTitle>User not found</AlertTitle>
+          <AlertTitle>{t('User not found')}</AlertTitle>
           <AlertDescription className="space-y-3">
-            <p>This user could not be found. It may have been removed or the link is invalid.</p>
+            <p>
+              {t('This user could not be found. It may have been removed or the link is invalid.')}
+            </p>
             <Button variant="outline" size="sm" asChild>
-              <Link to={backTo}>Return to user list</Link>
+              <Link to={backTo}>{t('Return to user list')}</Link>
             </Button>
           </AlertDescription>
         </Alert>
@@ -179,12 +189,12 @@ export function UserDetailPage() {
         <UserDetailSkeleton />
       ) : detailQuery.error ? (
         <Alert variant="error">
-          <AlertTitle>Could not load user</AlertTitle>
+          <AlertTitle>{t('Could not load user')}</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>{getErrorMessage(detailQuery.error)}</p>
             <Button variant="outline" size="sm" onClick={() => void detailQuery.refetch()}>
               <RotateCwIcon className="size-4" aria-hidden="true" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -114,6 +115,7 @@ export function MovieForm({
   onCreated,
   onDeleted,
 }: MovieFormProps) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const isEdit = movie !== undefined;
 
@@ -142,7 +144,7 @@ export function MovieForm({
       onSuccess: (response) => {
         queryClient.setQueryData(getGetMovieQueryKey(response.data.id), response);
         invalidateMovies();
-        toast.success('Movie draft created');
+        toast.success(t('Movie draft created'));
         onCreated?.(response.data);
       },
     },
@@ -157,7 +159,7 @@ export function MovieForm({
         setFormError(null);
         setActionError(null);
         setPrefillNotice(false);
-        toast.success('Movie saved');
+        toast.success(t('Movie saved'));
       },
     },
   });
@@ -168,7 +170,7 @@ export function MovieForm({
         queryClient.setQueryData(getGetMovieQueryKey(response.data.id), response);
         invalidateMovies();
         setActionError(null);
-        toast.success('Movie published');
+        toast.success(t('Movie published'));
       },
     },
   });
@@ -179,7 +181,7 @@ export function MovieForm({
         queryClient.setQueryData(getGetMovieQueryKey(response.data.id), response);
         invalidateMovies();
         setActionError(null);
-        toast.success('Movie archived');
+        toast.success(t('Movie archived'));
       },
     },
   });
@@ -189,7 +191,7 @@ export function MovieForm({
       onSuccess: (_data, variables) => {
         queryClient.removeQueries({ queryKey: getGetMovieQueryKey(variables.id) });
         invalidateMovies();
-        toast.success('Draft movie deleted');
+        toast.success(t('Draft movie deleted'));
         onDeleted?.();
       },
     },
@@ -234,7 +236,9 @@ export function MovieForm({
       }
       if (error.code === ErrorCode.MOVIESCHEDULED) {
         form.setError('durationMinutes', {
-          message: 'Cancel or finish running and upcoming screenings before changing the duration.',
+          message: t(
+            'Cancel or finish running and upcoming screenings before changing the duration.',
+          ),
         });
         setFormError(getErrorMessage(error));
         return;
@@ -242,10 +246,10 @@ export function MovieForm({
       if (error.code === ErrorCode.MOVIEINCOMPLETE) {
         const missing = extractMissingPublishFields(error.errors);
         for (const field of missing.formFields) {
-          form.setError(field, { message: 'Required while movie is published' });
+          form.setError(field, { message: t('Required while movie is published') });
         }
         setFormError(
-          'A published movie must keep its duration, release date, age rating and poster URL.',
+          t('A published movie must keep its duration, release date, age rating and poster URL.'),
         );
         return;
       }
@@ -294,10 +298,12 @@ export function MovieForm({
       if (error instanceof ApiError && error.code === ErrorCode.MOVIEINCOMPLETE) {
         const missing = extractMissingPublishFields(error.errors);
         for (const field of missing.formFields) {
-          form.setError(field, { message: 'Required before publishing' });
+          form.setError(field, { message: t('Required before publishing') });
         }
         setActionError({
-          message: 'This movie cannot be published yet. Complete the missing requirements below:',
+          message: t(
+            'This movie cannot be published yet. Complete the missing requirements below:',
+          ),
           missingLabels: missing.labels.length > 0 ? missing.labels : undefined,
           missingVersions: missing.missingVersions,
         });
@@ -317,7 +323,9 @@ export function MovieForm({
     } catch (error) {
       const message =
         error instanceof ApiError && error.code === ErrorCode.MOVIESCHEDULED
-          ? 'Cannot archive this movie while running or upcoming screenings exist. Cancel or finish those screenings first.'
+          ? t(
+              'Cannot archive this movie while running or upcoming screenings exist. Cancel or finish those screenings first.',
+            )
           : getErrorMessage(error);
       setActionError({ message });
       toast.error(message);
@@ -365,7 +373,7 @@ export function MovieForm({
             {movie.isFeatured ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
                 <SparklesIcon className="size-3" aria-hidden="true" />
-                Featured
+                {t('Featured')}
               </span>
             ) : null}
             <span className="font-mono text-xs text-muted-foreground">{movie.slug}</span>
@@ -375,7 +383,7 @@ export function MovieForm({
             <Button asChild variant="outline" size="sm">
               <Link to={`/admin/movies/${movie.id}/versions`}>
                 <LayersIcon className="size-4" aria-hidden="true" />
-                Movie versions
+                {t('Movie versions')}
               </Link>
             </Button>
 
@@ -383,18 +391,18 @@ export function MovieForm({
               <div className="flex flex-wrap items-center gap-2">
                 {hasChanges ? (
                   <span className="text-xs text-muted-foreground">
-                    Save changes before publishing
+                    {t('Save changes before publishing')}
                   </span>
                 ) : null}
                 <Button
                   type="button"
                   size="sm"
                   disabled={busy || hasChanges}
-                  title={hasChanges ? 'Save changes before publishing' : undefined}
+                  title={hasChanges ? t('Save changes before publishing') : undefined}
                   onClick={() => setPublishOpen(true)}
                 >
                   <RocketIcon className="size-4" aria-hidden="true" />
-                  Publish movie
+                  {t('Publish movie')}
                 </Button>
               </div>
             ) : null}
@@ -408,7 +416,7 @@ export function MovieForm({
                 onClick={() => setArchiveOpen(true)}
               >
                 <ArchiveIcon className="size-4" aria-hidden="true" />
-                Archive movie
+                {t('Archive movie')}
               </Button>
             ) : null}
 
@@ -421,7 +429,7 @@ export function MovieForm({
                 onClick={() => setDeleteOpen(true)}
               >
                 <Trash2Icon className="size-4" aria-hidden="true" />
-                Delete draft
+                {t('Delete draft')}
               </Button>
             ) : null}
           </div>
@@ -432,7 +440,7 @@ export function MovieForm({
         <Alert>
           <FilmIcon aria-hidden="true" />
           <AlertDescription>
-            Read-only view. Only administrators can edit, publish, archive or delete movies.
+            {t('Read-only view. Only administrators can edit, publish, archive or delete movies.')}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -441,8 +449,9 @@ export function MovieForm({
         <Alert>
           <DownloadIcon aria-hidden="true" />
           <AlertDescription>
-            Form prefilled from TMDB. Review genres, age rating and slug, then save to commit to the
-            database.
+            {t(
+              'Form prefilled from TMDB. Review genres, age rating and slug, then save to commit to the database.',
+            )}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -455,7 +464,7 @@ export function MovieForm({
             {actionError.missingLabels && actionError.missingLabels.length > 0 ? (
               <ul className="list-disc space-y-0.5 pl-5 text-xs">
                 {actionError.missingLabels.map((label) => (
-                  <li key={label}>{label}</li>
+                  <li key={label}>{/* i18n-dynamic */ t(label)}</li>
                 ))}
               </ul>
             ) : null}
@@ -465,7 +474,7 @@ export function MovieForm({
                   to={`/admin/movies/${movie.id}/versions`}
                   className="font-semibold underline underline-offset-4 hover:opacity-80"
                 >
-                  Open movie versions to add or activate a version
+                  {t('Open movie versions to add or activate a version')}
                 </Link>
               </p>
             ) : null}
@@ -483,9 +492,11 @@ export function MovieForm({
       {!readOnly && tmdbClient ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-panel p-4">
           <div className="space-y-0.5">
-            <p className="text-sm font-semibold text-foreground">Optional TMDB prefill</p>
+            <p className="text-sm font-semibold text-foreground">{t('Optional TMDB prefill')}</p>
             <p className="text-xs text-muted-foreground">
-              Search TMDB through the server to prefill metadata. Nothing is saved until you submit.
+              {t(
+                'Search TMDB through the server to prefill metadata. Nothing is saved until you submit.',
+              )}
             </p>
           </div>
           <Button
@@ -496,7 +507,7 @@ export function MovieForm({
             onClick={() => setTmdbOpen(true)}
           >
             <DownloadIcon className="size-4" aria-hidden="true" />
-            Prefill from TMDB
+            {t('Prefill from TMDB')}
           </Button>
         </div>
       ) : null}
@@ -508,9 +519,9 @@ export function MovieForm({
             <div className="space-y-6 xl:col-span-2">
               <section className="space-y-4 rounded-xl border border-border bg-panel p-5">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">Core details</h2>
+                  <h2 className="text-base font-bold text-foreground">{t('Core details')}</h2>
                   <p className="text-xs text-muted-foreground">
-                    Only title and slug are required to save a draft.
+                    {t('Only title and slug are required to save a draft.')}
                   </p>
                 </div>
 
@@ -521,7 +532,7 @@ export function MovieForm({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          Title <span className="text-required">*</span>
+                          {t('Title')} <span className="text-required">*</span>
                         </FormLabel>
                         <FormControl>
                           <Input
@@ -551,7 +562,7 @@ export function MovieForm({
                       <FormItem>
                         <div className="flex items-center justify-between gap-2">
                           <FormLabel>
-                            Slug <span className="text-required">*</span>
+                            {t('Slug')} <span className="text-required">*</span>
                           </FormLabel>
                           {!readOnly ? (
                             <button
@@ -566,7 +577,7 @@ export function MovieForm({
                                 });
                               }}
                             >
-                              Generate from title
+                              {t('Generate from title')}
                             </button>
                           ) : null}
                         </div>
@@ -584,7 +595,7 @@ export function MovieForm({
                           />
                         </FormControl>
                         <FormDescription>
-                          Lower-case URL segment; &quot;suggestions&quot; is reserved.
+                          {t('Lower-case URL segment; "suggestions" is reserved.')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -598,10 +609,10 @@ export function MovieForm({
                     name="originalTitle"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Original title</FormLabel>
+                        <FormLabel>{t('Original title')}</FormLabel>
                         <FormControl>
                           <Input
-                            placeholder="Original language title (optional)"
+                            placeholder={t('Original language title (optional)')}
                             disabled={disabled}
                             {...field}
                           />
@@ -616,17 +627,17 @@ export function MovieForm({
                     name="tmdbId"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>TMDB ID</FormLabel>
+                        <FormLabel>{t('TMDB ID')}</FormLabel>
                         <FormControl>
                           <Input
                             inputMode="numeric"
-                            placeholder="e.g. 157336 (optional)"
+                            placeholder={t('e.g. 157336 (optional)')}
                             disabled={disabled}
                             {...field}
                           />
                         </FormControl>
                         <FormDescription>
-                          Unique integer used to detect duplicate TMDB imports.
+                          {t('Unique integer used to detect duplicate TMDB imports.')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -639,11 +650,11 @@ export function MovieForm({
                   name="synopsis"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Synopsis</FormLabel>
+                      <FormLabel>{t('Synopsis')}</FormLabel>
                       <FormControl>
                         <textarea
                           rows={4}
-                          placeholder="Short plot summary shown on the public catalog…"
+                          placeholder={t('Short plot summary shown on the public catalog…')}
                           disabled={disabled}
                           className={TEXTAREA_CLASS}
                           {...field}
@@ -658,11 +669,12 @@ export function MovieForm({
               <section className="space-y-4 rounded-xl border border-border bg-panel p-5">
                 <div>
                   <h2 className="text-base font-bold text-foreground">
-                    Release &amp; classification
+                    {t('Release & classification')}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Duration, release date, age rating and poster URL are required before
-                    publishing.
+                    {t(
+                      'Duration, release date, age rating and poster URL are required before publishing.',
+                    )}
                   </p>
                 </div>
 
@@ -672,7 +684,7 @@ export function MovieForm({
                     name="durationMinutes"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Duration (minutes)</FormLabel>
+                        <FormLabel>{t('Duration (minutes)')}</FormLabel>
                         <FormControl>
                           <Input
                             inputMode="numeric"
@@ -691,7 +703,7 @@ export function MovieForm({
                     name="releaseDate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Release date</FormLabel>
+                        <FormLabel>{t('Release date')}</FormLabel>
                         <FormControl>
                           <Input type="date" disabled={disabled} {...field} />
                         </FormControl>
@@ -705,7 +717,7 @@ export function MovieForm({
                     name="ageRating"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Age rating</FormLabel>
+                        <FormLabel>{t('Age rating')}</FormLabel>
                         <FormControl>
                           <Input
                             placeholder="P, K, T13, T16, T18…"
@@ -763,10 +775,12 @@ export function MovieForm({
                       </FormControl>
                       <div className="space-y-0.5 leading-none">
                         <FormLabel htmlFor="movie-is-featured" className="cursor-pointer">
-                          Feature on home hero carousel
+                          {t('Feature on home hero carousel')}
                         </FormLabel>
                         <FormDescription>
-                          Published featured movies are highlighted at the top of the home page.
+                          {t(
+                            'Published featured movies are highlighted at the top of the home page.',
+                          )}
                         </FormDescription>
                       </div>
                     </FormItem>
@@ -777,9 +791,11 @@ export function MovieForm({
               <section className="space-y-4 rounded-xl border border-border bg-panel p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-bold text-foreground">Genres</h2>
+                    <h2 className="text-base font-bold text-foreground">{t('Genres')}</h2>
                     <p className="text-xs text-muted-foreground">
-                      Select one or more genres ({currentValues.genres.length} selected).
+                      {t('Select one or more genres ({{genres}} selected).', {
+                        genres: currentValues.genres.length,
+                      })}
                     </p>
                   </div>
                   {!readOnly && currentValues.genres.length > 0 ? (
@@ -792,13 +808,13 @@ export function MovieForm({
                         form.setValue('genres', [], { shouldDirty: true, shouldValidate: true })
                       }
                     >
-                      Clear genres
+                      {t('Clear genres')}
                     </Button>
                   ) : null}
                 </div>
 
                 <fieldset disabled={disabled} className="space-y-2">
-                  <legend className="sr-only">Movie genres</legend>
+                  <legend className="sr-only">{t('Movie genres')}</legend>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                     {MOVIE_GENRES.map((genre) => {
                       const checked = currentValues.genres.includes(genre);
@@ -838,9 +854,9 @@ export function MovieForm({
 
               <section className="space-y-4 rounded-xl border border-border bg-panel p-5">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">Credits</h2>
+                  <h2 className="text-base font-bold text-foreground">{t('Credits')}</h2>
                   <p className="text-xs text-muted-foreground">
-                    Separate names with commas or new lines (up to 50 unique names each).
+                    {t('Separate names with commas or new lines (up to 50 unique names each).')}
                   </p>
                 </div>
 
@@ -849,7 +865,7 @@ export function MovieForm({
                   name="directorNames"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Directors</FormLabel>
+                      <FormLabel>{t('Directors')}</FormLabel>
                       <FormControl>
                         <Input
                           placeholder="Christopher Nolan, Emma Thomas"
@@ -867,7 +883,7 @@ export function MovieForm({
                   name="castNames"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Cast</FormLabel>
+                      <FormLabel>{t('Cast')}</FormLabel>
                       <FormControl>
                         <textarea
                           rows={2}
@@ -888,9 +904,9 @@ export function MovieForm({
             <div className="space-y-6">
               <section className="space-y-4 rounded-xl border border-border bg-panel p-5">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">Media</h2>
+                  <h2 className="text-base font-bold text-foreground">{t('Media')}</h2>
                   <p className="text-xs text-muted-foreground">
-                    Use full http:// or https:// URLs. Poster URL is required for publishing.
+                    {t('Use full http:// or https:// URLs. Poster URL is required for publishing.')}
                   </p>
                 </div>
 
@@ -899,7 +915,7 @@ export function MovieForm({
                   name="posterUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Poster URL</FormLabel>
+                      <FormLabel>{t('Poster URL')}</FormLabel>
                       <FormControl>
                         <Input type="url" placeholder="https://…" disabled={disabled} {...field} />
                       </FormControl>
@@ -912,7 +928,7 @@ export function MovieForm({
                   <div className="overflow-hidden rounded-lg border border-border bg-surface-2">
                     <img
                       src={currentValues.posterUrl.trim()}
-                      alt="Poster preview"
+                      alt={t('Poster preview')}
                       width={240}
                       height={360}
                       className="mx-auto aspect-2/3 max-h-64 w-auto object-cover"
@@ -925,7 +941,7 @@ export function MovieForm({
                   name="backdropUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Backdrop URL</FormLabel>
+                      <FormLabel>{t('Backdrop URL')}</FormLabel>
                       <FormControl>
                         <Input type="url" placeholder="https://…" disabled={disabled} {...field} />
                       </FormControl>
@@ -938,7 +954,7 @@ export function MovieForm({
                   <div className="overflow-hidden rounded-lg border border-border bg-surface-2">
                     <img
                       src={currentValues.backdropUrl.trim()}
-                      alt="Backdrop preview"
+                      alt={t('Backdrop preview')}
                       width={320}
                       height={180}
                       className="aspect-video w-full object-cover"
@@ -951,7 +967,7 @@ export function MovieForm({
                   name="trailerUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Trailer URL</FormLabel>
+                      <FormLabel>{t('Trailer URL')}</FormLabel>
                       <FormControl>
                         <Input
                           type="url"
@@ -979,11 +995,11 @@ export function MovieForm({
                     ) : null}
                     {isEdit
                       ? saving
-                        ? 'Saving…'
-                        : 'Save changes'
+                        ? t('Saving…')
+                        : t('Save changes')
                       : saving
-                        ? 'Creating draft…'
-                        : 'Create draft'}
+                        ? t('Creating draft…')
+                        : t('Create draft')}
                   </Button>
                   {isEdit && hasChanges ? (
                     <Button
@@ -997,7 +1013,7 @@ export function MovieForm({
                         setPrefillNotice(false);
                       }}
                     >
-                      Discard unsaved changes
+                      {t('Discard unsaved changes')}
                     </Button>
                   ) : null}
                 </div>
@@ -1023,18 +1039,22 @@ export function MovieForm({
           <ConfirmDialog
             open={publishOpen}
             onOpenChange={setPublishOpen}
-            title={`Publish "${movie.title}"?`}
-            description="This movie will appear in the public catalog once all required fields and an active movie version are present."
-            confirmLabel="Publish"
+            title={t('Publish "{{title}}"?', { title: movie.title })}
+            description={t(
+              'This movie will appear in the public catalog once all required fields and an active movie version are present.',
+            )}
+            confirmLabel={t('Publish')}
             onConfirm={handlePublish}
           />
 
           <ConfirmDialog
             open={archiveOpen}
             onOpenChange={setArchiveOpen}
-            title={`Archive "${movie.title}"?`}
-            description="Archiving removes the movie from the public catalog without deleting its versions. Archiving is blocked if running or upcoming screenings exist."
-            confirmLabel="Archive"
+            title={t('Archive "{{title}}"?', { title: movie.title })}
+            description={t(
+              'Archiving removes the movie from the public catalog without deleting its versions. Archiving is blocked if running or upcoming screenings exist.',
+            )}
+            confirmLabel={t('Archive')}
             onConfirm={handleArchive}
           />
 
@@ -1042,9 +1062,11 @@ export function MovieForm({
             open={deleteOpen}
             onOpenChange={setDeleteOpen}
             variant="destructive"
-            title={`Delete draft "${movie.title}"?`}
-            description="This cannot be undone. Draft movies with versions or referenced by any screening cannot be deleted."
-            confirmLabel="Delete draft"
+            title={t('Delete draft "{{title}}"?', { title: movie.title })}
+            description={t(
+              'This cannot be undone. Draft movies with versions or referenced by any screening cannot be deleted.',
+            )}
+            confirmLabel={t('Delete draft')}
             onConfirm={handleDelete}
           />
         </>

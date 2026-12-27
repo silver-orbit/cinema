@@ -14,6 +14,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -70,6 +71,7 @@ type PendingAction =
   | { kind: 'delete'; cinema: CinemaAdmin };
 
 export function CinemasPage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -163,7 +165,7 @@ export function CinemasPage() {
         queryClient.removeQueries({ queryKey: getGetCinemaQueryKey(variables.id) });
         invalidateCinemas();
         setActionError(null);
-        toast.success('Draft cinema deleted');
+        toast.success(t('Draft cinema deleted'));
       },
     },
   });
@@ -199,10 +201,10 @@ export function CinemasPage() {
       await updateMutation.mutateAsync({ id: cinema.id, data: { status: nextStatus } });
       toast.success(
         kind === 'activate'
-          ? `"${cinema.name}" is now active`
+          ? t('"{{name}}" is now active', { name: cinema.name })
           : kind === 'deactivate'
-            ? `"${cinema.name}" deactivated`
-            : `"${cinema.name}" permanently closed`,
+            ? t('"{{name}}" deactivated', { name: cinema.name })
+            : t('"{{name}}" permanently closed', { name: cinema.name }),
       );
     } catch (error) {
       let message = getErrorMessage(error);
@@ -210,13 +212,25 @@ export function CinemasPage() {
         if (error.code === ErrorCode.CINEMASCHEDULED) {
           message =
             kind === 'deactivate'
-              ? `Cannot deactivate "${cinema.name}" while running or upcoming screenings exist. Cancel or finish those screenings first.`
-              : `Cannot close "${cinema.name}" while running or upcoming screenings exist. Cancel or finish those screenings first.`;
+              ? t(
+                  'Cannot deactivate "{{name}}" while running or upcoming screenings exist. Cancel or finish those screenings first.',
+                  { name: cinema.name },
+                )
+              : t(
+                  'Cannot close "{{name}}" while running or upcoming screenings exist. Cancel or finish those screenings first.',
+                  { name: cinema.name },
+                );
         } else if (error.code === ErrorCode.CINEMAIN_USE) {
           message =
             kind === 'close'
-              ? `Cannot close "${cinema.name}" while employees are still assigned to it. Reassign those employees first.`
-              : `Cannot delete "${cinema.name}" while rooms, assigned employees, screenings or related records reference it.`;
+              ? t(
+                  'Cannot close "{{name}}" while employees are still assigned to it. Reassign those employees first.',
+                  { name: cinema.name },
+                )
+              : t(
+                  'Cannot delete "{{name}}" while rooms, assigned employees, screenings or related records reference it.',
+                  { name: cinema.name },
+                );
         } else if (error.code === ErrorCode.CINEMANOT_FOUND) {
           invalidateCinemas();
         }
@@ -230,7 +244,7 @@ export function CinemasPage() {
     return [
       {
         accessorKey: 'name',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Cinema" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Cinema')} />,
         cell: ({ row }) => {
           const cinema = row.original;
           return (
@@ -250,12 +264,12 @@ export function CinemasPage() {
       {
         accessorKey: 'status',
         enableSorting: false,
-        header: 'Status',
+        header: t('Status'),
         cell: ({ row }) => <CinemaStatusBadge status={row.original.status} />,
       },
       {
         accessorKey: 'province',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Location" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Location')} />,
         cell: ({ row }) => {
           const { streetAddress, ward, province } = row.original;
           return (
@@ -271,7 +285,7 @@ export function CinemasPage() {
       {
         accessorKey: 'phone',
         enableSorting: false,
-        header: 'Phone',
+        header: t('Phone'),
         cell: ({ row }) =>
           row.original.phone ? (
             <span className="whitespace-nowrap">{row.original.phone}</span>
@@ -281,7 +295,7 @@ export function CinemasPage() {
       },
       {
         accessorKey: 'createdAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Created')} />,
         cell: ({ row }) => (
           <span className="whitespace-nowrap">{formatDate(row.original.createdAt)}</span>
         ),
@@ -298,7 +312,7 @@ export function CinemasPage() {
                 asChild
                 variant="ghost"
                 size="icon"
-                aria-label={`Manage rooms for ${cinema.name}`}
+                aria-label={t('Manage rooms for {{name}}', { name: cinema.name })}
               >
                 <Link to={`/admin/cinemas/${cinema.id}/rooms`}>
                   <DoorOpenIcon className="size-4" />
@@ -309,7 +323,7 @@ export function CinemasPage() {
                   asChild
                   variant="ghost"
                   size="icon"
-                  aria-label={`Configure concessions for ${cinema.name}`}
+                  aria-label={t('Configure concessions for {{name}}', { name: cinema.name })}
                 >
                   <Link to={`/admin/cinemas/${cinema.id}/concessions`} state={{ returnTo }}>
                     <PopcornIcon className="size-4" />
@@ -320,7 +334,11 @@ export function CinemasPage() {
                 asChild
                 variant="ghost"
                 size="icon"
-                aria-label={`${canManage && !isClosed ? 'Edit' : 'View'} ${cinema.name}`}
+                aria-label={
+                  canManage && !isClosed
+                    ? t('Edit {{name}}', { name: cinema.name })
+                    : t('View {{name}}', { name: cinema.name })
+                }
               >
                 <Link to={`/admin/cinemas/${cinema.id}`} state={{ returnTo }}>
                   {canManage && !isClosed ? (
@@ -336,7 +354,7 @@ export function CinemasPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Activate ${cinema.name}`}
+                  aria-label={t('Activate {{name}}', { name: cinema.name })}
                   onClick={() => setPendingAction({ kind: 'activate', cinema })}
                 >
                   <PlayCircleIcon className="size-4" />
@@ -346,7 +364,7 @@ export function CinemasPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Deactivate ${cinema.name}`}
+                  aria-label={t('Deactivate {{name}}', { name: cinema.name })}
                   onClick={() => setPendingAction({ kind: 'deactivate', cinema })}
                 >
                   <PauseCircleIcon className="size-4" />
@@ -356,7 +374,7 @@ export function CinemasPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Close ${cinema.name}`}
+                  aria-label={t('Close {{name}}', { name: cinema.name })}
                   onClick={() => setPendingAction({ kind: 'close', cinema })}
                 >
                   <BanIcon className="size-4" />
@@ -366,7 +384,7 @@ export function CinemasPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Delete ${cinema.name}`}
+                  aria-label={t('Delete {{name}}', { name: cinema.name })}
                   onClick={() => setPendingAction({ kind: 'delete', cinema })}
                 >
                   <Trash2Icon className="size-4" />
@@ -377,21 +395,21 @@ export function CinemasPage() {
         },
       },
     ];
-  }, [canManage, canReadConcessions, returnTo]);
+  }, [canManage, canReadConcessions, returnTo, t]);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Cinemas</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Cinemas')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage cinema locations, operational status and access each cinema's rooms.
+            {t("Manage cinema locations, operational status and access each cinema's rooms.")}
           </p>
         </div>
         {canManage ? (
           <Button onClick={() => setCreateOpen(true)}>
             <PlusIcon className="size-4" aria-hidden="true" />
-            New cinema
+            {t('New cinema')}
           </Button>
         ) : null}
       </div>
@@ -406,11 +424,11 @@ export function CinemasPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="cinemas-search" className="text-xs">
-            Search
+            {t('Search')}
           </Label>
           <Input
             id="cinemas-search"
-            placeholder="Name, slug or address…"
+            placeholder={t('Name, slug or address…')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="w-60"
@@ -419,7 +437,7 @@ export function CinemasPage() {
 
         <div className="grid gap-1.5">
           <Label htmlFor="cinemas-status" className="text-xs">
-            Status
+            {t('Status')}
           </Label>
           <Select
             value={query.status ?? ALL}
@@ -431,28 +449,28 @@ export function CinemasPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All statuses</SelectItem>
-              <SelectItem value={ListCinemasStatus.draft}>Draft</SelectItem>
-              <SelectItem value={ListCinemasStatus.active}>Active</SelectItem>
-              <SelectItem value={ListCinemasStatus.inactive}>Inactive</SelectItem>
-              <SelectItem value={ListCinemasStatus.closed}>Closed</SelectItem>
+              <SelectItem value={ALL}>{t('All statuses')}</SelectItem>
+              <SelectItem value={ListCinemasStatus.draft}>{t('Draft')}</SelectItem>
+              <SelectItem value={ListCinemasStatus.active}>{t('Active')}</SelectItem>
+              <SelectItem value={ListCinemasStatus.inactive}>{t('Inactive')}</SelectItem>
+              <SelectItem value={ListCinemasStatus.closed}>{t('Closed')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div className="grid gap-1.5">
           <Label htmlFor="cinemas-province" className="text-xs">
-            Province / City
+            {t('Province / City')}
           </Label>
           <Select
             value={query.province ?? ALL}
             onValueChange={(v) => update({ province: v === ALL ? undefined : v, page: 1 }, true)}
           >
             <SelectTrigger id="cinemas-province" className="w-48">
-              <SelectValue placeholder="All provinces" />
+              <SelectValue placeholder={t('All provinces')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All provinces</SelectItem>
+              <SelectItem value={ALL}>{t('All provinces')}</SelectItem>
               {provinces.map((province) => (
                 <SelectItem key={province} value={province}>
                   {province}
@@ -471,7 +489,7 @@ export function CinemasPage() {
               update({ q: undefined, status: undefined, province: undefined, page: 1 }, true);
             }}
           >
-            Clear filters
+            {t('Clear filters')}
           </Button>
         ) : null}
       </div>
@@ -479,11 +497,11 @@ export function CinemasPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Cinemas"
+        label={t('Cinemas')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No cinemas match your filters.' : 'No cinemas yet.'}
+        emptyMessage={hasFilters ? t('No cinemas match your filters.') : t('No cinemas yet.')}
         sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
         onSortingChange={(sorting: SortingState) => {
           const next = sorting[0]
@@ -511,32 +529,38 @@ export function CinemasPage() {
         }
         title={
           pendingAction?.kind === 'activate'
-            ? `Activate "${pendingAction.cinema.name}"?`
+            ? t('Activate "{{name}}"?', { name: pendingAction.cinema.name })
             : pendingAction?.kind === 'deactivate'
-              ? `Deactivate "${pendingAction.cinema.name}"?`
+              ? t('Deactivate "{{name}}"?', { name: pendingAction.cinema.name })
               : pendingAction?.kind === 'close'
-                ? `Permanently close "${pendingAction.cinema.name}"?`
+                ? t('Permanently close "{{name}}"?', { name: pendingAction.cinema.name })
                 : pendingAction
-                  ? `Delete draft "${pendingAction.cinema.name}"?`
+                  ? t('Delete draft "{{name}}"?', { name: pendingAction.cinema.name })
                   : ''
         }
         description={
           pendingAction?.kind === 'activate'
-            ? 'Active cinemas appear in the public catalog and can schedule screenings.'
+            ? t('Active cinemas appear in the public catalog and can schedule screenings.')
             : pendingAction?.kind === 'deactivate'
-              ? 'Deactivating hides the cinema from the public catalog. Cinemas with running or upcoming screenings cannot be deactivated.'
+              ? t(
+                  'Deactivating hides the cinema from the public catalog. Cinemas with running or upcoming screenings cannot be deactivated.',
+                )
               : pendingAction?.kind === 'close'
-                ? 'This action is permanent and makes the cinema read-only. Reassign employees and finish or cancel screenings before closing.'
-                : 'This cannot be undone. Draft cinemas with rooms, assigned employees or screenings cannot be deleted.'
+                ? t(
+                    'This action is permanent and makes the cinema read-only. Reassign employees and finish or cancel screenings before closing.',
+                  )
+                : t(
+                    'This cannot be undone. Draft cinemas with rooms, assigned employees or screenings cannot be deleted.',
+                  )
         }
         confirmLabel={
           pendingAction?.kind === 'activate'
-            ? 'Activate'
+            ? t('Activate')
             : pendingAction?.kind === 'deactivate'
-              ? 'Deactivate'
+              ? t('Deactivate')
               : pendingAction?.kind === 'close'
-                ? 'Close permanently'
-                : 'Delete draft'
+                ? t('Close permanently')
+                : t('Delete draft')
         }
         onConfirm={handleConfirmAction}
       />

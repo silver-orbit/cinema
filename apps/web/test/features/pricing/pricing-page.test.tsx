@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceList } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { PricingPage } from '@/features/pricing/pricing-page';
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 import {
   adminUser,
@@ -232,5 +233,15 @@ describe('PricingPage', () => {
       await screen.findByText(/An on-sale published screening would lose a base price/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Keep list' })).toBeInTheDocument();
+  });
+
+  it('shows the list and its dates in Vietnamese', async () => {
+    await i18n.changeLanguage('vi');
+    vi.stubGlobal('fetch', stubFetch(defaultMap()));
+    renderPage();
+
+    expect(await screen.findByText('từ 01/01/2026 · không thời hạn')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bảng giá' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Phạm vi' })).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import { keepPreviousData } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { EyeIcon, RotateCcwIcon, UserPlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useListUsers } from '@/api/generated/endpoints/users/users';
 import type { ListUsersRole, ListUsersStatus, UserAdmin } from '@/api/generated/model';
@@ -27,17 +28,18 @@ import {
   parseUsersParams,
   serializeUsersParams,
   toListUsersParams,
-  USER_ROLE_LABELS,
   USER_ROLES,
   USER_STATUS_LABELS,
   USER_STATUSES,
   type UsersQuery,
 } from '@/features/users/users.search';
+import { getRoleLabel } from '@/layouts/role-label';
 import { formatDate } from '@/lib/format';
 
 const ALL = '__all__';
 
 export function UsersPage() {
+  const { t } = useTranslation('admin');
   const location = useLocation();
   const { user: currentUser } = useSession();
   const canCreate = currentUser !== null && can(currentUser.role, 'users:create');
@@ -105,7 +107,7 @@ export function UsersPage() {
     () => [
       {
         accessorKey: 'fullName',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Name')} />,
         cell: ({ row }) => (
           <div className="min-w-0 max-w-36 lg:max-w-48">
             <p className="truncate font-medium text-foreground">{row.original.fullName}</p>
@@ -114,7 +116,7 @@ export function UsersPage() {
       },
       {
         accessorKey: 'email',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Email" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Email')} />,
         cell: ({ row }) => (
           <div className="min-w-0 max-w-40 lg:max-w-56">
             <p className="truncate text-body-foreground">{row.original.email}</p>
@@ -123,19 +125,19 @@ export function UsersPage() {
       },
       {
         accessorKey: 'role',
-        header: 'Role',
+        header: t('Role'),
         enableSorting: false,
         cell: ({ row }) => <UserRoleBadge role={row.original.role} />,
       },
       {
         accessorKey: 'status',
-        header: 'Status',
+        header: t('Status'),
         enableSorting: false,
         cell: ({ row }) => <UserStatusBadge status={row.original.status} />,
       },
       {
         accessorKey: 'createdAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Created')} />,
         cell: ({ row }) => (
           <span className="tabular-nums text-soft-foreground">
             {formatDate(row.original.createdAt)}
@@ -144,7 +146,7 @@ export function UsersPage() {
       },
       {
         id: 'details',
-        header: () => <span className="sr-only">Details</span>,
+        header: () => <span className="sr-only">{t('Details')}</span>,
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex justify-end">
@@ -152,17 +154,17 @@ export function UsersPage() {
               <Link
                 to={`/admin/users/${row.original.id}`}
                 state={{ returnTo }}
-                aria-label={`View ${row.original.fullName}`}
+                aria-label={t('View {{fullName}}', { fullName: row.original.fullName })}
               >
                 <EyeIcon className="size-4" aria-hidden="true" />
-                <span className="hidden lg:inline">View</span>
+                <span className="hidden lg:inline">{t('View')}</span>
               </Link>
             </Button>
           </div>
         ),
       },
     ],
-    [returnTo],
+    [returnTo, t],
   );
 
   const totalCount = page?.meta.total;
@@ -172,10 +174,10 @@ export function UsersPage() {
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold tracking-tight">Users</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight">{t('Users')}</h1>
             {totalCount !== undefined && !listQuery.error && (
               <p className="rounded-lg border border-border bg-panel px-3 py-1.5 text-xs font-medium tabular-nums text-muted-foreground">
-                {totalCount} {totalCount === 1 ? 'user' : 'users'}
+                {t('{{count}} user', { count: totalCount })}
               </p>
             )}
           </div>
@@ -183,24 +185,24 @@ export function UsersPage() {
             <Button asChild size="sm">
               <Link to="/admin/users/new" state={{ returnTo }}>
                 <UserPlusIcon className="size-4" aria-hidden="true" />
-                New employee
+                {t('New employee')}
               </Link>
             </Button>
           ) : null}
         </div>
         <p className="text-sm text-muted-foreground">
-          Browse customer and employee accounts, roles and account statuses.
+          {t('Browse customer and employee accounts, roles and account statuses.')}
         </p>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="users-search" className="text-xs">
-            Search
+            {t('Search')}
           </Label>
           <Input
             id="users-search"
-            placeholder="Name or email…"
+            placeholder={t('Name or email…')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="w-60"
@@ -209,7 +211,7 @@ export function UsersPage() {
 
         <div className="grid gap-1.5">
           <Label htmlFor="users-role" className="text-xs">
-            Role
+            {t('Role')}
           </Label>
           <Select
             value={query.role ?? ALL}
@@ -221,10 +223,10 @@ export function UsersPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All roles</SelectItem>
+              <SelectItem value={ALL}>{t('All roles')}</SelectItem>
               {USER_ROLES.map((role) => (
                 <SelectItem key={role} value={role}>
-                  {USER_ROLE_LABELS[role]}
+                  {getRoleLabel(role, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -233,7 +235,7 @@ export function UsersPage() {
 
         <div className="grid gap-1.5">
           <Label htmlFor="users-status" className="text-xs">
-            Status
+            {t('Status')}
           </Label>
           <Select
             value={query.status ?? ALL}
@@ -245,10 +247,10 @@ export function UsersPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All statuses</SelectItem>
+              <SelectItem value={ALL}>{t('All statuses')}</SelectItem>
               {USER_STATUSES.map((status) => (
                 <SelectItem key={status} value={status}>
-                  {USER_STATUS_LABELS[status]}
+                  {/* i18n-dynamic */ t(USER_STATUS_LABELS[status])}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -266,7 +268,7 @@ export function UsersPage() {
             }}
           >
             <RotateCcwIcon className="size-4" aria-hidden="true" />
-            Clear filters
+            {t('Clear filters')}
           </Button>
         )}
       </div>
@@ -274,11 +276,11 @@ export function UsersPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Users"
+        label={t('Users')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No users match your filters.' : 'No users found.'}
+        emptyMessage={hasFilters ? t('No users match your filters.') : t('No users found.')}
         sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
         onSortingChange={(sorting: SortingState) => {
           const next = sorting[0] ?? DEFAULT_USER_SORT;

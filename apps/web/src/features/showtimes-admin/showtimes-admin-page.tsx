@@ -3,6 +3,7 @@ import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useBlocker, useLocation, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
@@ -55,6 +56,7 @@ import {
 import { toVnDate } from '@/features/showtimes-admin/showtime.schema';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { formatScreeningDateTime } from '@/features/showtimes-admin/format';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 import { BatchReview, SelectionBar, selectStyle } from './batch-review';
@@ -65,26 +67,27 @@ const ALL = '__all__';
 
 const STATUS_STYLES: Record<ShowtimeSchedule['status'], { label: string; className: string }> = {
   [ShowtimeAdminStatus.draft]: {
-    label: 'Draft',
+    label: tKey('Draft', 'admin'),
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
   [ShowtimeAdminStatus.published]: {
-    label: 'Published',
+    label: tKey('Published', 'admin'),
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   [ShowtimeAdminStatus.cancelled]: {
-    label: 'Cancelled',
+    label: tKey('Cancelled', 'admin'),
     className: 'border-border bg-white/5 text-muted-foreground',
   },
 };
 
 const PHASE_LABELS: Record<string, string> = {
-  scheduled: 'Scheduled',
-  started: 'Started',
-  completed: 'Completed',
+  scheduled: tKey('Scheduled', 'admin'),
+  started: tKey('Started', 'admin'),
+  completed: tKey('Completed', 'admin'),
 };
 
 function StatusBadge({ showtime }: { showtime: ShowtimeSchedule }) {
+  const { t } = useTranslation('admin');
   const cfg = STATUS_STYLES[showtime.status];
   return (
     <div>
@@ -94,34 +97,43 @@ function StatusBadge({ showtime }: { showtime: ShowtimeSchedule }) {
           cfg.className,
         )}
       >
-        {cfg.label}
+        {t(cfg.label)}
       </span>
       {showtime.status === 'published' && PHASE_LABELS[showtime.phase] && (
-        <div className="mt-0.5 text-xs text-muted-foreground">{PHASE_LABELS[showtime.phase]}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">
+          {t(PHASE_LABELS[showtime.phase])}
+        </div>
       )}
     </div>
   );
 }
 
 function SalesCell({ showtime }: { showtime: ShowtimeSchedule }) {
+  const { t } = useTranslation('admin');
   const [now] = useState(() => Date.now());
   if (showtime.status === 'draft') {
     return (
       <span className="text-sm text-muted-foreground">
         {showtime.salesOpenAt
-          ? `Opens ${formatScreeningDateTime(showtime.salesOpenAt)}`
-          : 'Opens: default'}
+          ? t('Opens {{salesOpenAt}}', {
+              salesOpenAt: formatScreeningDateTime(showtime.salesOpenAt),
+            })
+          : t('Opens: default')}
       </span>
     );
   }
   if (showtime.status === 'cancelled') {
     return <span className="text-muted-foreground">—</span>;
   }
-  if (showtime.isOnSale) return <span className="text-sm text-emerald-300">On sale</span>;
+  if (showtime.isOnSale) return <span className="text-sm text-emerald-300">{t('On sale')}</span>;
   if (showtime.salesOpenAt && new Date(showtime.salesOpenAt).getTime() > now) {
-    return <span className="text-sm">Opens {formatScreeningDateTime(showtime.salesOpenAt)}</span>;
+    return (
+      <span className="text-sm">
+        {t('Opens {{salesOpenAt}}', { salesOpenAt: formatScreeningDateTime(showtime.salesOpenAt) })}
+      </span>
+    );
   }
-  return <span className="text-sm text-muted-foreground">Closed</span>;
+  return <span className="text-sm text-muted-foreground">{t('Closed', { context: 'sales' })}</span>;
 }
 
 type PendingAction =
@@ -137,6 +149,7 @@ export function ShowtimesAdminPage() {
 }
 
 function SchedulePage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -177,7 +190,7 @@ function SchedulePage() {
       else next.set(s.id, s);
     }
     if (next.size > LIMIT) {
-      toast.error('Select up to 100 screenings.');
+      toast.error(t('Select up to 100 screenings.'));
       return;
     }
     setSelected([...next.values()]);
@@ -278,8 +291,10 @@ function SchedulePage() {
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Screening published. Sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
-            : 'Screening published',
+            ? t('Screening published. Sales open at {{salesOpenAt}}', {
+                salesOpenAt: formatScreeningDateTime(res.data.salesOpenAt),
+              })
+            : t('Screening published'),
         );
         invalidate();
       },
@@ -288,7 +303,7 @@ function SchedulePage() {
   const deleteMutation = useDeleteShowtime({
     mutation: {
       onSuccess: () => {
-        toast.success('Draft screening deleted');
+        toast.success(t('Draft screening deleted'));
         invalidate();
       },
     },
@@ -299,7 +314,7 @@ function SchedulePage() {
     try {
       if (action.kind === 'publish') {
         if (!availableActions(action.showtime).includes('publish')) {
-          toast.error('This screening can no longer be published. Check its start time.');
+          toast.error(t('This screening can no longer be published. Check its start time.'));
           invalidate();
           return;
         }
@@ -322,7 +337,7 @@ function SchedulePage() {
       {
         id: 'start',
         accessorKey: 'startAt',
-        header: 'Start',
+        header: t('Start'),
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-24 whitespace-nowrap">
@@ -330,7 +345,7 @@ function SchedulePage() {
             <div className="text-xs text-muted-foreground">{formatTime(row.original.startAt)}</div>
             {toVnDate(row.original.startAt) !== row.original.showDate && (
               <div className="text-xs text-muted-foreground">
-                Business day {formatDate(row.original.showDate)}
+                {t('Business day {{showDate}}', { showDate: formatDate(row.original.showDate) })}
               </div>
             )}
           </div>
@@ -339,7 +354,7 @@ function SchedulePage() {
       {
         id: 'movie',
         accessorFn: (s) => s.movie.title,
-        header: 'Movie',
+        header: t('Movie'),
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-36 max-w-64">
@@ -352,7 +367,7 @@ function SchedulePage() {
       },
       {
         id: 'room',
-        header: 'Cinema · Room',
+        header: t('Cinema · Room'),
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-32">
@@ -360,20 +375,20 @@ function SchedulePage() {
               {row.original.cinema.name} · {row.original.room.name}
             </div>
             <div className="text-xs text-muted-foreground">
-              Layout v{row.original.layoutVersion}
+              {t('Layout v{{layoutVersion}}', { layoutVersion: row.original.layoutVersion })}
             </div>
           </div>
         ),
       },
       {
         id: 'status',
-        header: 'Status',
+        header: t('Status'),
         enableSorting: false,
         cell: ({ row }) => <StatusBadge showtime={row.original} />,
       },
       {
         id: 'sales',
-        header: 'Sales',
+        header: t('Sales'),
         enableSorting: false,
         cell: ({ row }) => <SalesCell showtime={row.original} />,
       },
@@ -387,7 +402,7 @@ function SchedulePage() {
             <div className="flex items-center justify-end gap-1">
               <Button asChild variant="ghost" size="sm">
                 <Link to={`/admin/showtimes/${st.id}`} state={{ returnTo }}>
-                  Details
+                  {t('Details')}
                 </Link>
               </Button>
               {actions.length > 0 && (
@@ -396,7 +411,10 @@ function SchedulePage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Actions for ${st.movie.title} ${formatTime(st.startAt)}`}
+                      aria-label={t('Actions for {{title}} {{startAt}}', {
+                        title: st.movie.title,
+                        startAt: formatTime(st.startAt),
+                      })}
                     >
                       <EllipsisIcon className="size-4" />
                     </Button>
@@ -408,7 +426,7 @@ function SchedulePage() {
                         variant={kind === 'delete' || kind === 'cancel' ? 'destructive' : undefined}
                         onSelect={() => setAction({ kind, showtime: st })}
                       >
-                        {ACTION_LABELS[kind]}
+                        {t(ACTION_LABELS[kind])}
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
@@ -419,14 +437,14 @@ function SchedulePage() {
         },
       },
     ],
-    [canManage, returnTo],
+    [canManage, returnTo, t],
   );
 
   const filtersRow = (
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="st-from" className="text-xs">
-          From
+          {t('From')}
         </Label>
         <Input
           id="st-from"
@@ -438,7 +456,7 @@ function SchedulePage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="st-to" className="text-xs">
-          To
+          {t('To')}
         </Label>
         <Input
           id="st-to"
@@ -450,7 +468,7 @@ function SchedulePage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="st-cinema" className="text-xs">
-          Cinema
+          {t('Cinema')}
         </Label>
         <Select
           value={effectiveCinemaId ?? ALL}
@@ -463,7 +481,7 @@ function SchedulePage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {!lockedCinemaId && <SelectItem value={ALL}>All cinemas</SelectItem>}
+            {!lockedCinemaId && <SelectItem value={ALL}>{t('All cinemas')}</SelectItem>}
             {cinemas.map((c) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.name}
@@ -474,7 +492,7 @@ function SchedulePage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="st-room" className="text-xs">
-          Room
+          {t('Room')}
         </Label>
         <Select
           value={query.roomId ?? ALL}
@@ -482,10 +500,10 @@ function SchedulePage() {
           disabled={!effectiveCinemaId}
         >
           <SelectTrigger id="st-room" className="w-40">
-            <SelectValue placeholder={effectiveCinemaId ? 'All rooms' : 'Pick a cinema'} />
+            <SelectValue placeholder={effectiveCinemaId ? t('All rooms') : t('Pick a cinema')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All rooms</SelectItem>
+            <SelectItem value={ALL}>{t('All rooms')}</SelectItem>
             {rooms.map((r) => (
               <SelectItem key={r.id} value={r.id}>
                 {r.name}
@@ -496,7 +514,7 @@ function SchedulePage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="st-status" className="text-xs">
-          Status
+          {t('Status')}
         </Label>
         <Select
           value={query.status ?? ALL}
@@ -508,10 +526,10 @@ function SchedulePage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
             {Object.values(ListShowtimesStatus).map((s) => (
               <SelectItem key={s} value={s}>
-                {STATUS_STYLES[s].label}
+                {t(STATUS_STYLES[s].label)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -532,7 +550,7 @@ function SchedulePage() {
             })
           }
         >
-          Clear filters
+          {t('Clear filters')}
         </Button>
       )}
     </div>
@@ -541,7 +559,7 @@ function SchedulePage() {
   return (
     <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-tight">Showtimes</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight">{t('Showtimes')}</h1>
         <div className="ml-auto flex rounded-lg border border-border bg-panel p-1">
           <Button
             size="sm"
@@ -550,7 +568,7 @@ function SchedulePage() {
             disabled={!!pending.length}
             onClick={() => update({ timeline: false })}
           >
-            List
+            {t('List')}
           </Button>
           <Button
             size="sm"
@@ -558,26 +576,28 @@ function SchedulePage() {
             aria-pressed={timeline}
             onClick={() => update({ timeline: true })}
           >
-            Timeline
+            {t('Timeline')}
           </Button>
         </div>
         {canManage && !timeline && (
           <Button onClick={() => setCreateOpen(true)}>
             <PlusIcon className="size-4" aria-hidden="true" />
-            New screening
+            {t('New screening')}
           </Button>
         )}
       </div>
 
       {!canManage && (
-        <p className="text-sm text-muted-foreground">You have read-only access to showtimes.</p>
+        <p className="text-sm text-muted-foreground">
+          {t('You have read-only access to showtimes.')}
+        </p>
       )}
       {timeline ? (
         <>
           {currentCinema ? (
             <>
               <label className="flex flex-wrap items-center gap-3 text-sm">
-                Cinema
+                {t('Cinema')}
                 <select
                   className={selectStyle}
                   value={currentCinema.id}
@@ -606,19 +626,19 @@ function SchedulePage() {
               />
             </>
           ) : (
-            <p>{cinemasQuery.isLoading ? 'Loading cinemas…' : 'No cinema available.'}</p>
+            <p>{cinemasQuery.isLoading ? t('Loading cinemas…') : t('No cinema available.')}</p>
           )}
         </>
       ) : (
         <>
           {query.clamped === 'order' && (
             <p className="text-xs text-muted-foreground">
-              The end date was before the start date, so it was set to the start date.
+              {t('The end date was before the start date, so it was set to the start date.')}
             </p>
           )}
           {query.clamped === 'range' && (
             <p className="text-xs text-muted-foreground">
-              The date range was adjusted to at most 31 days.
+              {t('The date range was adjusted to at most 31 days.')}
             </p>
           )}
           {filtersRow}
@@ -645,7 +665,11 @@ function SchedulePage() {
                           type="checkbox"
                           className="size-4 accent-amber-300"
                           disabled={listQuery.isPlaceholderData}
-                          aria-label={`Select ${row.original.movie.title} ${row.original.room.name} ${formatScreeningDateTime(row.original.startAt)}`}
+                          aria-label={t('Select {{title}} {{name}} {{startAt}}', {
+                            title: row.original.movie.title,
+                            name: row.original.room.name,
+                            startAt: formatScreeningDateTime(row.original.startAt),
+                          })}
                           checked={selected.some((s) => s.id === row.original.id)}
                           onChange={() => toggle([row.original])}
                         />
@@ -656,12 +680,14 @@ function SchedulePage() {
                 : columns
             }
             data={page?.data}
-            label="Showtimes"
+            label={t('Showtimes')}
             isLoading={listQuery.isLoading}
             error={listQuery.error}
             onRetry={() => void listQuery.refetch()}
             emptyMessage={
-              hasFilters ? 'No screenings match your filters.' : 'No screenings in this date range.'
+              hasFilters
+                ? t('No screenings match your filters.')
+                : t('No screenings in this date range.')
             }
             pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
             onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
@@ -694,9 +720,9 @@ function SchedulePage() {
           if (!open) blocker.reset?.();
         }}
         variant="destructive"
-        title="Discard unsaved screenings?"
-        description="They have not been created yet. Leaving now discards them."
-        confirmLabel="Discard screenings"
+        title={t('Discard unsaved screenings?')}
+        description={t('They have not been created yet. Leaving now discards them.')}
+        confirmLabel={t('Discard screenings')}
         onConfirm={() => blocker.proceed?.()}
       />
       <ShowtimeFormDialog open={createOpen} onOpenChange={setCreateOpen} />
@@ -737,19 +763,23 @@ function SchedulePage() {
         variant={action?.kind === 'delete' ? 'destructive' : 'default'}
         title={
           action?.kind === 'publish'
-            ? 'Publish this screening?'
+            ? t('Publish this screening?')
             : action?.kind === 'delete'
-              ? 'Delete this draft screening?'
+              ? t('Delete this draft screening?')
               : ''
         }
         description={
           action?.kind === 'publish'
             ? action.showtime.salesOpenAt
-              ? `Sales open at ${formatScreeningDateTime(action.showtime.salesOpenAt)}.`
-              : 'No sales opening is set. The server applies its default (05:00 three days before the business date).'
-            : 'This cannot be undone.'
+              ? t('Sales open at {{salesOpenAt}}.', {
+                  salesOpenAt: formatScreeningDateTime(action.showtime.salesOpenAt),
+                })
+              : t(
+                  'No sales opening is set. The server applies its default (05:00 three days before the business date).',
+                )
+            : t('This cannot be undone.')
         }
-        confirmLabel={action?.kind === 'publish' ? 'Publish' : 'Delete'}
+        confirmLabel={action?.kind === 'publish' ? t('Publish') : t('Delete')}
         onConfirm={confirmPending}
       />
     </div>

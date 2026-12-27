@@ -5,6 +5,7 @@ import {
   slugifyTitle,
   type MovieFormValues,
 } from '@/features/movies/movie.schema';
+import { tKey } from '@/i18n';
 
 const VALID_GENRES = new Set<string>(MOVIE_GENRES);
 
@@ -53,20 +54,20 @@ export type TmdbImportClient = {
 export type TmdbPrefillField = Exclude<keyof MovieFormValues, 'isFeatured'>;
 
 export const TMDB_FIELD_LABELS: Record<TmdbPrefillField, string> = {
-  title: 'Title',
-  slug: 'Slug',
-  originalTitle: 'Original title',
-  synopsis: 'Synopsis',
-  durationMinutes: 'Duration',
-  releaseDate: 'Release date',
-  ageRating: 'Age rating',
-  posterUrl: 'Poster URL',
-  backdropUrl: 'Backdrop URL',
-  trailerUrl: 'Trailer URL',
-  genres: 'Genres',
-  directorNames: 'Directors',
-  castNames: 'Cast',
-  tmdbId: 'TMDB ID',
+  title: tKey('Title', 'admin'),
+  slug: tKey('Slug', 'admin'),
+  originalTitle: tKey('Original title', 'admin'),
+  synopsis: tKey('Synopsis', 'admin'),
+  durationMinutes: tKey('Duration', 'admin'),
+  releaseDate: tKey('Release date', 'admin'),
+  ageRating: tKey('Age rating', 'admin'),
+  posterUrl: tKey('Poster URL', 'admin'),
+  backdropUrl: tKey('Backdrop URL', 'admin'),
+  trailerUrl: tKey('Trailer URL', 'admin'),
+  genres: tKey('Genres', 'admin'),
+  directorNames: tKey('Directors', 'admin'),
+  castNames: tKey('Cast', 'admin'),
+  tmdbId: tKey('TMDB ID', 'admin'),
 };
 
 function sanitizeGenres(raw: readonly string[] | undefined): MovieGenre[] {
