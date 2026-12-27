@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,8 @@ type ErrorPageProps = {
 };
 
 export function ErrorPage({ code, title, description, children }: ErrorPageProps) {
+  const { t } = useTranslation('common');
+
   return (
     <Container
       className={cn(
@@ -25,7 +28,7 @@ export function ErrorPage({ code, title, description, children }: ErrorPageProps
       <div className="mt-6">
         {children ?? (
           <Button asChild>
-            <Link to="/">Back to Home</Link>
+            <Link to="/">{t('Back to Home')}</Link>
           </Button>
         )}
       </div>
