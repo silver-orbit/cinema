@@ -4,7 +4,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { formatCurrency, formatTime } from '../src/lib/format';
 import { countPayments, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
-import { resetOrderRateLimits } from './support/redis';
+import { resetRateLimits } from './support/redis';
 import { readRunState, trackOrder, type RunState } from './support/run-state';
 
 interface InventorySeat {
@@ -253,7 +253,7 @@ test.describe('guest booking smoke', () => {
     state = readRunState();
   });
   test.beforeEach(async () => {
-    await resetOrderRateLimits();
+    await resetRateLimits();
   });
 
   test('[real api] guest books seats and a concession through to the bill', async ({
