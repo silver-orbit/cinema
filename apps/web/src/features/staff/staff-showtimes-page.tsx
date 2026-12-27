@@ -1,6 +1,8 @@
 import type { ShowtimeSchedule } from '@/api/generated/model';
 import { Link, useSearchParams } from 'react-router';
+import type { TFunction } from 'i18next';
 import type { ColumnDef } from '@tanstack/react-table';
+import { useTranslation } from 'react-i18next';
 import { DataTable } from '@/components/data-table/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,6 +10,7 @@ import { useAllShowtimes } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
 import { NoCinemaAssigned, WorkingCinemaSelect } from '@/features/staff/working-cinema';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/format';
 
@@ -15,40 +18,43 @@ const SHOWTIMES_PAGE_SIZE = 10;
 
 const STATUS_STYLES: Record<ShowtimeSchedule['status'], { label: string; className: string }> = {
   draft: {
-    label: 'Draft',
+    label: tKey('Draft', 'staff'),
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
   published: {
-    label: 'Published',
+    label: tKey('Published', 'staff'),
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   cancelled: {
-    label: 'Cancelled',
+    label: tKey('Cancelled', 'staff'),
     className: 'border-border bg-white/5 text-muted-foreground line-through',
   },
 };
 
 /** Last column links into attendance; `link` keeps the admin cinemaId param. */
-function makeColumns(link: (id: string) => string): ColumnDef<ShowtimeSchedule>[] {
+function makeColumns(
+  t: TFunction<'staff'>,
+  link: (id: string) => string,
+): ColumnDef<ShowtimeSchedule>[] {
   return [
     {
       accessorKey: 'startAt',
-      header: 'Time',
+      header: t('Time'),
       cell: ({ row }) => formatTime(row.original.startAt),
     },
     {
       accessorKey: 'movie',
-      header: 'Movie',
+      header: t('Movie'),
       cell: ({ row }) => row.original.movie.title,
     },
     {
       accessorKey: 'room',
-      header: 'Room',
+      header: t('Room'),
       cell: ({ row }) => row.original.room.name,
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: t('Status'),
       cell: ({ row }) => {
         const cfg = STATUS_STYLES[row.original.status];
         return (
@@ -58,7 +64,7 @@ function makeColumns(link: (id: string) => string): ColumnDef<ShowtimeSchedule>[
               cfg.className,
             )}
           >
-            {cfg.label}
+            {t(cfg.label)}
           </span>
         );
       },
@@ -70,9 +76,12 @@ function makeColumns(link: (id: string) => string): ColumnDef<ShowtimeSchedule>[
         <Link
           to={link(row.original.id)}
           className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-          aria-label={`Attendance for ${row.original.movie.title} at ${formatTime(row.original.startAt)}`}
+          aria-label={t('Attendance for {{title}} at {{time}}', {
+            title: row.original.movie.title,
+            time: formatTime(row.original.startAt),
+          })}
         >
-          Attendance
+          {t('Attendance')}
         </Link>
       ),
     },
@@ -80,6 +89,7 @@ function makeColumns(link: (id: string) => string): ColumnDef<ShowtimeSchedule>[
 }
 
 export function StaffShowtimesPage() {
+  const { t } = useTranslation('staff');
   const { working, cinemaId } = useWorkingCinema();
   const [searchParams, setSearchParams] = useSearchParams();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('date') ?? '')
@@ -134,7 +144,7 @@ export function StaffShowtimesPage() {
       <div className="flex flex-wrap items-end gap-3">
         <WorkingCinemaSelect />
         <div className="grid gap-1.5">
-          <Label htmlFor="showtime-date">Date</Label>
+          <Label htmlFor="showtime-date">{t('Date')}</Label>
           <Input
             id="showtime-date"
             type="date"
@@ -148,20 +158,22 @@ export function StaffShowtimesPage() {
       {working.mode === 'missing' ? (
         <NoCinemaAssigned />
       ) : !cinemaId ? (
-        <p className="text-sm text-muted-foreground">Select a working cinema to list showtimes.</p>
+        <p className="text-sm text-muted-foreground">
+          {t('Select a working cinema to list showtimes.')}
+        </p>
       ) : (
         <DataTable
-          columns={makeColumns(attendanceLink)}
+          columns={makeColumns(t, attendanceLink)}
           data={showtimes}
-          label="Showtimes"
+          label={t('Showtimes')}
           isLoading={showtimesQuery.isLoading}
           error={
             showtimesQuery.isError
-              ? 'Could not load showtimes. Check your connection and try again.'
+              ? t('Could not load showtimes. Check your connection and try again.')
               : undefined
           }
           onRetry={() => void showtimesQuery.refetch()}
-          emptyMessage="No showtimes scheduled for this date."
+          emptyMessage={t('No showtimes scheduled for this date.')}
           pageSize={SHOWTIMES_PAGE_SIZE}
           pagination={{ pageIndex, pageSize: SHOWTIMES_PAGE_SIZE }}
           onPaginationChange={(p) => setPage(p.pageIndex + 1)}

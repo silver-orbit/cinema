@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { CheckIcon, Loader2Icon, PrinterIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/client';
 import {
   collectOrderConcessions,
@@ -23,6 +24,7 @@ type CounterOrderCardProps = {
 };
 
 export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardProps) {
+  const { t } = useTranslation('staff');
   const [order, setOrder] = useState(found);
   const [handOverIssue, setHandOverIssue] = useState('');
   const reload = useMutation({
@@ -46,7 +48,7 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
       const latest = await reload.mutateAsync().catch(() => undefined);
       setHandOverIssue(
         latest?.concessionsCollectedAt
-          ? 'These concessions are already recorded as handed over.'
+          ? t('These concessions are already recorded as handed over.')
           : counterErrorMessage(error),
       );
     }
@@ -62,7 +64,7 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
   return (
     <div className="grid gap-4">
       <section
-        aria-label="Order"
+        aria-label={t('Order')}
         className="grid gap-5 rounded-xl border border-border bg-panel p-4 sm:p-6 print:hidden"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -74,32 +76,37 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
             </p>
           </div>
           <span className={cn('rounded-full border px-2.5 py-0.5 text-xs', badge.className)}>
-            {badge.label}
+            {/* i18n-dynamic */}
+            {t(badge.label, { ns: 'account' })}
           </span>
         </div>
 
         {reload.isError && (
           <Alert variant="warning">
             <AlertDescription>
-              This order could not be refreshed and may be out of date. Refresh it before handing
-              anything over.
+              {t(
+                'This order could not be refreshed and may be out of date. Refresh it before handing anything over.',
+              )}
               <Button variant="outline" size="sm" onClick={refresh}>
-                Refresh order
+                {t('Refresh order')}
               </Button>
             </AlertDescription>
           </Alert>
         )}
 
         <div className="grid gap-2">
-          <h3 className="font-semibold">Tickets</h3>
+          <h3 className="font-semibold">{t('Tickets')}</h3>
           <ul className="grid gap-1 text-sm">
             {order.seats.map((seat) => (
               <li key={seat.seatLabel}>
-                {seat.seatLabel} ({seat.seatTypeCode}
-                {seat.maxOccupancy > 1 && `, admits ${seat.maxOccupancy}`})
+                {seat.seatLabel} ({/* i18n-dynamic */}
+                {t(seat.seatTypeCode)}
+                {seat.maxOccupancy > 1 &&
+                  `, ${t('admits {{guests}}', { guests: seat.maxOccupancy })}`}
+                )
                 {seat.checkedInAt && (
                   <span className="text-muted-foreground">
-                    , checked in {formatDateMinute(seat.checkedInAt)}
+                    , {t('checked in {{time}}', { time: formatDateMinute(seat.checkedInAt) })}
                   </span>
                 )}
               </li>
@@ -117,14 +124,14 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
               ) : (
                 <PrinterIcon className="size-4" aria-hidden="true" />
               )}
-              Prepare paper tickets
+              {t('Prepare paper tickets')}
             </Button>
           ) : (
             order.status === 'paid' && (
               <p className="text-sm text-muted-foreground">
                 {order.seats.every((seat) => seat.checkedInAt)
-                  ? 'Every ticket has been used, so there is nothing to print.'
-                  : 'Tickets have not been issued for this order yet.'}
+                  ? t('Every ticket has been used, so there is nothing to print.')
+                  : t('Tickets have not been issued for this order yet.')}
               </p>
             )
           )}
@@ -136,25 +143,27 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
         </div>
 
         <div className="grid gap-2">
-          <h3 className="font-semibold">Concessions</h3>
+          <h3 className="font-semibold">{t('Concessions')}</h3>
           <ConcessionList items={order.concessions} />
           {order.concessionsCollectedAt && (
             <p className="flex items-center gap-1.5 text-sm text-success">
               <CheckIcon className="size-4" aria-hidden="true" />
-              Handed over {formatDateMinute(order.concessionsCollectedAt)} by{' '}
-              {order.concessionsCollectedBy?.fullName ?? 'staff'}
+              {t('Handed over {{time}} by {{name}}', {
+                time: formatDateMinute(order.concessionsCollectedAt),
+                name: order.concessionsCollectedBy?.fullName ?? t('staff'),
+              })}
             </p>
           )}
           {order.canCollectConcessions && (
             <ConfirmDialog
               trigger={
                 <Button size="sm" className="w-fit" disabled={reload.isPending || reload.isError}>
-                  Hand over concessions
+                  {t('Hand over concessions')}
                 </Button>
               }
-              title="Hand over these concessions?"
-              description="This can be recorded once per order."
-              confirmLabel="Hand over"
+              title={t('Hand over these concessions?')}
+              description={t('This can be recorded once per order.')}
+              confirmLabel={t('Hand over')}
               onConfirm={handOver}
             >
               <ConcessionList items={order.concessions} />
@@ -162,7 +171,9 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
           )}
           {isWaitingForWindow(order) && (
             <p className="text-sm text-muted-foreground">
-              Concessions can be handed over from 24 hours before the screening until it ends.
+              {t(
+                'Concessions can be handed over from 24 hours before the screening until it ends.',
+              )}
             </p>
           )}
           {handOverIssue && (
@@ -173,7 +184,7 @@ export function CounterOrderCard({ found, onLookUpAnother }: CounterOrderCardPro
         </div>
 
         <Button variant="outline" size="sm" className="w-fit" onClick={onLookUpAnother}>
-          Look up another order
+          {t('Look up another order')}
         </Button>
       </section>
 
@@ -192,8 +203,9 @@ function isWaitingForWindow(order: CounterOrderDto) {
 }
 
 function ConcessionList({ items }: { items: CounterOrderDto['concessions'] }) {
+  const { t } = useTranslation('staff');
   if (!items.length)
-    return <p className="text-sm text-muted-foreground">No concessions in this order.</p>;
+    return <p className="text-sm text-muted-foreground">{t('No concessions in this order.')}</p>;
   return (
     <ul className="grid gap-1 text-sm">
       {items.map((item) => (

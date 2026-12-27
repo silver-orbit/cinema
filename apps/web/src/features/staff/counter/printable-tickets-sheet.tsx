@@ -1,4 +1,5 @@
 import { PrinterIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { PrintableTicketsDto } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
 import { formatTicketCode, TicketQrCode } from '@/features/tickets';
@@ -10,29 +11,30 @@ type PrintableTicketsSheetProps = {
 };
 
 export function PrintableTicketsSheet({ sheet, onClose }: PrintableTicketsSheetProps) {
+  const { t } = useTranslation('staff');
   const { bookingCode, screening } = sheet;
   const printable = sheet.tickets.filter((ticket) => ticket.ticketCode !== null);
   const usedCount = sheet.tickets.length - printable.length;
 
   return (
     <section
-      aria-label="Paper tickets"
+      aria-label={t('Paper tickets')}
       className="grid gap-4 rounded-xl border border-border bg-panel p-4 sm:p-6 print:border-0 print:bg-white print:p-0 print:text-black"
     >
       <div className="grid gap-3 print:hidden">
-        <h2 className="font-semibold">Paper tickets</h2>
+        <h2 className="font-semibold">{t('Paper tickets')}</h2>
         {usedCount > 0 && (
           <p className="text-sm text-muted-foreground">
-            {usedCount === 1 ? '1 used ticket is' : `${usedCount} used tickets are`} left out.
+            {t('{{count}} used ticket is left out.', { count: usedCount })}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={!printable.length} onClick={() => window.print()}>
             <PrinterIcon className="size-4" aria-hidden="true" />
-            Print
+            {t('Print')}
           </Button>
           <Button size="sm" variant="outline" onClick={onClose}>
-            Close preview
+            {t('Close preview')}
           </Button>
         </div>
       </div>
@@ -47,11 +49,13 @@ export function PrintableTicketsSheet({ sheet, onClose }: PrintableTicketsSheetP
             <h3 className="text-lg font-bold">{screening.movieTitle}</h3>
             <p className="text-sm">{formatDateMinute(screening.startAt)}</p>
             <p className="text-lg font-bold">
-              {screening.roomName}, seat {ticket.seatLabel}
+              {t('{{room}}, seat {{seat}}', { room: screening.roomName, seat: ticket.seatLabel })}
             </p>
             <p className="text-sm">
-              {ticket.seatTypeCode}
-              {ticket.maxOccupancy > 1 && `, admits ${ticket.maxOccupancy}`}
+              {/* i18n-dynamic */}
+              {t(ticket.seatTypeCode)}
+              {ticket.maxOccupancy > 1 &&
+                `, ${t('admits {{guests}}', { guests: ticket.maxOccupancy })}`}
             </p>
           </div>
           <TicketQrCode
@@ -60,7 +64,7 @@ export function PrintableTicketsSheet({ sheet, onClose }: PrintableTicketsSheetP
             status={ticket.status}
           />
           <p className="font-mono font-semibold">{formatTicketCode(ticket.ticketCode!)}</p>
-          <p className="text-xs">Booking {bookingCode}</p>
+          <p className="text-xs">{t('Booking {{code}}', { code: bookingCode })}</p>
         </article>
       ))}
     </section>
