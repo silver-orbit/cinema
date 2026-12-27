@@ -1,6 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCwIcon, SearchIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { ListAdminOrdersStatus, type AdminOrderRowDto } from '@/api/generated/model';
 import { DataTable } from '@/components/data-table/data-table';
@@ -20,6 +21,7 @@ import { DateRangeFilter } from '@/features/admin/filters/date-range-filter';
 import { useSession } from '@/features/auth/session';
 import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { tKey } from '@/i18n';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { OrderStatusBadge } from './order-status-badge';
 import { useAdminOrders } from './orders.queries';
@@ -36,25 +38,26 @@ import {
 const ALL = '__all__';
 
 const STATUS_OPTIONS: readonly { value: ListAdminOrdersStatus; label: string }[] = [
-  { value: ListAdminOrdersStatus.pending, label: 'Pending' },
-  { value: ListAdminOrdersStatus.pending_payment, label: 'Awaiting payment' },
-  { value: ListAdminOrdersStatus.paid, label: 'Paid' },
-  { value: ListAdminOrdersStatus.expired, label: 'Expired' },
-  { value: ListAdminOrdersStatus.cancelled, label: 'Cancelled' },
+  { value: ListAdminOrdersStatus.pending, label: tKey('Pending', 'admin') },
+  { value: ListAdminOrdersStatus.pending_payment, label: tKey('Awaiting payment', 'admin') },
+  { value: ListAdminOrdersStatus.paid, label: tKey('Paid', 'admin') },
+  { value: ListAdminOrdersStatus.expired, label: tKey('Expired', 'admin') },
+  { value: ListAdminOrdersStatus.cancelled, label: tKey('Cancelled', 'admin') },
 ];
 
 const SORT_LABELS: Record<OrderSort, string> = {
-  createdAt: 'Newest first',
-  totalAmount: 'Highest total',
+  createdAt: tKey('Newest first', 'admin'),
+  totalAmount: tKey('Highest total', 'admin'),
 };
 
 const INVALID_HINTS = {
-  date: 'Enter both dates as YYYY-MM-DD.',
-  order: 'The end date must not be before the start date.',
-  range: 'Date range is limited to 31 days.',
+  date: tKey('Enter both dates as YYYY-MM-DD.', 'admin'),
+  order: tKey('The end date must not be before the start date.', 'admin'),
+  range: tKey('Date range is limited to 31 days.', 'admin'),
 } as const;
 
 export function OrdersAdminPage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -139,7 +142,7 @@ export function OrdersAdminPage() {
     () => [
       {
         id: 'bookingCode',
-        header: 'Booking code',
+        header: t('Booking code'),
         cell: ({ row }) => (
           <Link
             to={`/admin/orders/${row.original.orderId}`}
@@ -152,7 +155,7 @@ export function OrdersAdminPage() {
       },
       {
         id: 'customer',
-        header: 'Customer',
+        header: t('Customer'),
         cell: ({ row }) => (
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground">
@@ -162,7 +165,7 @@ export function OrdersAdminPage() {
               {row.original.customerEmailMasked}
               {row.original.isGuest && (
                 <span className="ml-1.5 rounded border border-border px-1 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
-                  Guest
+                  {t('Guest')}
                 </span>
               )}
             </p>
@@ -171,7 +174,7 @@ export function OrdersAdminPage() {
       },
       {
         id: 'movie',
-        header: 'Movie / Cinema',
+        header: t('Movie / Cinema'),
         cell: ({ row }) => (
           <div className="min-w-0">
             <p className="truncate text-sm text-foreground">{row.original.movieTitle}</p>
@@ -181,7 +184,7 @@ export function OrdersAdminPage() {
       },
       {
         id: 'showtime',
-        header: 'Showtime',
+        header: t('Showtime'),
         cell: ({ row }) => (
           <span className="text-xs whitespace-nowrap text-muted-foreground">
             {formatDate(row.original.startAt)} · {formatTime(row.original.startAt)}
@@ -190,12 +193,12 @@ export function OrdersAdminPage() {
       },
       {
         id: 'seats',
-        header: 'Seats',
+        header: t('Seats'),
         cell: ({ row }) => <span className="text-sm">{row.original.seatCount}</span>,
       },
       {
         id: 'total',
-        header: 'Total',
+        header: t('Total'),
         cell: ({ row }) => (
           <span className="text-sm font-semibold whitespace-nowrap">
             {formatCurrency(row.original.totalAmount)}
@@ -204,12 +207,12 @@ export function OrdersAdminPage() {
       },
       {
         id: 'status',
-        header: 'Status',
+        header: t('Status'),
         cell: ({ row }) => <OrderStatusBadge status={row.original.status} />,
       },
       {
         id: 'created',
-        header: 'Booked',
+        header: t('Booked'),
         cell: ({ row }) => (
           <span className="text-xs whitespace-nowrap text-muted-foreground">
             {formatDate(row.original.createdAt)} · {formatTime(row.original.createdAt)}
@@ -217,16 +220,16 @@ export function OrdersAdminPage() {
         ),
       },
     ],
-    [location.search],
+    [location.search, t],
   );
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Orders</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Orders')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Browse bookings by booking date, payment status, check-ins and refunds.
+            {t('Browse bookings by booking date, payment status, check-ins and refunds.')}
           </p>
         </div>
         <Button
@@ -237,15 +240,15 @@ export function OrdersAdminPage() {
           disabled={!ordersReady || ordersQuery.isFetching}
         >
           <RotateCwIcon className="size-4" aria-hidden="true" />
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
       {missingCinema ? (
         <Alert variant="warning">
-          <AlertTitle>No cinema assigned</AlertTitle>
+          <AlertTitle>{t('No cinema assigned')}</AlertTitle>
           <AlertDescription>
-            Your account is not linked to a cinema — ask an administrator to assign one.
+            {t('Your account is not linked to a cinema — ask an administrator to assign one.')}
           </AlertDescription>
         </Alert>
       ) : (
@@ -256,7 +259,7 @@ export function OrdersAdminPage() {
               from={query.from}
               to={query.to}
               onChange={(next) => update({ ...next, page: 1 })}
-              invalidHint={query.invalid ? INVALID_HINTS[query.invalid] : null}
+              invalidHint={query.invalid ? t(INVALID_HINTS[query.invalid]) : null}
             />
             {isAdmin ? (
               <CinemaFilter
@@ -268,7 +271,7 @@ export function OrdersAdminPage() {
             ) : null}
             <div className="grid gap-1.5">
               <Label htmlFor="orders-status" className="text-xs">
-                Status
+                {t('Status')}
               </Label>
               <Select
                 value={query.status ?? ALL}
@@ -280,10 +283,10 @@ export function OrdersAdminPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>All statuses</SelectItem>
+                  <SelectItem value={ALL}>{t('All statuses')}</SelectItem>
                   {STATUS_OPTIONS.map((s) => (
                     <SelectItem key={s.value} value={s.value}>
-                      {s.label}
+                      {t(s.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -291,7 +294,7 @@ export function OrdersAdminPage() {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="orders-sort" className="text-xs">
-                Sort by
+                {t('Sort by')}
               </Label>
               <Select
                 value={query.sort}
@@ -303,7 +306,7 @@ export function OrdersAdminPage() {
                 <SelectContent>
                   {(Object.keys(SORT_LABELS) as OrderSort[]).map((key) => (
                     <SelectItem key={key} value={key}>
-                      {SORT_LABELS[key]}
+                      {t(SORT_LABELS[key])}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -311,7 +314,7 @@ export function OrdersAdminPage() {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="orders-q" className="text-xs">
-                Booking code or customer
+                {t('Booking code or customer')}
               </Label>
               <div className="relative">
                 <SearchIcon
@@ -324,26 +327,28 @@ export function OrdersAdminPage() {
                   maxLength={100}
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search booking code or customer"
+                  placeholder={t('Search booking code or customer')}
                   className="w-60 pl-9"
                 />
               </div>
             </div>
             {hasFilters && (
               <Button variant="ghost" onClick={clearFilters} className="self-end">
-                Clear filters
+                {t('Clear filters')}
               </Button>
             )}
           </div>
 
           {query.invalid ? (
             <Alert variant="warning">
-              <AlertTitle>Invalid date range</AlertTitle>
-              <AlertDescription>Adjust the start and end dates to view orders.</AlertDescription>
+              <AlertTitle>{t('Invalid date range')}</AlertTitle>
+              <AlertDescription>
+                {t('Adjust the start and end dates to view orders.')}
+              </AlertDescription>
             </Alert>
           ) : (
             <DataTable
-              label="Orders"
+              label={t('Orders')}
               columns={columns}
               data={ordersQuery.data?.data}
               isLoading={ordersQuery.isPending}
@@ -351,8 +356,8 @@ export function OrdersAdminPage() {
               onRetry={() => void ordersQuery.refetch()}
               emptyMessage={
                 hasNonDateFilters
-                  ? 'No orders match the current filters'
-                  : 'No orders in this period'
+                  ? t('No orders match the current filters')
+                  : t('No orders in this period')
               }
               pageSize={ORDERS_PAGE_SIZE}
               rowCount={ordersQuery.data?.meta.total}

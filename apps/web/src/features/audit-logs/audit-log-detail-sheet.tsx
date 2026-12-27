@@ -1,4 +1,5 @@
 import { FilterIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { AuditLog } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,6 +57,7 @@ export function AuditLogDetailSheet({
   onFilterByActor,
   onFilterByTargetId,
 }: AuditLogDetailSheetProps) {
+  const { t } = useTranslation('admin');
   const target = log ? getAuditTargetIdentifier(log) : undefined;
   const changeEntries = log?.changes ? Object.entries(log.changes) : [];
 
@@ -70,11 +72,13 @@ export function AuditLogDetailSheet({
           <>
             <SheetHeader className="border-b border-border px-6 py-4 pr-12">
               <div className="flex flex-wrap items-center gap-2">
-                <SheetTitle className="text-lg">Audit log details</SheetTitle>
+                <SheetTitle className="text-lg">{t('Audit log details')}</SheetTitle>
                 <AuditActionBadge action={log.action} />
               </div>
               <SheetDescription className="tabular-nums">
-                {formatDateTime(log.createdAt)} (Vietnam time, UTC+7)
+                {t('{{createdAt}} (Vietnam time, UTC+7)', {
+                  createdAt: formatDateTime(log.createdAt),
+                })}
               </SheetDescription>
             </SheetHeader>
 
@@ -84,10 +88,10 @@ export function AuditLogDetailSheet({
                   id="audit-detail-metadata"
                   className="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
                 >
-                  Metadata
+                  {t('Metadata')}
                 </h2>
                 <dl className="mt-2 rounded-xl border border-border bg-surface px-4">
-                  <DetailRow label="Actor">
+                  <DetailRow label={t('Actor')}>
                     <div className="space-y-1">
                       <p className="font-medium break-words text-foreground">
                         {log.actor.fullName}
@@ -106,21 +110,23 @@ export function AuditLogDetailSheet({
                             onClick={() => onFilterByActor(log.actor.id)}
                           >
                             <FilterIcon className="size-3.5" aria-hidden="true" />
-                            Filter actor
+                            {t('Filter actor')}
                           </Button>
                         )}
                       </div>
                     </div>
                   </DetailRow>
 
-                  <DetailRow label="Resource type">
-                    <span className="font-medium">{TARGET_TYPE_LABELS[log.targetType]}</span>{' '}
+                  <DetailRow label={t('Resource type')}>
+                    <span className="font-medium">
+                      {/* i18n-dynamic */ t(TARGET_TYPE_LABELS[log.targetType])}
+                    </span>{' '}
                     <code className="font-mono text-xs text-muted-foreground">
                       ({log.targetType})
                     </code>
                   </DetailRow>
 
-                  <DetailRow label={target?.kind === 'key' ? 'Target key' : 'Target ID'}>
+                  <DetailRow label={target?.kind === 'key' ? t('Target key') : t('Target ID')}>
                     <div className="flex flex-wrap items-center gap-2">
                       <code className="font-mono text-xs break-all text-soft-foreground">
                         {target?.value ?? '—'}
@@ -134,13 +140,13 @@ export function AuditLogDetailSheet({
                           onClick={() => onFilterByTargetId(target.value!)}
                         >
                           <FilterIcon className="size-3.5" aria-hidden="true" />
-                          Filter target
+                          {t('Filter target')}
                         </Button>
                       )}
                     </div>
                   </DetailRow>
 
-                  <DetailRow label="Cinema ID">
+                  <DetailRow label={t('Cinema ID')}>
                     {log.cinemaId ? (
                       <code className="font-mono text-xs break-all text-soft-foreground">
                         {log.cinemaId}
@@ -150,17 +156,17 @@ export function AuditLogDetailSheet({
                     )}
                   </DetailRow>
 
-                  <DetailRow label="Reason">
+                  <DetailRow label={t('Reason')}>
                     {log.reason !== null && log.reason !== '' ? (
                       <p className="whitespace-pre-wrap break-words text-body-foreground">
                         {log.reason}
                       </p>
                     ) : (
-                      <span className="text-muted-foreground">No reason provided</span>
+                      <span className="text-muted-foreground">{t('No reason provided')}</span>
                     )}
                   </DetailRow>
 
-                  <DetailRow label="Request ID">
+                  <DetailRow label={t('Request ID')}>
                     {log.requestId ? (
                       <code className="font-mono text-xs break-all text-soft-foreground">
                         {log.requestId}
@@ -170,7 +176,7 @@ export function AuditLogDetailSheet({
                     )}
                   </DetailRow>
 
-                  <DetailRow label="IP address">
+                  <DetailRow label={t('IP address')}>
                     {log.ipAddress ? (
                       <code className="font-mono text-xs break-all text-soft-foreground">
                         {log.ipAddress}
@@ -180,7 +186,7 @@ export function AuditLogDetailSheet({
                     )}
                   </DetailRow>
 
-                  <DetailRow label="Log ID">
+                  <DetailRow label={t('Log ID')}>
                     <code className="font-mono text-xs break-all text-subtle-foreground">
                       {log.id}
                     </code>
@@ -194,18 +200,18 @@ export function AuditLogDetailSheet({
                     id="audit-detail-changes"
                     className="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
                   >
-                    Changes
+                    {t('Changes')}
                   </h2>
                   <span className="text-xs text-muted-foreground">
                     {changeEntries.length === 0
-                      ? 'None'
-                      : `${changeEntries.length} ${changeEntries.length === 1 ? 'field' : 'fields'}`}
+                      ? t('None')
+                      : t('{{count}} field', { count: changeEntries.length })}
                   </span>
                 </div>
 
                 {changeEntries.length === 0 ? (
                   <p className="mt-2 rounded-xl border border-border bg-surface px-4 py-4 text-sm text-muted-foreground">
-                    No field changes recorded for this action.
+                    {t('No field changes recorded for this action.')}
                   </p>
                 ) : (
                   <div className="mt-2 space-y-3">
@@ -218,8 +224,8 @@ export function AuditLogDetailSheet({
                           {field}
                         </p>
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                          <ChangeValueBox label="Before" value={pair?.[0]} />
-                          <ChangeValueBox label="After" value={pair?.[1]} />
+                          <ChangeValueBox label={t('Before')} value={pair?.[0]} />
+                          <ChangeValueBox label={t('After')} value={pair?.[1]} />
                         </div>
                       </div>
                     ))}

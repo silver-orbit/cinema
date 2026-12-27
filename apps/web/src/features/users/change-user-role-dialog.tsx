@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { InfoIcon, Loader2Icon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { Trans, useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -49,7 +50,8 @@ import {
   type ChangeUserRoleValues,
 } from '@/features/users/user-actions.schema';
 import { userQueryKeys } from '@/features/users/users.queries';
-import { USER_ROLE_LABELS, USER_ROLES } from '@/features/users/users.search';
+import { USER_ROLES } from '@/features/users/users.search';
+import { getRoleLabel } from '@/layouts/role-label';
 
 const ASSIGNABLE_CINEMA_LIMIT = 100;
 
@@ -76,6 +78,7 @@ function ChangeUserRoleFormContent({
   user: UserAdmin;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const hasExistingCinema = Boolean(user.cinemaId);
@@ -119,7 +122,7 @@ function ChangeUserRoleFormContent({
       onSuccess: (response) => {
         queryClient.setQueryData(userQueryKeys.detail(response.data.id), response);
         void queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
-        toast.success(`Role updated to ${USER_ROLE_LABELS[response.data.role]}`);
+        toast.success(t('Role updated to {{role}}', { role: getRoleLabel(response.data.role, t) }));
       },
     },
   });
@@ -209,10 +212,12 @@ function ChangeUserRoleFormContent({
       }}
     >
       <DialogHeader>
-        <DialogTitle>Change user role</DialogTitle>
+        <DialogTitle>{t('Change user role')}</DialogTitle>
         <DialogDescription>
-          Change role for {user.fullName} ({user.email}). Changing a user&apos;s role immediately
-          signs out all of their active sessions.
+          {t(
+            "Change role for {{fullName}} ({{email}}). Changing a user's role immediately signs out all of their active sessions.",
+            { fullName: user.fullName, email: user.email },
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -231,7 +236,7 @@ function ChangeUserRoleFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Role <span className="text-required">*</span>
+                  {t('Role')} <span className="text-required">*</span>
                 </FormLabel>
                 <Select
                   value={field.value}
@@ -246,22 +251,25 @@ function ChangeUserRoleFormContent({
                   disabled={pending}
                 >
                   <FormControl>
-                    <SelectTrigger aria-label="Role">
+                    <SelectTrigger aria-label={t('Role')}>
                       <SelectValue />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
                     {USER_ROLES.map((role) => (
                       <SelectItem key={role} value={role}>
-                        {USER_ROLE_LABELS[role]}
+                        {getRoleLabel(role, t)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <FormDescription>
-                  Current role:{' '}
-                  <span className="font-medium text-foreground">{USER_ROLE_LABELS[user.role]}</span>
-                  .
+                  <Trans
+                    ns="admin"
+                    i18nKey="Current role: <strong>{{role}}</strong>."
+                    values={{ role: getRoleLabel(user.role, t) }}
+                    components={{ strong: <span className="font-medium text-foreground" /> }}
+                  />
                 </FormDescription>
                 <FormMessage />
               </FormItem>
@@ -275,14 +283,14 @@ function ChangeUserRoleFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Assigned cinema <span className="text-required">*</span>
+                    {t('Assigned cinema')} <span className="text-required">*</span>
                   </FormLabel>
                   {cinemasQuery.isPending ? (
                     <Skeleton
                       className="h-11 w-full rounded-lg"
                       role="status"
                       aria-busy="true"
-                      aria-label="Loading cinemas"
+                      aria-label={t('Loading cinemas')}
                     />
                   ) : cinemasQuery.isError ? (
                     <div className="space-y-2">
@@ -300,15 +308,16 @@ function ChangeUserRoleFormContent({
                         onClick={() => void cinemasQuery.refetch()}
                       >
                         <RotateCwIcon className="size-4" aria-hidden="true" />
-                        Try again
+                        {t('Try again')}
                       </Button>
                     </div>
                   ) : assignableCinemas.length === 0 ? (
                     <Alert variant="info">
                       <InfoIcon className="text-primary" aria-hidden="true" />
                       <AlertDescription>
-                        No open cinemas are available for assignment. Closed cinemas cannot be
-                        assigned.
+                        {t(
+                          'No open cinemas are available for assignment. Closed cinemas cannot be assigned.',
+                        )}
                       </AlertDescription>
                     </Alert>
                   ) : (
@@ -321,8 +330,8 @@ function ChangeUserRoleFormContent({
                       disabled={pending}
                     >
                       <FormControl>
-                        <SelectTrigger aria-label="Assigned cinema" aria-required="true">
-                          <SelectValue placeholder="Select a cinema" />
+                        <SelectTrigger aria-label={t('Assigned cinema')} aria-required="true">
+                          <SelectValue placeholder={t('Select a cinema')} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -330,7 +339,7 @@ function ChangeUserRoleFormContent({
                           <SelectItem key={cinema.id} value={cinema.id}>
                             {cinema.name} · {cinema.province}
                             {cinema.status !== CinemaAdminStatus.active
-                              ? ` (${cinema.status})`
+                              ? ` (${cinema.status === CinemaAdminStatus.draft ? t('draft') : t('inactive')})`
                               : ''}
                           </SelectItem>
                         ))}
@@ -338,8 +347,9 @@ function ChangeUserRoleFormContent({
                     </Select>
                   )}
                   <FormDescription>
-                    Required when assigning Staff or Manager to a user without a cinema. Closed
-                    cinemas cannot be selected.
+                    {t(
+                      'Required when assigning Staff or Manager to a user without a cinema. Closed cinemas cannot be selected.',
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -351,8 +361,9 @@ function ChangeUserRoleFormContent({
             <Alert variant="info">
               <InfoIcon className="text-primary" aria-hidden="true" />
               <AlertDescription>
-                This user&apos;s current cinema assignment will be kept when switching between Staff
-                and Manager.
+                {t(
+                  "This user's current cinema assignment will be kept when switching between Staff and Manager.",
+                )}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -361,8 +372,9 @@ function ChangeUserRoleFormContent({
             <Alert variant="info">
               <InfoIcon className="text-primary" aria-hidden="true" />
               <AlertDescription>
-                Changing this user to {USER_ROLE_LABELS[selectedRole]} will clear their current
-                cinema assignment.
+                {t('Changing this user to {{role}} will clear their current cinema assignment.', {
+                  role: getRoleLabel(selectedRole, t),
+                })}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -370,7 +382,7 @@ function ChangeUserRoleFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button
@@ -379,7 +391,7 @@ function ChangeUserRoleFormContent({
               aria-busy={pending || undefined}
             >
               {pending ? <Loader2Icon className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {pending ? 'Updating…' : 'Change role'}
+              {pending ? t('Updating…') : t('Change role')}
             </Button>
           </DialogFooter>
         </form>
