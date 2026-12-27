@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '@/features/auth/session';
 import { useSession } from '@/features/auth/session';
 import { SeatTypesPage } from '@/features/seat-types/seat-types-page';
+import { i18n } from '@/i18n';
 
 vi.mock('@/features/auth/session', () => ({
   useSession: vi.fn(),
@@ -423,5 +424,16 @@ describe('SeatTypesPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
     expect(patches).toHaveLength(0);
+  });
+
+  it('shows the table and its counts in Vietnamese', async () => {
+    await i18n.changeLanguage('vi');
+    mockApi();
+    renderAt('/admin/seat-types');
+
+    expect(await screen.findByText('2 ô')).toBeInTheDocument();
+    expect(screen.getByText('2 người')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Loại ghế' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sửa VIP seat' })).toBeInTheDocument();
   });
 });

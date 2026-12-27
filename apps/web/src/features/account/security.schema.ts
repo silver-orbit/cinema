@@ -5,19 +5,19 @@ import { tKey } from '@/i18n';
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, tKey('Enter your current password')),
+    currentPassword: z.string().min(1, tKey('Enter your current password', 'account')),
     newPassword: passwordSchema,
-    confirmPassword: z.string().min(1, tKey('Please confirm your new password')),
+    confirmPassword: z.string().min(1, tKey('Please confirm your new password', 'account')),
   })
   .refine(
     (data) => data.currentPassword.length === 0 || data.newPassword !== data.currentPassword,
     {
-      message: tKey('New password must be different from your current password'),
+      message: tKey('New password must be different from your current password', 'account'),
       path: ['newPassword'],
     },
   )
   .refine((data) => data.newPassword === data.confirmPassword, {
-    message: tKey('Passwords do not match'),
+    message: tKey('Passwords do not match', 'account'),
     path: ['confirmPassword'],
   });
 
@@ -28,13 +28,17 @@ export const changeEmailSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .pipe(z.email(tKey('Enter a valid email address')).max(254, tKey('Email is too long'))),
+    .pipe(
+      z
+        .email(tKey('Enter a valid email address', 'account'))
+        .max(254, tKey('Email is too long', 'account')),
+    ),
 });
 
 export type ChangeEmailValues = z.infer<typeof changeEmailSchema>;
 
 export const confirmEmailSchema = z.object({
-  code: z.string().regex(/^\d{6}$/, tKey('Enter the 6-digit verification code')),
+  code: z.string().regex(/^\d{6}$/, tKey('Enter the 6-digit verification code', 'account')),
 });
 
 export type ConfirmEmailValues = z.infer<typeof confirmEmailSchema>;

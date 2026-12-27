@@ -12,6 +12,7 @@ import {
 } from '@/api/generated/model';
 import { MIN_DATE_OF_BIRTH, todayInVietnam } from '@/features/account/profile.schema';
 import { isUuid, USER_ROLES } from '@/features/users/users.search';
+import { tKey } from '@/i18n';
 
 export const EMPLOYEE_ROLES = [
   CreateUserRequestRole.staff,
@@ -32,34 +33,39 @@ export function createAdminUserProfileSchema(today = todayInVietnam()) {
     fullName: z
       .string()
       .trim()
-      .min(1, 'Full name is required')
-      .max(100, 'Full name must be at most 100 characters'),
+      .min(1, tKey('Full name is required', 'admin'))
+      .max(100, tKey('Full name must be at most 100 characters', 'admin')),
     email: z
       .string()
       .trim()
       .toLowerCase()
       .pipe(
-        z.email('Enter a valid email address').max(254, 'Email must be at most 254 characters'),
+        z
+          .email(tKey('Enter a valid email address', 'admin'))
+          .max(254, tKey('Email must be at most 254 characters', 'admin')),
       ),
     phone: z
       .string()
       .trim()
       .refine(
         (value) => value === '' || VIETNAMESE_PHONE.test(value),
-        'Phone must start with 0 or +84 followed by 9 digits',
+        tKey('Phone must start with 0 or +84 followed by 9 digits', 'admin'),
       ),
     dateOfBirth: z
       .string()
       .trim()
       .refine(
         (value) => value === '' || isoDateSchema.safeParse(value).success,
-        'Enter a valid date (YYYY-MM-DD)',
+        tKey('Enter a valid date (YYYY-MM-DD)', 'admin'),
       )
       .refine(
         (value) => value === '' || value >= MIN_DATE_OF_BIRTH,
-        `Date of birth must not be before ${MIN_DATE_OF_BIRTH}`,
+        tKey('Date of birth must not be before 1900-01-01', 'admin'),
       )
-      .refine((value) => value === '' || value <= today, 'Date of birth cannot be in the future'),
+      .refine(
+        (value) => value === '' || value <= today,
+        tKey('Date of birth cannot be in the future', 'admin'),
+      ),
   });
 }
 
@@ -138,7 +144,7 @@ export function createChangeUserRoleSchema(hasExistingCinema: boolean) {
         ctx.addIssue({
           code: 'custom',
           path: ['cinemaId'],
-          message: 'Select a cinema for staff and manager roles',
+          message: tKey('Select a cinema for staff and manager roles', 'admin'),
         });
       }
     });
@@ -167,8 +173,11 @@ export const banUserSchema = z.object({
   reason: z
     .string()
     .trim()
-    .max(BAN_REASON_MAX_LENGTH, `Reason must be at most ${BAN_REASON_MAX_LENGTH} characters`)
-    .refine((value) => !value.includes('\0'), 'Reason cannot contain null characters'),
+    .max(BAN_REASON_MAX_LENGTH, tKey('Reason must be at most 500 characters', 'admin'))
+    .refine(
+      (value) => !value.includes('\0'),
+      tKey('Reason cannot contain null characters', 'admin'),
+    ),
 });
 
 export type BanUserValues = z.infer<typeof banUserSchema>;
@@ -182,10 +191,10 @@ export function toBanUserRequest(values: BanUserValues): BanUserRequest {
 export const resetUserPasswordSchema = z
   .object({
     newPassword: passwordSchema,
-    confirmPassword: z.string().min(1, 'Please confirm the new password'),
+    confirmPassword: z.string().min(1, tKey('Please confirm the new password', 'admin')),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
-    message: 'Passwords do not match',
+    message: tKey('Passwords do not match', 'admin'),
     path: ['confirmPassword'],
   });
 
@@ -196,22 +205,24 @@ export const createEmployeeSchema = z
     fullName: z
       .string()
       .trim()
-      .min(1, 'Full name is required')
-      .max(100, 'Full name must be at most 100 characters'),
+      .min(1, tKey('Full name is required', 'admin'))
+      .max(100, tKey('Full name must be at most 100 characters', 'admin')),
     email: z
       .string()
       .trim()
       .toLowerCase()
       .pipe(
-        z.email('Enter a valid email address').max(254, 'Email must be at most 254 characters'),
+        z
+          .email(tKey('Enter a valid email address', 'admin'))
+          .max(254, tKey('Email must be at most 254 characters', 'admin')),
       ),
     role: z.enum(EMPLOYEE_ROLES),
     cinemaId: z.string(),
     password: passwordSchema,
-    confirmPassword: z.string().min(1, 'Please confirm the password'),
+    confirmPassword: z.string().min(1, tKey('Please confirm the password', 'admin')),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: 'Passwords do not match',
+    message: tKey('Passwords do not match', 'admin'),
     path: ['confirmPassword'],
   })
   .superRefine((data, ctx) => {
@@ -219,14 +230,14 @@ export const createEmployeeSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['cinemaId'],
-        message: 'Select a cinema for staff and manager roles',
+        message: tKey('Select a cinema for staff and manager roles', 'admin'),
       });
     }
     if (!isCinemaRole(data.role) && data.cinemaId !== '') {
       ctx.addIssue({
         code: 'custom',
         path: ['cinemaId'],
-        message: 'Admin accounts cannot be assigned to a cinema',
+        message: tKey('Admin accounts cannot be assigned to a cinema', 'admin'),
       });
     }
   });
@@ -251,7 +262,7 @@ export function buildCreateUserRequest(values: CreateEmployeeValues): CreateUser
 }
 
 export const assignUserCinemaSchema = z.object({
-  cinemaId: z.string().refine(isUuid, 'Select a cinema to assign'),
+  cinemaId: z.string().refine(isUuid, tKey('Select a cinema to assign', 'admin')),
 });
 
 export type AssignUserCinemaValues = z.infer<typeof assignUserCinemaSchema>;

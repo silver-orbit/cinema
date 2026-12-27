@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -23,15 +24,17 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { tKey } from '@/i18n';
 import { formatScreeningVersion } from '@/lib/format';
 import { formatScreeningDateTime } from './format';
+import { STATE_NAMES } from './showtime-actions';
 import { alreadySaved, LIMIT, requestFor, rowErrors, validateBatch, type Action } from './schedule';
 
 const labels = {
-  create: 'Create drafts',
-  publish: 'Publish',
-  delete: 'Delete',
-  cancel: 'Cancel screenings',
+  create: tKey('Create drafts', 'admin'),
+  publish: tKey('Publish', 'admin'),
+  delete: tKey('Delete', 'admin'),
+  cancel: tKey('Cancel screenings', 'admin'),
 };
 export const selectStyle =
   'h-10 max-w-full rounded-lg border border-border bg-panel px-3 text-sm text-foreground disabled:opacity-50';
@@ -47,25 +50,26 @@ export function SelectionBar({
   toggle: (rows: Show[]) => void;
   review: (action: Action) => void;
 }) {
+  const { t } = useTranslation('admin');
   if (!rows.length && !selected.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <Button variant="outline" size="sm" disabled={!rows.length} onClick={() => toggle(rows)}>
         {rows.length > 0 && rows.every((s) => selected.some((r) => r.id === s.id))
-          ? 'Deselect page'
-          : 'Select page'}
+          ? t('Deselect page')
+          : t('Select page')}
       </Button>
       {selected.length > 0 && (
         <>
           <span className="mr-auto text-muted-foreground">
-            {selected.length} selected / {LIMIT}
+            {t('{{selected}} selected / {{limit}}', { selected: selected.length, limit: LIMIT })}
           </span>
           <Button size="sm" variant="ghost" onClick={() => toggle(selected)}>
-            Clear selection
+            {t('Clear selection')}
           </Button>
           {(['publish', 'cancel', 'delete'] as const).map((a) => (
             <Button key={a} size="sm" variant="outline" onClick={() => review(a)}>
-              {labels[a]}
+              {t(labels[a])}
             </Button>
           ))}
         </>
@@ -96,6 +100,7 @@ export function BatchReview({
   /** Receives the reason for each row the server refused, so it outlives this dialog. */
   onRejected?: (errors: Map<string, string>) => void;
 }) {
+  const { t } = useTranslation('admin');
   const client = useQueryClient();
   const createMutation = useCreateShowtimes();
   const publishMutation = usePublishShowtimes();
@@ -115,14 +120,14 @@ export function BatchReview({
   );
   const [reloaded, setReloaded] = useState<Show[] | null>(null);
   const issues = validateBatch(action, rows, reloaded ?? saved);
-  if (incomplete && rows.length) issues.set(rows[0].id, 'Waiting for a complete schedule.');
+  if (incomplete && rows.length) issues.set(rows[0].id, t('Waiting for a complete schedule.'));
   const existing =
     action === 'create' ? rows.filter((row) => alreadySaved(row, reloaded ?? saved)) : [];
   if (reloaded && action !== 'create') {
     for (const row of rows) {
       const latest = reloaded.find((s) => s.id === row.id);
       if (!latest || latest.status !== row.status || latest.updatedAt !== row.updatedAt)
-        issues.set(row.id, 'Screening changed or no longer available. Remove and select again.');
+        issues.set(row.id, t('Screening changed or no longer available. Remove and select again.'));
     }
   }
 
@@ -142,7 +147,7 @@ export function BatchReview({
   async function send() {
     if (lock.current || (!uncertain && issues.size) || !rows.length || rows.length > LIMIT) return;
     if (!uncertain && validateBatch(action, rows, reloaded ?? saved).size) {
-      setMessage('No screenings changed. Check the start times again.');
+      setMessage(t('No screenings changed. Check the start times again.'));
       return;
     }
     lock.current = true;
@@ -152,7 +157,7 @@ export function BatchReview({
       if (uncertain) {
         setReloaded(await reload());
         setUncertain(false);
-        setMessage('Schedule reloaded. Check each screening before retrying.');
+        setMessage(t('Schedule reloaded. Check each screening before retrying.'));
         return;
       }
       setErrors(new Map());
@@ -174,7 +179,12 @@ export function BatchReview({
       void client.invalidateQueries({
         predicate: (q) => String(q.queryKey[0]).includes('/catalog/'),
       });
-      toast.success(`${labels[action]}: ${result.data.ids.length} updated.`);
+      toast.success(
+        t('{{action}}: {{total}} updated.', {
+          action: t(labels[action]),
+          total: result.data.ids.length,
+        }),
+      );
     } catch (e) {
       const refused =
         e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
@@ -182,12 +192,12 @@ export function BatchReview({
         const rejected = rowErrors(e.errors, submitted);
         setErrors(rejected);
         onRejected?.(rejected);
-        setMessage(`No screenings changed. ${getErrorMessage(e)}`);
+        setMessage(t('No screenings changed. {{message}}', { message: getErrorMessage(e) }));
         refreshList();
       } else if (e instanceof TypeError || e instanceof ApiError || uncertain) {
         setUncertain(true);
-        setMessage('Result unknown. Reload the schedule before trying again.');
-      } else setMessage('No screenings changed. Choose 1 to 100 unique screenings.');
+        setMessage(t('Result unknown. Reload the schedule before trying again.'));
+      } else setMessage(t('No screenings changed. Choose 1 to 100 unique screenings.'));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -203,26 +213,26 @@ export function BatchReview({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {labels[action]} ({rows.length})
+            {t(labels[action])} ({rows.length})
           </DialogTitle>
           <DialogDescription>
-            Review the entire batch before sending. All rows succeed or fail together.
+            {t('Review the entire batch before sending. All rows succeed or fail together.')}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap justify-between gap-2">
           <select
             className={selectStyle}
-            aria-label="Sort review"
+            aria-label={t('Sort review')}
             value={sort}
             onChange={(e) => setSort(e.target.value as typeof sort)}
           >
-            <option value="time">Date and time</option>
-            <option value="movie">Movie</option>
-            <option value="room">Room</option>
+            <option value="time">{t('Date and time')}</option>
+            <option value="movie">{t('Movie')}</option>
+            <option value="room">{t('Room')}</option>
           </select>
           {existing.length > 0 && !busy && !uncertain && (
             <Button variant="outline" size="sm" onClick={() => removeRows(existing)}>
-              Remove {existing.length} existing
+              {t('Remove {{existing}} existing', { existing: existing.length })}
             </Button>
           )}
         </div>
@@ -231,7 +241,7 @@ export function BatchReview({
             <li key={s.id} className="flex items-center justify-between gap-2 py-3 text-sm">
               <div>
                 <strong>{s.movie.title}</strong>, {s.room.name},{' '}
-                {action === 'create' ? 'unsaved' : s.status}
+                {t(STATE_NAMES[action === 'create' ? 'unsaved' : s.status])}
                 <p>
                   {formatScreeningDateTime(s.startAt)}, {formatScreeningVersion(s.version)}
                 </p>
@@ -245,7 +255,7 @@ export function BatchReview({
                 disabled={busy || uncertain}
                 onClick={() => removeRows([s])}
               >
-                Remove
+                {t('Remove')}
               </Button>
             </li>
           ))}
@@ -253,15 +263,15 @@ export function BatchReview({
         {action === 'cancel' && (
           <>
             <Input
-              aria-label="Reason"
-              placeholder="Reason for all screenings"
+              aria-label={t('Reason')}
+              placeholder={t('Reason for all screenings')}
               maxLength={200}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
             <Input
-              aria-label="Internal note"
-              placeholder="Internal note (optional)"
+              aria-label={t('Internal note')}
+              placeholder={t('Internal note (optional)')}
               maxLength={2000}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -270,12 +280,12 @@ export function BatchReview({
         )}
         {(message || issues.size > 0) && (
           <p role="alert" className="text-sm text-warning">
-            {message || 'No screenings changed. Resolve every highlighted row first.'}
+            {message || t('No screenings changed. Resolve every highlighted row first.')}
           </p>
         )}
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={leave}>
-            Back
+            {t('Back')}
           </Button>
           <Button
             disabled={
@@ -289,10 +299,10 @@ export function BatchReview({
             onClick={() => void send()}
           >
             {busy
-              ? 'Working…'
+              ? t('Working…')
               : uncertain
-                ? 'Reload schedule'
-                : `Confirm ${labels[action].toLowerCase()}`}
+                ? t('Reload schedule')
+                : t('Confirm {{action}}', { action: t(labels[action]).toLowerCase() })}
           </Button>
         </DialogFooter>
       </DialogContent>

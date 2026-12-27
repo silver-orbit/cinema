@@ -6,6 +6,7 @@ import {
 } from '@repo/contracts';
 import { ApiError } from '@/api/client';
 import type { AdminRefundDto, ListAdminRefundsParams } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export type RefundAccount = NonNullable<AdminRefundDto['account']>;
 
@@ -17,29 +18,32 @@ export const REFUND_STATUS_META: Record<
   { label: string; badgeClass: string; description: string }
 > = {
   awaiting_account: {
-    label: 'Awaiting account',
+    label: tKey('Awaiting account', 'staff'),
     badgeClass: 'border-warning/35 bg-warning/15 text-warning',
-    description: 'Waiting for the customer to submit or fix their receiving bank account.',
+    description: tKey(
+      'Waiting for the customer to submit or fix their receiving bank account.',
+      'staff',
+    ),
   },
   requested: {
-    label: 'Requested',
+    label: tKey('Requested', 'staff'),
     badgeClass: 'border-primary/40 bg-primary/15 text-primary',
-    description: 'Ready for staff to transfer and record the transaction reference.',
+    description: tKey('Ready for staff to transfer and record the transaction reference.', 'staff'),
   },
   processing: {
-    label: 'Processing',
+    label: tKey('Processing', 'staff'),
     badgeClass: 'border-sky-400/35 bg-sky-400/15 text-sky-300',
-    description: 'Transfer is being processed.',
+    description: tKey('Transfer is being processed.', 'staff'),
   },
   succeeded: {
-    label: 'Succeeded',
+    label: tKey('Succeeded', 'staff'),
     badgeClass: 'border-success/35 bg-success/15 text-success',
-    description: 'Refund transfer has been completed.',
+    description: tKey('Refund transfer has been completed.', 'staff'),
   },
   failed: {
-    label: 'Failed',
+    label: tKey('Failed', 'staff'),
     badgeClass: 'border-error/35 bg-destructive/15 text-error',
-    description: 'Automatic transfer failed.',
+    description: tKey('Automatic transfer failed.', 'staff'),
   },
 };
 
@@ -48,13 +52,13 @@ export const REFUND_SOURCE_META: Record<
   { label: string; shortLabel: string; badgeClass: string }
 > = {
   cancellation: {
-    label: 'Cancellation (80%)',
-    shortLabel: 'Cancellation',
+    label: tKey('Cancellation (80%)', 'staff'),
+    shortLabel: tKey('Cancellation', 'staff'),
     badgeClass: 'border-white/15 bg-white/10 text-soft-foreground',
   },
   late_payment: {
-    label: 'Late payment (100%)',
-    shortLabel: 'Late payment',
+    label: tKey('Late payment (100%)', 'staff'),
+    shortLabel: tKey('Late payment', 'staff'),
     badgeClass: 'border-sky-400/30 bg-sky-500/15 text-sky-200',
   },
 };

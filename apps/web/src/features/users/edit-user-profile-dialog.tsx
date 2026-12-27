@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -65,6 +66,7 @@ function EditUserProfileFormContent({
   user: UserAdmin;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const { user: currentUser } = useSession();
   const [formError, setFormError] = useState<string | null>(null);
@@ -95,7 +97,7 @@ function EditUserProfileFormContent({
           });
           void queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
         }
-        toast.success('User profile updated');
+        toast.success(t('User profile updated'));
       },
     },
   });
@@ -115,7 +117,7 @@ function EditUserProfileFormContent({
     if (error instanceof ApiError) {
       if (error.code === ErrorCode.USEREMAIL_TAKEN) {
         form.setError('email', {
-          message: 'This email address is already in use by another account.',
+          message: t('This email address is already in use by another account.'),
         });
         return;
       }
@@ -170,9 +172,11 @@ function EditUserProfileFormContent({
       }}
     >
       <DialogHeader>
-        <DialogTitle>Edit user profile</DialogTitle>
+        <DialogTitle>{t('Edit user profile')}</DialogTitle>
         <DialogDescription>
-          Update profile details for {user.fullName}. Role changes are handled separately.
+          {t('Update profile details for {{fullName}}. Role changes are handled separately.', {
+            fullName: user.fullName,
+          })}
         </DialogDescription>
       </DialogHeader>
 
@@ -191,7 +195,7 @@ function EditUserProfileFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Full name <span className="text-required">*</span>
+                  {t('Full name')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <Input
@@ -213,7 +217,7 @@ function EditUserProfileFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Email <span className="text-required">*</span>
+                  {t('Email')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <Input
@@ -226,7 +230,7 @@ function EditUserProfileFormContent({
                   />
                 </FormControl>
                 <FormDescription>
-                  Changing the email marks the new address as verified immediately.
+                  {t('Changing the email marks the new address as verified immediately.')}
                 </FormDescription>
                 <FormMessage />
               </FormItem>
@@ -239,7 +243,7 @@ function EditUserProfileFormContent({
               name="phone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Phone</FormLabel>
+                  <FormLabel>{t('Phone')}</FormLabel>
                   <FormControl>
                     <Input
                       type="tel"
@@ -250,7 +254,7 @@ function EditUserProfileFormContent({
                       {...field}
                     />
                   </FormControl>
-                  <FormDescription>Leave blank to clear.</FormDescription>
+                  <FormDescription>{t('Leave blank to clear.')}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -261,7 +265,7 @@ function EditUserProfileFormContent({
               name="dateOfBirth"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Date of birth</FormLabel>
+                  <FormLabel>{t('Date of birth')}</FormLabel>
                   <FormControl>
                     <Input
                       type="date"
@@ -271,7 +275,7 @@ function EditUserProfileFormContent({
                       {...field}
                     />
                   </FormControl>
-                  <FormDescription>Leave blank to clear.</FormDescription>
+                  <FormDescription>{t('Leave blank to clear.')}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -281,12 +285,12 @@ function EditUserProfileFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={pending || noChanges} aria-busy={pending || undefined}>
               {pending ? <Loader2Icon className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {pending ? 'Saving…' : 'Save changes'}
+              {pending ? t('Saving…') : t('Save changes')}
             </Button>
           </DialogFooter>
         </form>

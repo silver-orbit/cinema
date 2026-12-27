@@ -53,7 +53,7 @@ type RequestStepProps = {
 };
 
 function RequestCodeStep({ onCodeSent }: RequestStepProps) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const [formError, setFormError] = useState<string | null>(null);
   const forgotMutation = useForgotPassword();
 
@@ -139,7 +139,7 @@ type ResetStepProps = {
 };
 
 function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: ResetStepProps) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const navigate = useNavigate();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -220,7 +220,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
           <AlertDescription className="min-w-0 break-words">
             <span>
               <Trans
-                ns="public"
+                ns="account"
                 i18nKey="If an account exists, we sent a code to <email>{{email}}</email>."
                 values={{ email }}
                 components={{ email: <span className="font-semibold text-foreground" /> }}
@@ -337,7 +337,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
 }
 
 export function ForgotPassword() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   // Kept only in React state (never localStorage), so refreshing returns to step 1.
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const { remaining, isRunning, start } = useCountdown();

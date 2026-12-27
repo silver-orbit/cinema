@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -70,6 +71,7 @@ function ResetUserPasswordFormContent({
   user: UserAdmin;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const { user: currentUser } = useSession();
   const isSelf = currentUser?.id === user.id;
@@ -99,7 +101,7 @@ function ResetUserPasswordFormContent({
   const resetMutation = useResetUserPassword({
     mutation: {
       onSuccess: () => {
-        toast.success(`Password reset for ${user.fullName}`);
+        toast.success(t('Password reset for {{fullName}}', { fullName: user.fullName }));
       },
     },
   });
@@ -118,7 +120,7 @@ function ResetUserPasswordFormContent({
       if (error.code === COMMON_ERROR_CODE.FORBIDDEN || error.status === 403) {
         void queryClient.invalidateQueries({ queryKey: userQueryKeys.detail(user.id) });
         void queryClient.invalidateQueries({ queryKey: userQueryKeys.lists() });
-        setFormError('Only employee passwords can be reset by an admin.');
+        setFormError(t('Only employee passwords can be reset by an admin.'));
         return;
       }
     }
@@ -166,10 +168,12 @@ function ResetUserPasswordFormContent({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Reset employee password</DialogTitle>
+          <DialogTitle>{t('Reset employee password')}</DialogTitle>
           <DialogDescription>
-            Set a new password for {user.fullName} ({user.email}). All active sessions for this user
-            will be signed out immediately.
+            {t(
+              'Set a new password for {{fullName}} ({{email}}). All active sessions for this user will be signed out immediately.',
+              { fullName: user.fullName, email: user.email },
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -177,7 +181,9 @@ function ResetUserPasswordFormContent({
           <Alert variant="info">
             <InfoIcon className="text-primary" aria-hidden="true" />
             <AlertDescription>
-              This is your own account. Resetting this password will sign you out on all devices.
+              {t(
+                'This is your own account. Resetting this password will sign you out on all devices.',
+              )}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -197,18 +203,18 @@ function ResetUserPasswordFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    New password <span className="text-required">*</span>
+                    {t('New password')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <PasswordInput
                       autoComplete="new-password"
-                      placeholder="At least 8 characters"
+                      placeholder={t('At least 8 characters')}
                       disabled={pending}
                       aria-required="true"
                       {...field}
                     />
                   </FormControl>
-                  <FormDescription>Must be between 8 and 72 bytes.</FormDescription>
+                  <FormDescription>{t('Must be between 8 and 72 bytes.')}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -220,12 +226,12 @@ function ResetUserPasswordFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Confirm new password <span className="text-required">*</span>
+                    {t('Confirm new password')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <PasswordInput
                       autoComplete="new-password"
-                      placeholder="Re-enter the new password"
+                      placeholder={t('Re-enter the new password')}
                       disabled={pending}
                       aria-required="true"
                       {...field}
@@ -239,14 +245,14 @@ function ResetUserPasswordFormContent({
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline" disabled={pending}>
-                  Cancel
+                  {t('Cancel')}
                 </Button>
               </DialogClose>
               <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
                 {pending ? (
                   <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
                 ) : null}
-                {pending ? 'Resetting…' : 'Reset password'}
+                {pending ? t('Resetting…') : t('Reset password')}
               </Button>
             </DialogFooter>
           </form>
@@ -256,13 +262,19 @@ function ResetUserPasswordFormContent({
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`Reset password for ${user.fullName}?`}
+        title={t('Reset password for {{fullName}}?', { fullName: user.fullName })}
         description={
           isSelf
-            ? `This replaces the password for ${user.email} and immediately signs you out of all active sessions.`
-            : `This replaces the password for ${user.email} and immediately signs them out of all active sessions.`
+            ? t(
+                'This replaces the password for {{email}} and immediately signs you out of all active sessions.',
+                { email: user.email },
+              )
+            : t(
+                'This replaces the password for {{email}} and immediately signs them out of all active sessions.',
+                { email: user.email },
+              )
         }
-        confirmLabel="Confirm reset"
+        confirmLabel={t('Confirm reset')}
         variant="destructive"
         onConfirm={handleConfirmReset}
       />

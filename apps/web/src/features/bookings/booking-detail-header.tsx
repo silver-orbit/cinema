@@ -15,7 +15,7 @@ export function BookingDetailHeader({
   >;
   heading: 'h1' | 'h2';
 }) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const status = getOrderStatusBadge(booking.status);
   return (
     <header className="rounded-2xl border border-white/10 bg-surface p-5 sm:p-6">

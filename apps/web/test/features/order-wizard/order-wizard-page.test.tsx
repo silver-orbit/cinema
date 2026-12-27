@@ -10,7 +10,9 @@ import type {
   ShowtimePublic,
 } from '@/api/generated/model';
 import { useSession } from '@/features/auth/session';
+import { BookingLayout } from '@/features/booking/booking-context';
 import { OrderWizardPage } from '@/features/order-wizard/order-wizard-page';
+import { setAppLanguage } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 
 vi.mock('@/features/auth/session', () => ({
@@ -266,7 +268,9 @@ function renderPage(
         path: '*',
         element: (
           <Routes>
-            <Route path="/showtimes/:id/concessions" element={<OrderWizardPage />} />
+            <Route element={<BookingLayout />}>
+              <Route path="/showtimes/:id/concessions" element={<OrderWizardPage />} />
+            </Route>
             <Route path="/checkout/:orderId" element={<div>checkout stub</div>} />
           </Routes>
         ),
@@ -627,6 +631,27 @@ describe('OrderWizardPage', () => {
     const posts = calls.filter((c) => c.method === 'POST' && c.path === '/api/v1/orders');
     expect(posts).toHaveLength(2);
     expect(posts[0].headers.get('Idempotency-Key')).toBe(posts[1].headers.get('Idempotency-Key'));
+  });
+
+  it('stores the idempotency key before the request is sent', async () => {
+    let storedKey: string | undefined;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [`POST ${ORDERS_URL}`]: () => {
+          const draft = JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!);
+          storedKey = draft.idempotency.key;
+          return jsonResponse({ success: true, data: receipt(), message: 'OK' }, 201);
+        },
+      }),
+    );
+    await renderLoaded();
+    fillContact();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create order' })[0]);
+    await screen.findByText('checkout stub');
+    const post = calls.find((c) => c.method === 'POST' && c.path === ORDERS_URL);
+    expect(post?.headers.get('Idempotency-Key')).toBe(storedKey);
   });
 
   it('recovers a lost response after reload when the requested seat now looks held', async () => {
@@ -1098,6 +1123,38 @@ describe('OrderWizardPage edit mode review fixes', () => {
     [`PATCH ${ORDER_URL}`]: () => ok(orderCheckout({ version: 4 })),
   });
 
+  it('shows untouched parts from the refreshed order after VERSION_CONFLICT', async () => {
+    const { seats, ownId } = editSeats();
+    const added = seats.find((s) => s.seatCode === 'B2')!;
+    added.availability = 'held';
+    const popcorn = orderCheckout().items[1];
+    let conflict = false;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...editMap(orderCheckout(), seats),
+        [ORDER_URL]: () =>
+          ok(
+            conflict
+              ? orderCheckout({ version: 4, items: [ownSeatItem(ownId), ownSeatItem(added.id)] })
+              : orderCheckout({ items: [ownSeatItem(ownId), popcorn] }),
+          ),
+        [`PATCH ${ORDER_URL}`]: () => {
+          conflict = true;
+          return err(409, 'ORDER.VERSION_CONFLICT', 'Order changed');
+        },
+      }),
+    );
+    renderPage(undefined, { orderId: ORDER_ID, version: 3 });
+    await screen.findByText('STANDARD × 1');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Popcorn Large quantity')).toHaveTextContent('2'),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save changes' })[0]);
+    expect(await screen.findByText('STANDARD × 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Popcorn Large quantity')).toHaveTextContent('0');
+  });
+
   it('locks the form and refetches the order when PATCH hits ORDER.EXPIRED', async () => {
     const { seats, ownId } = editSeats();
     const order = orderCheckout({ items: [ownSeatItem(ownId)] });
@@ -1248,3 +1305,22 @@ it.each([-10, 10])(
     }
   },
 );
+
+it('shows the page in Vietnamese and translates open errors when the language changes', async () => {
+  await setAppLanguage('vi');
+  vi.stubGlobal('fetch', stubFetch(defaultMap()));
+  renderPage(undefined, { seatIds: ['00000000-0000-4000-8000-000000000001'] });
+  expect(await screen.findByText('Chọn bắp nước')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Thêm một Cola' }));
+  expect(await screen.findByText('Ghế thường × 1')).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Tạo đơn hàng' })[0]);
+  expect(await screen.findByText('Vui lòng nhập họ và tên')).toBeInTheDocument();
+  expect(screen.getByText('Vui lòng nhập địa chỉ email hợp lệ')).toBeInTheDocument();
+
+  await act(async () => {
+    await setAppLanguage('en');
+  });
+  expect(screen.getByText('Check the highlighted contact fields.')).toBeInTheDocument();
+  expect(screen.getByText('Enter your full name')).toBeInTheDocument();
+});

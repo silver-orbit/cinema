@@ -1,16 +1,24 @@
 import { useState } from 'react';
 import { MinusIcon, PlusIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { PublicCinemaConcession } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { tKey } from '@/i18n';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+const TYPE_LABELS = {
+  food: tKey('Food', 'booking'),
+  drink: tKey('Drink', 'booking'),
+  combo: tKey('Combo', 'booking'),
+} satisfies Record<PublicCinemaConcession['type'], string>;
+
 const TYPE_TABS = [
-  { value: 'all', label: 'All' },
-  { value: 'food', label: 'Food' },
-  { value: 'drink', label: 'Drink' },
-  { value: 'combo', label: 'Combo' },
+  { value: 'all', label: tKey('All', 'booking') },
+  { value: 'food', label: TYPE_LABELS.food },
+  { value: 'drink', label: TYPE_LABELS.drink },
+  { value: 'combo', label: TYPE_LABELS.combo },
 ] as const;
 
 export function ConcessionPicker({
@@ -31,6 +39,7 @@ export function ConcessionPicker({
   readOnly: boolean;
   onChange: (concessionId: string, quantity: number) => void;
 }) {
+  const { t } = useTranslation('booking');
   const [tab, setTab] = useState('all');
   const filtered = items.filter((item) => tab === 'all' || item.type === tab);
   const atCap = portionsUsed >= maxPortions;
@@ -40,9 +49,9 @@ export function ConcessionPicker({
       <Tabs value={tab} onValueChange={setTab}>
         <div className="overflow-x-auto">
           <TabsList>
-            {TYPE_TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="px-4 sm:px-8">
-                {t.label}
+            {TYPE_TABS.map(({ value, label }) => (
+              <TabsTrigger key={value} value={value} className="px-4 whitespace-nowrap sm:px-8">
+                {t(label)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -50,10 +59,10 @@ export function ConcessionPicker({
       </Tabs>
       {filtered.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          No concessions available for this cinema.
+          {t('No concessions available for this cinema.')}
         </p>
       ) : (
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {filtered.map((item) => {
             const qty = quantities.get(item.id) ?? 0;
             const unavailable = unavailableIds.has(item.id);
@@ -77,14 +86,14 @@ export function ConcessionPicker({
                     aria-hidden
                     className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-muted text-[10px] font-medium uppercase text-subtle-foreground"
                   >
-                    {item.type}
+                    {t(TYPE_LABELS[item.type])}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="truncate text-sm font-medium">{item.name}</p>
                     <span className="shrink-0 text-sm">
-                      {item.effectivePrice === 0 ? 'Free' : formatCurrency(item.effectivePrice)}
+                      {item.effectivePrice === 0 ? t('Free') : formatCurrency(item.effectivePrice)}
                     </span>
                   </div>
                   {item.description && (
@@ -93,21 +102,21 @@ export function ConcessionPicker({
                     </p>
                   )}
                   {unavailable ? (
-                    <p className="mt-1 text-xs text-destructive">No longer available</p>
+                    <p className="mt-1 text-xs text-destructive">{t('No longer available')}</p>
                   ) : (
                     <div className="mt-2 flex items-center gap-2">
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
-                        aria-label={`Remove one ${item.name}`}
+                        aria-label={t('Remove one {{item}}', { item: item.name })}
                         disabled={readOnly || qty === 0}
                         onClick={() => onChange(item.id, qty - 1)}
                       >
                         <MinusIcon className="size-3.5" />
                       </Button>
                       <span
-                        aria-label={`${item.name} quantity`}
+                        aria-label={t('{{item}} quantity', { item: item.name })}
                         className="w-6 text-center text-sm tabular-nums"
                       >
                         {qty}
@@ -116,7 +125,7 @@ export function ConcessionPicker({
                         type="button"
                         variant="secondary"
                         size="sm"
-                        aria-label={`Add one ${item.name}`}
+                        aria-label={t('Add one {{item}}', { item: item.name })}
                         disabled={addDisabled}
                         onClick={() => onChange(item.id, qty + 1)}
                       >

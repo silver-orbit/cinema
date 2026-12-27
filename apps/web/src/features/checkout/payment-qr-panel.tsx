@@ -1,6 +1,7 @@
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { OrderPaymentResponseDataQr } from '@/api/generated/model';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,16 @@ type PaymentQrPanelProps = {
   remainingMs: number;
 };
 
-function CopyField({ label, value }: { label: string; value: string }) {
+function CopyField({
+  label,
+  copyLabel,
+  value,
+}: {
+  label: string;
+  copyLabel: string;
+  value: string;
+}) {
+  const { t } = useTranslation('booking');
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -24,7 +34,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
   return (
     <div className="flex items-center justify-between gap-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
+      <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="truncate font-medium text-foreground">{value}</span>
         <Button
@@ -32,7 +42,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
           variant="ghost"
           size="sm"
           className="h-7 px-2"
-          aria-label={`Copy ${label.toLowerCase()}`}
+          aria-label={copyLabel}
           onClick={() => {
             void navigator.clipboard
               ?.writeText(value)
@@ -41,7 +51,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
                 if (timerRef.current !== null) clearTimeout(timerRef.current);
                 timerRef.current = setTimeout(() => setCopied(false), 2000);
               })
-              .catch(() => toast.error('Could not copy.'));
+              .catch(() => toast.error(t('Could not copy.')));
           }}
         >
           {copied ? (
@@ -56,6 +66,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
 }
 
 export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelProps) {
+  const { t } = useTranslation('booking');
   const [generated, setGenerated] = useState<{ for: string; url: string } | null>(null);
   const expired = remainingMs <= 0;
   // Stale results are ignored by tagging the payload they were generated for.
@@ -80,7 +91,7 @@ export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelP
   if (expired) {
     return (
       <p role="status" className="text-center text-sm font-semibold text-warning">
-        This QR has expired
+        {t('This QR has expired')}
       </p>
     );
   }
@@ -88,15 +99,15 @@ export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelP
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-white/10 bg-panel/60 p-4">
       {dataUrl === null ? (
-        <Skeleton className="size-[240px] rounded-xl" aria-label="Generating QR code" />
+        <Skeleton className="size-[240px] rounded-xl" aria-label={t('Generating QR code')} />
       ) : dataUrl === '' ? (
         <div className="flex size-[240px] items-center justify-center rounded-xl border border-white/10 text-center text-xs text-muted-foreground">
-          Could not render the QR code. Use the payment page button below.
+          {t('Could not render the QR code. Use the payment page button below.')}
         </div>
       ) : (
         <img
           src={dataUrl}
-          alt="Payment QR code"
+          alt={t('Payment QR code')}
           width={240}
           height={240}
           className="rounded-xl bg-white p-2"
@@ -105,26 +116,36 @@ export function PaymentQrPanel({ qr, checkoutUrl, remainingMs }: PaymentQrPanelP
 
       {qr.format === 'vietqr' && (
         <div className="flex w-full flex-col gap-1.5">
-          {qr.accountName && <CopyField label="Account" value={qr.accountName} />}
-          {qr.accountNumber && <CopyField label="Account number" value={qr.accountNumber} />}
-          {qr.transferNote && <CopyField label="Note" value={qr.transferNote} />}
+          {qr.accountName && (
+            <CopyField label={t('Account')} copyLabel={t('Copy account')} value={qr.accountName} />
+          )}
+          {qr.accountNumber && (
+            <CopyField
+              label={t('Account number')}
+              copyLabel={t('Copy account number')}
+              value={qr.accountNumber}
+            />
+          )}
+          {qr.transferNote && (
+            <CopyField label={t('Note')} copyLabel={t('Copy note')} value={qr.transferNote} />
+          )}
         </div>
       )}
       {qr.format === 'url' && (
         <p className="text-center text-xs text-muted-foreground">
-          Scan with your phone to open the payment page
+          {t('Scan with your phone to open the payment page')}
         </p>
       )}
 
       <Button asChild variant="secondary" className="w-full">
         <a href={checkoutUrl}>
           <ExternalLink className="size-4" aria-hidden="true" />
-          Open payment page
+          {t('Open payment page')}
         </a>
       </Button>
 
       <p className="text-center text-xs leading-5 text-muted-foreground">
-        Your booking is confirmed automatically once the payment arrives.
+        {t('Your booking is confirmed automatically once the payment arrives.')}
       </p>
     </div>
   );

@@ -1,5 +1,7 @@
+import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { OctagonXIcon, TriangleAlertIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
 import { usePreviewShowtimePrices } from '@/api/generated/endpoints/showtimes/showtimes';
@@ -26,15 +28,17 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { STATE_NAMES } from '@/features/showtimes-admin/showtime-actions';
 import { formatCurrency, formatTime } from '@/lib/format';
 
 const clampDate = (d: string, from: string, to: string | null) =>
   d < from ? from : to && d > to ? to : d;
 
-const screeningLabel = (s: ShowtimeSchedule) =>
-  `${formatTime(s.startAt)} · ${s.movie.title} · ${s.room.name} · ${s.status}`;
+const screeningLabel = (t: TFunction<'admin'>, s: ShowtimeSchedule) =>
+  `${formatTime(s.startAt)} · ${s.movie.title} · ${s.room.name} · ${/* i18n-dynamic */ t(STATE_NAMES[s.status])}`;
 
 export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; dirty: boolean }) {
+  const { t } = useTranslation('admin');
   const isChain = detail.cinemaId === null;
   const defaultDate = clampDate(businessToday(), detail.validFrom, detail.validTo);
   const [date, setDate] = useState(defaultDate);
@@ -77,20 +81,22 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
     <section className="space-y-3 rounded-xl border border-border bg-panel p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold">Price preview</h2>
+          <h2 className="text-lg font-bold">{t('Price preview')}</h2>
           <p className="text-xs text-muted-foreground">
-            Effective prices combine the chain list and the cinema list.
+            {t('Effective prices combine the chain list and the cinema list.')}
           </p>
         </div>
         {dirty && (
-          <p className="text-xs text-amber-400">Preview shows saved prices. Save to update it.</p>
+          <p className="text-xs text-amber-400">
+            {t('Preview shows saved prices. Save to update it.')}
+          </p>
         )}
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="preview-date" className="text-xs">
-            Business date
+            {t('Business date')}
           </Label>
           <Input
             id="preview-date"
@@ -108,7 +114,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
         {isChain && (
           <div className="grid gap-1.5">
             <Label htmlFor="preview-cinema" className="text-xs">
-              Cinema
+              {t('Cinema')}
             </Label>
             <Select
               value={cinemaId}
@@ -118,7 +124,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
               }}
             >
               <SelectTrigger id="preview-cinema" className="w-48">
-                <SelectValue placeholder="Select a cinema" />
+                <SelectValue placeholder={t('Select a cinema')} />
               </SelectTrigger>
               <SelectContent>
                 {cinemas.map((c) => (
@@ -133,7 +139,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
         {!!effectiveCinema && (
           <div className="grid min-w-56 gap-1.5">
             <Label htmlFor="preview-showtime" className="text-xs">
-              Screening
+              {t('Screening')}
             </Label>
             {showtimesQuery.isPending ? (
               <Skeleton className="h-9 w-56" />
@@ -147,17 +153,17 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
                   <SelectValue
                     placeholder={
                       showtimesQuery.isError
-                        ? 'Could not load screenings'
+                        ? t('Could not load screenings')
                         : screenings.length === 0
-                          ? 'No screenings on this date'
-                          : 'Select a screening'
+                          ? t('No screenings on this date')
+                          : t('Select a screening')
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
                   {screenings.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {screeningLabel(s)}
+                      {screeningLabel(t, s)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -168,15 +174,19 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
       </div>
 
       {!effectiveCinema ? (
-        <p className="text-sm text-muted-foreground">Select a cinema to preview its screenings.</p>
+        <p className="text-sm text-muted-foreground">
+          {t('Select a cinema to preview its screenings.')}
+        </p>
       ) : !selected ? null : pricesQuery.isPending ? (
         <Skeleton className="h-24 w-full rounded-xl" />
       ) : missingCodes.length > 0 ? (
         <Alert variant="warning">
           <TriangleAlertIcon aria-hidden="true" />
           <AlertDescription>
-            No base price for {missingCodes.join(', ')}. These seat types have no effective price
-            for this screening.
+            {t(
+              'No base price for {{seatTypes}}. These seat types have no effective price for this screening.',
+              { seatTypes: missingCodes.join(', ') },
+            )}
           </AlertDescription>
         </Alert>
       ) : pricesQuery.isError ? (
@@ -191,7 +201,7 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
               disabled={pricesQuery.isFetching}
               onClick={() => void pricesQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -200,13 +210,13 @@ export function PricePreviewPanel({ detail, dirty }: { detail: PriceListDetail; 
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Seat type</TableHead>
-                <TableHead className="text-right">Covers</TableHead>
-                <TableHead className="text-right">Base</TableHead>
-                <TableHead className="text-right">Format</TableHead>
-                <TableHead className="text-right">Experience</TableHead>
-                <TableHead className="text-right">Weekday</TableHead>
-                <TableHead className="text-right">Total</TableHead>
+                <TableHead>{t('Seat type')}</TableHead>
+                <TableHead className="text-right">{t('Covers')}</TableHead>
+                <TableHead className="text-right">{t('Base')}</TableHead>
+                <TableHead className="text-right">{t('Format')}</TableHead>
+                <TableHead className="text-right">{t('Experience')}</TableHead>
+                <TableHead className="text-right">{t('Weekday')}</TableHead>
+                <TableHead className="text-right">{t('Total')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

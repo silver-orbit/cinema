@@ -25,16 +25,16 @@ export function describeBookingPolicy(tiers: readonly CancellationTier[] = CANCE
 - No account is needed. Seats are held ${BILL_HOLD_MINUTES} minutes to review the bill, then ${PAYMENT_WINDOW_MINUTES} minutes to pay, then released.
 - One order is for one screening: up to ${MAX_ORDER_SEATS} seats and ${MAX_ORDER_PORTIONS} snack portions. Snacks are chosen after the seats; their prices show there, not here.
 - After paying, seats, screening and day cannot be changed. Cancel in time and book again.
-- No email? Signed-in customers find the tickets in Account > Bookings; guests look up their order by email and booking code.
+- No email? Signed-in customers find the tickets in Tài khoản > Đơn hàng (Account > Bookings); guests look up their order by email and booking code.
 
 Cancelling an order that is not paid yet
-- Possible at any time, even just before the show or while paying: open its checkout page and press "Cancel order". The seats are freed at once and there is nothing to refund. An order left alone expires by itself.
+- Possible at any time, even just before the show or while paying: open its checkout page and press "Hủy đơn (Cancel order)". The seats are freed at once and there is nothing to refund. An order left alone expires by itself.
 - If the money has already arrived, the order counts as paid and the tickets are issued.
 
 Cancelling a paid order
 - Refund: ${refunds.join(', ')}. The order page shows the exact deadline and amount.
 - Not possible less than ${lastHours} hours before the show, after a ticket was scanned or after snacks were collected. The whole order only, never single seats.
-- Where, always naming both: signed-in customers in Account > Bookings; guests look up their order by email.
+- Where, always naming both: signed-in customers in Tài khoản > Đơn hàng (Account > Bookings); guests look up their order by email.
 
 Refunds, two cases; name both when asked how refunds work
 - A paid order that the customer cancels in time: ${percents}.

@@ -36,11 +36,11 @@ type LookupLocationState = {
 
 const SESSION_EXPIRED_MESSAGE = tKey(
   'Your 10-minute verification session has expired. Verify your email again to view your guest bookings.',
-  'booking',
+  'account',
 );
 
 export function BookingLookupPage() {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();

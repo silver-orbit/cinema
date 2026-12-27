@@ -19,27 +19,27 @@ export function getOrderStatusBadge(status: OrderStatus): {
   switch (status) {
     case 'paid':
       return {
-        label: i18n.t('Paid', { ns: 'booking' }),
+        label: i18n.t('Paid', { ns: 'account' }),
         className: 'border-success/35 bg-success/15 text-success',
       };
     case 'pending_payment':
       return {
-        label: i18n.t('Awaiting payment', { ns: 'booking' }),
+        label: i18n.t('Awaiting payment', { ns: 'account' }),
         className: 'border-warning/35 bg-warning/15 text-warning',
       };
     case 'pending':
       return {
-        label: i18n.t('Pending', { ns: 'booking' }),
+        label: i18n.t('Pending', { ns: 'account' }),
         className: 'border-white/15 bg-surface-2 text-soft-foreground',
       };
     case 'expired':
       return {
-        label: i18n.t('Expired', { ns: 'booking' }),
+        label: i18n.t('Expired', { ns: 'account' }),
         className: 'border-white/15 bg-surface-2 text-muted-foreground',
       };
     case 'cancelled':
       return {
-        label: i18n.t('Cancelled', { ns: 'booking' }),
+        label: i18n.t('Cancelled', { ns: 'account' }),
         className: 'border-error/35 bg-destructive/15 text-error',
       };
   }
@@ -48,6 +48,6 @@ export function getOrderStatusBadge(status: OrderStatus): {
 export function getBankName(bankBin: string): string {
   return (
     BANKS.find((b) => b.bin === bankBin)?.name ??
-    i18n.t('Bank ({{bin}})', { ns: 'booking', bin: bankBin })
+    i18n.t('Bank ({{bin}})', { ns: 'account', bin: bankBin })
   );
 }

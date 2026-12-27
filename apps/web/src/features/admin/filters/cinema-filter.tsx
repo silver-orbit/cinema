@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { CinemaAdmin } from '@/api/generated/model';
 import { Label } from '@/components/ui/label';
 import {
@@ -22,10 +23,11 @@ type CinemaFilterProps = {
 
 /** Cinema select shared by admin list and report pages. */
 export function CinemaFilter({ id, value, cinemas, onChange, locked }: CinemaFilterProps) {
+  const { t } = useTranslation('admin');
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id} className="text-xs">
-        Cinema
+        {t('Cinema')}
       </Label>
       <Select
         value={value ?? ALL_CINEMAS}
@@ -36,7 +38,7 @@ export function CinemaFilter({ id, value, cinemas, onChange, locked }: CinemaFil
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {!locked && <SelectItem value={ALL_CINEMAS}>All cinemas</SelectItem>}
+          {!locked && <SelectItem value={ALL_CINEMAS}>{t('All cinemas')}</SelectItem>}
           {cinemas.map((c) => (
             <SelectItem key={c.id} value={c.id}>
               {c.name}

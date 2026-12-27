@@ -13,7 +13,7 @@ export const staffModules: StaffModule[] = [
   {
     path: 'counter',
     label: tKey('Counter', 'staff'),
-    description: 'Find bookings, print paper tickets and hand over concessions.',
+    description: tKey('Find bookings, print paper tickets and hand over concessions.', 'staff'),
     icon: ShoppingBagIcon,
     roles: STAFF_ROLES,
     lazy: () =>
@@ -24,7 +24,7 @@ export const staffModules: StaffModule[] = [
   {
     path: 'check-in',
     label: tKey('Check-in', 'staff'),
-    description: 'Scan tickets and check guests in.',
+    description: tKey('Scan tickets and check guests in.', 'staff'),
     icon: ScanLineIcon,
     roles: STAFF_ROLES,
     lazy: () =>
@@ -35,7 +35,7 @@ export const staffModules: StaffModule[] = [
   {
     path: 'showtimes',
     label: tKey('Attendance', 'staff'),
-    description: 'Screening attendance by business date.',
+    description: tKey('Screening attendance by business date.', 'staff'),
     icon: CalendarCheckIcon,
     roles: STAFF_ROLES,
     lazy: () =>
@@ -55,7 +55,7 @@ export const staffModules: StaffModule[] = [
   {
     path: 'refunds',
     label: tKey('Refunds', 'staff'),
-    description: 'Review and process customer refund requests.',
+    description: tKey('Review and process customer refund requests.', 'staff'),
     icon: BanknoteIcon,
     roles: STAFF_ROLES,
     lazy: () =>

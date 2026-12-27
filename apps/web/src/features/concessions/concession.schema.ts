@@ -6,6 +6,7 @@ import {
   type CreateConcessionRequest,
   type UpdateConcessionRequest,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const CONCESSION_MAX_PRICE = 2_147_483_647;
 
@@ -36,49 +37,52 @@ export const concessionFormSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(1, 'Concession code is required')
-    .max(50, 'Concession code must be at most 50 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .min(1, tKey('Concession code is required', 'admin'))
+    .max(50, tKey('Concession code must be at most 50 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   type: z.enum(CONCESSION_TYPES),
   name: z
     .string()
     .trim()
-    .min(1, 'Concession name is required')
-    .max(200, 'Concession name must be at most 200 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .min(1, tKey('Concession name is required', 'admin'))
+    .max(200, tKey('Concession name must be at most 200 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   description: z
     .string()
     .trim()
-    .max(2000, 'Description must be at most 2000 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .max(2000, tKey('Description must be at most 2000 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   imageUrl: z
     .string()
     .trim()
-    .max(2048, 'Image URL must be at most 2048 characters')
-    .refine((v) => v === '' || isValidHttpUrl(v), 'Use a valid http:// or https:// URL'),
+    .max(2048, tKey('Image URL must be at most 2048 characters', 'admin'))
+    .refine(
+      (v) => v === '' || isValidHttpUrl(v),
+      tKey('Use a valid http:// or https:// URL', 'admin'),
+    ),
   price: z
     .string()
     .trim()
-    .min(1, 'Default price is required')
+    .min(1, tKey('Default price is required', 'admin'))
     .superRefine((value, ctx) => {
       if (value.startsWith('-')) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Price must be a non-negative whole number in VND',
+          message: tKey('Price must be a non-negative whole number in VND', 'admin'),
         });
         return;
       }
       if (/[.,]/.test(value)) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Price must be a whole number in VND without decimals',
+          message: tKey('Price must be a whole number in VND without decimals', 'admin'),
         });
         return;
       }
       if (!/^\d+$/.test(value)) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Enter a whole number in VND (digits only)',
+          message: tKey('Enter a whole number in VND (digits only)', 'admin'),
         });
         return;
       }
@@ -86,7 +90,7 @@ export const concessionFormSchema = z.object({
       if (!Number.isSafeInteger(parsed) || parsed > CONCESSION_MAX_PRICE) {
         ctx.addIssue({
           code: 'custom',
-          message: `Price must be at most ${CONCESSION_MAX_PRICE.toLocaleString('en-US')} VND`,
+          message: tKey('Price must be at most 2,147,483,647 VND', 'admin'),
         });
       }
     }),

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -55,6 +56,7 @@ function Content({
   showtime: ShowtimeAdmin;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [useDefault, setUseDefault] = useState(showtime.salesOpenAt === null);
   const [value, setValue] = useState(
@@ -71,8 +73,10 @@ function Content({
       onSuccess: (res) => {
         toast.success(
           res.data.salesOpenAt
-            ? `Sales open at ${formatScreeningDateTime(res.data.salesOpenAt)}`
-            : 'Sales opening restored to the default',
+            ? t('Sales open at {{salesOpenAt}}', {
+                salesOpenAt: formatScreeningDateTime(res.data.salesOpenAt),
+              })
+            : t('Sales opening restored to the default'),
         );
         void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
         void queryClient.invalidateQueries({
@@ -95,12 +99,12 @@ function Content({
     if (!useDefault) {
       const match = /^(\d{4}-\d{2}-\d{2})T(([01]\d|2[0-3]):[0-5]\d)$/.exec(value);
       if (!match || !isCalendarDate(match[1])) {
-        setFieldError('Pick a date and time');
+        setFieldError(t('Pick a date and time'));
         return;
       }
       salesOpenAt = vnLocalToIso(match[1], match[2]);
       if (new Date(salesOpenAt) >= new Date(showtime.startAt)) {
-        setFieldError('Sales must open before the screening starts');
+        setFieldError(t('Sales must open before the screening starts'));
         return;
       }
     }
@@ -128,9 +132,9 @@ function Content({
       onInteractOutside={(e) => pending && e.preventDefault()}
     >
       <DialogHeader>
-        <DialogTitle>Change sales opening</DialogTitle>
+        <DialogTitle>{t('Change sales opening')}</DialogTitle>
         <DialogDescription>
-          The opening time can only be changed before sales begin.
+          {t('The opening time can only be changed before sales begin.')}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
@@ -149,7 +153,7 @@ function Content({
             disabled={pending}
             className="accent-primary"
           />
-          Use the server default (05:00 three days before the business date)
+          {t('Use the server default (05:00 three days before the business date)')}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -160,11 +164,11 @@ function Content({
             disabled={pending}
             className="accent-primary"
           />
-          Open at a specific time
+          {t('Open at a specific time')}
         </label>
         {!useDefault && (
           <div className="grid gap-1.5">
-            <Label htmlFor="sales-open-at">Opens at</Label>
+            <Label htmlFor="sales-open-at">{t('Opens at')}</Label>
             <Input
               id="sales-open-at"
               type="datetime-local"
@@ -179,12 +183,12 @@ function Content({
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="ghost" disabled={pending}>
-            Close
+            {t('Close')}
           </Button>
         </DialogClose>
         <Button type="button" disabled={pending} onClick={() => void submit()}>
           {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-          Save
+          {t('Save')}
         </Button>
       </DialogFooter>
     </DialogContent>

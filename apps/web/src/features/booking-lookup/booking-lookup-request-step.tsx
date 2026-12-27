@@ -47,7 +47,7 @@ export function BookingLookupRequestStep({
   sessionExpiredNotice = null,
   onCodeRequested,
 }: BookingLookupRequestStepProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const { user, status } = useSession();
   const [formError, setFormError] = useState<string | null>(null);
   const requestMutation = useRequestGuestBookingLookup();
@@ -115,7 +115,7 @@ export function BookingLookupRequestStep({
           <InfoIcon className="text-primary" aria-hidden="true" />
           <AlertDescription>
             <Trans
-              ns="booking"
+              ns="account"
               i18nKey="This form only looks up guest bookings made without signing in. Bookings placed with your customer account are managed separately under <accountLink>your account</accountLink>."
               components={{
                 accountLink: (

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { listMovies } from '@/api/generated/endpoints/movies/movies';
 import { listMovieVersions } from '@/api/generated/endpoints/movie-versions/movie-versions';
@@ -42,6 +43,7 @@ export function WeeklySchedule({
   pending: Show[];
   setPending: (rows: Show[]) => void;
 }) {
+  const { t } = useTranslation('admin');
   const [mode, setMode] = useState<TimelineMode>('day');
   const [anchor, setAnchor] = useState(() => businessToday());
   const [highlighted, setHighlighted] = useState('');
@@ -140,11 +142,11 @@ export function WeeklySchedule({
   function add(room: Room, startAt: string) {
     if (!ready || !manage || !adding) return;
     if (!original && pending.length >= LIMIT)
-      return toast.error('Review up to 100 screenings at once.');
+      return toast.error(t('Review up to 100 screenings at once.'));
     if (!startAt || !weekDays.includes(businessToday(new Date(startAt))))
-      return toast.error('Choose a time within the business week.');
+      return toast.error(t('Choose a time within the business week.'));
     if (!preroll || !Number.isInteger(+preroll) || +preroll < 0 || +preroll > 30)
-      return toast.error('Preroll must be 0 to 30 whole minutes.');
+      return toast.error(t('Preroll must be 0 to 30 whole minutes.'));
     const stamp = new Date().toISOString();
     const base =
       original ??
@@ -169,9 +171,9 @@ export function WeeklySchedule({
             updatedAt: stamp,
           }
         : null);
-    if (!base) return toast.error('Choose a movie with a runtime and an active version.');
+    if (!base) return toast.error(t('Choose a movie with a runtime and an active version.'));
     if (!supports(room, base.version))
-      return toast.error('Room unavailable or incompatible with this format.');
+      return toast.error(t('Room unavailable or incompatible with this format.'));
     const row = place(
       { ...base, prerollMinutes: +preroll, salesOpenAt: sales ? `${sales}:00+07:00` : null },
       room,
@@ -220,10 +222,10 @@ export function WeeklySchedule({
             className="size-9"
             aria-label={
               mode === 'day'
-                ? 'Previous day'
+                ? t('Previous day')
                 : mode === '3days'
-                  ? 'Previous 3 days'
-                  : 'Previous week'
+                  ? t('Previous 3 days')
+                  : t('Previous week')
             }
             disabled={prevBlocked}
             onClick={() => move(prevTarget)}
@@ -240,7 +242,7 @@ export function WeeklySchedule({
             size="icon"
             className="size-9"
             aria-label={
-              mode === 'day' ? 'Next day' : mode === '3days' ? 'Next 3 days' : 'Next week'
+              mode === 'day' ? t('Next day') : mode === '3days' ? t('Next 3 days') : t('Next week')
             }
             disabled={nextBlocked}
             onClick={() => move(nextTarget)}
@@ -254,12 +256,12 @@ export function WeeklySchedule({
             disabled={days.includes(today) || (!!pending.length && monday(today) !== week)}
             onClick={() => move(today)}
           >
-            Today
+            {t('Today')}
           </Button>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <select
-            aria-label="Highlight movie"
+            aria-label={t('Highlight movie')}
             className={`${selectStyle} h-9 max-w-44`}
             value={filter}
             onChange={(e) => {
@@ -267,7 +269,7 @@ export function WeeklySchedule({
               clear();
             }}
           >
-            <option value="">All movies</option>
+            <option value="">{t('All movies')}</option>
             {[...options].map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -284,34 +286,37 @@ export function WeeklySchedule({
                 stopEditing();
               }}
             >
-              {adding ? 'Done adding' : 'Add screenings'}
+              {adding ? t('Done adding') : t('Add screenings')}
             </Button>
           )}
         </div>
       </div>
       {schedule.isError ? (
         <div role="alert">
-          Schedule incomplete. Editing is disabled.{' '}
+          {t('Schedule incomplete. Editing is disabled.')}{' '}
           <Button variant="outline" onClick={() => void schedule.refetch()}>
-            Retry
+            {t('Retry')}
           </Button>
         </div>
       ) : !schedule.data ? (
-        <p role="status">Loading all rooms and screenings…</p>
+        <p role="status">{t('Loading all rooms and screenings…')}</p>
       ) : !rooms.length ? (
-        <p>No rooms in this cinema.</p>
+        <p>{t('No rooms in this cinema.')}</p>
       ) : (
         <>
           {adding && manage && (
             <div className="space-y-3 rounded-xl border border-sky-400/30 bg-sky-400/5 p-4">
               {original ? (
                 <strong>
-                  Editing {original.movie.title}, {formatScreeningVersion(original.version)}
+                  {t('Editing {{title}}, {{version}}', {
+                    title: original.movie.title,
+                    version: formatScreeningVersion(original.version),
+                  })}
                 </strong>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1.2fr_7rem_auto]">
                 <label className={label}>
-                  Movie
+                  {t('Movie')}
                   <select
                     className={`${selectStyle} w-full min-w-0`}
                     disabled={!!original}
@@ -321,16 +326,20 @@ export function WeeklySchedule({
                       setVersion('');
                     }}
                   >
-                    <option value="">Choose a movie</option>
+                    <option value="">{t('Choose a movie')}</option>
                     {movies.data?.map((m) => (
                       <option key={m.id} value={m.id} disabled={!m.durationMinutes}>
-                        {m.title} ({m.durationMinutes ?? 'No runtime'} min)
+                        {m.title} (
+                        {m.durationMinutes
+                          ? t('{{minutes}} min', { minutes: m.durationMinutes })
+                          : t('No runtime')}
+                        )
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className={label}>
-                  Version
+                  {t('Version')}
                   <select
                     className={`${selectStyle} w-full min-w-0`}
                     disabled={!movieId || !!original}
@@ -343,7 +352,7 @@ export function WeeklySchedule({
                       </option>
                     ) : (
                       <>
-                        <option value="">Choose a version</option>
+                        <option value="">{t('Choose a version')}</option>
                         {versions.data?.map((v) => (
                           <option key={v.id} value={v.id}>
                             {formatScreeningVersion(v)}
@@ -354,7 +363,7 @@ export function WeeklySchedule({
                   </select>
                 </label>
                 <label className={label}>
-                  Preroll (min)
+                  {t('Preroll (min)')}
                   <Input
                     type="number"
                     min={0}
@@ -364,7 +373,7 @@ export function WeeklySchedule({
                   />
                 </label>
                 <label className={label}>
-                  Sales opening (blank: default)
+                  {t('Sales opening (blank: default)')}
                   <Input
                     type="datetime-local"
                     value={sales}
@@ -373,17 +382,17 @@ export function WeeklySchedule({
                 </label>
               </div>
               {(movies.isError || versions.isError) && (
-                <p role="alert">Could not load movies or versions. Reopen to retry.</p>
+                <p role="alert">{t('Could not load movies or versions. Reopen to retry.')}</p>
               )}
               <div className="flex flex-wrap items-end gap-2">
                 <label className={label}>
-                  Room
+                  {t('Room')}
                   <select
                     className={`${selectStyle} w-full min-w-0`}
                     value={roomId}
                     onChange={(e) => setRoom(e.target.value)}
                   >
-                    <option value="">Choose a room</option>
+                    <option value="">{t('Choose a room')}</option>
                     {rooms.map((r) => (
                       <option
                         key={r.id}
@@ -399,7 +408,7 @@ export function WeeklySchedule({
                   </select>
                 </label>
                 <label className={label}>
-                  Start date
+                  {t('Start date')}
                   <Input
                     type="date"
                     min={week}
@@ -409,7 +418,7 @@ export function WeeklySchedule({
                   />
                 </label>
                 <label className={label}>
-                  Time (VN)
+                  {t('Time (VN)')}
                   <Input
                     type="time"
                     step={300}
@@ -421,11 +430,11 @@ export function WeeklySchedule({
                   disabled={!room || !canPlace || !date || !time || !ready}
                   onClick={() => room && add(room, vnLocalToIso(date, time))}
                 >
-                  {original ? 'Apply change' : 'Add at time'}
+                  {original ? t('Apply change') : t('Add at time')}
                 </Button>
                 {original && (
                   <Button variant="ghost" onClick={stopEditing}>
-                    Stop editing
+                    {t('Stop editing')}
                   </Button>
                 )}
               </div>
@@ -466,22 +475,22 @@ export function WeeklySchedule({
         <div className="rounded-xl border border-border bg-panel p-4">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="mr-auto">
-              {pending.length} unsaved, {LIMIT} max
+              {t('{{pending}} unsaved, {{limit}} max', { pending: pending.length, limit: LIMIT })}
             </strong>
             <ConfirmDialog
-              trigger={<Button variant="ghost">Discard all</Button>}
+              trigger={<Button variant="ghost">{t('Discard all')}</Button>}
               variant="destructive"
-              title="Discard all unsaved screenings?"
-              description="They have not been created and cannot be restored."
-              confirmLabel="Discard all"
+              title={t('Discard all unsaved screenings?')}
+              description={t('They have not been created and cannot be restored.')}
+              confirmLabel={t('Discard all')}
               onConfirm={() => remove(pending)}
             />
             <Button disabled={!ready} onClick={() => setAction('create')}>
-              Review
+              {t('Review')}
             </Button>
           </div>
           <p className="my-2 text-xs text-muted-foreground">
-            Create or discard them before switching to another week, cinema or the list.
+            {t('Create or discard them before switching to another week, cinema or the list.')}
           </p>
           {pending.map((s) => (
             <div
@@ -491,13 +500,13 @@ export function WeeklySchedule({
               <strong>{s.movie.title}</strong> {s.room.name}, {formatDate(s.startAt)}{' '}
               {toVnTime(s.startAt)}–{toVnTime(s.endAt)}
               <span className="mr-auto text-xs text-muted-foreground">
-                Cleanup until {toVnTime(s.blockedUntil)}
+                {t('Cleanup until {{blockedUntil}}', { blockedUntil: toVnTime(s.blockedUntil) })}
               </span>
               <Button size="sm" variant="outline" onClick={() => edit(s)}>
-                Edit
+                {t('Edit')}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => remove([s])}>
-                Remove
+                {t('Remove')}
               </Button>
               {rejected.has(s.id) && (
                 <p className="w-full text-xs text-error">{rejected.get(s.id)}</p>

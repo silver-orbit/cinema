@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import type { AdminRefundDto, CompleteRefundRequest } from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -20,6 +21,7 @@ export function CompleteRefundDialog({
   onSubmit,
   onClose,
 }: CompleteRefundDialogProps) {
+  const { t } = useTranslation('staff');
   const [transactionRef, setTransactionRef] = useState('');
   const [note, setNote] = useState('');
   const [issue, setIssue] = useState('');
@@ -27,7 +29,7 @@ export function CompleteRefundDialog({
   const confirm = async () => {
     const reference = transactionRef.trim();
     if (!reference) {
-      setIssue('Enter the bank transaction reference before confirming.');
+      setIssue(t('Enter the bank transaction reference before confirming.'));
       throw new Error('Missing reference');
     }
     setIssue('');
@@ -50,37 +52,43 @@ export function CompleteRefundDialog({
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title="Confirm bank transfer completed"
+      title={t('Confirm bank transfer completed')}
       description={
-        <>
-          Confirm that you transferred <strong>{formatCurrency(refund.amount)}</strong> to{' '}
-          <strong>{account.accountName}</strong> ({account.accountNumber}).
-        </>
+        <Trans
+          ns="staff"
+          i18nKey="Confirm that you transferred <strong>{{amount}}</strong> to <strong>{{name}}</strong> ({{number}})."
+          values={{
+            amount: formatCurrency(refund.amount),
+            name: account.accountName,
+            number: account.accountNumber,
+          }}
+          components={{ strong: <strong /> }}
+        />
       }
-      confirmLabel="Confirm refund"
+      confirmLabel={t('Confirm refund')}
       onConfirm={confirm}
     >
       <div className="space-y-4">
         <div className="grid gap-1.5">
-          <Label htmlFor="refund-tx-ref">Transaction reference</Label>
+          <Label htmlFor="refund-tx-ref">{t('Transaction reference')}</Label>
           <Input
             id="refund-tx-ref"
             value={transactionRef}
             onChange={(event) => setTransactionRef(event.target.value)}
             maxLength={100}
-            placeholder="e.g. FT26358123456"
+            placeholder={t('e.g. FT26358123456')}
             autoComplete="off"
             aria-invalid={issue !== '' || undefined}
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="refund-note">Internal note (optional)</Label>
+          <Label htmlFor="refund-note">{t('Internal note (optional)')}</Label>
           <textarea
             id="refund-note"
             value={note}
             onChange={(event) => setNote(event.target.value)}
             maxLength={500}
-            placeholder="Visible to staff only"
+            placeholder={t('Visible to staff only')}
             rows={2}
             className={textareaClass}
           />

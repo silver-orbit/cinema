@@ -1,7 +1,8 @@
 import type { CreateShowtimeRequest, Room, ShowtimeSchedule as Show } from '@/api/generated/model';
 import { messageForCode } from '@/api/errors';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
-import { availableActions } from './showtime-actions';
+import { i18n, tKey } from '@/i18n';
+import { availableActions, STATE_NAMES } from './showtime-actions';
 import { toVnTime, vnLocalToIso } from './showtime.schema';
 
 export const LIMIT = 100;
@@ -81,10 +82,10 @@ export function place(
 
 export function conflict(row: Show, others: Show[], now = Date.now()) {
   const start = Date.parse(row.startAt);
-  if (start <= now) return 'Choose a future time.';
-  if (start % 300000 !== 0) return 'Start on a five-minute mark.';
+  if (start <= now) return i18n.t('Choose a future time.', { ns: 'admin' });
+  if (start % 300000 !== 0) return i18n.t('Start on a five-minute mark.', { ns: 'admin' });
   if (row.salesOpenAt && Date.parse(row.salesOpenAt) >= start)
-    return 'Sales must open before the screening.';
+    return i18n.t('Sales must open before the screening.', { ns: 'admin' });
   const active = others.filter(
     (s) => s.id !== row.id && s.cinemaId === row.cinemaId && s.status !== 'cancelled',
   );
@@ -95,14 +96,24 @@ export function conflict(row: Show, others: Show[], now = Date.now()) {
       Date.parse(s.startAt) < Date.parse(row.blockedUntil),
   );
   if (overlap)
-    return `${overlap.movie.title} occupies this room ${toVnTime(overlap.startAt)} to ${toVnTime(overlap.blockedUntil)} including cleanup.`;
+    return i18n.t('{{title}} occupies this room {{from}} to {{to}} including cleanup.', {
+      ns: 'admin',
+      title: overlap.movie.title,
+      from: toVnTime(overlap.startAt),
+      to: toVnTime(overlap.blockedUntil),
+    });
   if (
     active.some((s) => s.movieVersionId === row.movieVersionId && Date.parse(s.startAt) === start)
   )
-    return 'This version already starts at this cinema at that time.';
+    return i18n.t('This version already starts at this cinema at that time.', { ns: 'admin' });
 }
 
 export type Action = 'create' | 'publish' | 'cancel' | 'delete';
+const ACTION_VERBS: Record<Exclude<Action, 'create'>, string> = {
+  publish: tKey('publish', 'admin'),
+  cancel: tKey('cancel', 'admin'),
+  delete: tKey('delete', 'admin'),
+};
 export type Request =
   | { action: 'create'; body: { items: CreateShowtimeRequest[] } }
   | { action: 'publish' | 'delete'; body: { ids: string[] } }
@@ -154,10 +165,14 @@ export function validateBatch(action: Action, rows: Show[], saved: Show[], now =
     const issue =
       action === 'create'
         ? alreadySaved(row, saved)
-          ? 'This screening already exists. Remove it from this batch.'
+          ? i18n.t('This screening already exists. Remove it from this batch.', { ns: 'admin' })
           : conflict(row, [...saved, ...rows], now)
         : !availableActions(row, now).includes(action)
-          ? `Cannot ${action} this ${row.status} screening at this time.`
+          ? i18n.t('Cannot {{action}} this {{status}} screening at this time.', {
+              ns: 'admin',
+              action: i18n.t(ACTION_VERBS[action], { ns: 'admin' }),
+              status: i18n.t(STATE_NAMES[row.status], { ns: 'admin' }),
+            })
           : null;
     if (issue) errors.set(row.id, issue);
   }

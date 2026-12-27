@@ -9,6 +9,7 @@ import { getErrorMessage } from '@/api/errors';
 import { Container, headerOffset } from '@/components/layout/container';
 import {
   AgeBadge,
+  genreLabel,
   GenreTag,
   isAgeRating,
   MOVIE_STATUS_LABELS,
@@ -169,10 +170,7 @@ export function PublicMovieDetailPage() {
                           to={`/movies?genre=${encodeURIComponent(g)}`}
                           className="hover:underline"
                         >
-                          <GenreTag>
-                            {/* i18n-dynamic */}
-                            {t(g)}
-                          </GenreTag>
+                          <GenreTag>{genreLabel(g)}</GenreTag>
                         </Link>
                       ))}
                     </span>

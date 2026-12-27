@@ -171,7 +171,7 @@ describe('Customer-facing pages and flows i18n (#332 PR 3)', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Các mục tài khoản' });
     expect(within(nav).getByRole('link', { name: 'Hồ sơ' })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Đơn đặt vé' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Đơn hàng' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Bảo mật' })).toBeInTheDocument();
     expect(await screen.findByText('Cập nhật thông tin cá nhân của bạn.')).toBeInTheDocument();
     expect(screen.getByText('Đã xác thực')).toBeInTheDocument();
@@ -199,8 +199,8 @@ describe('Customer-facing pages and flows i18n (#332 PR 3)', () => {
     expect(getTicketStatusMeta('cancelled').label).toBe('Đã hủy');
 
     const lookupView = renderWithProviders(<BookingLookupRequestStep onCodeRequested={vi.fn()} />);
-    expect(screen.getByText('Tra cứu vé khách')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tìm đơn đặt vé của bạn' })).toBeInTheDocument();
+    expect(screen.getByText('Tra cứu vé')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tìm đơn hàng của bạn' })).toBeInTheDocument();
     expect(screen.getByLabelText(/^Email đặt vé/)).toBeInTheDocument();
     expect(screen.getByLabelText('Mã đặt chỗ (không bắt buộc)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gửi mã xác thực' })).toBeInTheDocument();
@@ -348,7 +348,7 @@ describe('Customer-facing pages and flows i18n (#332 PR 3)', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Trợ lý CVA' })).toBeInTheDocument();
-    expect(screen.getByText('Trực tuyến')).toBeInTheDocument();
+    expect(screen.getByText('Online')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Chào An, hôm nay bạn muốn xem phim gì?' }),
     ).toBeInTheDocument();

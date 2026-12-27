@@ -78,7 +78,7 @@ type GoogleSignInButtonProps = {
 
 /** Official GIS button when VITE_GOOGLE_CLIENT_ID is set, a disabled stand-in otherwise. */
 export function GoogleSignInButton({ text, onCredential, disabled }: GoogleSignInButtonProps) {
-  const { t, i18n } = useTranslation(['public', 'common']);
+  const { t, i18n } = useTranslation(['account', 'common']);
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
   const divRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);

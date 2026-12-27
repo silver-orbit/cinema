@@ -1,17 +1,29 @@
 import { z } from 'zod';
 import type { SeatType, UpdateSeatTypeRequest } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
-const dimension = z.number().int().min(1, 'Use 1–4').max(4, 'Use 1–4');
+const dimension = z
+  .number()
+  .int()
+  .min(1, tKey('Use 1–4', 'admin'))
+  .max(4, tKey('Use 1–4', 'admin'));
 
 export const seatTypeFormSchema = z.object({
   code: z
     .string()
     .trim()
     .toUpperCase()
-    .min(1, 'Enter a code')
-    .max(32, 'Use at most 32 characters')
-    .regex(/^[A-Z][A-Z0-9_]*$/, 'Start with a letter; use letters, digits and underscores'),
-  name: z.string().trim().min(1, 'Enter a name').max(100, 'Use at most 100 characters'),
+    .min(1, tKey('Enter a code', 'admin'))
+    .max(32, tKey('Use at most 32 characters', 'admin'))
+    .regex(
+      /^[A-Z][A-Z0-9_]*$/,
+      tKey('Start with a letter; use letters, digits and underscores', 'admin'),
+    ),
+  name: z
+    .string()
+    .trim()
+    .min(1, tKey('Enter a name', 'admin'))
+    .max(100, tKey('Use at most 100 characters', 'admin')),
   width: dimension,
   maxOccupancy: dimension,
 });

@@ -33,7 +33,7 @@ type BookingLookupResultsViewProps = {
 };
 
 function ResultsSkeleton() {
-  const { t } = useTranslation('booking');
+  const { t } = useTranslation('account');
 
   return (
     <div aria-label={t('Loading guest bookings')} aria-busy="true" className="space-y-4">
@@ -73,7 +73,7 @@ export function BookingLookupResultsView({
   onPageChange,
   onStartOver,
 }: BookingLookupResultsViewProps) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
 
   return (
     <div className="space-y-6">
@@ -227,7 +227,7 @@ export function BookingLookupResultsView({
             >
               <p className="text-sm text-muted-foreground">
                 <Trans
-                  ns="public"
+                  ns="account"
                   i18nKey="Page <current>{{page}}</current> of <total>{{totalPages}}</total>"
                   values={{ page: meta.page, totalPages: meta.totalPages }}
                   components={{

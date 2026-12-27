@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { SearchIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,7 @@ import { counterErrorMessage, findOrder } from './counter.api';
 import { CounterOrderCard } from './counter-order-card';
 
 export function CounterPage() {
+  const { t } = useTranslation('staff');
   const { working, cinemaName } = useWorkingCinema();
   const [code, setCode] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -29,7 +31,7 @@ export function CounterPage() {
   return (
     <div className="grid max-w-2xl gap-4 print:max-w-none">
       <div className="print:hidden">
-        <h1 className="text-lg font-semibold">Counter</h1>
+        <h1 className="text-lg font-semibold">{t('Counter')}</h1>
         {cinemaName && <p className="text-sm text-muted-foreground">{cinemaName}</p>}
       </div>
 
@@ -41,27 +43,29 @@ export function CounterPage() {
         }}
       >
         <div className="grid flex-1 gap-1.5">
-          <Label htmlFor="counter-code">Booking code</Label>
+          <Label htmlFor="counter-code">{t('Booking code')}</Label>
           <Input
             id="counter-code"
             ref={inputRef}
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            placeholder="e.g. K7M2P9XQ4T"
+            placeholder={t('e.g. K7M2P9XQ4T')}
             autoComplete="off"
           />
         </div>
         <Button type="submit" disabled={!code.trim()}>
           <SearchIcon className="size-4" aria-hidden="true" />
-          Search
+          {t('Search')}
         </Button>
       </form>
 
       <div aria-live="polite">
-        {lookup.isPending && <Skeleton className="h-40 w-full" aria-label="Looking up order" />}
+        {lookup.isPending && (
+          <Skeleton className="h-40 w-full" aria-label={t('Looking up order')} />
+        )}
         {lookup.isError && (
           <Alert variant="error">
-            <AlertTitle>Could not open this order</AlertTitle>
+            <AlertTitle>{t('Could not open this order')}</AlertTitle>
             <AlertDescription>{counterErrorMessage(lookup.error)}</AlertDescription>
           </Alert>
         )}
