@@ -299,6 +299,9 @@ describe('ReportsPage (#223 + #303)', () => {
     const heatmap = await screen.findByRole('table', {
       name: 'Occupancy by weekday and time slot',
     });
+    expect(
+      screen.getByRole('region', { name: 'Occupancy table by weekday and time slot' }),
+    ).toHaveAttribute('tabindex', '0');
     expect(heatmap.querySelectorAll('td[data-kind="screened"]')).toHaveLength(2);
     expect(heatmap.querySelectorAll('td[data-kind="empty"]')).toHaveLength(26);
     expect(within(heatmap).getByText('62%')).toBeInTheDocument();

@@ -65,7 +65,13 @@ export function TimeSlotHeatmap({ items, isLoading = false }: TimeSlotHeatmapPro
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/10 bg-surface p-4">
+    // `relative` keeps the absolutely positioned sr-only text inside this scroll container.
+    <div
+      role="region"
+      aria-label="Occupancy table by weekday and time slot"
+      tabIndex={0}
+      className="relative overflow-x-auto rounded-xl border border-white/10 bg-surface p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
       <table
         className="w-full min-w-[540px] border-separate border-spacing-1.5 text-xs"
         aria-label="Occupancy by weekday and time slot"
