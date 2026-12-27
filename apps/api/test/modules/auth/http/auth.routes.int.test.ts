@@ -1,5 +1,6 @@
 import { AccessTokenService } from '@/common/auth';
 import { REFRESH_COOKIE } from '@/modules/auth';
+import { GoogleIdTokenVerifier } from '@/modules/auth/services/google-id-token.verifier';
 import { UsersRepository } from '@/modules/users/model/users.repository';
 import { useTestDb } from '@test/support/database';
 import { createTestApp, testConfig } from '@test/support/helpers';
@@ -287,6 +288,27 @@ function logout(token?: string, origin = WEB_ORIGIN) {
 }
 
 const CLEARED = /refresh_token=;.*Expires=Thu, 01 Jan 1970/;
+
+describe('POST /auth/google', () => {
+  it('signs a new customer in and sets the refresh cookie', async () => {
+    const verify = vi
+      .spyOn(GoogleIdTokenVerifier.prototype, 'verify')
+      .mockResolvedValue({ subject: 'google-1', email: EMAIL, name: 'An' });
+    try {
+      const res = await request(createTestApp({ db }))
+        .post('/api/v1/auth/google')
+        .send({ credential: 'token' })
+        .expect(200);
+      expect(res.body.data).toMatchObject({ tokenType: 'Bearer', expiresIn: 900 });
+      expect(refreshCookieOf(res)).toMatch(/HttpOnly/);
+      const user = await db('users').where({ email: EMAIL }).first<{ id: string; role: string }>();
+      expect(user.role).toBe('customer');
+      expect(await sessionsOf(user.id)).toHaveLength(1);
+    } finally {
+      verify.mockRestore();
+    }
+  });
+});
 
 describe('POST /auth/refresh', () => {
   it('rotates within the same session and extends idle without changing absolute expiry', async () => {
