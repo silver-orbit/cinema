@@ -638,21 +638,23 @@ export function ReportsPage() {
                     onRetry={() => void movieRankingsQuery.refetch()}
                   />
                 ) : (
-                  <DataTable
-                    label="Movie rankings"
-                    columns={movieColumns}
-                    data={movieRows}
-                    isLoading={movieRankingsQuery.isPending}
-                    emptyMessage="No movies with screenings in this period"
-                    pageSize={MOVIE_REPORT_PAGE_SIZE}
-                    rowCount={movieRankingsQuery.data?.meta?.total ?? 0}
-                    pagination={{
-                      pageIndex: query.moviePage - 1,
-                      pageSize: MOVIE_REPORT_PAGE_SIZE,
-                    }}
-                    onPaginationChange={(next) => update({ moviePage: next.pageIndex + 1 })}
-                    getRowId={(row) => row.movieId}
-                  />
+                  <BusyArea busy={movieRankingsQuery.isFetching}>
+                    <DataTable
+                      label="Movie rankings"
+                      columns={movieColumns}
+                      data={movieRows}
+                      isLoading={movieRankingsQuery.isPending}
+                      emptyMessage="No movies with screenings in this period"
+                      pageSize={MOVIE_REPORT_PAGE_SIZE}
+                      rowCount={movieRankingsQuery.data?.meta?.total ?? 0}
+                      pagination={{
+                        pageIndex: query.moviePage - 1,
+                        pageSize: MOVIE_REPORT_PAGE_SIZE,
+                      }}
+                      onPaginationChange={(next) => update({ moviePage: next.pageIndex + 1 })}
+                      getRowId={(row) => row.movieId}
+                    />
+                  </BusyArea>
                 )}
               </section>
 
@@ -669,7 +671,10 @@ export function ReportsPage() {
                       onRetry={() => void cinemaComparisonQuery.refetch()}
                     />
                   ) : (
-                    <div className="grid gap-4 lg:grid-cols-5">
+                    <BusyArea
+                      busy={cinemaComparisonQuery.isFetching}
+                      className="grid gap-4 lg:grid-cols-5"
+                    >
                       <div className="min-w-0 lg:col-span-2">
                         <HorizontalBarChart
                           label="Cinema comparison"
@@ -689,7 +694,7 @@ export function ReportsPage() {
                           getRowId={(row) => row.cinemaId}
                         />
                       </div>
-                    </div>
+                    </BusyArea>
                   )}
                 </section>
               ) : null}
@@ -706,7 +711,9 @@ export function ReportsPage() {
                     onRetry={() => void timeSlotsQuery.refetch()}
                   />
                 ) : (
-                  <TimeSlotHeatmap items={timeSlotRows} isLoading={timeSlotsQuery.isPending} />
+                  <BusyArea busy={timeSlotsQuery.isFetching}>
+                    <TimeSlotHeatmap items={timeSlotRows} isLoading={timeSlotsQuery.isPending} />
+                  </BusyArea>
                 )}
               </section>
 
@@ -722,7 +729,10 @@ export function ReportsPage() {
                     onRetry={() => void concessionsQuery.refetch()}
                   />
                 ) : (
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <BusyArea
+                    busy={concessionsQuery.isFetching}
+                    className="grid gap-4 lg:grid-cols-2"
+                  >
                     <div className="min-w-0">
                       <HorizontalBarChart
                         label="Top concessions"
@@ -742,7 +752,7 @@ export function ReportsPage() {
                         getRowId={(row) => row.concessionId}
                       />
                     </div>
-                  </div>
+                  </BusyArea>
                 )}
               </section>
             </div>

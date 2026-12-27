@@ -471,6 +471,49 @@ describe('ReportsPage (#223 + #303)', () => {
     });
   });
 
+  it('marks each breakdown section as busy until its own report loads', async () => {
+    const finish: Record<string, () => void> = {};
+    const holdFiltered = (name: string, data: unknown) => (url: URL) => {
+      const response = jsonResponse({
+        success: true,
+        data,
+        meta: { total: 2, page: 1, limit: MOVIE_REPORT_PAGE_SIZE, totalPages: 1 },
+      });
+      if (!url.searchParams.has('movieId')) return response;
+      return new Promise<Response>((resolve) => {
+        finish[name] = () => resolve(response);
+      });
+    };
+    vi.stubGlobal(
+      'fetch',
+      stubAllReportsFetch({
+        movies: holdFiltered('Movie rankings', SAMPLE_MOVIES),
+        cinemas: holdFiltered('Cinema comparison table', SAMPLE_CINEMAS),
+        timeSlots: holdFiltered('Occupancy by weekday and time slot', SAMPLE_TIME_SLOTS),
+        concessions: holdFiltered('Top concessions table', SAMPLE_CONCESSIONS),
+      }),
+    );
+
+    renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
+    await screen.findByRole('table', { name: 'Occupancy by weekday and time slot' });
+    const names = [
+      'Movie rankings',
+      'Cinema comparison table',
+      'Occupancy by weekday and time slot',
+      'Top concessions table',
+    ];
+    const busyNames = () =>
+      names.filter((name) => screen.getByRole('table', { name }).closest('[aria-busy="true"]'));
+    await waitFor(() => expect(busyNames()).toEqual([]));
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Movie' }));
+    fireEvent.click(await screen.findByRole('option', { name: MOVIE_A.title }));
+    await waitFor(() => expect(busyNames()).toEqual(names));
+
+    finish['Movie rankings']();
+    await waitFor(() => expect(busyNames()).toEqual(names.slice(1)));
+  });
+
   it('keeps other report sections visible when one breakdown API fails and lets that section retry independently', async () => {
     let failConcessions = true;
     vi.stubGlobal(
