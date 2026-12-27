@@ -5,6 +5,7 @@ import type {
   ConcessionReportItemDto,
   MovieReportItemDto,
   ReportOverviewDto,
+  ReportOverviewResponse,
   TimeSlotReportItemDto,
 } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
@@ -86,6 +87,15 @@ function makeOverview(overrides: Partial<ReportOverviewDto> = {}): ReportOvervie
       },
     ],
     ...overrides,
+  };
+}
+
+function overviewResponse(data: ReportOverviewDto): ReportOverviewResponse {
+  return {
+    success: true,
+    data,
+    message: 'OK',
+    timestamp: '2026-12-26T12:00:00.000Z',
   };
 }
 
@@ -189,12 +199,7 @@ function stubAllReportsFetch(overrides: ReportFetchOverrides = {}) {
 
     if (url.pathname === '/api/v1/admin/reports/overview') {
       if (overrides.overview) return overrides.overview(url);
-      return jsonResponse({
-        success: true,
-        data: makeOverview(),
-        message: 'OK',
-        timestamp: '2026-12-26T12:00:00.000Z',
-      });
+      return jsonResponse(overviewResponse(makeOverview()));
     }
 
     if (url.pathname === '/api/v1/admin/reports/movies') {
@@ -404,6 +409,43 @@ describe('ReportsPage (#223 + #303)', () => {
             new URL(u, 'http://localhost').searchParams.get('page') === '1',
         ),
       ).toBe(true);
+    });
+  });
+
+  it('marks every overview figure as busy while a new filter loads', async () => {
+    let finish = () => {};
+    vi.stubGlobal(
+      'fetch',
+      stubAllReportsFetch({
+        overview: (url) => {
+          const response = jsonResponse(overviewResponse(makeOverview()));
+          if (!url.searchParams.has('movieId')) return response;
+          return new Promise((resolve) => {
+            finish = () => resolve(response);
+          });
+        },
+      }),
+    );
+
+    renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
+    await screen.findByText('+25% vs prior period');
+    const figures = () => [
+      screen.getByText('+25% vs prior period'),
+      screen.getByText(/^Compared with/),
+      screen.getByRole('img', { name: /Revenue over 2 days/i }),
+      screen.getByRole('table', { name: 'Revenue by day' }),
+    ];
+    for (const figure of figures()) expect(figure.closest('[aria-busy="true"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Movie' }));
+    fireEvent.click(await screen.findByRole('option', { name: MOVIE_A.title }));
+    await waitFor(() => {
+      for (const figure of figures()) expect(figure.closest('[aria-busy="true"]')).not.toBeNull();
+    });
+
+    finish();
+    await waitFor(() => {
+      for (const figure of figures()) expect(figure.closest('[aria-busy="true"]')).toBeNull();
     });
   });
 
