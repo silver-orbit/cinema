@@ -324,10 +324,6 @@ a {
 }
 `;
 
-function normalizeBaseUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '');
-}
-
 export function sanitizeHttpUrl(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
@@ -384,8 +380,7 @@ function SiteHeader({ moviesListUrl }: { moviesListUrl: string }) {
 }
 
 function MovieShareDocument({ movie, webUrl, shareUrl }: RenderMovieSharePageInput) {
-  const baseWebUrl = normalizeBaseUrl(webUrl);
-  const moviesListUrl = `${baseWebUrl}/movies`;
+  const moviesListUrl = `${webUrl}/movies`;
   const bookingUrl = `${moviesListUrl}/${encodeURIComponent(movie.slug)}`;
   const safePosterUrl = sanitizeHttpUrl(movie.posterUrl);
   const metaDescription = buildMetaDescription(movie);
@@ -497,8 +492,7 @@ function MovieShareDocument({ movie, webUrl, shareUrl }: RenderMovieSharePageInp
 }
 
 function MovieNotFoundDocument({ webUrl }: { webUrl: string }) {
-  const baseWebUrl = normalizeBaseUrl(webUrl);
-  const moviesListUrl = `${baseWebUrl}/movies`;
+  const moviesListUrl = `${webUrl}/movies`;
 
   return (
     <html lang="vi">

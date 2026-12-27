@@ -87,7 +87,7 @@ function fakeCatalogRepository(records: readonly StoredMovie[]): CatalogMoviesRe
 
 function buildShareTestApp(envOverrides: Record<string, string> = {}) {
   const env = testEnv({
-    WEB_URL: 'https://web.cinema.example',
+    WEB_URL: 'https://web.cinema.example/',
     ...envOverrides,
   });
   const logger = createLogger(env, SERVICE_NAME);

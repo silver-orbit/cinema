@@ -34,7 +34,7 @@ describe('renderMovieSharePage', () => {
   it('renders a Vietnamese HTML document with Open Graph tags, movie details and booking CTA', () => {
     const html = renderMovieSharePage({
       movie: sampleMovie(),
-      webUrl: 'https://web.cinema.example/',
+      webUrl: 'https://web.cinema.example',
       shareUrl: 'https://api.cinema.example/share/movies/mai-2024',
     });
 
@@ -175,7 +175,7 @@ describe('renderMovieSharePage', () => {
 
 describe('renderMovieNotFoundPage', () => {
   it('renders a Vietnamese 404 HTML page linking back to the movie catalog', () => {
-    const html = renderMovieNotFoundPage('https://web.cinema.example/');
+    const html = renderMovieNotFoundPage('https://web.cinema.example');
 
     expect(html.startsWith('<!DOCTYPE html><html lang="vi">')).toBe(true);
     expect(html).toContain('<title>Không tìm thấy phim | CVA</title>');
