@@ -204,6 +204,7 @@ export function composeApi({
   checkRouteGroups(routeGroups);
   return {
     routeGroups,
+    catalogMovies: moviesModule.catalogMovies,
     authenticate: createAuthenticate(accessTokens),
     checkAccess: authModule.checkAccess,
     expiration: ordersModule.expiration,
@@ -247,6 +248,7 @@ export function createAppModule(
   const worker = ticketDelivery(notification);
   return {
     ...http,
+    rateLimitStore,
     jobs: [
       createOrderExpirationJob(expiration, config.app.expiration, logger),
       { name: 'deliver-tickets', intervalMs: 2000, run: () => worker.runBatch() },

@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { ScreeningSelector } from '@/features/showtimes/screening-selector/screening-selector';
 import { formatDate, formatScreeningVersion } from '@/lib/format';
+import { ShareMovieButton } from './share-movie-button';
 
 function youtubeEmbedUrl(url: string): string | null {
   let id: string | null = null;
@@ -218,6 +219,7 @@ export function PublicMovieDetailPage() {
                   <Ticket aria-hidden />
                   {t('Buy tickets')}
                 </Button>
+                <ShareMovieButton slug={movie.slug} title={movie.title} />
                 {movie.trailerUrl &&
                   (embedUrl ? (
                     <Button size="lg" variant="secondary" onClick={() => setTrailerOpen(true)}>

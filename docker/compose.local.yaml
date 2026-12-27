@@ -9,6 +9,7 @@ services:
     image: cinema-api:local
     environment:
       TRUST_PROXY: 0
+      WEB_URL: http://localhost:5173
     ports:
       - '127.0.0.1:3000:3000'
     volumes:

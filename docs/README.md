@@ -26,6 +26,7 @@
 - [Bản đồ nghiệp vụ](feature/README.md)
 - [Auth, vai trò và quyền](feature/auth.md)
 - [Phim, suất chiếu và giá vé](feature/movies.md)
+- [Trang chia sẻ phim](feature/movie-sharing-ssr.md)
 - [Thanh toán PayOS](feature/payment.md) và [gửi email](feature/notification.md)
 - [Đơn hàng, giữ ghế và thanh toán](feature/orders.md)
 - [Contract nhận tiền, phát vé và tra cứu](feature/ticket-delivery.md)
