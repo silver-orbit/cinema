@@ -107,6 +107,15 @@ afterEach(() => {
 });
 
 describe('PublicMovieDetailPage', () => {
+  it('shows a script in the title as plain text', async () => {
+    const title = '<script>alert("xss")</script>';
+    stubDetail(makeDetail({ title }));
+    const { container } = renderPage();
+
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    expect(container.querySelector('script')).toBeNull();
+  });
+
   it('renders metadata, genres links and formats', async () => {
     stubDetail(makeDetail());
     renderPage();
