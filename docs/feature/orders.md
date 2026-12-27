@@ -266,6 +266,8 @@ Kiểm tra bằng `npm run test:int -w apps/api -- test/modules/orders` và `npm
 
 ## Smoke test đặt vé guest (e2e)
 
+Phần này nói về cách chạy cả suite và luồng đặt vé tới bước mở link thanh toán. Các luồng có vé đã trả tiền, đăng ký, soát vé và thiết lập rạp nằm ở [Viết test](../convention/testing.md#e2e-trên-trình-duyệt).
+
 Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy luồng thật: catalog → chọn suất → ghế → bắp nước → tạo đơn → hóa đơn → xác nhận thanh toán. Payment dùng `PAYMENT_PROVIDER=mock`. Hai ca lỗi mạng thay đổi phản hồi mà trình duyệt nhận được. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout.
 
 ### Chạy local
@@ -280,7 +282,7 @@ Biến môi trường: `E2E_BASE_URL` (mặc định `http://localhost:5173`), `
 
 `E2E_DATABASE_URL` (URL Postgres có quyền UPDATE `api.orders`/`api.showtimes`, SELECT `payment.payments`) và `E2E_REDIS_URL` bật hai nhóm test phụ:
 
-- Chỉ đặt `E2E_REDIS_URL` khi API và suite dùng chung một Redis dành riêng cho E2E. Đặt thêm `E2E_ISOLATED_REDIS=1` để cho phép xóa toàn bộ counter `api:rl:orders-*` trước mỗi test như trong CI. Nếu bỏ cả hai biến, suite có thể gặp giới hạn 10 đơn/5 phút/IP.
+- Chỉ đặt `E2E_REDIS_URL` khi API và suite dùng chung một Redis dành riêng cho E2E. Đặt thêm `E2E_ISOLATED_REDIS=1` để cho phép xóa toàn bộ bộ đếm `api:rl:*` (đơn, đăng nhập, OTP, tra cứu) trước khi seed và trước các test như trong CI. Nếu bỏ cả hai biến, suite có thể gặp giới hạn 10 đơn/5 phút/IP.
 - Postgres (`e2e/support/db.ts`): dịch mốc thời gian server không thể tạo qua HTTP (sales close và hạn giữ ghế có cửa sổ tối thiểu). Thiếu `E2E_DATABASE_URL`: test `[db fixture]` bị skip local, fail trên CI.
 
 Ranh giới thật vs giả lập theo tiền tố tên test: `[real api]` toàn bộ HTTP thật; `[real server time]` chờ deadline thật (`@slow`); `[db fixture]` server thật, mốc thời gian dịch bằng SQL; `[network intercept]` chặn response xác nhận payment ở tầng trình duyệt bằng `route.abort` hoặc trả 504 theo fixture Payment sau khi server xử lý thành công. Ca timeout tại provider và đối soát được kiểm tra riêng trong `apps/payment/test/model/payments.int.test.ts`; `[browser clock mock]` chỉ tua `page.clock`, server không đổi. Trình duyệt không bao giờ đi tới PayOS thật, test chặn và kiểm tra URL checkout theo phản hồi từ Core và ID giao dịch mock.

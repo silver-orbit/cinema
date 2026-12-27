@@ -5,7 +5,7 @@ import { formatCurrency, formatTime } from '../src/lib/format-core';
 import { countPayments, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
 import { e2eLocaleStorageState } from './support/locale';
-import { resetOrderRateLimits } from './support/redis';
+import { resetRateLimits } from './support/redis';
 import { readRunState, trackOrder, type RunState } from './support/run-state';
 
 interface InventorySeat {
@@ -254,7 +254,7 @@ test.describe('guest booking smoke', () => {
     state = readRunState();
   });
   test.beforeEach(async () => {
-    await resetOrderRateLimits();
+    await resetRateLimits();
   });
 
   test('[real api] guest books seats and a concession through to the bill', async ({

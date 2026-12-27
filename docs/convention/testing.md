@@ -66,6 +66,30 @@ Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dù
 
 Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt qua env. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
 
-Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần. Test e2e trên trình duyệt để sau.
+Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần.
 
 Test cho client Core nằm trong `test/clients/`. Payment và Notification đặt test theo tầng, ví dụ `test/services/` và `test/http/`. Dùng `@repo/backend/test-database` từ helper của mỗi app để cấp schema PostgreSQL riêng cho từng file integration. Chỉ truyền URL của database test qua `TEST_DATABASE_URL`.
+
+## E2E trên trình duyệt
+
+Suite Playwright ở [apps/web/e2e](../../apps/web/e2e) chạy trên bản Docker Compose. Mỗi luồng nghiệp vụ có một test đi đường chính. Trường hợp lỗi để cho test tích hợp.
+
+| File | Luồng | Điểm kiểm tra cuối |
+| --- | --- | --- |
+| `admin-setup.spec.ts` | Admin tạo rạp, phòng 2 × 4 ghế, phim, giá rồi mở bán, tất cả qua giao diện | Khách thấy suất và 8 ghế |
+| `guest-ticket.spec.ts` | Guest đặt hai ghế, trả tiền, tra cứu bằng email và OTP | Email có đủ mã vé, tra cứu mở đúng đơn |
+| `customer-booking.spec.ts` | Customer đi từ trang phim tới khi có vé | Họ tên, email điền sẵn, vé có QR trong lịch sử đặt vé |
+| `staff-check-in.spec.ts` | Manager mở bán, staff gõ mã vé | Lần đầu hợp lệ, lần hai báo đã dùng, danh sách khán giả đổi |
+| `registration.spec.ts` | Đăng ký, nhập OTP, đăng nhập lại | Vào được lịch sử đặt vé |
+
+Ba test có trả tiền ký token dịch vụ bằng `E2E_SERVICE_PRIVATE_KEY` để báo kết quả cho cổng giả lập. Biến này là khóa riêng vừa sinh cho stack test, trùng với `API_SERVICE_PRIVATE_KEY`. Stack cũng cần `PAYMENT_CALLBACK_KEY` và `PAYMENT_CALLBACK_SECRET`. Thiếu khóa thì ba test này bị skip trên máy và fail trên CI. Cả suite gọi từ một IP nên stack test đặt `API_RATE_LIMIT_PER_MINUTE=3000`, còn mặc định vẫn là 300 lượt mỗi phút. Email đọc từ Mailpit qua `E2E_MAILPIT_URL`, mặc định `http://localhost:8025`.
+
+Khi thêm test có trả tiền:
+
+- Dùng `createScreening()` để có rạp, phim và suất riêng. Suất đã có vé trả tiền thì không hủy được, nên teardown bỏ qua và dữ liệu nằm lại trên stack test.
+- Muốn soát vé thì tạo suất chiếu sau `CHECK_IN_START_MINUTES` phút, vì cửa chỉ mở trước giờ chiếu 60 phút.
+- Dùng `uniqueEmail()` cho mỗi test để không đọc nhầm thư.
+
+Trình duyệt trong suite không ra internet. Web font và poster bên ngoài bị chặn để thời gian tải trang không phụ thuộc mạng.
+
+Các biến còn lại và cách chạy nằm ở [Smoke test đặt vé guest](../feature/orders.md#smoke-test-đặt-vé-guest-e2e). Kết quả thử bảo mật nằm ở [Kết quả kiểm thử bảo mật](security-testing.md).

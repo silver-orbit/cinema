@@ -75,6 +75,12 @@ it('authenticates before writing and rejects mismatched event IDs', async () => 
   expect(await db('payment_events')).toHaveLength(0);
   await send(event, 300).expect(200);
 });
+it('rejects a wrong or missing API key even with a valid signature', async () => {
+  await send().set('x-api-key', randomUUID()).expect(401);
+  await send().unset('x-api-key').expect(401);
+  expect(await db('payment_events')).toHaveLength(0);
+  expect(await db('orders').pluck('status')).toEqual(['pending_payment']);
+});
 it('issues once for concurrent callbacks and makes the saved tickets readable to the owner', async () => {
   const url = '/api/v1/orders/' + event.orderId;
   const read = () =>
