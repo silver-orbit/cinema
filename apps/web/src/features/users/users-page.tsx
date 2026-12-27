@@ -219,7 +219,7 @@ export function UsersPage() {
               update({ role: value === ALL ? undefined : (value as ListUsersRole), page: 1 })
             }
           >
-            <SelectTrigger id="users-role" className="h-11 w-36">
+            <SelectTrigger id="users-role" className="h-11 w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -243,7 +243,7 @@ export function UsersPage() {
               update({ status: value === ALL ? undefined : (value as ListUsersStatus), page: 1 })
             }
           >
-            <SelectTrigger id="users-status" className="h-11 w-36">
+            <SelectTrigger id="users-status" className="h-11 w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

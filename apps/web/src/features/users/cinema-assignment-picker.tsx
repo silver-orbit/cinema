@@ -196,7 +196,7 @@ export function CinemaAssignmentPicker({
             setPage(1);
           }}
         >
-          <SelectTrigger aria-label={t('Filter cinema status')} className="h-10 sm:w-36">
+          <SelectTrigger aria-label={t('Filter cinema status')} className="h-10 sm:w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

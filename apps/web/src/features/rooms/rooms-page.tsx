@@ -442,7 +442,7 @@ export function RoomsPage() {
             update({ status: v === ALL ? undefined : (v as ListRoomsStatus), page: 1 })
           }
         >
-          <SelectTrigger id="rooms-status" className="w-32">
+          <SelectTrigger id="rooms-status" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -465,7 +465,7 @@ export function RoomsPage() {
             update({ experience: v === ALL ? undefined : (v as typeof query.experience), page: 1 })
           }
         >
-          <SelectTrigger id="rooms-experience" className="w-36">
+          <SelectTrigger id="rooms-experience" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -491,7 +491,7 @@ export function RoomsPage() {
             })
           }
         >
-          <SelectTrigger id="rooms-3d" className="w-32">
+          <SelectTrigger id="rooms-3d" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

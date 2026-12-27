@@ -486,7 +486,7 @@ export function MoviesPage() {
               update({ status: v === ALL ? undefined : (v as ListMoviesStatus), page: 1 }, true)
             }
           >
-            <SelectTrigger id="movies-status" className="w-36">
+            <SelectTrigger id="movies-status" className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -508,7 +508,7 @@ export function MoviesPage() {
               update({ genre: v === ALL ? undefined : (v as MovieGenre), page: 1 }, true)
             }
           >
-            <SelectTrigger id="movies-genre" className="w-40">
+            <SelectTrigger id="movies-genre" className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

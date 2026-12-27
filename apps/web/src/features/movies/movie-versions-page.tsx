@@ -295,7 +295,7 @@ export function MovieVersionsPage() {
             update({ status: v === ALL ? undefined : (v as typeof query.status), page: 1 })
           }
         >
-          <SelectTrigger id="version-status" className="w-32">
+          <SelectTrigger id="version-status" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -315,7 +315,7 @@ export function MovieVersionsPage() {
             update({ dimension: v === ALL ? undefined : (v as typeof query.dimension), page: 1 })
           }
         >
-          <SelectTrigger id="version-dimension" className="w-32">
+          <SelectTrigger id="version-dimension" className="w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -338,7 +338,7 @@ export function MovieVersionsPage() {
             update({ experience: v === ALL ? undefined : (v as typeof query.experience), page: 1 })
           }
         >
-          <SelectTrigger id="version-experience" className="w-36">
+          <SelectTrigger id="version-experience" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

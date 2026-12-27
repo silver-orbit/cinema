@@ -52,7 +52,10 @@ function isGoneOrForbidden(error: unknown): boolean {
 function LegendSwatch({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn('inline-block size-3.5 rounded-sm border', className)} />
+      <span
+        aria-hidden="true"
+        className={cn('inline-block size-3.5 rounded-sm border', className)}
+      />
       {label}
     </span>
   );
@@ -215,20 +218,20 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   // ---- loading / error states ------------------------------------------
   if (showtimeQuery.isPending) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-6 py-8">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-8 w-72" />
           <Skeleton className="h-5 w-56" />
           <Skeleton className="h-64 w-full max-w-2xl" />
         </Container>
-      </main>
+      </div>
     );
   }
 
   if (showtimeQuery.isError) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-4 py-8">
           {isNotFound(showtimeQuery.error) ? (
             <>
@@ -251,7 +254,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
             </>
           )}
         </Container>
-      </main>
+      </div>
     );
   }
 
@@ -315,7 +318,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   );
 
   return (
-    <main className={headerOffset}>
+    <div className={headerOffset}>
       <Container className="space-y-6 py-6 pb-24 md:pb-6">
         <div>
           <Link
@@ -587,6 +590,6 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
           </Button>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

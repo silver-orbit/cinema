@@ -391,7 +391,7 @@ export function ConcessionsPage() {
               update({ type: v === ALL ? undefined : (v as ListConcessionsType), page: 1 }, true)
             }
           >
-            <SelectTrigger id="concessions-type" className="w-36">
+            <SelectTrigger id="concessions-type" className="w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -418,7 +418,7 @@ export function ConcessionsPage() {
               )
             }
           >
-            <SelectTrigger id="concessions-status" className="w-36">
+            <SelectTrigger id="concessions-status" className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

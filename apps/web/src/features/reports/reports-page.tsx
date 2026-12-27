@@ -651,7 +651,7 @@ export function ReportsPage() {
                       value={query.movieSort}
                       onValueChange={(v) => update({ movieSort: v as MovieReportSort })}
                     >
-                      <SelectTrigger id="reports-movie-sort" className="w-40">
+                      <SelectTrigger id="reports-movie-sort" className="w-48">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

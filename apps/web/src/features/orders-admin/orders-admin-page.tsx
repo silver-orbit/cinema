@@ -279,7 +279,7 @@ export function OrdersAdminPage() {
                   update({ status: v === ALL ? undefined : (v as ListAdminOrdersStatus), page: 1 })
                 }
               >
-                <SelectTrigger id="orders-status" className="w-44">
+                <SelectTrigger id="orders-status" className="w-48">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -300,7 +300,7 @@ export function OrdersAdminPage() {
                 value={query.sort}
                 onValueChange={(v) => update({ sort: v as OrderSort, page: 1 })}
               >
-                <SelectTrigger id="orders-sort" className="w-40">
+                <SelectTrigger id="orders-sort" className="w-48">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

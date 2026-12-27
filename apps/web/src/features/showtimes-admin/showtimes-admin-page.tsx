@@ -499,7 +499,7 @@ function SchedulePage() {
           onValueChange={(v) => update({ roomId: v === ALL ? undefined : v, page: 1 })}
           disabled={!effectiveCinemaId}
         >
-          <SelectTrigger id="st-room" className="w-40">
+          <SelectTrigger id="st-room" className="w-48">
             <SelectValue placeholder={effectiveCinemaId ? t('All rooms') : t('Pick a cinema')} />
           </SelectTrigger>
           <SelectContent>
@@ -522,7 +522,7 @@ function SchedulePage() {
             update({ status: v === ALL ? undefined : (v as ListShowtimesStatus), page: 1 })
           }
         >
-          <SelectTrigger id="st-status" className="w-32">
+          <SelectTrigger id="st-status" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -106,6 +106,7 @@ export function AuthPage() {
         className="absolute inset-0 bg-gradient-to-t from-deep/90 via-transparent to-deep/60"
       />
       <Container className={cn(headerOffset, 'relative pb-16')}>
+        <h1 className="sr-only">{isRegister ? t('Sign up') : t('Sign in')}</h1>
         <Tabs
           value={isRegister ? 'register' : 'login'}
           onValueChange={(value) => navigate(`/${value}${location.search}`, { replace: true })}

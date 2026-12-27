@@ -207,7 +207,7 @@ export function PricingPage() {
             )
           }
         >
-          <SelectTrigger id="pricing-scope" className="w-36">
+          <SelectTrigger id="pricing-scope" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -250,7 +250,7 @@ export function PricingPage() {
             update({ active: v === ALL ? undefined : v === 'true', page: 1 }, true)
           }
         >
-          <SelectTrigger id="pricing-active" className="w-32">
+          <SelectTrigger id="pricing-active" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

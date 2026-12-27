@@ -539,7 +539,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
 
   if (!input) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-4 py-8">
           <h1 className="font-display text-2xl">{t('Select your seats first')}</h1>
           <p className="text-sm text-muted-foreground">
@@ -549,26 +549,26 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
             <Link to={seatsPath(false)}>{t('Select seats')}</Link>
           </Button>
         </Container>
-      </main>
+      </div>
     );
   }
 
   if (showtimeQuery.isPending) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-6 py-8">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-8 w-72" />
           <Skeleton className="h-5 w-56" />
           <Skeleton className="h-40 w-full" />
         </Container>
-      </main>
+      </div>
     );
   }
 
   if (showtimeQuery.isError) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-4 py-8">
           {isNotFound(showtimeQuery.error) ? (
             <>
@@ -588,13 +588,13 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
             </>
           )}
         </Container>
-      </main>
+      </div>
     );
   }
 
   if (isStaffAccount) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-4 py-8">
           <Alert>
             <AlertDescription>
@@ -605,7 +605,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
             <Link to={seatsPath(editMode)}>{t('Change seats')}</Link>
           </Button>
         </Container>
-      </main>
+      </div>
     );
   }
 
@@ -684,7 +684,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   );
 
   return (
-    <main className={headerOffset}>
+    <div className={headerOffset}>
       <Container className="space-y-6 py-6 pb-24 md:pb-6">
         <div className="space-y-3">
           <Link
@@ -990,6 +990,6 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
           </Button>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

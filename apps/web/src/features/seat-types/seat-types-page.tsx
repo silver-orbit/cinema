@@ -237,7 +237,7 @@ export function SeatTypesPage() {
               update({ width: v === ALL ? undefined : Number(v), page: 1 }, true)
             }
           >
-            <SelectTrigger id="seat-type-width" className="w-28">
+            <SelectTrigger id="seat-type-width" className="w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -260,7 +260,7 @@ export function SeatTypesPage() {
               update({ maxOccupancy: v === ALL ? undefined : Number(v), page: 1 }, true)
             }
           >
-            <SelectTrigger id="seat-type-max-occupancy" className="w-28">
+            <SelectTrigger id="seat-type-max-occupancy" className="w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

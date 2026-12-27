@@ -445,7 +445,7 @@ export function CinemasPage() {
               update({ status: v === ALL ? undefined : (v as ListCinemasStatus), page: 1 }, true)
             }
           >
-            <SelectTrigger id="cinemas-status" className="w-36">
+            <SelectTrigger id="cinemas-status" className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

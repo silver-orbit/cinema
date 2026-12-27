@@ -124,7 +124,7 @@ export function CatalogConcessionPicker({
             setPage(1);
           }}
         >
-          <SelectTrigger aria-label={t('Filter catalog type')} className="h-10 sm:w-32">
+          <SelectTrigger aria-label={t('Filter catalog type')} className="h-10 sm:w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
