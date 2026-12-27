@@ -5,7 +5,7 @@ export const GENRE_LABELS: Record<MovieGenre, string> = {
   Adventure: 'Phiêu lưu',
   Animation: 'Hoạt hình',
   Comedy: 'Hài',
-  Crime: 'Tội phạm',
+  Crime: 'Hình sự',
   Documentary: 'Tài liệu',
   Drama: 'Chính kịch',
   Family: 'Gia đình',
