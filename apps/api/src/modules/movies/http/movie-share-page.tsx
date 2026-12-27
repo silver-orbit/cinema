@@ -491,7 +491,9 @@ function MovieShareDocument({ movie, webUrl, shareUrl }: RenderMovieSharePageInp
   );
 }
 
-function MovieNotFoundDocument({ webUrl }: { webUrl: string }) {
+type NoticeDocumentProps = { webUrl: string; code: number; title: string; text: string };
+
+function NoticeDocument({ webUrl, code, title, text }: NoticeDocumentProps) {
   const moviesListUrl = `${webUrl}/movies`;
 
   return (
@@ -500,18 +502,16 @@ function MovieNotFoundDocument({ webUrl }: { webUrl: string }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>Không tìm thấy phim | CVA</title>
+        <title>{`${title} | CVA`}</title>
         <style>{SHARE_PAGE_CSS}</style>
       </head>
       <body>
         <SiteHeader moviesListUrl={moviesListUrl} />
         <main className="container not-found-container">
           <section className="not-found-card">
-            <p className="not-found-code">404</p>
-            <h1 className="movie-title">Không tìm thấy phim</h1>
-            <p className="not-found-text">
-              Phim bạn đang tìm không tồn tại hoặc hiện chưa được công bố.
-            </p>
+            <p className="not-found-code">{code}</p>
+            <h1 className="movie-title">{title}</h1>
+            <p className="not-found-text">{text}</p>
             <div className="actions">
               <a className="cta-button" href={moviesListUrl}>
                 Xem danh sách phim
@@ -529,5 +529,23 @@ export function renderMovieSharePage(input: RenderMovieSharePageInput): string {
 }
 
 export function renderMovieNotFoundPage(webUrl: string): string {
-  return `<!DOCTYPE html>${renderToStaticMarkup(<MovieNotFoundDocument webUrl={webUrl} />)}`;
+  return renderNotice({
+    webUrl,
+    code: 404,
+    title: 'Không tìm thấy phim',
+    text: 'Phim bạn đang tìm không tồn tại hoặc hiện chưa được công bố.',
+  });
+}
+
+const ERROR_NOTICES = {
+  429: { title: 'Bạn thao tác quá nhanh', text: 'Vui lòng thử lại sau ít phút.' },
+  500: { title: 'Đã có lỗi xảy ra', text: 'Vui lòng thử lại sau.' },
+} as const;
+
+export function renderMovieErrorPage(webUrl: string, code: keyof typeof ERROR_NOTICES): string {
+  return renderNotice({ webUrl, code, ...ERROR_NOTICES[code] });
+}
+
+function renderNotice(props: NoticeDocumentProps): string {
+  return `<!DOCTYPE html>${renderToStaticMarkup(<NoticeDocument {...props} />)}`;
 }

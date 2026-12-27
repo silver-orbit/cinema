@@ -72,7 +72,6 @@ export function createApp(
     '/share/movies',
     movieShareRoutes(catalogMovies, {
       webUrl: config.app.webUrl,
-      rateLimitPerMinute: config.app.rateLimitPerMinute,
       rateLimitStore,
     }),
   );

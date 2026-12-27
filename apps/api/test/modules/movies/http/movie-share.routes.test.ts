@@ -5,7 +5,7 @@ import type { CatalogMovieDetail } from '@/modules/movies/model/catalog-movies.m
 import type { CatalogMoviesRepository } from '@/modules/movies/model/catalog-movies.repository';
 import type { MovieStatus } from '@/modules/movies/model/movies.model';
 import { CatalogMoviesService } from '@/modules/movies/services/catalog-movies.service';
-import { createLogger } from '@repo/backend';
+import { createLogger, type RateLimitStore } from '@repo/backend';
 import { createDb } from '@repo/backend/database';
 import { createRedis } from '@repo/backend/redis';
 import { serve, testEnv } from '@test/support/helpers';
@@ -85,10 +85,12 @@ function fakeCatalogRepository(records: readonly StoredMovie[]): CatalogMoviesRe
   return repo as CatalogMoviesRepository;
 }
 
-function buildShareTestApp(envOverrides: Record<string, string> = {}) {
+function buildShareTestApp({
+  repository = fakeCatalogRepository(SEEDED_MOVIES),
+  rateLimitStore,
+}: { repository?: CatalogMoviesRepository; rateLimitStore?: RateLimitStore } = {}) {
   const env = testEnv({
     WEB_URL: 'https://web.cinema.example/',
-    ...envOverrides,
   });
   const logger = createLogger(env, SERVICE_NAME);
   const config = new ConfigService(env);
@@ -97,9 +99,10 @@ function buildShareTestApp(envOverrides: Record<string, string> = {}) {
     createDb(DB_SCHEMA, env),
     createRedis(env, logger),
     logger,
+    rateLimitStore,
   );
   const catalogMovies = new CatalogMoviesService(
-    fakeCatalogRepository(SEEDED_MOVIES),
+    repository,
     () => new Date('2026-12-27T00:00:00.000Z'),
   );
 
@@ -164,6 +167,7 @@ describe('GET /share/movies/:slug', () => {
     ['unknown slug', 'non-existent-movie'],
     ['malformed uppercase slug', 'Dune-Part-Two'],
     ['reserved suggestions slug', 'suggestions'],
+    ['broken percent-encoding', '%E0%A4%A'],
   ])('returns 404 HTML without leaking movie info for %s (%s)', async (_caseLabel, slug) => {
     const res = await fetch(`${origin}/share/movies/${slug}`);
     const html = await res.text();
@@ -186,23 +190,36 @@ describe('GET /share/movies/:slug', () => {
   });
 });
 
-describe('GET /share/movies/:slug rate limit', () => {
-  let origin: string;
+describe('GET /share/movies/:slug errors', () => {
+  it('returns a 429 HTML page with Retry-After once the limit is exceeded', async () => {
+    const exhausted: RateLimitStore = () => ({
+      store: {
+        increment: async () => ({ totalHits: 1_000_000, resetTime: new Date() }),
+        decrement: async () => undefined,
+        resetKey: async () => undefined,
+      },
+      onError: () => undefined,
+    });
+    const origin = await serve(buildShareTestApp({ rateLimitStore: exhausted }));
 
-  beforeAll(async () => {
-    origin = await serve(buildShareTestApp({ RATE_LIMIT_PER_MINUTE: '2' }));
+    const res = await fetch(`${origin}/share/movies/dune-part-two`);
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get('content-type')).toMatch(/^text\/html\b/);
+    expect(res.headers.get('retry-after')).toBe('60');
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('returns 429 with Retry-After once the share route limit is exceeded', async () => {
-    const first = await fetch(`${origin}/share/movies/dune-part-two`);
-    const second = await fetch(`${origin}/share/movies/non-existent-movie`);
-    const third = await fetch(`${origin}/share/movies/dune-part-two`);
-    const body = (await third.json()) as { code?: string };
+  it('hides the details of an unexpected error in a 500 HTML page', async () => {
+    const failing = {
+      findBySlug: () => Promise.reject(new Error('secret database detail')),
+    } as unknown as CatalogMoviesRepository;
+    const origin = await serve(buildShareTestApp({ repository: failing }));
 
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(404);
-    expect(third.status).toBe(429);
-    expect(third.headers.get('retry-after')).toBe('60');
-    expect(body.code).toBe('TOO_MANY_REQUESTS');
+    const res = await fetch(`${origin}/share/movies/dune-part-two`);
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get('content-type')).toMatch(/^text\/html\b/);
+    expect(await res.text()).not.toContain('secret database detail');
   });
 });

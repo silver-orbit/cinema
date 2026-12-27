@@ -1,20 +1,25 @@
-import { createRateLimit, type RateLimitStore } from '@repo/backend';
-import { Router, type Response } from 'express';
+import { createRateLimit, TooManyRequestsException, type RateLimitStore } from '@repo/backend';
+import { Router, type ErrorRequestHandler, type Response } from 'express';
 import helmet from 'helmet';
 import { MovieException } from '../movies.errors';
 import type { CatalogMoviesService } from '../services/catalog-movies.service';
-import { renderMovieNotFoundPage, renderMovieSharePage, sanitizeHttpUrl } from './movie-share-page';
+import {
+  renderMovieErrorPage,
+  renderMovieNotFoundPage,
+  renderMovieSharePage,
+  sanitizeHttpUrl,
+} from './movie-share-page';
 import { movieSlugSchema } from './movies.dto';
 
 export type MovieShareRoutesOptions = {
   webUrl: string;
-  rateLimitPerMinute?: number;
   rateLimitStore?: RateLimitStore;
 };
 
 const SHARE_PAGE_CACHE_CONTROL = 'public, max-age=300';
-const NOT_FOUND_CACHE_CONTROL = 'no-store';
-const SHARE_PAGE_RATE_LIMIT_PER_MINUTE = 60;
+const ERROR_CACHE_CONTROL = 'no-store';
+// Vercel proxies visitors, so many of them can share one IP here.
+const SHARE_PAGE_RATE_LIMIT_PER_MINUTE = 1200;
 
 function applySharePageCsp(
   req: Parameters<ReturnType<typeof helmet.contentSecurityPolicy>>[0],
@@ -46,17 +51,14 @@ function applySharePageCsp(
   });
 }
 
-function sendNotFound(
+function sendErrorPage(
   req: Parameters<ReturnType<typeof helmet.contentSecurityPolicy>>[0],
   res: Response,
-  webUrl: string,
+  status: number,
+  html: string,
 ): Promise<void> {
   return applySharePageCsp(req, res, null).then(() => {
-    res
-      .status(404)
-      .setHeader('Cache-Control', NOT_FOUND_CACHE_CONTROL)
-      .type('html')
-      .send(renderMovieNotFoundPage(webUrl));
+    res.status(status).setHeader('Cache-Control', ERROR_CACHE_CONTROL).type('html').send(html);
   });
 }
 
@@ -70,12 +72,12 @@ export function movieShareRoutes(
   options: MovieShareRoutesOptions,
 ): Router {
   const router = Router();
-  const limit = options.rateLimitPerMinute ?? SHARE_PAGE_RATE_LIMIT_PER_MINUTE;
+  const notFoundPage = renderMovieNotFoundPage(options.webUrl);
 
   router.use(
     createRateLimit({
       name: 'movie-share',
-      limit,
+      limit: SHARE_PAGE_RATE_LIMIT_PER_MINUTE,
       windowMs: 60_000,
       store: options.rateLimitStore,
     }),
@@ -85,7 +87,7 @@ export function movieShareRoutes(
     try {
       const slug = req.params.slug;
       if (slug !== slug.trim() || !movieSlugSchema.safeParse(slug).success) {
-        await sendNotFound(req, res, options.webUrl);
+        await sendErrorPage(req, res, 404, notFoundPage);
         return;
       }
 
@@ -100,12 +102,27 @@ export function movieShareRoutes(
       res.status(200).setHeader('Cache-Control', SHARE_PAGE_CACHE_CONTROL).type('html').send(html);
     } catch (error) {
       if (error instanceof MovieException && error.code === 'MOVIE.NOT_FOUND') {
-        await sendNotFound(req, res, options.webUrl);
+        await sendErrorPage(req, res, 404, notFoundPage);
         return;
       }
       next(error);
     }
   });
+
+  router.use((async (error, req, res, _next) => {
+    // Express throws URIError for a broken percent-encoding in the slug.
+    if (error instanceof URIError) {
+      await sendErrorPage(req, res, 404, notFoundPage);
+      return;
+    }
+    if (error instanceof TooManyRequestsException) {
+      res.setHeader('Retry-After', String(error.retryAfterSeconds));
+      await sendErrorPage(req, res, 429, renderMovieErrorPage(options.webUrl, 429));
+      return;
+    }
+    req.log.error({ err: error }, 'unhandled error');
+    await sendErrorPage(req, res, 500, renderMovieErrorPage(options.webUrl, 500));
+  }) satisfies ErrorRequestHandler);
 
   return router;
 }
