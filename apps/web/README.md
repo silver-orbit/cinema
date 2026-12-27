@@ -11,7 +11,7 @@ Sau khi [cài đặt từ gốc repo](../../docs/infra/local-development.md), ch
 | Đường dẫn | Dùng khi |
 | --- | --- |
 | [routes.tsx](src/routes.tsx), [layouts](src/layouts) | Thêm màn hình, điều hướng và guard |
-| [features](src/features) | Viết nghiệp vụ. Xem [mẫu trang admin](../../docs/feature/guide.md#thêm-trang-quản-trị) và [phiên đăng nhập](../../docs/feature/auth.md#phiên-đăng-nhập-trên-web) |
+| [features](src/features) | Viết nghiệp vụ. Xem [mẫu trang admin](../../docs/feature/guide.md#thêm-trang-quản-trị), [phiên đăng nhập](../../docs/feature/auth.md#phiên-đăng-nhập-trên-web) và [state đặt vé](../../docs/feature/orders.md#state-đặt-vé-trên-web) |
 | [api](src/api) | Gọi API, quản lý cache và ánh xạ lỗi |
 | [components](src/components), [index.css](src/index.css) | Dùng component chung và token giao diện. Xem [demo UI](http://localhost:5173/dev/ui) khi chạy dev |
 

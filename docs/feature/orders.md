@@ -59,6 +59,49 @@ Mỗi tài khoản hoặc phiên guest chỉ có một đơn đang mở trên m�
 - FE giữ một UUID trong header `Idempotency-Key` cho mỗi lần tạo đơn. Tìm đơn theo owner và key trước khi xử lý lại. Cùng hash của yêu cầu ban đầu thì trả đơn hiện có, kể cả khi đã sửa. Khác hash trả 409. [Hàm tính hash](../../apps/api/src/modules/orders/services/order-identity.ts) sắp xếp ID ghế và sản phẩm trước khi băm. Không băm lại từ giá hiện hành.
 - Khi cập nhật, khóa đơn của đúng người và kiểm `version`. Sau khi ghi thành công tăng version một lần. Tab cũ phải tải lại hóa đơn khi xung đột. Xử lý trùng mã đặt chỗ bằng cách sinh mã mới, không đổi key của người mua.
 
+## State đặt vé trên web
+
+Trang chọn ghế và trang bắp nước dùng chung một state theo mẫu Flux, viết bằng Context và `useReducer`. Code nằm trong [features/booking](../../apps/web/src/features/booking). `BookingLayout` bọc hai route và tạo state riêng cho từng suất chiếu.
+
+```mermaid
+flowchart LR
+  A["Trang ghế<br/>Trang bắp nước"] -->|action| B["bookingReducer"]
+  B --> C["BookingState"]
+  C -->|Context| A
+  B -->|"lưu ngay"| D["sessionStorage"]
+  D -->|"khôi phục khi mở trang"| C
+```
+
+Ví dụ An đặt vé:
+
+1. An chọn A1, A2. Ghế được lưu ngay khi bấm, tải lại trang vẫn còn.
+2. An thêm hai bắp, nhập liên hệ rồi bấm **Create order**. Web lưu khóa chống tạo trùng trước khi gửi request.
+3. Mạng rớt, An bấm lại. Nội dung không đổi nên Web gửi khóa cũ và nhận lại đúng đơn đã tạo.
+4. Nếu An quay lại đổi A2 thành A3, Web bỏ khóa cũ, giữ nguyên bắp nước và liên hệ.
+5. Tạo đơn xong, Web xóa bản nháp và mở trang checkout.
+
+| Action | Khi nào | State thay đổi |
+| --- | --- | --- |
+| `flowEntered` | Bấm Continue, hoặc sửa lần đầu trong một luồng khác | Ghi `orderId`, `version`. Khác đơn thì xóa lựa chọn của luồng cũ |
+| `seatsChanged` | Bấm chọn hoặc bỏ ghế | Thay danh sách ghế. Tập ghế khác đi thì bỏ khóa |
+| `seatsLost` | Server báo ghế đã có người lấy | Bỏ các ghế đó và khóa |
+| `concessionChanged` | Đổi số lượng một món | Cập nhật món đó, số lượng 0 thì xóa |
+| `concessionsLost` | Server báo món ngừng bán | Bỏ các món đó |
+| `contactChanged` | Nhập tên hoặc email | Thay thông tin liên hệ |
+| `idempotencyKeySet` | Ngay trước khi gửi yêu cầu tạo đơn | Lưu khóa và hash nội dung |
+| `idempotencyKeyDropped` | Server từ chối khóa, hoặc đã tạo đơn xong | Bỏ khóa nếu vẫn là khóa vừa gửi |
+
+State chỉ giữ những gì khách đã chọn. Phần để `null` là khách chưa đụng tới, trang tự hiển thị ghế và bắp nước của đơn đang sửa, hoặc liên hệ của customer đang đăng nhập. Vì vậy khi đơn bị sửa ở tab khác, phần chưa đụng tới sẽ theo đơn mới.
+
+| Loại state | Lưu ở đâu |
+| --- | --- |
+| Ghế, bắp nước, liên hệ, khóa chống trùng | `BookingState`, kèm bản nháp trong `sessionStorage` của từng tab |
+| Sơ đồ ghế, giá, danh mục bắp nước, đơn hàng | TanStack Query |
+| Mã suất, mã đơn ở trang ghế | URL |
+| Mã đơn ở trang bắp nước | Router state, nếu không có thì lấy từ `BookingState` |
+| Lỗi, đang gửi, cảnh báo quá 8 ghế, ghế vừa mất trên sơ đồ | `useState` trong trang |
+| Tổng tiền, ghế lẻ | Tính khi render |
+
 ## Dữ liệu và ràng buộc
 
 ```mermaid
