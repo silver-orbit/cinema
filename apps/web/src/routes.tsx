@@ -127,18 +127,26 @@ export const routes: RouteObject[] = [
               })),
           },
           {
-            path: 'showtimes/:id/seats',
             lazy: () =>
-              import('@/features/seat-selection/seat-selection-page').then((m) => ({
-                Component: m.SeatSelectionPage,
+              import('@/features/booking/booking-context').then((m) => ({
+                Component: m.BookingLayout,
               })),
-          },
-          {
-            path: 'showtimes/:id/concessions',
-            lazy: () =>
-              import('@/features/order-wizard/order-wizard-page').then((m) => ({
-                Component: m.OrderWizardPage,
-              })),
+            children: [
+              {
+                path: 'showtimes/:id/seats',
+                lazy: () =>
+                  import('@/features/seat-selection/seat-selection-page').then((m) => ({
+                    Component: m.SeatSelectionPage,
+                  })),
+              },
+              {
+                path: 'showtimes/:id/concessions',
+                lazy: () =>
+                  import('@/features/order-wizard/order-wizard-page').then((m) => ({
+                    Component: m.OrderWizardPage,
+                  })),
+              },
+            ],
           },
           {
             path: 'checkout/return',
