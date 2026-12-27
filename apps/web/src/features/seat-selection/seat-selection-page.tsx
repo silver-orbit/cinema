@@ -19,6 +19,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
+import { BOOKING_ACTIONS } from '@/features/booking/booking.state';
+import { useBooking } from '@/features/booking/use-booking';
 import { seatTypeClasses } from '@/features/room-layouts/layout-grid';
 import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -32,7 +34,6 @@ import {
   orphanViolations,
   seatStateClasses,
 } from './seat-map.rules';
-import { readSeatDraft, updateSeatDraft } from './seat-selection.draft';
 
 const EMPTY_SET = new Set<string>();
 
@@ -120,29 +121,23 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     seatsQuery.isError ||
     (editMode && !editable);
 
-  // selection === null until the initial source is known (own seats in edit
-  // mode, restored draft otherwise). Set during render, one-time only.
-  const [selection, setSelection] = useState<Set<string> | null>(null);
-  if (selection === null) {
-    if (editMode && !orderIdValid) {
-      setSelection(new Set());
-    } else if (editMode && orderQuery.isSuccess) {
-      setSelection(new Set(ownSeatIds));
-    } else if (editMode && orderQuery.isError && isGoneOrForbidden(orderQuery.error)) {
-      setSelection(new Set());
-    } else if (!editMode) {
-      const draft = readSeatDraft(id);
-      // Drafts carrying an orderId belong to an edit flow, so ignore them here.
-      setSelection(new Set(draft && !draft.orderId ? draft.seatIds : []));
-    }
-  }
+  const flow = editMode ? { orderId: orderId ?? undefined, version: order?.version } : {};
+  const { state: booking, dispatch } = useBooking(flow);
+  // Kept local until the customer acts, so opening this page never drops a key that can
+  // still recover a lost response.
+  const [lostSeatIds, setLostSeatIds] = useState<ReadonlySet<string>>(EMPTY_SET);
+  const selection = useMemo(() => {
+    if (editMode && !editable) return EMPTY_SET;
+    const chosen = booking.seatIds ?? [...ownSeatIds];
+    return new Set(chosen.filter((sid) => !lostSeatIds.has(sid)));
+  }, [editMode, editable, booking.seatIds, ownSeatIds, lostSeatIds]);
 
   const [maxHint, setMaxHint] = useState(false);
   const [lostNotice, setLostNotice] = useState<string[]>([]);
   const now = serverTime(showtimeQuery);
 
   const effective = useMemo(
-    () => effectiveSelection(selection ?? EMPTY_SET, seats?.seats ?? [], prices, ownSeatIds),
+    () => effectiveSelection(selection, seats?.seats ?? [], prices, ownSeatIds),
     [selection, seats, prices, ownSeatIds],
   );
 
@@ -152,14 +147,14 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   // Once the full inventory is known, drop seats that became unselectable and
   // report their codes. A seat freed again later is NOT auto-reselected.
   // Render-time adjustment: after the update `lost` is empty, so it cannot loop.
-  if (inventoryReady && selection !== null) {
+  if (inventoryReady) {
     const lost = [...selection].filter((sid) => !effective.has(sid));
     if (lost.length > 0) {
       const byId = new Map((seats?.seats ?? []).map((s) => [s.id, s]));
       const known = lost.map((sid) => byId.get(sid)?.seatCode).filter(Boolean) as string[];
       const unknown = lost.length - known.length;
       const parts = [...known, ...(unknown ? [`${unknown} seat${unknown === 1 ? '' : 's'}`] : [])];
-      setSelection(new Set(effective));
+      setLostSeatIds((prev) => new Set([...prev, ...lost]));
       setLostNotice((prev) => [...prev, ...parts]);
     }
   }
@@ -173,14 +168,19 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     return [...violations].map((sid) => byId.get(sid)?.seatCode ?? sid);
   }, [violations, seats]);
 
+  const changeSeats = (next: ReadonlySet<string>) => {
+    dispatch({ type: BOOKING_ACTIONS.seatsChanged, seatIds: [...next] });
+    setLostSeatIds(EMPTY_SET);
+  };
+
   const toggle = (seatId: string) => {
     const seat = seats?.seats.find((s) => s.id === seatId);
     if (!seat || !isSelectable(seat, prices, ownSeatIds, readOnly)) return;
-    const next = effectiveSelection(selection ?? EMPTY_SET, seats?.seats ?? [], prices, ownSeatIds);
+    const next = new Set(effective);
     if (next.has(seatId)) {
       next.delete(seatId);
       setMaxHint(false);
-      setSelection(next);
+      changeSeats(next);
       return;
     }
     if (next.size >= MAX_ORDER_SEATS) {
@@ -189,7 +189,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     }
     next.add(seatId);
     setMaxHint(false);
-    setSelection(next);
+    changeSeats(next);
   };
 
   const total = estimateTotal(effective, seats?.seats ?? [], prices);
@@ -197,18 +197,12 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
 
   const onContinue = () => {
     if (!canContinue) return;
-    const seatIds = [...effective];
-    const editing = editMode && editable && order ? order : null;
-    // Merge so concessions/contact entered on the next step survive a "Change
-    // seats" round-trip; updateSeatDraft drops the idempotency key when seats
-    // change.
-    updateSeatDraft(id, {
-      seatIds,
-      orderId: editing?.orderId ?? null,
-      version: editing?.version ?? null,
-    });
+    dispatch({ type: BOOKING_ACTIONS.flowEntered, ...flow });
+    // Untouched seats of an edited order stay unset so they keep following that order.
+    const chosen = booking.seatIds !== null || lostSeatIds.size > 0;
+    if (chosen) changeSeats(effective);
     navigate(`/showtimes/${id}/concessions`, {
-      state: { seatIds, orderId: editing?.orderId, version: editing?.version },
+      state: { ...flow, seatIds: chosen ? [...effective] : undefined },
     });
   };
 

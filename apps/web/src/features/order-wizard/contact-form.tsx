@@ -1,7 +1,6 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-export type ContactValue = { name: string; email: string };
+import type { BookingContact } from '@/features/booking/booking.state';
 
 export function ContactForm({
   value,
@@ -9,10 +8,10 @@ export function ContactForm({
   disabled,
   onChange,
 }: {
-  value: ContactValue;
+  value: BookingContact;
   errors: { name?: string; email?: string };
   disabled: boolean;
-  onChange: (value: ContactValue) => void;
+  onChange: (value: BookingContact) => void;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
