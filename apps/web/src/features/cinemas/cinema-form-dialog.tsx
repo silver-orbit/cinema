@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -65,6 +66,7 @@ function CinemaFormDialogContent({
   onOpenChange: (open: boolean) => void;
   onCreated?: (cinema: CinemaAdmin) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [slugTouched, setSlugTouched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -82,7 +84,7 @@ function CinemaFormDialogContent({
         queryClient.setQueryData(getGetCinemaQueryKey(response.data.id), response);
         void queryClient.invalidateQueries({ queryKey: getListCinemasQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getListCatalogCinemasQueryKey() });
-        toast.success(`Cinema "${response.data.name}" created as draft`);
+        toast.success(t('Cinema "{{name}}" created as draft', { name: response.data.name }));
         onCreated?.(response.data);
       },
     },
@@ -127,9 +129,11 @@ function CinemaFormDialogContent({
       }}
     >
       <DialogHeader>
-        <DialogTitle>New cinema</DialogTitle>
+        <DialogTitle>{t('New cinema')}</DialogTitle>
         <DialogDescription>
-          New cinemas start in draft status. Activate it from the list or detail page once ready.
+          {t(
+            'New cinemas start in draft status. Activate it from the list or detail page once ready.',
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -149,7 +153,7 @@ function CinemaFormDialogContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Cinema name <span className="text-required">*</span>
+                    {t('Cinema name')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -179,7 +183,7 @@ function CinemaFormDialogContent({
                 <FormItem>
                   <div className="flex items-center justify-between gap-2">
                     <FormLabel>
-                      Slug <span className="text-required">*</span>
+                      {t('Slug')} <span className="text-required">*</span>
                     </FormLabel>
                     <button
                       type="button"
@@ -193,7 +197,7 @@ function CinemaFormDialogContent({
                         });
                       }}
                     >
-                      From name
+                      {t('From name')}
                     </button>
                   </div>
                   <FormControl>
@@ -209,7 +213,7 @@ function CinemaFormDialogContent({
                       }}
                     />
                   </FormControl>
-                  <FormDescription>Lower-case letters, digits and hyphens.</FormDescription>
+                  <FormDescription>{t('Lower-case letters, digits and hyphens.')}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -222,7 +226,7 @@ function CinemaFormDialogContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Street address <span className="text-required">*</span>
+                  {t('Street address')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <Input
@@ -244,7 +248,7 @@ function CinemaFormDialogContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Ward / Commune <span className="text-required">*</span>
+                    {t('Ward / Commune')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -265,7 +269,7 @@ function CinemaFormDialogContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Province / City <span className="text-required">*</span>
+                    {t('Province / City')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -286,11 +290,11 @@ function CinemaFormDialogContent({
             name="phone"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Contact phone</FormLabel>
+                <FormLabel>{t('Contact phone')}</FormLabel>
                 <FormControl>
                   <Input
                     type="tel"
-                    placeholder="1900 1234 (optional)"
+                    placeholder={t('1900 1234 (optional)')}
                     disabled={pending}
                     {...field}
                   />
@@ -303,12 +307,12 @@ function CinemaFormDialogContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
               {pending ? <Loader2Icon className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {pending ? 'Creating…' : 'Create draft cinema'}
+              {pending ? t('Creating…') : t('Create draft cinema')}
             </Button>
           </DialogFooter>
         </form>

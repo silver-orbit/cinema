@@ -1,1 +1,6 @@
-{}
+{
+  "{{count}} cell_one": "{{count}} cell",
+  "{{count}} cell_other": "{{count}} cells",
+  "{{count}} guest_one": "{{count}} guest",
+  "{{count}} guest_other": "{{count}} guests"
+}

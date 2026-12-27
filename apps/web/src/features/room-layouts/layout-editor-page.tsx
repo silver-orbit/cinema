@@ -2,6 +2,7 @@ import { can } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useBlocker, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -94,6 +95,7 @@ const newBaseline = (): Baseline => ({
 });
 
 export function LayoutEditorPage() {
+  const { t } = useTranslation('admin');
   const { roomId = '' } = useParams();
   const { user } = useSession();
   const canManage = !!user && can(user.role, 'layouts:manage');
@@ -183,14 +185,14 @@ export function LayoutEditorPage() {
           timestamp: response.timestamp,
         });
         void queryClient.invalidateQueries({ queryKey: getGetRoomQueryKey(roomId) });
-        toast.success('Layout saved');
+        toast.success(t('Layout saved'));
       },
     },
   });
   const publishMutation = usePublishLayoutDraft({
     mutation: {
       onSuccess: () => {
-        toast.success('Layout published');
+        toast.success(t('Layout published'));
         // The draft refetches as null, so the render-phase adoption re-initialises
         // from the newly published layout once it loads.
         invalidateLists();
@@ -240,7 +242,11 @@ export function LayoutEditorPage() {
         if (sent) {
           setInvalidSeat({ x: sent.x, y: sent.y });
           setInvalidMessage(
-            `Seat at row ${sent.y + 1}, column ${sent.x + 1}: ${detail?.message ?? getErrorMessage(error)}`,
+            t('Seat at row {{y}}, column {{x}}: {{message}}', {
+              y: sent.y + 1,
+              x: sent.x + 1,
+              message: detail?.message ?? getErrorMessage(error),
+            }),
           );
         } else {
           setAlertMessage(detail?.message ?? getErrorMessage(error));
@@ -350,11 +356,11 @@ export function LayoutEditorPage() {
     const rows = Math.floor(Number(resizeInput.rows));
     const cols = Math.floor(Number(resizeInput.cols));
     if (!Number.isInteger(rows) || rows < 1 || rows > 30) {
-      setResizeError('Rows must be a whole number between 1 and 30.');
+      setResizeError(t('Rows must be a whole number between 1 and 30.'));
       return;
     }
     if (!Number.isInteger(cols) || cols < 1 || cols > 50) {
-      setResizeError('Columns must be a whole number between 1 and 50.');
+      setResizeError(t('Columns must be a whole number between 1 and 50.'));
       return;
     }
     applyResize({ rows, cols });
@@ -364,8 +370,13 @@ export function LayoutEditorPage() {
     setSeats((current) => applyBrush(current, grid, cell, brush));
     setInvalidSeat(null);
     setInvalidMessage(null);
-    const what = brush.kind === 'seat' ? `${brush.seatTypeCode} seat` : 'aisle';
-    setAnnouncement(`${what} applied at row ${cell.y + 1}, column ${cell.x + 1}`);
+    const what =
+      brush.kind === 'seat'
+        ? t('{{seatTypeCode}} seat', { seatTypeCode: brush.seatTypeCode })
+        : t('aisle');
+    setAnnouncement(
+      t('{{what}} applied at row {{y}}, column {{x}}', { what, y: cell.y + 1, x: cell.x + 1 }),
+    );
   };
 
   if (roomQuery.isError && roomQuery.error instanceof ApiError && roomQuery.error.status === 404) {
@@ -373,7 +384,7 @@ export function LayoutEditorPage() {
       <Alert variant="error">
         <OctagonXIcon aria-hidden="true" />
         <AlertDescription className="text-error">
-          This room does not exist or was deleted.
+          {t('This room does not exist or was deleted.')}
         </AlertDescription>
       </Alert>
     );
@@ -405,7 +416,7 @@ export function LayoutEditorPage() {
               if (needPublished) void publishedQuery.refetch();
             }}
           >
-            Retry
+            {t('Retry')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -423,20 +434,22 @@ export function LayoutEditorPage() {
 
   const statusLabel =
     baseline.kind === 'draft'
-      ? `Draft v${baseline.version}`
+      ? t('Draft v{{version}}', { version: baseline.version })
       : baseline.kind === 'published'
         ? canManage
-          ? `Published v${baseline.version}. Save to create a new draft`
-          : `Published v${baseline.version}`
+          ? t('Published v{{version}}. Save to create a new draft', { version: baseline.version })
+          : t('Published v{{version}}', { version: baseline.version })
         : canManage
-          ? 'New layout'
-          : 'No published layout';
+          ? t('New layout')
+          : t('No published layout');
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Seat layout · {room.name}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">
+            {t('Seat layout · {{name}}', { name: room.name })}
+          </h1>
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <span
               className={cn(
@@ -446,7 +459,7 @@ export function LayoutEditorPage() {
             >
               {statusLabel}
             </span>
-            {dirty && <span className="text-warning">Unsaved changes</span>}
+            {dirty && <span className="text-warning">{t('Unsaved changes')}</span>}
           </p>
         </div>
         {canManage && (
@@ -455,15 +468,15 @@ export function LayoutEditorPage() {
               {saveMutation.isPending && (
                 <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
               )}
-              {saveMutation.isPending ? 'Saving…' : 'Save draft'}
+              {saveMutation.isPending ? t('Saving…') : t('Save draft')}
             </Button>
             <Button
               variant="outline"
               onClick={() => setPublishConfirm(true)}
               disabled={baseline.kind !== 'draft' || dirty || pending || closed || roomClosed}
-              title={dirty ? 'Save before publishing' : undefined}
+              title={dirty ? t('Save before publishing') : undefined}
             >
-              {publishMutation.isPending ? 'Publishing…' : 'Publish'}
+              {publishMutation.isPending ? t('Publishing…') : t('Publish')}
             </Button>
           </div>
         )}
@@ -485,7 +498,7 @@ export function LayoutEditorPage() {
         <Alert variant="warning">
           <OctagonXIcon aria-hidden="true" />
           <AlertDescription className="flex items-center gap-3">
-            This draft was changed elsewhere. Reload to keep editing.
+            {t('This draft was changed elsewhere. Reload to keep editing.')}
             <Button
               variant="outline"
               size="sm"
@@ -494,7 +507,7 @@ export function LayoutEditorPage() {
               aria-busy={reloading || undefined}
             >
               {reloading && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-              {reloading ? 'Reloading…' : 'Reload draft'}
+              {reloading ? t('Reloading…') : t('Reload draft')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -502,36 +515,38 @@ export function LayoutEditorPage() {
       {(closed || roomClosed) && !alertMessage && (
         <Alert variant="info">
           <AlertDescription>
-            This room or cinema is closed. The layout is read-only.
+            {t('This room or cinema is closed. The layout is read-only.')}
           </AlertDescription>
         </Alert>
       )}
 
       {canManage && (
         <div className="space-y-3 rounded-xl border border-border bg-panel p-4">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Brush">
-            <span className="text-xs font-medium text-muted-foreground">Brush</span>
-            {seatTypes.map((t) => (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Brush')}>
+            <span className="text-xs font-medium text-muted-foreground">{t('Brush')}</span>
+            {seatTypes.map((type) => (
               <Button
-                key={t.code}
+                key={type.code}
                 type="button"
                 variant={
-                  brush.kind === 'seat' && brush.seatTypeCode === t.code ? 'default' : 'outline'
+                  brush.kind === 'seat' && brush.seatTypeCode === type.code ? 'default' : 'outline'
                 }
                 size="sm"
-                aria-pressed={brush.kind === 'seat' && brush.seatTypeCode === t.code}
+                aria-pressed={brush.kind === 'seat' && brush.seatTypeCode === type.code}
                 disabled={!editable}
-                onClick={() => setBrush({ kind: 'seat', seatTypeCode: t.code, width: t.width })}
+                onClick={() =>
+                  setBrush({ kind: 'seat', seatTypeCode: type.code, width: type.width })
+                }
               >
                 <span
                   className={cn(
                     'inline-block size-3 rounded-[3px] border',
-                    seatTypeClasses(t.code),
+                    seatTypeClasses(type.code),
                   )}
                   aria-hidden="true"
                 />
-                {t.name}
-                {t.width > 1 ? ` ×${t.width}` : ''}
+                {type.name}
+                {type.width > 1 ? ` ×${type.width}` : ''}
               </Button>
             ))}
             <Button
@@ -542,13 +557,13 @@ export function LayoutEditorPage() {
               disabled={!editable}
               onClick={() => setBrush({ kind: 'aisle' })}
             >
-              Aisle
+              {t('Aisle')}
             </Button>
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="grid-rows" className="text-xs">
-                Rows
+                {t('Rows')}
               </Label>
               <Input
                 id="grid-rows"
@@ -564,7 +579,7 @@ export function LayoutEditorPage() {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="grid-cols" className="text-xs">
-                Columns
+                {t('Columns')}
               </Label>
               <Input
                 id="grid-cols"
@@ -579,7 +594,7 @@ export function LayoutEditorPage() {
               />
             </div>
             <Button variant="outline" size="sm" disabled={!editable} onClick={submitResize}>
-              Apply size
+              {t('Apply size')}
             </Button>
           </div>
           {resizeError && (
@@ -601,21 +616,24 @@ export function LayoutEditorPage() {
 
       <div
         className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground"
-        aria-label="Legend"
+        role="group"
+        aria-label={t('Legend')}
       >
-        {seatTypes.map((t) => (
-          <span key={t.code} className="flex items-center gap-1.5">
+        {seatTypes.map((type) => (
+          <span key={type.code} className="flex items-center gap-1.5">
             <span
-              className={cn('inline-block size-3 rounded-[3px] border', seatTypeClasses(t.code))}
+              className={cn('inline-block size-3 rounded-[3px] border', seatTypeClasses(type.code))}
               aria-hidden="true"
             />
-            {t.name}
-            {t.width > 1 ? ` (${t.width} cells, ${t.maxOccupancy} guests)` : ''}
+            {type.name}
+            {type.width > 1
+              ? ` ${t('({{width}} cells, {{maxOccupancy}} guests)', { width: type.width, maxOccupancy: type.maxOccupancy })}`
+              : ''}
           </span>
         ))}
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3 rounded-[3px] bg-surface/60" aria-hidden="true" />
-          Aisle
+          {t('Aisle')}
         </span>
       </div>
 
@@ -629,9 +647,11 @@ export function LayoutEditorPage() {
           if (!open) setResizeConfirm(null);
         }}
         variant="destructive"
-        title="Resize grid?"
-        description={`${resizeConfirm?.removed ?? 0} seat(s) will be removed.`}
-        confirmLabel="Resize"
+        title={t('Resize grid?')}
+        description={t('{{removed}} seat(s) will be removed.', {
+          removed: resizeConfirm?.removed ?? 0,
+        })}
+        confirmLabel={t('Resize')}
         onConfirm={async () => {
           if (!resizeConfirm || !editable) return;
           const { remaining } = previewResize(seats, resizeConfirm.next);
@@ -644,9 +664,11 @@ export function LayoutEditorPage() {
       <ConfirmDialog
         open={publishConfirm}
         onOpenChange={setPublishConfirm}
-        title="Publish this layout?"
-        description="Existing showtimes keep the layout they were created with. The new layout applies to future showtimes."
-        confirmLabel="Publish"
+        title={t('Publish this layout?')}
+        description={t(
+          'Existing showtimes keep the layout they were created with. The new layout applies to future showtimes.',
+        )}
+        confirmLabel={t('Publish')}
         onConfirm={async () => {
           setPublishConfirm(false);
           publish();
@@ -662,9 +684,9 @@ export function LayoutEditorPage() {
           }
         }}
         variant="destructive"
-        title="Discard unsaved changes?"
-        description="You have unsaved layout changes. Leaving now discards them."
-        confirmLabel="Discard changes"
+        title={t('Discard unsaved changes?')}
+        description={t('You have unsaved layout changes. Leaving now discards them.')}
+        confirmLabel={t('Discard changes')}
         onConfirm={async () => {
           setLeaveConfirm(false);
           blocker.proceed?.();
