@@ -37,6 +37,8 @@ jobs:
             echo "SEED_DEMO_PASSWORD=$(openssl rand -hex 12)"
             echo "PAYMENT_CALLBACK_KEY=$(openssl rand -hex 32)"
             echo "PAYMENT_CALLBACK_SECRET=$(openssl rand -hex 32)"
+            # The whole suite calls from one IP, faster than a person would.
+            echo "API_RATE_LIMIT_PER_MINUTE=3000"
             # The chat test plays the model itself.
             echo "OPENAI_API_KEY=e2e"
             echo "OPENAI_BASE_URL=http://host.docker.internal:4010/v1"
