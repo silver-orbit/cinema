@@ -1,6 +1,6 @@
 # Web
 
-SPA React 19 cho khách, nhân viên và quản trị. Mở [localhost:5173](http://localhost:5173). Vite chuyển request `/api` tới API ở cổng `3000`.
+SPA React 19 cho khách, nhân viên và quản trị. Mở [localhost:5173](http://localhost:5173). Vite chuyển request `/api` và `/share` tới API ở cổng `3000`.
 
 ## Chạy local
 
