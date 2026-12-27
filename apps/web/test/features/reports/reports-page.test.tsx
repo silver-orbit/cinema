@@ -301,6 +301,11 @@ describe('ReportsPage (#223 + #303)', () => {
     expect(within(cinemaTable).getByText('CTS Landmark')).toBeInTheDocument();
     expect(within(cinemaTable).getByText('0%')).toBeInTheDocument();
 
+    const cinemaBars = screen
+      .getByRole('img', { name: /^Cinema comparison bar chart/ })
+      .querySelectorAll<HTMLElement>('[style]');
+    expect([...cinemaBars].map((bar) => bar.style.width)).toEqual(['100%', '0%']);
+
     // Time-slot heatmap distinguishes screened 0% slot from unscreened empty slots.
     const heatmap = await screen.findByRole('table', {
       name: 'Occupancy by weekday and time slot',

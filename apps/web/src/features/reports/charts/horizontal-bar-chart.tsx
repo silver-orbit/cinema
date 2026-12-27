@@ -55,7 +55,7 @@ export function HorizontalBarChart({
       >
         {items.map((item) => {
           const widthPct =
-            maxValue > 0 ? Math.max(2, Math.round((item.value / maxValue) * 100)) : 0;
+            item.value > 0 ? Math.max(2, Math.round((item.value / maxValue) * 100)) : 0;
           return (
             <div key={item.id} className="space-y-1">
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
