@@ -66,8 +66,8 @@ describe('renderMovieSharePage', () => {
     expect(html).toContain('T18');
     expect(html).toContain('131 phút');
     expect(html).toContain('10/02/2024');
-    expect(html).toContain('Drama');
-    expect(html).toContain('Romance');
+    expect(html).toContain('Chính kịch');
+    expect(html).toContain('Lãng mạn');
     expect(html).toContain(
       'Câu chuyện về Mai, một người phụ nữ đối diện quá khứ và tìm kiếm hạnh phúc.',
     );

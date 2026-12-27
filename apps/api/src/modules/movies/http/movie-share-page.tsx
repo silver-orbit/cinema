@@ -1,4 +1,6 @@
+import type { MovieGenre } from '@repo/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { GENRE_LABELS } from './movie-genre-labels';
 
 export const MAX_SHARE_DESCRIPTION_LENGTH = 160;
 
@@ -11,7 +13,7 @@ export type ShareableMovie = {
   ageRating: string | null;
   durationMinutes: number | null;
   releaseDate: string;
-  genres: readonly string[];
+  genres: readonly MovieGenre[];
 };
 
 export type RenderMovieSharePageInput = {
@@ -457,7 +459,7 @@ function MovieShareDocument({ movie, webUrl, shareUrl }: RenderMovieSharePageInp
                       <span className="genre-list">
                         {movie.genres.map((genre) => (
                           <span className="genre-tag" key={genre}>
-                            {genre}
+                            {GENRE_LABELS[genre]}
                           </span>
                         ))}
                       </span>
