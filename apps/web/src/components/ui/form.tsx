@@ -9,6 +9,7 @@ import {
   type FieldPath,
   type FieldValues,
 } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/cn';
 
@@ -86,8 +87,13 @@ export function FormDescription({ className, ...props }: ComponentProps<'p'>) {
 
 export function FormMessage({ className, children, ...props }: ComponentProps<'p'>) {
   const { error, messageId } = useFormField();
-  const body = error?.message ?? children;
-  if (!body) return null;
+  const { t } = useTranslation('common');
+  const raw = error?.message ?? children;
+  if (!raw) return null;
+  // Custom schema messages are written in English and translated once here; Zod built-in messages
+  // already match the active locale and pass through unchanged when not present in common.json.
+  // i18n-dynamic
+  const body = typeof raw === 'string' ? t(raw) : raw;
 
   return (
     <p id={messageId} className={cn('text-xs text-error', className)} {...props}>

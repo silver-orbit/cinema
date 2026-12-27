@@ -2,6 +2,7 @@ import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -237,7 +238,8 @@ export function SiteHeader() {
         <nav aria-label="Primary" className="hidden xl:block">
           <NavItems className="flex items-center gap-1" />
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <LanguageSwitcher />
           <MobileMenu />
           <AccountArea />
         </div>
