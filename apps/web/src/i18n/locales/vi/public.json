@@ -204,5 +204,8 @@
   "Couldn't refresh showtimes. Some times may be out of date.": "Không thể làm mới suất chiếu. Một số giờ chiếu có thể đã cũ.",
   "Load more showtimes": "Xem thêm suất chiếu",
   "Find screenings across all CVA locations by day, cinema and time of day.": "Tìm suất chiếu tại tất cả các rạp CVA theo ngày, rạp và khung giờ.",
-  "Cinemas": "Hệ thống rạp"
+  "Cinemas": "Hệ thống rạp",
+  "Share": "Chia sẻ",
+  "Share link copied.": "Đã sao chép link chia sẻ.",
+  "Could not copy share link.": "Không sao chép được link chia sẻ."
 }
