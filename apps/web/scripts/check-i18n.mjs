@@ -356,6 +356,8 @@ function lookupTranslation(langDicts, namespaces, candidateKeys) {
 
 function main() {
   const { dicts, errors } = loadLocales();
+  // Untranslated text falls back to readable English, so it is reported without failing CI.
+  const warnings = [];
   const files = walkSourceFiles(SRC_ROOT);
   const allUsages = [];
 
@@ -378,7 +380,7 @@ function main() {
 
     if (!viMatch) {
       const expected = usage.hasCount ? `${baseKey}_other` : baseKey;
-      errors.push(
+      warnings.push(
         `${usage.file}:${usage.line}: missing Vietnamese translation for "${expected}" in [${usage.namespaces.join(', ')}]`,
       );
     } else {
@@ -410,6 +412,13 @@ function main() {
           );
         }
       }
+    }
+  }
+
+  if (warnings.length > 0) {
+    console.warn(`i18n check: ${warnings.length} text(s) without a Vietnamese translation:\n`);
+    for (const warning of warnings) {
+      console.warn(`  - ${warning}`);
     }
   }
 

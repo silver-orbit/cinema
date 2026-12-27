@@ -7,11 +7,11 @@ import { staffModules } from '@/features/staff/staff-modules';
 import { Forbidden } from '@/features/public/forbidden';
 import { NotFound } from '@/features/public/not-found';
 import { RouteError } from '@/features/public/route-error';
-import { AdminLayout } from '@/layouts/admin-layout';
+import { loadNamespace } from '@/i18n';
 import { MainLayout } from '@/layouts/main-layout';
-import { StaffLayout } from '@/layouts/staff-layout';
 
-// Layouts load eagerly; pages load lazily so each page becomes its own chunk.
+// Pages load lazily so each becomes its own chunk. The admin and staff areas also bring their
+// layout and translations, which keeps both out of the first download.
 export const routes: RouteObject[] = [
   {
     ErrorBoundary: RouteError,
@@ -128,38 +128,53 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'showtimes/:id/seats',
-            lazy: () =>
-              import('@/features/seat-selection/seat-selection-page').then((m) => ({
-                Component: m.SeatSelectionPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/seat-selection/seat-selection-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.SeatSelectionPage };
+            },
           },
           {
             path: 'showtimes/:id/concessions',
-            lazy: () =>
-              import('@/features/order-wizard/order-wizard-page').then((m) => ({
-                Component: m.OrderWizardPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/order-wizard/order-wizard-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.OrderWizardPage };
+            },
           },
           {
             path: 'checkout/return',
-            lazy: () =>
-              import('@/features/checkout/checkout-return-page').then((m) => ({
-                Component: m.CheckoutReturnPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/checkout/checkout-return-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.CheckoutReturnPage };
+            },
           },
           {
             path: 'checkout/cancel',
-            lazy: () =>
-              import('@/features/checkout/checkout-return-page').then((m) => ({
-                Component: m.CheckoutReturnPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/checkout/checkout-return-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.CheckoutReturnPage };
+            },
           },
           {
             path: 'checkout/:orderId',
-            lazy: () =>
-              import('@/features/checkout/checkout-page').then((m) => ({
-                Component: m.CheckoutPage,
-              })),
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/features/checkout/checkout-page'),
+                loadNamespace('booking'),
+              ]);
+              return { Component: m.CheckoutPage };
+            },
           },
           {
             path: 'tickets',
@@ -193,7 +208,13 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: '/admin',
-            Component: AdminLayout,
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/layouts/admin-layout'),
+                loadNamespace('admin'),
+              ]);
+              return { Component: m.AdminLayout };
+            },
             children: [
               {
                 index: true,
@@ -221,7 +242,13 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: '/staff',
-            Component: StaffLayout,
+            lazy: async () => {
+              const [m] = await Promise.all([
+                import('@/layouts/staff-layout'),
+                loadNamespace('staff'),
+              ]);
+              return { Component: m.StaffLayout };
+            },
             children: [
               {
                 index: true,

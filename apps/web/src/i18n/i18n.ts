@@ -15,20 +15,14 @@ import enBooking from './locales/en/booking.json';
 import enCommon from './locales/en/common.json';
 import enPublic from './locales/en/public.json';
 import enStaff from './locales/en/staff.json';
-import viAdmin from './locales/vi/admin.json';
-import viBooking from './locales/vi/booking.json';
 import viCommon from './locales/vi/common.json';
 import viPublic from './locales/vi/public.json';
-import viStaff from './locales/vi/staff.json';
 import { syncZodLocale } from './zod-locale';
 
 export const resources = {
   vi: {
     common: viCommon,
     public: viPublic,
-    admin: viAdmin,
-    staff: viStaff,
-    booking: viBooking,
   },
   en: {
     common: enCommon,
@@ -38,6 +32,25 @@ export const resources = {
     booking: enBooking,
   },
 } as const;
+
+// Fetched with the area that needs them, so visitors never download admin text.
+const lazyNamespaces = {
+  admin: () => import('./locales/vi/admin.json'),
+  staff: () => import('./locales/vi/staff.json'),
+  booking: () => import('./locales/vi/booking.json'),
+} as const;
+export type LazyNamespace = keyof typeof lazyNamespaces;
+
+/** Adds the Vietnamese text of one area. If it cannot load, the area still opens in English. */
+export async function loadNamespace(namespace: LazyNamespace): Promise<void> {
+  if (i18n.hasResourceBundle('vi', namespace)) return;
+  try {
+    const { default: messages } = await lazyNamespaces[namespace]();
+    i18n.addResourceBundle('vi', namespace, messages);
+  } catch {
+    // The English keys stay readable.
+  }
+}
 
 function resolveLanguage(value: string | undefined): AppLanguage {
   return isSupportedLanguage(value) ? value : DEFAULT_LANGUAGE;
