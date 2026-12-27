@@ -10,6 +10,7 @@ import {
   TicketIcon,
 } from 'lucide-react';
 import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -43,9 +44,15 @@ function summarizeRoomCapabilities(rooms: readonly CinemaPublicRoom[]) {
 }
 
 function CinemaDetailSkeleton() {
+  const { t } = useTranslation('public');
   return (
     <Container className={cn(headerOffset, 'pb-12 lg:pb-16')}>
-      <div role="status" aria-busy="true" aria-label="Loading cinema details" className="space-y-8">
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={t('Loading cinema details')}
+        className="space-y-8"
+      >
         <Skeleton className="h-4 w-32" />
 
         <div className="space-y-6 rounded-2xl border border-border bg-panel p-5 sm:p-6 lg:p-8">
@@ -115,6 +122,7 @@ function CinemaInfoCard({
   cinema: CinemaPublicDetail;
   onBrowseShowtimes: () => void;
 }) {
+  const { t } = useTranslation('public');
   const address = formatCinemaAddress(cinema);
   const phone = cinema.phone?.trim() ?? '';
   const capabilities = summarizeRoomCapabilities(cinema.rooms);
@@ -141,13 +149,11 @@ function CinemaInfoCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>
-              {cinema.rooms.length} {cinema.rooms.length === 1 ? 'auditorium' : 'auditoriums'}
-            </span>
+            <span>{t('{{count}} auditorium', { count: cinema.rooms.length })}</span>
             {capabilities.supports3D && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>3D capable</span>
+                <span>{t('3D capable')}</span>
               </>
             )}
             {capabilities.experiences.length > 0 && (
@@ -161,7 +167,7 @@ function CinemaInfoCard({
 
         <Button type="button" size="sm" onClick={onBrowseShowtimes}>
           <TicketIcon className="size-4" aria-hidden="true" />
-          Browse showtimes
+          {t('Browse showtimes')}
         </Button>
       </div>
 
@@ -171,9 +177,9 @@ function CinemaInfoCard({
             <MapPinIcon className="size-4" aria-hidden="true" />
           </div>
           <div className="min-w-0 space-y-0.5">
-            <dt className="text-xs font-semibold text-muted-foreground">Address</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">{t('Address')}</dt>
             <dd className="text-sm leading-relaxed break-words text-foreground">
-              {address || 'Address not provided'}
+              {address || t('Address not provided')}
             </dd>
           </div>
         </div>
@@ -183,7 +189,7 @@ function CinemaInfoCard({
             <PhoneIcon className="size-4" aria-hidden="true" />
           </div>
           <div className="min-w-0 space-y-0.5">
-            <dt className="text-xs font-semibold text-muted-foreground">Contact</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">{t('Contact')}</dt>
             <dd className="text-sm leading-relaxed break-words text-foreground">
               {phone ? (
                 <a
@@ -193,7 +199,7 @@ function CinemaInfoCard({
                   {phone}
                 </a>
               ) : (
-                <span className="text-muted-foreground">Not provided</span>
+                <span className="text-muted-foreground">{t('Not provided')}</span>
               )}
             </dd>
           </div>
@@ -202,11 +208,11 @@ function CinemaInfoCard({
 
       <div className="mt-6 border-t border-border pt-5">
         <h2 className="text-sm font-semibold text-foreground">
-          Public auditoriums ({cinema.rooms.length})
+          {t('Public auditoriums ({{total}})', { total: cinema.rooms.length })}
         </h2>
         {cinema.rooms.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            No public auditorium details are listed for this cinema yet.
+            {t('No public auditorium details are listed for this cinema yet.')}
           </p>
         ) : (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -221,6 +227,7 @@ function CinemaInfoCard({
 }
 
 export function CinemaDetailPage() {
+  const { t } = useTranslation('public');
   const { slug = '' } = useParams();
   const trimmedSlug = slug.trim();
   const validSlug = trimmedSlug.length > 0 && trimmedSlug.length <= MAX_SLUG_LENGTH;
@@ -248,12 +255,14 @@ export function CinemaDetailPage() {
         <div className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-muted-foreground">
           <Building2Icon className="size-6" aria-hidden="true" />
         </div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Cinema not found</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
+          {t('Cinema not found')}
+        </h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          This cinema is not available or could not be found.
+          {t('This cinema is not available or could not be found.')}
         </p>
         <Button asChild variant="secondary">
-          <Link to="/cinemas">Back to cinemas</Link>
+          <Link to="/cinemas">{t('Back to cinemas')}</Link>
         </Button>
       </Container>
     );
@@ -268,11 +277,11 @@ export function CinemaDetailPage() {
             className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to cinemas
+            {t('Back to cinemas')}
           </Link>
 
           <section
-            aria-label="Cinema details error"
+            aria-label={t('Cinema details error')}
             className="space-y-4 rounded-2xl border border-border bg-panel p-6 sm:p-8"
           >
             <Alert variant="error">
@@ -294,7 +303,7 @@ export function CinemaDetailPage() {
               ) : (
                 <RotateCwIcon className="size-4" aria-hidden="true" />
               )}
-              Try again
+              {t('Try again')}
             </Button>
           </section>
         </div>
@@ -318,7 +327,7 @@ export function CinemaDetailPage() {
             className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to cinemas
+            {t('Back to cinemas')}
           </Link>
         </div>
 
@@ -332,10 +341,12 @@ export function CinemaDetailPage() {
               tabIndex={-1}
               className="scroll-mt-28 text-xl font-extrabold tracking-tight text-foreground outline-none sm:text-2xl lg:scroll-mt-32"
             >
-              Showtimes
+              {t('Showtimes')}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Select a date and screening time at {cinema.name} to choose your seats.
+              {t('Select a date and screening time at {{name}} to choose your seats.', {
+                name: cinema.name,
+              })}
             </p>
           </div>
 

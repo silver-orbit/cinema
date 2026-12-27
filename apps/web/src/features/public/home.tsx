@@ -1,4 +1,5 @@
 import { Loader2Icon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import { useListCatalogMovies } from '@/api/generated/endpoints/movies/movies';
@@ -16,9 +17,10 @@ const SHELF_LIMIT = 12;
 const SKELETON_CARD_COUNT = 6;
 
 function HeroSkeleton() {
+  const { t } = useTranslation('public');
   return (
     <section
-      aria-label="Loading featured movies"
+      aria-label={t('Loading featured movies')}
       aria-busy="true"
       className="relative w-full bg-panel"
     >
@@ -55,8 +57,9 @@ type HeroErrorProps = {
 };
 
 function HeroError({ error, isRetrying, onRetry }: HeroErrorProps) {
+  const { t } = useTranslation('public');
   return (
-    <section aria-label="Featured movies" className="relative w-full bg-panel">
+    <section aria-label={t('Featured movies')} className="relative w-full bg-panel">
       <Container
         className={cn(
           headerOffset,
@@ -83,7 +86,7 @@ function HeroError({ error, isRetrying, onRetry }: HeroErrorProps) {
             ) : (
               <RotateCwIcon className="size-4" aria-hidden="true" />
             )}
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       </Container>
@@ -92,9 +95,10 @@ function HeroError({ error, isRetrying, onRetry }: HeroErrorProps) {
 }
 
 function ShelfSkeleton({ title }: { title: string }) {
+  const { t } = useTranslation('public');
   return (
     <div
-      aria-label={`Loading ${title}`}
+      aria-label={t('Loading {{title}}', { title })}
       aria-busy="true"
       className="scrollbar-none flex gap-4 overflow-hidden pt-2 pb-3 lg:gap-5"
     >
@@ -142,6 +146,7 @@ function MovieShelf({
   onRetry,
   emptyMessage,
 }: MovieShelfProps) {
+  const { t } = useTranslation('public');
   return (
     <section aria-labelledby={id} className="space-y-4 lg:space-y-6">
       <div className="flex items-end justify-between gap-4">
@@ -158,7 +163,7 @@ function MovieShelf({
           to={viewAllTo}
           className="shrink-0 text-xs leading-4 font-semibold text-primary underline-offset-4 hover:underline"
         >
-          View all
+          {t('View all')}
         </Link>
       </div>
 
@@ -183,7 +188,7 @@ function MovieShelf({
             ) : (
               <RotateCwIcon className="size-4" aria-hidden="true" />
             )}
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : movies.length === 0 ? (
@@ -204,6 +209,7 @@ function MovieShelf({
 }
 
 export function Home() {
+  const { t } = useTranslation('public');
   const featuredQuery = useListCatalogMovies({
     isFeatured: true,
     page: 1,
@@ -239,8 +245,8 @@ export function Home() {
       <Container className="mt-10 space-y-12 lg:mt-12 lg:space-y-14">
         <MovieShelf
           id="now-showing-heading"
-          title="Now Showing"
-          subtitle="Latest screenings in theaters"
+          title={t('Now Showing')}
+          subtitle={t('Latest screenings in theaters')}
           viewAllTo={`/movies?status=${ListCatalogMoviesStatus.now_showing}`}
           movies={nowShowingQuery.data?.data ?? []}
           isLoading={nowShowingQuery.isPending}
@@ -248,13 +254,13 @@ export function Home() {
           error={nowShowingQuery.error}
           isRetrying={nowShowingQuery.isFetching}
           onRetry={() => void nowShowingQuery.refetch()}
-          emptyMessage="No movies are currently showing."
+          emptyMessage={t('No movies are currently showing.')}
         />
 
         <MovieShelf
           id="coming-soon-heading"
-          title="Coming Soon"
-          subtitle="Arriving soon at CVA"
+          title={t('Coming Soon')}
+          subtitle={t('Arriving soon at CVA')}
           viewAllTo={`/movies?status=${ListCatalogMoviesStatus.coming_soon}`}
           movies={comingSoonQuery.data?.data ?? []}
           isLoading={comingSoonQuery.isPending}
@@ -262,7 +268,7 @@ export function Home() {
           error={comingSoonQuery.error}
           isRetrying={comingSoonQuery.isFetching}
           onRetry={() => void comingSoonQuery.refetch()}
-          emptyMessage="No upcoming movies are scheduled yet."
+          emptyMessage={t('No upcoming movies are scheduled yet.')}
         />
       </Container>
     </div>

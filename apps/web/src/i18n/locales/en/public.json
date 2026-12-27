@@ -6,5 +6,9 @@
   "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"_one": "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"",
   "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas matching \"{{query}}\"",
   "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_one": "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"",
-  "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas in {{province}} matching \"{{query}}\""
+  "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas in {{province}} matching \"{{query}}\"",
+  "{{count}} auditorium_one": "{{count}} auditorium",
+  "{{count}} auditorium_other": "{{count}} auditoriums",
+  "{{count}} movie_one": "{{count}} movie",
+  "{{count}} movie_other": "{{count}} movies"
 }

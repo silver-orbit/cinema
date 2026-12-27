@@ -8,6 +8,7 @@ import {
   TicketIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/container';
 import { GenreTag, MOVIE_STATUS_LABELS, MoviePoster, type MovieSummary } from '@/components/movie';
@@ -33,6 +34,7 @@ type HeroCarouselProps = {
 };
 
 export function HeroCarousel({ movies }: HeroCarouselProps) {
+  const { t } = useTranslation('public');
   const [activeIndex, setActiveIndex] = useState(0);
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set());
   const [autoplayResetKey, setAutoplayResetKey] = useState(0);
@@ -131,7 +133,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
 
   if (movies.length === 0) {
     return (
-      <section aria-label="Featured movies" className="relative w-full bg-panel">
+      <section aria-label={t('Featured movies')} className="relative w-full bg-panel">
         <Container
           className={cn(
             'flex flex-col items-start justify-end pt-24 pb-10 md:pt-32 md:pb-12 lg:pt-48 lg:pb-16',
@@ -140,7 +142,9 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
         >
           <h1 className="text-3xl font-extrabold text-foreground">CVA</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            No featured movies are available right now. Check back soon for upcoming releases.
+            {t(
+              'No featured movies are available right now. Check back soon for upcoming releases.',
+            )}
           </p>
         </Container>
       </section>
@@ -152,7 +156,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
 
   return (
     <section
-      aria-label="Featured movies"
+      aria-label={t('Featured movies')}
       className="relative w-full overflow-hidden bg-panel"
       onFocus={() => setIsFocusInside(true)}
       onBlur={(event) => {
@@ -211,7 +215,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
           <div className="flex max-w-[672px] min-w-0 flex-col items-start gap-3.5">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/15 px-3 py-1 text-xs leading-4 font-semibold text-primary">
               <FilmIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              Featured
+              {t('Featured')}
             </span>
 
             <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-5xl lg:leading-none lg:tracking-[-1.2px]">
@@ -222,7 +226,8 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               <div className="flex flex-wrap gap-2">
                 {active.genres.map((genre) => (
                   <GenreTag key={genre} variant="hero">
-                    {genre}
+                    {/* i18n-dynamic */}
+                    {t(genre)}
                   </GenreTag>
                 ))}
               </div>
@@ -237,12 +242,15 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                {MOVIE_STATUS_LABELS[active.status]}
+                {/* i18n-dynamic */}
+                {t(MOVIE_STATUS_LABELS[active.status])}
               </span>
               {active.durationMinutes != null && active.durationMinutes > 0 && (
-                <span>{active.durationMinutes} min</span>
+                <span>{t('{{minutes}} min', { minutes: active.durationMinutes })}</span>
               )}
-              {active.ageRating && <span>Rated {active.ageRating}</span>}
+              {active.ageRating && (
+                <span>{t('Rated {{rating}}', { rating: active.ageRating })}</span>
+              )}
               {releaseYear != null && <span>{releaseYear}</span>}
             </div>
 
@@ -254,11 +262,11 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               <Button asChild size="lg" className="h-11 px-6 sm:h-13 sm:px-8">
                 <Link to={`/movies/${active.slug}`}>
                   <TicketIcon className="size-5" aria-hidden="true" />
-                  Buy Tickets
+                  {t('Buy Tickets')}
                 </Link>
               </Button>
               <Button asChild variant="secondary" size="lg" className="h-11 px-5 sm:h-13 sm:px-8">
-                <Link to="/movies">View All Movies</Link>
+                <Link to="/movies">{t('View All Movies')}</Link>
               </Button>
             </div>
           </div>
@@ -267,14 +275,14 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
           {canNavigate && (
             <div
               role="region"
-              aria-label="Featured movie selector"
+              aria-label={t('Featured movie selector')}
               className="flex max-w-full min-w-0 items-center gap-2.5"
               onMouseEnter={() => setIsHovered(true)}
               onMouseLeave={() => setIsHovered(false)}
             >
               <button
                 type="button"
-                aria-label="Previous featured movie"
+                aria-label={t('Previous featured movie')}
                 onClick={goPrev}
                 className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-foreground backdrop-blur-md transition-colors hover:bg-black/70"
               >
@@ -296,7 +304,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
                         if (el) thumbRefs.current.set(movie.id, el);
                         else thumbRefs.current.delete(movie.id);
                       }}
-                      aria-label={`Select ${movie.title}`}
+                      aria-label={t('Select {{title}}', { title: movie.title })}
                       aria-pressed={isActive}
                       onClick={() => goTo(index)}
                       className={cn(
@@ -322,7 +330,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
 
               <button
                 type="button"
-                aria-label="Next featured movie"
+                aria-label={t('Next featured movie')}
                 onClick={goNext}
                 className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-foreground backdrop-blur-md transition-colors hover:bg-black/70"
               >
@@ -332,7 +340,7 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               {!prefersReducedMotion && (
                 <button
                   type="button"
-                  aria-label={isUserPaused ? 'Play slideshow' : 'Pause slideshow'}
+                  aria-label={isUserPaused ? t('Play slideshow') : t('Pause slideshow')}
                   onClick={() => setIsUserPaused((paused) => !paused)}
                   className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-foreground backdrop-blur-md transition-colors hover:bg-black/70"
                 >

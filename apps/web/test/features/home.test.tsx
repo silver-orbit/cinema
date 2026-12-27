@@ -3,6 +3,7 @@ import { Route, Routes, useParams } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MovieCard } from '@/api/generated/model';
 import { Home } from '@/features/public/home';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../render';
 
 function makeMovie(
@@ -255,4 +256,19 @@ describe('Home', () => {
     expect(screen.getByLabelText('Loading Now Showing')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByLabelText('Loading Coming Soon')).toHaveAttribute('aria-busy', 'true');
   });
+});
+
+it('shows the home page in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation(() => Promise.resolve(pageResponse([featuredOne]))),
+  );
+  renderWithProviders(<Home />);
+
+  expect(await screen.findByRole('link', { name: 'Mua vé' })).toBeInTheDocument();
+  const hero = within(screen.getByRole('region', { name: 'Phim nổi bật' }));
+  expect(hero.getByText('Hành động')).toBeInTheDocument();
+  expect(hero.getByText('120 phút')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Sắp chiếu' })).toBeInTheDocument();
 });
