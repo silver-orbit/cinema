@@ -1,6 +1,8 @@
 import type { ColumnDef } from '@tanstack/react-table';
+import type { TFunction } from 'i18next';
 import { FilmIcon, RotateCwIcon } from 'lucide-react';
 import { useEffect, useMemo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import type {
@@ -27,6 +29,7 @@ import { KpiCard } from '@/features/admin/filters/kpi-card';
 import { useSession } from '@/features/auth/session';
 import { useAllCinemas } from '@/features/pricing/pricing.queries';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { HorizontalBarChart, type HorizontalBarItem } from './charts/horizontal-bar-chart';
@@ -53,41 +56,47 @@ const ALL = '__all__';
 const CONCESSIONS_LIMIT = 10;
 
 const INVALID_HINTS = {
-  date: 'Enter both dates as YYYY-MM-DD.',
-  order: 'The end date must not be before the start date.',
-  range: 'Date range is limited to 31 days.',
+  date: tKey('Enter both dates as YYYY-MM-DD.', 'admin'),
+  order: tKey('The end date must not be before the start date.', 'admin'),
+  range: tKey('Date range is limited to 31 days.', 'admin'),
 } as const;
 
 const MOVIE_SORT_LABELS: Record<MovieReportSort, string> = {
-  revenue: 'Revenue',
-  ticketsSold: 'Tickets sold',
-  occupancyRate: 'Occupancy',
+  revenue: tKey('Revenue', 'admin'),
+  ticketsSold: tKey('Tickets sold', 'admin'),
+  occupancyRate: tKey('Occupancy', 'admin'),
 };
 
 const percent = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
+const withSign = (value: number) => (value > 0 ? `+${value}` : String(value));
 
-function formatChangeHint(current: number, previous: number | null | undefined): string {
-  if (previous === null || previous === undefined) return 'No prior period data';
+function formatChangeHint(
+  t: TFunction<'admin'>,
+  current: number,
+  previous: number | null | undefined,
+): string {
+  if (previous === null || previous === undefined) return t('No prior period data');
   if (previous === 0) {
-    return current === 0 ? 'No change vs prior period' : 'Up from 0 in prior period';
+    return current === 0 ? t('No change vs prior period') : t('Up from 0 in prior period');
   }
   const pct = Math.round(((current - previous) / previous) * 100);
-  if (pct === 0) return 'No change vs prior period';
-  return `${pct > 0 ? '+' : ''}${pct}% vs prior period`;
+  if (pct === 0) return t('No change vs prior period');
+  return t('{{change}}% vs prior period', { change: withSign(pct) });
 }
 
 function formatOccupancyHint(
+  t: TFunction<'admin'>,
   current: number | null,
   previous: number | null | undefined,
   hasPriorSummary: boolean,
 ): string {
   if (!hasPriorSummary || previous === null || previous === undefined) {
-    return 'No prior period data';
+    return t('No prior period data');
   }
-  if (current === null) return 'No seat capacity';
+  if (current === null) return t('No seat capacity');
   const pts = Math.round((current - previous) * 100);
-  if (pts === 0) return 'No change vs prior period';
-  return `${pts > 0 ? '+' : ''}${pts} pts vs prior period`;
+  if (pts === 0) return t('No change vs prior period');
+  return t('{{change}} pts vs prior period', { change: withSign(pts) });
 }
 
 const chartPoints = (
@@ -96,38 +105,38 @@ const chartPoints = (
 ): ChartPoint[] =>
   (Array.isArray(report?.byDay) ? report.byDay : []).map((d) => ({ date: d.date, value: d[key] }));
 
-const dayColumns: ColumnDef<ReportOverviewDayDto>[] = [
+const getDayColumns = (t: TFunction<'admin'>): ColumnDef<ReportOverviewDayDto>[] => [
   {
     id: 'date',
-    header: 'Date',
+    header: t('Date'),
     cell: ({ row }) => formatDate(row.original.date),
   },
   {
     id: 'revenue',
-    header: 'Revenue',
+    header: t('Revenue'),
     cell: ({ row }) =>
       row.original.revenue === null ? (
-        <span className="text-muted-foreground">No screenings</span>
+        <span className="text-muted-foreground">{t('No screenings')}</span>
       ) : (
         <span className="font-medium">{formatCurrency(row.original.revenue)}</span>
       ),
   },
   {
     id: 'tickets',
-    header: 'Tickets sold',
+    header: t('Tickets sold'),
     cell: ({ row }) => row.original.ticketsSold ?? '—',
   },
   {
     id: 'occupancy',
-    header: 'Occupancy',
+    header: t('Occupancy'),
     cell: ({ row }) => percent(row.original.occupancyRate),
   },
 ];
 
-const movieColumns: ColumnDef<MovieReportItemDto>[] = [
+const getMovieColumns = (t: TFunction<'admin'>): ColumnDef<MovieReportItemDto>[] => [
   {
     id: 'movie',
-    header: 'Movie',
+    header: t('Movie'),
     cell: ({ row }) => (
       <div className="flex items-center gap-2.5">
         {row.original.posterUrl ? (
@@ -151,68 +160,68 @@ const movieColumns: ColumnDef<MovieReportItemDto>[] = [
   },
   {
     id: 'showtimes',
-    header: 'Showtimes',
+    header: t('Showtimes'),
     cell: ({ row }) => row.original.showtimeCount,
   },
   {
     id: 'revenue',
-    header: 'Revenue',
+    header: t('Revenue'),
     cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span>,
   },
   {
     id: 'tickets',
-    header: 'Tickets sold',
+    header: t('Tickets sold'),
     cell: ({ row }) => row.original.ticketsSold,
   },
   {
     id: 'occupancy',
-    header: 'Occupancy',
+    header: t('Occupancy'),
     cell: ({ row }) => percent(row.original.occupancyRate),
   },
 ];
 
-const cinemaColumns: ColumnDef<CinemaReportItemDto>[] = [
+const getCinemaColumns = (t: TFunction<'admin'>): ColumnDef<CinemaReportItemDto>[] => [
   {
     id: 'cinema',
-    header: 'Cinema',
+    header: t('Cinema'),
     cell: ({ row }) => <span className="font-medium">{row.original.cinemaName}</span>,
   },
   {
     id: 'showtimes',
-    header: 'Showtimes',
+    header: t('Showtimes'),
     cell: ({ row }) => row.original.showtimeCount,
   },
   {
     id: 'revenue',
-    header: 'Revenue',
+    header: t('Revenue'),
     cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span>,
   },
   {
     id: 'tickets',
-    header: 'Tickets sold',
+    header: t('Tickets sold'),
     cell: ({ row }) => row.original.ticketsSold,
   },
   {
     id: 'occupancy',
-    header: 'Occupancy',
+    header: t('Occupancy'),
     cell: ({ row }) => percent(row.original.occupancyRate),
   },
 ];
 
-const concessionColumns: ColumnDef<ConcessionReportItemDto>[] = [
+const getConcessionColumns = (t: TFunction<'admin'>): ColumnDef<ConcessionReportItemDto>[] => [
   {
     id: 'name',
-    header: 'Item',
+    header: t('Item', { context: 'concession' }),
     cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
   },
   {
     id: 'quantity',
-    header: 'Quantity',
+    header: t('Quantity'),
     cell: ({ row }) => row.original.quantity,
   },
   {
     id: 'revenue',
-    header: 'Revenue',
+    header: t('Revenue'),
     cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span>,
   },
 ];
@@ -224,13 +233,14 @@ type SectionErrorProps = {
 };
 
 function SectionError({ title, error, onRetry }: SectionErrorProps) {
+  const { t } = useTranslation('admin');
   return (
     <Alert variant="error">
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center gap-3">
         <span>{getErrorMessage(error)}</span>
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Try again
+          {t('Try again')}
         </Button>
       </AlertDescription>
     </Alert>
@@ -249,6 +259,7 @@ function BusyArea({ busy, className, children }: BusyAreaProps) {
 }
 
 export function ReportsPage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const isAdmin = user?.role === 'admin';
@@ -357,9 +368,12 @@ export function ReportsPage() {
         id: c.cinemaId,
         label: c.cinemaName,
         value: c.revenue,
-        meta: `${c.ticketsSold} tickets · ${percent(c.occupancyRate)} occupancy`,
+        meta: t('{{count}} ticket · {{rate}} occupancy', {
+          count: c.ticketsSold,
+          rate: percent(c.occupancyRate),
+        }),
       })),
-    [cinemaRows],
+    [cinemaRows, t],
   );
 
   const concessionBars = useMemo<HorizontalBarItem[]>(
@@ -373,26 +387,31 @@ export function ReportsPage() {
     [concessionRows],
   );
 
+  const dayColumns = useMemo(() => getDayColumns(t), [t]);
+  const movieColumns = useMemo(() => getMovieColumns(t), [t]);
+  const cinemaColumns = useMemo(() => getCinemaColumns(t), [t]);
+  const concessionColumns = useMemo(() => getConcessionColumns(t), [t]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Reports</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Reports')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Revenue, ticket sales, occupancy and concessions by show date.
+            {t('Revenue, ticket sales, occupancy and concessions by show date.')}
           </p>
         </div>
         <Button variant="outline" onClick={refetchAll} disabled={!reportReady || isAnyFetching}>
           <RotateCwIcon className="size-4" aria-hidden="true" />
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
       {missingCinema ? (
         <Alert variant="warning">
-          <AlertTitle>No cinema assigned</AlertTitle>
+          <AlertTitle>{t('No cinema assigned')}</AlertTitle>
           <AlertDescription>
-            Your account is not linked to a cinema — ask an administrator to assign one.
+            {t('Your account is not linked to a cinema — ask an administrator to assign one.')}
           </AlertDescription>
         </Alert>
       ) : (
@@ -403,7 +422,7 @@ export function ReportsPage() {
               from={query.from}
               to={query.to}
               onChange={(next) => update(next)}
-              invalidHint={query.invalid ? INVALID_HINTS[query.invalid] : null}
+              invalidHint={query.invalid ? t(INVALID_HINTS[query.invalid]) : null}
             />
             {isAdmin ? (
               <CinemaFilter
@@ -415,7 +434,7 @@ export function ReportsPage() {
             ) : null}
             <div className="grid gap-1.5">
               <Label htmlFor="reports-movie" className="text-xs">
-                Movie
+                {t('Movie')}
               </Label>
               <Select
                 value={query.movieId ?? ALL}
@@ -425,7 +444,7 @@ export function ReportsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>All movies</SelectItem>
+                  <SelectItem value={ALL}>{t('All movies')}</SelectItem>
                   {movies.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.title}
@@ -438,9 +457,9 @@ export function ReportsPage() {
 
           {query.invalid ? (
             <Alert variant="warning">
-              <AlertTitle>Invalid date range</AlertTitle>
+              <AlertTitle>{t('Invalid date range')}</AlertTitle>
               <AlertDescription>
-                Adjust the start and end dates to view this report.
+                {t('Adjust the start and end dates to view this report.')}
               </AlertDescription>
             </Alert>
           ) : (
@@ -449,13 +468,15 @@ export function ReportsPage() {
               <section aria-labelledby="report-overview-heading" className="space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 id="report-overview-heading" className="text-base font-semibold">
-                    Overview
+                    {t('Overview')}
                   </h2>
                   {overview?.previous ? (
                     <BusyArea busy={overviewQuery.isFetching}>
                       <p className="text-xs text-muted-foreground">
-                        Compared with {formatDate(overview.previous.from)} –{' '}
-                        {formatDate(overview.previous.to)}
+                        {t('Compared with {{from}} – {{to}}', {
+                          from: formatDate(overview.previous.from),
+                          to: formatDate(overview.previous.to),
+                        })}
                       </p>
                     </BusyArea>
                   ) : null}
@@ -463,7 +484,7 @@ export function ReportsPage() {
 
                 {overviewQuery.isError ? (
                   <SectionError
-                    title="Could not load the overview report"
+                    title={t('Could not load the overview report')}
                     error={overviewQuery.error}
                     onRetry={() => void overviewQuery.refetch()}
                   />
@@ -472,32 +493,33 @@ export function ReportsPage() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                       <KpiCard
                         className="sm:col-span-2"
-                        label="Revenue"
+                        label={t('Revenue')}
                         isLoading={overviewQuery.isPending}
-                        value={summary ? formatCurrency(summary.revenue) : 'No data'}
+                        value={summary ? formatCurrency(summary.revenue) : t('No data')}
                         hint={
                           summary
-                            ? formatChangeHint(summary.revenue, previousSummary?.revenue)
+                            ? formatChangeHint(t, summary.revenue, previousSummary?.revenue)
                             : undefined
                         }
                       />
                       <KpiCard
-                        label="Tickets sold"
+                        label={t('Tickets sold')}
                         isLoading={overviewQuery.isPending}
-                        value={summary ? String(summary.ticketsSold) : 'No data'}
+                        value={summary ? String(summary.ticketsSold) : t('No data')}
                         hint={
                           summary
-                            ? `${summary.seatsSold} seats · ${formatChangeHint(summary.ticketsSold, previousSummary?.ticketsSold)}`
+                            ? `${t('{{count}} seat', { count: summary.seatsSold })} · ${formatChangeHint(t, summary.ticketsSold, previousSummary?.ticketsSold)}`
                             : undefined
                         }
                       />
                       <KpiCard
-                        label="Occupancy"
+                        label={t('Occupancy')}
                         isLoading={overviewQuery.isPending}
-                        value={summary ? percent(summary.occupancyRate) : 'No data'}
+                        value={summary ? percent(summary.occupancyRate) : t('No data')}
                         hint={
                           summary
                             ? formatOccupancyHint(
+                                t,
                                 summary.occupancyRate,
                                 previousSummary?.occupancyRate,
                                 previousSummary !== null,
@@ -506,22 +528,24 @@ export function ReportsPage() {
                         }
                       />
                       <KpiCard
-                        label="Paid orders"
+                        label={t('Paid orders')}
                         isLoading={overviewQuery.isPending}
-                        value={summary ? String(summary.paidOrders) : 'No data'}
+                        value={summary ? String(summary.paidOrders) : t('No data')}
                         hint={
                           summary
-                            ? formatChangeHint(summary.paidOrders, previousSummary?.paidOrders)
+                            ? formatChangeHint(t, summary.paidOrders, previousSummary?.paidOrders)
                             : undefined
                         }
                       />
                       <KpiCard
-                        label="Cancelled orders"
+                        label={t('Cancelled orders')}
                         isLoading={overviewQuery.isPending}
-                        value={summary ? String(summary.cancelledOrders) : 'No data'}
+                        value={summary ? String(summary.cancelledOrders) : t('No data')}
                         hint={
                           summary
-                            ? `Retained ${formatCurrency(summary.retainedRevenue)}`
+                            ? t('Retained {{amount}}', {
+                                amount: formatCurrency(summary.retainedRevenue),
+                              })
                             : undefined
                         }
                       />
@@ -530,19 +554,19 @@ export function ReportsPage() {
                     {summary ? (
                       <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-white/10 bg-surface/60 px-4 py-2.5 text-xs text-muted-foreground">
                         <span>
-                          Tickets:{' '}
+                          {t('Tickets')}:{' '}
                           <strong className="font-medium text-foreground">
                             {formatCurrency(summary.ticketRevenue)}
                           </strong>
                         </span>
                         <span>
-                          Concessions:{' '}
+                          {t('Concessions')}:{' '}
                           <strong className="font-medium text-foreground">
                             {formatCurrency(summary.concessionRevenue)}
                           </strong>
                         </span>
                         <span>
-                          Retained (cancellation fee):{' '}
+                          {t('Retained (cancellation fee)')}:{' '}
                           <strong className="font-medium text-foreground">
                             {formatCurrency(summary.retainedRevenue)}
                           </strong>
@@ -556,10 +580,10 @@ export function ReportsPage() {
                         className="space-y-2 rounded-xl border border-white/10 bg-surface p-4 lg:col-span-2"
                       >
                         <h3 id="chart-revenue" className="text-sm font-semibold">
-                          Revenue
+                          {t('Revenue')}
                         </h3>
                         <TimeSeriesChart
-                          label="Revenue"
+                          label={t('Revenue')}
                           variant="bar"
                           points={chartPoints(overview, 'revenue')}
                           formatValue={formatCurrency}
@@ -570,10 +594,10 @@ export function ReportsPage() {
                         className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
                       >
                         <h3 id="chart-tickets" className="text-sm font-semibold">
-                          Tickets sold
+                          {t('Tickets sold')}
                         </h3>
                         <TimeSeriesChart
-                          label="Tickets sold"
+                          label={t('Tickets sold')}
                           variant="bar"
                           points={chartPoints(overview, 'ticketsSold')}
                           formatValue={(v) => String(Math.round(v))}
@@ -584,10 +608,10 @@ export function ReportsPage() {
                         className="space-y-2 rounded-xl border border-white/10 bg-surface p-4"
                       >
                         <h3 id="chart-occupancy" className="text-sm font-semibold">
-                          Occupancy
+                          {t('Occupancy')}
                         </h3>
                         <TimeSeriesChart
-                          label="Occupancy"
+                          label={t('Occupancy')}
                           variant="line"
                           points={chartPoints(overview, 'occupancyRate')}
                           formatValue={percent}
@@ -598,14 +622,14 @@ export function ReportsPage() {
 
                     <section aria-labelledby="report-by-day" className="space-y-2">
                       <h3 id="report-by-day" className="text-sm font-semibold">
-                        By day
+                        {t('By day')}
                       </h3>
                       <DataTable
-                        label="Revenue by day"
+                        label={t('Revenue by day')}
                         columns={dayColumns}
                         data={Array.isArray(overview?.byDay) ? overview.byDay : undefined}
                         isLoading={overviewQuery.isPending}
-                        emptyMessage="No data in this period"
+                        emptyMessage={t('No data in this period')}
                         getRowId={(row) => row.date}
                       />
                     </section>
@@ -617,11 +641,11 @@ export function ReportsPage() {
               <section aria-labelledby="report-by-movie" className="space-y-3">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <h2 id="report-by-movie" className="text-base font-semibold">
-                    Movie rankings
+                    {t('Movie rankings')}
                   </h2>
                   <div className="flex items-center gap-2">
                     <Label htmlFor="reports-movie-sort" className="text-xs text-muted-foreground">
-                      Sort by
+                      {t('Sort by')}
                     </Label>
                     <Select
                       value={query.movieSort}
@@ -633,7 +657,7 @@ export function ReportsPage() {
                       <SelectContent>
                         {(Object.keys(MOVIE_SORT_LABELS) as MovieReportSort[]).map((key) => (
                           <SelectItem key={key} value={key}>
-                            {MOVIE_SORT_LABELS[key]}
+                            {t(MOVIE_SORT_LABELS[key])}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -643,18 +667,18 @@ export function ReportsPage() {
 
                 {movieRankingsQuery.isError ? (
                   <SectionError
-                    title="Could not load movie rankings"
+                    title={t('Could not load movie rankings')}
                     error={movieRankingsQuery.error}
                     onRetry={() => void movieRankingsQuery.refetch()}
                   />
                 ) : (
                   <BusyArea busy={movieRankingsQuery.isFetching}>
                     <DataTable
-                      label="Movie rankings"
+                      label={t('Movie rankings')}
                       columns={movieColumns}
                       data={movieRows}
                       isLoading={movieRankingsQuery.isPending}
-                      emptyMessage="No movies with screenings in this period"
+                      emptyMessage={t('No movies with screenings in this period')}
                       pageSize={MOVIE_REPORT_PAGE_SIZE}
                       rowCount={movieRankingsQuery.data?.meta?.total ?? 0}
                       pagination={{
@@ -672,11 +696,11 @@ export function ReportsPage() {
               {isAdmin ? (
                 <section aria-labelledby="report-by-cinema" className="min-w-0 space-y-3">
                   <h2 id="report-by-cinema" className="text-base font-semibold">
-                    Cinema comparison
+                    {t('Cinema comparison')}
                   </h2>
                   {cinemaComparisonQuery.isError ? (
                     <SectionError
-                      title="Could not load cinema comparison"
+                      title={t('Could not load cinema comparison')}
                       error={cinemaComparisonQuery.error}
                       onRetry={() => void cinemaComparisonQuery.refetch()}
                     />
@@ -687,20 +711,20 @@ export function ReportsPage() {
                     >
                       <div className="min-w-0 lg:col-span-2">
                         <HorizontalBarChart
-                          label="Cinema comparison"
+                          label={t('Cinema comparison')}
                           items={cinemaBars}
                           formatValue={formatCurrency}
                           isLoading={cinemaComparisonQuery.isPending}
-                          emptyMessage="No cinema data in this period"
+                          emptyMessage={t('No cinema data in this period')}
                         />
                       </div>
                       <div className="min-w-0 lg:col-span-3">
                         <DataTable
-                          label="Cinema comparison table"
+                          label={t('Cinema comparison table')}
                           columns={cinemaColumns}
                           data={cinemaRows}
                           isLoading={cinemaComparisonQuery.isPending}
-                          emptyMessage="No cinema data in this period"
+                          emptyMessage={t('No cinema data in this period')}
                           getRowId={(row) => row.cinemaId}
                         />
                       </div>
@@ -712,11 +736,11 @@ export function ReportsPage() {
               {/* Section 4: Occupancy by Time Slot (#274) */}
               <section aria-labelledby="report-time-slots" className="min-w-0 space-y-3">
                 <h2 id="report-time-slots" className="text-base font-semibold">
-                  Occupancy by time slot
+                  {t('Occupancy by time slot')}
                 </h2>
                 {timeSlotsQuery.isError ? (
                   <SectionError
-                    title="Could not load time-slot occupancy"
+                    title={t('Could not load time-slot occupancy')}
                     error={timeSlotsQuery.error}
                     onRetry={() => void timeSlotsQuery.refetch()}
                   />
@@ -730,11 +754,11 @@ export function ReportsPage() {
               {/* Section 5: Top Concessions (#274) */}
               <section aria-labelledby="report-concessions" className="min-w-0 space-y-3">
                 <h2 id="report-concessions" className="text-base font-semibold">
-                  Top concessions
+                  {t('Top concessions')}
                 </h2>
                 {concessionsQuery.isError ? (
                   <SectionError
-                    title="Could not load concessions report"
+                    title={t('Could not load concessions report')}
                     error={concessionsQuery.error}
                     onRetry={() => void concessionsQuery.refetch()}
                   />
@@ -745,20 +769,20 @@ export function ReportsPage() {
                   >
                     <div className="min-w-0">
                       <HorizontalBarChart
-                        label="Top concessions"
+                        label={t('Top concessions')}
                         items={concessionBars}
-                        formatValue={(quantity) => `${quantity} sold`}
+                        formatValue={(quantity) => t('{{count}} sold', { count: quantity })}
                         isLoading={concessionsQuery.isPending}
-                        emptyMessage="No concession sales in this period"
+                        emptyMessage={t('No concession sales in this period')}
                       />
                     </div>
                     <div className="min-w-0">
                       <DataTable
-                        label="Top concessions table"
+                        label={t('Top concessions table')}
                         columns={concessionColumns}
                         data={concessionRows}
                         isLoading={concessionsQuery.isPending}
-                        emptyMessage="No concession sales in this period"
+                        emptyMessage={t('No concession sales in this period')}
                         getRowId={(row) => row.concessionId}
                       />
                     </div>
