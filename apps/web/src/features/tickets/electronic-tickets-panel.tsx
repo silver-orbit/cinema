@@ -484,7 +484,7 @@ export function ElectronicTicketsPanel({
         aria-label={t('Ticket for seat {{seat}}', { seat: activeTicket.seatLabel })}
         className="overflow-hidden rounded-2xl border border-white/10 bg-panel/70"
       >
-        <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           {/* Screening & seat details */}
           <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
