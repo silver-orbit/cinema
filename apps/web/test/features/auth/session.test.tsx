@@ -166,6 +166,39 @@ describe('public catalog during session changes', () => {
   );
 });
 
+describe('guest lookup during session changes', () => {
+  const key = ['/orders/lookup/results', { page: 1 }];
+
+  it('survives learning that nobody is signed in', async () => {
+    const { session } = await loadModules();
+    const queryClient = new QueryClient();
+    const get = observeSession(session);
+    refreshTokenMock.mockRejectedValueOnce(new ApiError(401, 'AUTH.INVALID_REFRESH_TOKEN', 'No'));
+    queryClient.setQueryData(key, ['booking']);
+
+    session.initSession({ navigate: vi.fn(), queryClient });
+
+    await waitFor(() => expect(get().status).toBe('unauthenticated'));
+    expect(queryClient.getQueryData(key)).toEqual(['booking']);
+  });
+
+  it('is cleared when an account signs out', async () => {
+    const { session } = await loadModules();
+    const queryClient = new QueryClient();
+    const get = observeSession(session);
+    refreshTokenMock.mockResolvedValueOnce(tokenResponse('first'));
+    getMeMock.mockResolvedValueOnce(meResponse());
+    session.initSession({ navigate: vi.fn(), queryClient });
+    await waitFor(() => expect(get().status).toBe('authenticated'));
+    queryClient.setQueryData(key, ['booking']);
+    logoutMock.mockResolvedValueOnce(undefined);
+
+    await act(() => session.signOut());
+
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+});
+
 describe('initSession', () => {
   it('bootstraps to authenticated when the refresh cookie is valid', async () => {
     const { session } = await loadModules();

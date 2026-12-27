@@ -35,6 +35,10 @@ jobs:
             echo "SEED_ADMIN_EMAIL=admin@e2e.local"
             echo "SEED_ADMIN_PASSWORD=$(openssl rand -hex 12)"
             echo "SEED_DEMO_PASSWORD=$(openssl rand -hex 12)"
+            echo "PAYMENT_CALLBACK_KEY=$(openssl rand -hex 32)"
+            echo "PAYMENT_CALLBACK_SECRET=$(openssl rand -hex 32)"
+            # The whole suite calls from one IP, faster than a person would.
+            echo "API_RATE_LIMIT_PER_MINUTE=3000"
             # The chat test plays the model itself.
             echo "OPENAI_API_KEY=e2e"
             echo "OPENAI_BASE_URL=http://host.docker.internal:4010/v1"
@@ -56,6 +60,8 @@ jobs:
           E2E_DATABASE_URL: postgres://cinema:cinema@localhost:5432/cinema
           E2E_ISOLATED_REDIS: '1'
           E2E_REDIS_URL: redis://localhost:6379
+          E2E_SERVICE_PRIVATE_KEY: ${{ env.API_SERVICE_PRIVATE_KEY }}
+          E2E_MAILPIT_URL: http://localhost:8025
         run: npm run e2e:smoke
       - name: Upload the Playwright report
         if: always()

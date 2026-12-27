@@ -148,7 +148,10 @@ describe('admin changes users', () => {
       patch(`${admin.id}/role`, { role: 'staff', cinemaId: cinema.id }, other.id),
     ]);
 
-    expect(results.map(({ status }) => status).sort()).toEqual([200, 422]);
+    const [won, lost] = results.map(({ status }) => status).sort();
+    expect(won).toBe(200);
+    // 401 when the winner committed before the loser's session was checked.
+    expect([401, 422]).toContain(lost);
     expect(await db<UserRow>('users').where({ role: 'admin' })).toHaveLength(1);
   });
 

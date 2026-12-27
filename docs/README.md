@@ -39,6 +39,7 @@
 ## Quy ước
 
 - [Viết code](convention/code-style.md) và [viết test](convention/testing.md)
+- [Kết quả kiểm thử bảo mật](convention/security-testing.md)
 - [Nhánh](convention/branching.md), [commit](convention/commits.md), [issue](convention/issues.md) và [pull request](convention/pull-requests.md)
 - [GitHub Rulesets](convention/rulesets.md)
 
