@@ -12,6 +12,7 @@ import type {
 import { useSession } from '@/features/auth/session';
 import { BookingLayout } from '@/features/booking/booking-context';
 import { OrderWizardPage } from '@/features/order-wizard/order-wizard-page';
+import { setAppLanguage } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 
 vi.mock('@/features/auth/session', () => ({
@@ -1304,3 +1305,22 @@ it.each([-10, 10])(
     }
   },
 );
+
+it('shows the page in Vietnamese and translates open errors when the language changes', async () => {
+  await setAppLanguage('vi');
+  vi.stubGlobal('fetch', stubFetch(defaultMap()));
+  renderPage(undefined, { seatIds: ['00000000-0000-4000-8000-000000000001'] });
+  expect(await screen.findByText('Chọn bắp nước')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Thêm một Cola' }));
+  expect(await screen.findByText('Ghế thường × 1')).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Tạo đơn hàng' })[0]);
+  expect(await screen.findByText('Vui lòng nhập họ và tên')).toBeInTheDocument();
+  expect(screen.getByText('Email không hợp lệ')).toBeInTheDocument();
+
+  await act(async () => {
+    await setAppLanguage('en');
+  });
+  expect(screen.getByText('Check the highlighted contact fields.')).toBeInTheDocument();
+  expect(screen.getByText('Enter your full name')).toBeInTheDocument();
+});
