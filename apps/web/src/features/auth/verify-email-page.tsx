@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ArrowLeftIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
@@ -29,6 +30,7 @@ import { signIn, useSession } from '@/features/auth/session';
 import { resendCooldownSeconds } from '@/features/auth/verify-email';
 import { resendVerificationEmail, verifyEmail } from '@/api/generated/endpoints/auth/auth';
 import { useCountdown } from '@/hooks/use-countdown';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -36,7 +38,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 const nowMs = () => Date.now();
 
 const verifyEmailSchema = z.object({
-  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  code: z.string().regex(/^\d{6}$/, tKey('Enter the 6-digit code')),
 });
 
 type VerifyEmailValues = z.infer<typeof verifyEmailSchema>;
@@ -61,6 +63,7 @@ function readSentAt(state: unknown): number | undefined {
 }
 
 export function VerifyEmailPage() {
+  const { t } = useTranslation(['public', 'common']);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -114,7 +117,7 @@ export function VerifyEmailPage() {
       setLastSentAt(nowMs());
       start(RESEND_COOLDOWN_SECONDS);
       form.resetField('code');
-      setResendNotice(`We sent a new code to ${email}.`);
+      setResendNotice(t('We sent a new code to {{email}}.', { email }));
     } catch (error) {
       if (
         (error instanceof ApiError && error.code === ErrorCode.AUTHOTP_RESEND_TOO_SOON) ||
@@ -123,9 +126,7 @@ export function VerifyEmailPage() {
         const seconds = resendCooldownSeconds(error, lastSentAt, nowMs());
         if (seconds !== undefined) {
           start(seconds);
-          setFormError(
-            `You can request a new code in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
-          );
+          setFormError(t('You can request a new code in {{count}} second.', { count: seconds }));
           return;
         }
       }
@@ -168,11 +169,15 @@ export function VerifyEmailPage() {
         <div className="space-y-6">
           <div className="space-y-1.5">
             <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-              Verify your email
+              {t('Verify your email')}
             </h1>
             <p className="text-sm break-words text-muted-foreground">
-              We sent a 6-digit code to{' '}
-              <strong className="font-semibold text-foreground">{email}</strong>.
+              <Trans
+                ns="public"
+                i18nKey="We sent a 6-digit code to <email>{{email}}</email>."
+                values={{ email }}
+                components={{ email: <strong className="font-semibold text-foreground" /> }}
+              />
             </p>
           </div>
 
@@ -192,7 +197,7 @@ export function VerifyEmailPage() {
                   <FormItem>
                     <div className="flex items-center justify-between gap-2">
                       <FormLabel>
-                        Verification code <span className="text-required">*</span>
+                        {t('Verification code')} <span className="text-required">*</span>
                       </FormLabel>
                       <Button
                         type="button"
@@ -203,10 +208,10 @@ export function VerifyEmailPage() {
                         onClick={handleResend}
                       >
                         {resendMutation.isPending
-                          ? 'Sending…'
+                          ? t('Sending…')
                           : isRunning
-                            ? `Resend code (${remaining}s)`
-                            : 'Resend code'}
+                            ? t('Resend code ({{seconds}}s)', { seconds: remaining })
+                            : t('Resend code')}
                       </Button>
                     </div>
                     <FormControl>
@@ -215,7 +220,7 @@ export function VerifyEmailPage() {
                         onChange={field.onChange}
                         disabled={verifyMutation.isPending}
                         autoFocus
-                        aria-label="Verification code"
+                        aria-label={t('Verification code')}
                         className="grid w-full grid-cols-6 gap-1.5 sm:flex sm:gap-2 [&>input]:h-11 [&>input]:w-full sm:[&>input]:size-12"
                       />
                     </FormControl>
@@ -233,7 +238,7 @@ export function VerifyEmailPage() {
                 {verifyMutation.isPending && (
                   <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
                 )}
-                {verifyMutation.isPending ? 'Verifying…' : 'Verify email'}
+                {verifyMutation.isPending ? t('Verifying…') : t('Verify email')}
               </Button>
             </form>
           </Form>
@@ -245,7 +250,7 @@ export function VerifyEmailPage() {
             className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to sign in
+            {t('Back to sign in')}
           </Link>
         </div>
       </div>

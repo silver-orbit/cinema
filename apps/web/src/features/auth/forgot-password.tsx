@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeftIcon, InfoIcon, Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -52,6 +53,7 @@ type RequestStepProps = {
 };
 
 function RequestCodeStep({ onCodeSent }: RequestStepProps) {
+  const { t } = useTranslation(['public', 'common']);
   const [formError, setFormError] = useState<string | null>(null);
   const forgotMutation = useForgotPassword();
 
@@ -78,9 +80,11 @@ function RequestCodeStep({ onCodeSent }: RequestStepProps) {
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">Forgot password</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+          {t('Forgot password')}
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Enter your email address and we will send you a 6-digit verification code.
+          {t('Enter your email address and we will send you a 6-digit verification code.')}
         </p>
       </div>
 
@@ -119,7 +123,7 @@ function RequestCodeStep({ onCodeSent }: RequestStepProps) {
             {forgotMutation.isPending && (
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             )}
-            {forgotMutation.isPending ? 'Sending code...' : 'Send verification code'}
+            {forgotMutation.isPending ? t('Sending code...') : t('Send verification code')}
           </Button>
         </form>
       </Form>
@@ -135,6 +139,7 @@ type ResetStepProps = {
 };
 
 function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: ResetStepProps) {
+  const { t } = useTranslation(['public', 'common']);
   const navigate = useNavigate();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -157,7 +162,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
     try {
       await forgotMutation.mutateAsync({ email });
       form.resetField('code');
-      setResendNotice('A new code has been requested.');
+      setResendNotice(t('A new code has been requested.'));
       onStartCountdown(RESEND_COOLDOWN_SECONDS);
     } catch (error) {
       if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
@@ -176,7 +181,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
         code: values.code,
         newPassword: values.newPassword,
       });
-      toast.success('Password reset. You can sign in now.');
+      toast.success(t('Password reset. You can sign in now.'));
       navigate('/login', { replace: true });
     } catch (error) {
       if (error instanceof ApiError && OTP_FIELD_ERROR_CODES.has(error.code)) {
@@ -208,14 +213,18 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
           tabIndex={-1}
           className="text-2xl font-extrabold tracking-tight text-foreground outline-none"
         >
-          Reset password
+          {t('Reset password')}
         </h1>
         <Alert variant="info">
           <InfoIcon className="text-primary" aria-hidden="true" />
           <AlertDescription className="min-w-0 break-words">
             <span>
-              If an account exists, we sent a code to{' '}
-              <span className="font-semibold text-foreground">{email}</span>.
+              <Trans
+                ns="public"
+                i18nKey="If an account exists, we sent a code to <email>{{email}}</email>."
+                values={{ email }}
+                components={{ email: <span className="font-semibold text-foreground" /> }}
+              />
             </span>
           </AlertDescription>
         </Alert>
@@ -237,7 +246,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
               <FormItem>
                 <div className="flex items-center justify-between gap-2">
                   <FormLabel>
-                    Verification code <span className="text-required">*</span>
+                    {t('Verification code')} <span className="text-required">*</span>
                   </FormLabel>
                   <Button
                     type="button"
@@ -248,10 +257,10 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
                     onClick={handleResend}
                   >
                     {forgotMutation.isPending
-                      ? 'Sending...'
+                      ? t('Sending...')
                       : isRunning
-                        ? `Resend code (${remaining}s)`
-                        : 'Resend code'}
+                        ? t('Resend code ({{seconds}}s)', { seconds: remaining })
+                        : t('Resend code')}
                   </Button>
                 </div>
                 <FormControl>
@@ -259,7 +268,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
                     value={field.value}
                     onChange={field.onChange}
                     disabled={resetMutation.isPending}
-                    aria-label="Verification code"
+                    aria-label={t('Verification code')}
                     className="grid w-full grid-cols-6 gap-1.5 sm:flex sm:gap-2 [&>input]:h-11 [&>input]:w-full sm:[&>input]:size-12"
                   />
                 </FormControl>
@@ -274,12 +283,12 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  New password <span className="text-required">*</span>
+                  {t('New password')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <PasswordInput
                     autoComplete="new-password"
-                    placeholder="Enter a new password"
+                    placeholder={t('Enter a new password')}
                     disabled={resetMutation.isPending}
                     {...field}
                   />
@@ -295,12 +304,12 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Confirm new password <span className="text-required">*</span>
+                  {t('Confirm new password')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <PasswordInput
                     autoComplete="new-password"
-                    placeholder="Re-enter your new password"
+                    placeholder={t('Re-enter your new password')}
                     disabled={resetMutation.isPending}
                     {...field}
                   />
@@ -319,7 +328,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
             {resetMutation.isPending && (
               <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             )}
-            {resetMutation.isPending ? 'Resetting password...' : 'Reset password'}
+            {resetMutation.isPending ? t('Resetting password...') : t('Reset password')}
           </Button>
         </form>
       </Form>
@@ -328,6 +337,7 @@ function ResetPasswordStep({ email, remaining, isRunning, onStartCountdown }: Re
 }
 
 export function ForgotPassword() {
+  const { t } = useTranslation(['public', 'common']);
   // Kept only in React state (never localStorage), so refreshing returns to step 1.
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const { remaining, isRunning, start } = useCountdown();
@@ -362,7 +372,7 @@ export function ForgotPassword() {
             className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to sign in
+            {t('Back to sign in')}
           </Link>
         </div>
       </div>

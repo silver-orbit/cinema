@@ -1,0 +1,12 @@
+{
+  "Showing {{shown}} of {{total}} guest booking_one": "Showing {{shown}} of {{total}} guest booking",
+  "Showing {{shown}} of {{total}} guest booking_other": "Showing {{shown}} of {{total}} guest bookings",
+  "{{count}} refund request_one": "{{count}} refund request",
+  "{{count}} refund request_other": "{{count}} refund requests",
+  "{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}_one": "{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}",
+  "{{count}} ticket, {{guests}} guests covered, issued {{issuedAt}}_other": "{{count}} tickets, {{guests}} guests covered, issued {{issuedAt}}",
+  "{{count}} ticket, issued {{issuedAt}}_one": "{{count}} ticket, issued {{issuedAt}}",
+  "{{count}} ticket, issued {{issuedAt}}_other": "{{count}} tickets, issued {{issuedAt}}",
+  "Covers {{count}} guests. Scan this ticket once for the whole seat._one": "Covers {{count}} guest. Scan this ticket once for the whole seat.",
+  "Covers {{count}} guests. Scan this ticket once for the whole seat._other": "Covers {{count}} guests. Scan this ticket once for the whole seat."
+}

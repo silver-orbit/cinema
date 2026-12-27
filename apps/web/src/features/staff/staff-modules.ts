@@ -1,6 +1,7 @@
 import type { Role } from '@repo/contracts';
 import { BanknoteIcon, CalendarCheckIcon, ScanLineIcon, ShoppingBagIcon } from 'lucide-react';
 import type { StaffModule } from '@/features/staff/staff-module';
+import { tKey } from '@/i18n';
 
 const STAFF_ROLES: readonly Role[] = ['staff', 'manager', 'admin'];
 
@@ -11,7 +12,7 @@ const STAFF_ROLES: readonly Role[] = ['staff', 'manager', 'admin'];
 export const staffModules: StaffModule[] = [
   {
     path: 'counter',
-    label: 'Counter',
+    label: tKey('Counter', 'staff'),
     description: 'Find bookings, print paper tickets and hand over concessions.',
     icon: ShoppingBagIcon,
     roles: STAFF_ROLES,
@@ -22,7 +23,7 @@ export const staffModules: StaffModule[] = [
   },
   {
     path: 'check-in',
-    label: 'Check-in',
+    label: tKey('Check-in', 'staff'),
     description: 'Scan tickets and check guests in.',
     icon: ScanLineIcon,
     roles: STAFF_ROLES,
@@ -33,7 +34,7 @@ export const staffModules: StaffModule[] = [
   },
   {
     path: 'showtimes',
-    label: 'Attendance',
+    label: tKey('Attendance', 'staff'),
     description: 'Screening attendance by business date.',
     icon: CalendarCheckIcon,
     roles: STAFF_ROLES,
@@ -53,7 +54,7 @@ export const staffModules: StaffModule[] = [
   },
   {
     path: 'refunds',
-    label: 'Refunds',
+    label: tKey('Refunds', 'staff'),
     description: 'Review and process customer refund requests.',
     icon: BanknoteIcon,
     roles: STAFF_ROLES,

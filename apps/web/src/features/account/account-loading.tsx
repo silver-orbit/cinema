@@ -1,13 +1,16 @@
+import { useTranslation } from 'react-i18next';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 
 /** Skeleton placed below the site header while checking the session for /account routes. */
 export function AccountLoading() {
+  const { t } = useTranslation('public');
+
   return (
     <Container
       role="status"
-      aria-label="Loading account"
+      aria-label={t('Loading account')}
       aria-busy="true"
       className={cn(headerOffset, 'pb-12 lg:pb-16')}
     >

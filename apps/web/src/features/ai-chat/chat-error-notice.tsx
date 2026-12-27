@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { chatErrorMessage } from './chat-error';
 
 type ChatErrorProps = { error: Error; onRetry: () => void };
@@ -7,6 +8,8 @@ export function ChatError({ error, onRetry }: ChatErrorProps) {
 }
 
 export function ChatNotice({ text, onRetry }: { text: string; onRetry: () => void }) {
+  const { t } = useTranslation();
+
   return (
     <div
       role="alert"
@@ -18,7 +21,7 @@ export function ChatNotice({ text, onRetry }: { text: string; onRetry: () => voi
         onClick={onRetry}
         className="shrink-0 font-semibold text-primary hover:underline"
       >
-        Try again
+        {t('Try again')}
       </button>
     </div>
   );

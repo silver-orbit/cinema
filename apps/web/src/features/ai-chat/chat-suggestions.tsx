@@ -1,9 +1,13 @@
+import { useTranslation } from 'react-i18next';
+
 type ChatSuggestionsProps = { questions: string[]; onAsk: (text: string) => void };
 
 export function ChatSuggestions({ questions, onAsk }: ChatSuggestionsProps) {
+  const { t } = useTranslation('public');
+
   if (questions.length === 0) return null;
   return (
-    <ul aria-label="Suggested questions" className="flex flex-col items-end gap-1.5">
+    <ul aria-label={t('Suggested questions')} className="flex flex-col items-end gap-1.5">
       {questions.map((question) => (
         <li key={question}>
           <button

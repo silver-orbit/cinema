@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/cn';
 import { ChatSession } from './chat-session';
@@ -9,6 +10,7 @@ type ChatPanelProps = { open: boolean; onClose: () => void };
 
 /** Stays mounted while closed so an answer in progress is kept. */
 export function ChatPanel({ open, onClose }: ChatPanelProps) {
+  const { t } = useTranslation('public');
   const { user, status } = useSession();
   const panelRef = useRef<HTMLElement>(null);
   const [wide, setWide] = useState(false);
@@ -32,7 +34,7 @@ export function ChatPanel({ open, onClose }: ChatPanelProps) {
       tabIndex={-1}
       // Not `hidden`: that would reset the scroll position and replay the animations.
       style={{ visibility: open ? 'visible' : 'hidden' }}
-      aria-label="CVA assistant"
+      aria-label={t('CVA assistant')}
       onKeyDown={handleKeyDown}
       className={cn(
         'fixed inset-0 z-50 overflow-hidden bg-deep outline-none transition-[width,height] duration-300 ease-out motion-reduce:transition-none sm:inset-auto sm:right-6 sm:bottom-6 sm:rounded-3xl sm:border sm:border-white/10 sm:shadow-[0_20px_48px_-8px_rgb(0_0_0/0.7),0_0_36px_var(--color-surface-2)]',

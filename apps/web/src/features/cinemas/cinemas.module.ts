@@ -1,9 +1,10 @@
 import { Building2Icon } from 'lucide-react';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const cinemasModule: AdminModule = {
   path: 'cinemas',
-  label: 'Cinemas',
+  label: tKey('Cinemas', 'admin'),
   description: 'Create, edit, activate, deactivate or close cinemas and open their rooms.',
   icon: Building2Icon,
   permission: 'cinemas:read',
@@ -15,7 +16,7 @@ export const cinemasModule: AdminModule = {
 
 export const cinemaDetailRoute: AdminRoute = {
   path: 'cinemas/:id',
-  label: 'Cinema details',
+  label: tKey('Cinema details', 'admin'),
   permission: 'cinemas:read',
   lazy: () =>
     import('@/features/cinemas/cinema-detail-page').then((m) => ({

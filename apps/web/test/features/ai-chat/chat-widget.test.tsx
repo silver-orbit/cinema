@@ -424,7 +424,7 @@ describe('ChatWidget', () => {
     await chat.findByText('Chào bạn');
     fireEvent.click(chat.getByRole('button', { name: 'New chat' }));
     expect(chat.queryByText('Chào bạn')).toBeNull();
-    fireEvent.click(chat.getByRole('button', { name: 'Có những rạp nào?' }));
+    fireEvent.click(chat.getByRole('button', { name: 'Which cinemas are available?' }));
     expect(await chat.findByText('Có')).toBeVisible();
     expect(sentBody().conversationId).not.toBe(SAVED_ID);
   });

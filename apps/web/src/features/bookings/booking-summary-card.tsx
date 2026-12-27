@@ -1,5 +1,6 @@
 import type { BookingSummary } from '@repo/contracts';
 import { CalendarDaysIcon, ChevronRightIcon, ClockIcon, MapPinIcon } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate, formatDateTime, formatTime } from '@/lib/format';
@@ -11,7 +12,7 @@ export function BookingSummaryCard({
   to,
   fromPage,
   heading: Heading = 'h2',
-  openLabel = 'View booking details',
+  openLabel,
 }: {
   booking: BookingSummary;
   to: string;
@@ -20,7 +21,9 @@ export function BookingSummaryCard({
   /** Link text while the order can still be paid. */
   openLabel?: string;
 }) {
+  const { t } = useTranslation(['booking', 'common']);
   const statusBadge = getOrderStatusBadge(booking.status);
+  const resolvedOpenLabel = openLabel ?? t('View booking details');
 
   return (
     <article className="rounded-2xl border border-white/10 bg-surface transition-colors hover:border-primary/40">
@@ -35,9 +38,17 @@ export function BookingSummaryCard({
               {booking.screening.movieTitle}
             </Heading>
             <p className="text-xs text-muted-foreground">
-              Booking code:{' '}
-              <span className="font-mono font-semibold text-foreground">{booking.bookingCode}</span>
-              {', '}placed {formatDateTime(booking.createdAt)}
+              <Trans
+                ns="booking"
+                i18nKey="Booking code: <code>{{code}}</code>, placed {{createdAt}}"
+                values={{
+                  code: booking.bookingCode,
+                  createdAt: formatDateTime(booking.createdAt),
+                }}
+                components={{
+                  code: <span className="font-mono font-semibold text-foreground" />,
+                }}
+              />
             </p>
           </div>
 
@@ -55,7 +66,7 @@ export function BookingSummaryCard({
           <div className="flex items-start gap-2">
             <MapPinIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Cinema &amp; room</dt>
+              <dt className="text-xs text-muted-foreground">{t('Cinema & room')}</dt>
               <dd className="font-semibold break-words text-foreground">
                 {booking.screening.cinemaName}, {booking.screening.roomName}
               </dd>
@@ -65,7 +76,7 @@ export function BookingSummaryCard({
           <div className="flex items-start gap-2">
             <CalendarDaysIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Showtime</dt>
+              <dt className="text-xs text-muted-foreground">{t('Showtime')}</dt>
               <dd className="flex flex-wrap items-center gap-x-2 font-semibold text-foreground">
                 <span>{formatDate(booking.screening.startAt)}</span>
                 <span className="inline-flex items-center gap-1 text-primary tabular-nums">
@@ -78,7 +89,9 @@ export function BookingSummaryCard({
 
           <div className="flex items-start gap-2 sm:justify-end">
             <div className="sm:text-right">
-              <dt className="text-xs text-muted-foreground">Total ({booking.currency})</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('Total ({{currency}})', { currency: booking.currency })}
+              </dt>
               <dd className="text-base font-extrabold text-primary tabular-nums">
                 {formatCurrency(booking.totalAmount)}
               </dd>
@@ -89,10 +102,10 @@ export function BookingSummaryCard({
         <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3.5 text-xs font-semibold text-primary">
           <span>
             {booking.status === 'paid'
-              ? 'View booking & electronic tickets'
+              ? t('View booking & electronic tickets')
               : booking.status === 'pending' || booking.status === 'pending_payment'
-                ? openLabel
-                : 'View booking details'}
+                ? resolvedOpenLabel
+                : t('View booking details')}
           </span>
           <ChevronRightIcon
             className="size-4 transition-transform group-hover:translate-x-0.5"

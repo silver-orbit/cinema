@@ -1,4 +1,5 @@
 import { DIMENSIONS, EXPERIENCES, type Dimension, type Experience } from '@repo/contracts';
+import { tKey } from '@/i18n';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 /** Business days run 05:00 to 05:00 Vietnam time. */
@@ -32,11 +33,15 @@ export function dayTabs(start: string, count: number): string[] {
 
 /** Time-of-day presets; `from` inclusive, `to` exclusive within the business day. */
 export const TIME_PRESETS = {
-  morning: { label: 'Morning (before 12:00)', timeFrom: '05:00', timeTo: '12:00' },
-  afternoon: { label: 'Afternoon (12:00–17:00)', timeFrom: '12:00', timeTo: '17:00' },
-  evening: { label: 'Evening (17:00–22:00)', timeFrom: '17:00', timeTo: '22:00' },
+  morning: { label: tKey('Morning (before 12:00)', 'public'), timeFrom: '05:00', timeTo: '12:00' },
+  afternoon: {
+    label: tKey('Afternoon (12:00–17:00)', 'public'),
+    timeFrom: '12:00',
+    timeTo: '17:00',
+  },
+  evening: { label: tKey('Evening (17:00–22:00)', 'public'), timeFrom: '17:00', timeTo: '22:00' },
   /** Crosses midnight: 22:00 until the 05:00 business-day cutoff. */
-  late: { label: 'Late night (after 22:00)', timeFrom: '22:00', timeTo: '05:00' },
+  late: { label: tKey('Late night (after 22:00)', 'public'), timeFrom: '22:00', timeTo: '05:00' },
 } as const;
 
 export type TimePreset = keyof typeof TIME_PRESETS;

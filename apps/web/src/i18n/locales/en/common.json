@@ -1,0 +1,6 @@
+{
+  "Too many requests. Try again in {{count}} second._one": "Too many requests. Try again in {{count}} second.",
+  "Too many requests. Try again in {{count}} second._other": "Too many requests. Try again in {{count}} seconds.",
+  "You can request a new code in {{count}} second._one": "You can request a new code in {{count}} second.",
+  "You can request a new code in {{count}} second._other": "You can request a new code in {{count}} seconds."
+}

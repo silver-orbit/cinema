@@ -109,6 +109,28 @@ afterEach(() => {
 });
 
 describe('OrderDetailPage', () => {
+  it('shows scripts in the customer name and movie title as plain text', async () => {
+    const customerName = '<script>alert("name")</script>';
+    const movieTitle = '<script>alert("movie")</script>';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          success: true,
+          data: makeOrderDetail({ customerName, movieTitle }),
+          message: 'OK',
+          timestamp: '2026-12-26T12:00:00.000Z',
+        }),
+      ),
+    );
+
+    const { container } = renderDetail(ORDER_ID);
+
+    expect(await screen.findByText(customerName, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(movieTitle, { exact: false })).toBeInTheDocument();
+    expect(container.querySelector('script')).toBeNull();
+  });
+
   it('distinguishes checked-in and not-checked-in tickets and omits ticket hand-over UI', async () => {
     vi.stubGlobal(
       'fetch',

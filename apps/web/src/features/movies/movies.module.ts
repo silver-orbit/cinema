@@ -1,9 +1,10 @@
 import { FilmIcon } from 'lucide-react';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const moviesModule: AdminModule = {
   path: 'movies',
-  label: 'Movies',
+  label: tKey('Movies', 'admin'),
   description: 'Create, edit, publish and archive movies in the catalog.',
   icon: FilmIcon,
   permission: 'movies:read',
@@ -15,7 +16,7 @@ export const moviesModule: AdminModule = {
 
 export const movieNewRoute: AdminRoute = {
   path: 'movies/new',
-  label: 'New movie',
+  label: tKey('New movie', 'admin'),
   permission: 'movies:manage',
   lazy: () =>
     import('@/features/movies/movie-new-page').then((m) => ({
@@ -25,7 +26,7 @@ export const movieNewRoute: AdminRoute = {
 
 export const movieDetailRoute: AdminRoute = {
   path: 'movies/:id',
-  label: 'Movie details',
+  label: tKey('Movie details', 'admin'),
   permission: 'movies:read',
   lazy: () =>
     import('@/features/movies/movie-detail-page').then((m) => ({
@@ -35,7 +36,7 @@ export const movieDetailRoute: AdminRoute = {
 
 export const movieVersionsRoute: AdminRoute = {
   path: 'movies/:id/versions',
-  label: 'Movie versions',
+  label: tKey('Movie versions', 'admin'),
   permission: 'movie-versions:read',
   lazy: () =>
     import('@/features/movies/movie-versions-page').then((m) => ({

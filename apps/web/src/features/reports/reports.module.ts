@@ -1,9 +1,10 @@
 import { BarChart3Icon } from 'lucide-react';
 import type { AdminModule } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const reportsModule: AdminModule = {
   path: 'reports',
-  label: 'Reports',
+  label: tKey('Reports', 'admin'),
   description: 'Revenue, tickets and occupancy.',
   icon: BarChart3Icon,
   permission: 'showtimes:read',

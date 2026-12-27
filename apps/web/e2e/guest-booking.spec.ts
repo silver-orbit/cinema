@@ -1,10 +1,11 @@
 import { confirmViaUi } from './support/checkout';
 import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { formatCurrency, formatTime } from '../src/lib/format';
+import { formatCurrency, formatTime } from '../src/lib/format-core';
 import { countPayments, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
-import { resetOrderRateLimits } from './support/redis';
+import { e2eLocaleStorageState } from './support/locale';
+import { resetRateLimits } from './support/redis';
 import { readRunState, trackOrder, type RunState } from './support/run-state';
 
 interface InventorySeat {
@@ -253,7 +254,7 @@ test.describe('guest booking smoke', () => {
     state = readRunState();
   });
   test.beforeEach(async () => {
-    await resetOrderRateLimits();
+    await resetRateLimits();
   });
 
   test('[real api] guest books seats and a concession through to the bill', async ({
@@ -414,7 +415,10 @@ test.describe('guest booking smoke', () => {
     await fillContact(page, 'E2E Guest A', 'e2e-guest-a@example.com');
 
     // Guest B orders the contested seat before A submits.
-    const ctxB = await browser.newContext({ baseURL: env.baseUrl });
+    const ctxB = await browser.newContext({
+      baseURL: env.baseUrl,
+      storageState: e2eLocaleStorageState(env.baseUrl),
+    });
     const pageB = await ctxB.newPage();
     try {
       await openSeatMap(pageB, state);

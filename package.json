@@ -24,6 +24,7 @@
     "format:check": "prettier --check .",
     "prepare": "if [ -e .git ] && [ \"${LEFTHOOK:-1}\" != 0 ]; then lefthook install; fi",
     "lint": "turbo run lint",
+    "i18n:check": "npm run i18n:check -w apps/web",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:int": "turbo run test:int",

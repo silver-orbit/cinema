@@ -2,7 +2,7 @@ import { confirmViaUi } from './support/checkout';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { closeSalesSoon, enterReconciliationMinute, passExpiresAt, requireDb } from './support/db';
 import { e2eEnv } from './support/env';
-import { resetOrderRateLimits } from './support/redis';
+import { resetRateLimits } from './support/redis';
 import { readRunState, trackOrder, type RunState } from './support/run-state';
 
 interface InventorySeat {
@@ -103,7 +103,7 @@ test.describe('guest booking expiry', () => {
     state = readRunState();
   });
   test.beforeEach(async () => {
-    await resetOrderRateLimits();
+    await resetRateLimits();
   });
 
   test('[db fixture] online booking closes while the screening is still on sale', async ({
