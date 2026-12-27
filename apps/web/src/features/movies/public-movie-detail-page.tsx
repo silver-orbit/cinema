@@ -1,7 +1,6 @@
-import { ArrowLeft, Check, Loader2, Play, Share2, Ticket } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Loader2, Play, Ticket } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { toast } from 'sonner';
 import { useGetCatalogMovie } from '@/api/generated/endpoints/movies/movies';
 import type { MovieDetail } from '@/api/generated/model';
 import { ApiError } from '@/api/client';
@@ -21,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { businessToday } from '@/features/showtimes/screening-selector/screening-selector.search';
 import { ScreeningSelector } from '@/features/showtimes/screening-selector/screening-selector';
 import { formatDate, formatScreeningVersion } from '@/lib/format';
+import { ShareMovieButton } from './share-movie-button';
 
 function youtubeEmbedUrl(url: string): string | null {
   let id: string | null = null;
@@ -37,10 +37,6 @@ function youtubeEmbedUrl(url: string): string | null {
     return null;
   }
   return id && /^[\w-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
-}
-
-function getMovieShareUrl(slug: string): string {
-  return `${window.location.origin}/share/movies/${encodeURIComponent(slug)}`;
 }
 
 function MetaRow({ label, children }: { label: string; children: ReactNode }) {
@@ -71,17 +67,7 @@ export function PublicMovieDetailPage() {
   const { slug = '' } = useParams();
   const query = useGetCatalogMovie(slug);
   const [trailerOpen, setTrailerOpen] = useState(false);
-  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
-  const shareResetTimer = useRef<number | null>(null);
   const showtimesHeading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    return () => {
-      if (shareResetTimer.current != null) {
-        window.clearTimeout(shareResetTimer.current);
-      }
-    };
-  }, []);
 
   if (query.isPending) {
     return <DetailSkeleton />;
@@ -121,32 +107,6 @@ export function PublicMovieDetailPage() {
   const scrollToShowtimes = () => {
     showtimesHeading.current?.focus();
     showtimesHeading.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const handleShare = async () => {
-    const shareUrl = getMovieShareUrl(movie.slug);
-    if (shareResetTimer.current != null) {
-      window.clearTimeout(shareResetTimer.current);
-    }
-
-    if (!navigator.clipboard?.writeText) {
-      setShareStatus('error');
-      toast.error('Clipboard is unavailable. Please copy the link manually.');
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setShareStatus('copied');
-      toast.success('Share link copied.');
-      shareResetTimer.current = window.setTimeout(() => {
-        setShareStatus('idle');
-        shareResetTimer.current = null;
-      }, 2000);
-    } catch {
-      setShareStatus('error');
-      toast.error('Could not copy share link. Please try again.');
-    }
   };
 
   return (
@@ -247,10 +207,7 @@ export function PublicMovieDetailPage() {
                   <Ticket aria-hidden />
                   Buy tickets
                 </Button>
-                <Button size="lg" variant="secondary" onClick={handleShare}>
-                  {shareStatus === 'copied' ? <Check aria-hidden /> : <Share2 aria-hidden />}
-                  {shareStatus === 'copied' ? 'Link copied' : 'Share'}
-                </Button>
+                <ShareMovieButton slug={movie.slug} title={movie.title} />
                 {movie.trailerUrl &&
                   (embedUrl ? (
                     <Button size="lg" variant="secondary" onClick={() => setTrailerOpen(true)}>
@@ -266,11 +223,6 @@ export function PublicMovieDetailPage() {
                     </Button>
                   ))}
               </div>
-              {shareStatus === 'error' && (
-                <p role="alert" className="text-xs text-error">
-                  Clipboard is unavailable. Could not copy the share link.
-                </p>
-              )}
             </div>
           </div>
         </Container>

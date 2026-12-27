@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -213,46 +213,6 @@ describe('PublicMovieDetailPage', () => {
     expect(writeText).toHaveBeenCalledWith(
       `${window.location.origin}/share/movies/stellar-odyssey`,
     );
-    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
-    expect(successSpy).toHaveBeenCalledWith('Share link copied.');
-  });
-
-  it('shows an error when the clipboard API is unavailable', async () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: undefined,
-    });
-    const errorSpy = vi.spyOn(toast, 'error').mockReturnValue('1');
-
-    stubDetail(makeDetail());
-    renderPage();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Clipboard is unavailable. Could not copy the share link.',
-    );
-    expect(errorSpy).toHaveBeenCalledWith(
-      'Clipboard is unavailable. Please copy the link manually.',
-    );
-  });
-
-  it('shows an error when clipboard writeText rejects', async () => {
-    const writeText = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-    const errorSpy = vi.spyOn(toast, 'error').mockReturnValue('1');
-
-    stubDetail(makeDetail());
-    renderPage();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Clipboard is unavailable. Could not copy the share link.',
-    );
-    expect(errorSpy).toHaveBeenCalledWith('Could not copy share link. Please try again.');
+    await waitFor(() => expect(successSpy).toHaveBeenCalledWith('Share link copied.'));
   });
 });
