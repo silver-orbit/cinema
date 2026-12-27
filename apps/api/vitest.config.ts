@@ -17,7 +17,7 @@ function testFiles(mode: string) {
     };
   }
   return {
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.{ts,tsx}'],
     exclude: [...configDefaults.exclude, '**/*.int.test.ts', '**/*.e2e.test.ts'],
   };
 }

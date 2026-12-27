@@ -28,7 +28,7 @@ Từ thư mục gốc, chạy `npm run keys:service` để tạo cặp khóa Ed2
 
 Chạy `npm run docker:infra` để khởi động Postgres, Redis và Mailpit rồi tạo user Postgres cho từng service, chạy `npm run db:setup` để migrate và seed, rồi chạy `npm run dev` ở thư mục gốc để chạy tất cả app. Mỗi khi pull về có migration mới hoặc khi hết lịch chiếu mẫu, chạy lại `npm run db:setup`. Để chạy một phần, dùng `npm run dev:api` (chỉ API), `npm run dev:be` (các backend) hoặc `npm run dev:web` (web kèm API mà web gọi tới). Các lệnh này dùng `turbo --filter`. Cũng có thể chạy `npm run dev` trong thư mục một app.
 
-Trợ lý AI cần `OPENAI_API_KEY`, xem [README của ai](../../apps/ai/README.md). Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
+Trợ lý AI cần `OPENAI_API_KEY`, xem [README của ai](../../apps/ai/README.md). Backend dùng `tsx watch` để tự khởi động lại khi mã thay đổi, kể cả code trong `packages/` mà app import. Mở web tại `http://localhost:5173`. Vite chuyển request `/api` và `/share` sang backend ở cổng 3000. Web sinh client gọi API từ `apps/api/openapi.json` trước mỗi lần chạy `dev`, `build`, `typecheck` và `test` (xem [OpenAPI](../architecture/openapi.md)).
 
 ## Dev trong Docker
 

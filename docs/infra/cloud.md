@@ -151,6 +151,7 @@ Khi `backup.yml` đã có trên `develop`, chạy **Database Backup** với `bot
 ```bash
 curl https://api-staging.<domain>/health        # {"status":"ok","service":"api"}
 curl -I https://staging.<domain>                # 200
+curl https://staging.<domain>/share/movies/<slug>  # HTML có tên phim và link https://staging.<domain>
 ```
 
 Thay `api-staging.` bằng `api.` để kiểm production. Payment, notification và ai kiểm qua URL `onrender.com` của service. Sau đó chạy workflow Staging (hoặc Release rồi Production) và xem [Deploy](../workflow/deploy.md).

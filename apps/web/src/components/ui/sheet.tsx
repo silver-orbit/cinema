@@ -1,6 +1,7 @@
 import * as SheetPrimitive from '@radix-ui/react-dialog';
 import { XIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 function Sheet({ ...props }: ComponentProps<typeof SheetPrimitive.Root>) {
@@ -36,12 +37,14 @@ function SheetContent({
   className,
   children,
   side = 'right',
-  closeLabel = 'Close menu',
+  closeLabel,
   ...props
 }: ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left';
   closeLabel?: string;
 }) {
+  const { t } = useTranslation();
+
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -63,7 +66,7 @@ function SheetContent({
       >
         {children}
         <SheetPrimitive.Close
-          aria-label={closeLabel}
+          aria-label={closeLabel ?? t('Close menu')}
           className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground transition-colors hover:text-white disabled:pointer-events-none"
         >
           <XIcon className="size-4" />

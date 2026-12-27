@@ -1,0 +1,10 @@
+{
+  "Showing {{shown}} of {{total}} cinema_one": "Showing {{shown}} of {{total}} cinema",
+  "Showing {{shown}} of {{total}} cinema_other": "Showing {{shown}} of {{total}} cinemas",
+  "Showing {{shown}} of {{total}} cinema in {{province}}_one": "Showing {{shown}} of {{total}} cinema in {{province}}",
+  "Showing {{shown}} of {{total}} cinema in {{province}}_other": "Showing {{shown}} of {{total}} cinemas in {{province}}",
+  "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"_one": "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_one": "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas in {{province}} matching \"{{query}}\""
+}
