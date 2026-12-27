@@ -1,3 +1,4 @@
+import { GetReportMoviesSort } from '@/api/generated/model';
 import {
   addCalendarDays,
   defaultDateRange,
@@ -9,16 +10,42 @@ import { businessToday } from '@/features/showtimes/screening-selector/screening
 
 export { MAX_RANGE_DAYS };
 
+export const MOVIE_REPORT_SORTS = [
+  GetReportMoviesSort.revenue,
+  GetReportMoviesSort.ticketsSold,
+  GetReportMoviesSort.occupancyRate,
+] as const;
+export type MovieReportSort = GetReportMoviesSort;
+
+export const DEFAULT_MOVIE_SORT: MovieReportSort = GetReportMoviesSort.revenue;
+export const DEFAULT_MOVIE_PAGE = 1;
+export const MOVIE_REPORT_PAGE_SIZE = 10;
+
 export type ReportsQuery = {
   from: string;
   to: string;
   cinemaId?: string;
   movieId?: string;
+  movieSort: MovieReportSort;
+  moviePage: number;
   /** why the range is rejected — the page shows an inline error and does not query. */
   invalid: false | 'date' | 'order' | 'range';
 };
 
 export const defaultRange = defaultDateRange;
+
+function parseMovieSort(value: string | null): MovieReportSort {
+  if (value && (MOVIE_REPORT_SORTS as readonly string[]).includes(value)) {
+    return value as MovieReportSort;
+  }
+  return DEFAULT_MOVIE_SORT;
+}
+
+function parsePositiveInt(value: string | null, fallback: number): number {
+  if (!value || !/^\d+$/.test(value)) return fallback;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 1 ? n : fallback;
+}
 
 export function parseReportsParams(
   params: URLSearchParams,
@@ -52,6 +79,8 @@ export function parseReportsParams(
         ? rawCinema
         : undefined,
     movieId: rawMovie && UUID_RE.test(rawMovie) ? rawMovie : undefined,
+    movieSort: parseMovieSort(params.get('movieSort')),
+    moviePage: parsePositiveInt(params.get('moviePage'), DEFAULT_MOVIE_PAGE),
     invalid,
   };
 }
@@ -68,5 +97,7 @@ export function serializeReportsParams(
   }
   if (query.cinemaId) params.set('cinemaId', query.cinemaId);
   if (query.movieId) params.set('movieId', query.movieId);
+  if (query.movieSort !== DEFAULT_MOVIE_SORT) params.set('movieSort', query.movieSort);
+  if (query.moviePage > DEFAULT_MOVIE_PAGE) params.set('moviePage', String(query.moviePage));
   return params;
 }

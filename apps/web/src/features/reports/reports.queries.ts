@@ -1,7 +1,20 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getListMoviesQueryKey, listMovies } from '@/api/generated/endpoints/movies/movies';
-import { useGetReportOverview } from '@/api/generated/endpoints/reports/reports';
-import type { GetReportOverviewParams, MovieAdmin } from '@/api/generated/model';
+import {
+  useGetReportCinemas,
+  useGetReportConcessions,
+  useGetReportMovies,
+  useGetReportOverview,
+  useGetReportTimeSlots,
+} from '@/api/generated/endpoints/reports/reports';
+import type {
+  GetReportCinemasParams,
+  GetReportConcessionsParams,
+  GetReportMoviesParams,
+  GetReportOverviewParams,
+  GetReportTimeSlotsParams,
+  MovieAdmin,
+} from '@/api/generated/model';
 
 /** List endpoints cap at 100 rows — walk pages until a short page. */
 async function fetchAllMovies(signal?: AbortSignal): Promise<MovieAdmin[]> {
@@ -22,14 +35,63 @@ export function useAllMovies(enabled = true) {
   });
 }
 
-export function useOverviewReport(params: GetReportOverviewParams, enabled = true) {
-  const normalized: GetReportOverviewParams = {
+function normalizeBaseFilter(params: GetReportOverviewParams): GetReportOverviewParams {
+  return {
     from: params.from,
     to: params.to,
     ...(params.cinemaId ? { cinemaId: params.cinemaId } : {}),
     ...(params.movieId ? { movieId: params.movieId } : {}),
   };
-  return useGetReportOverview(normalized, {
+}
+
+export function useOverviewReport(params: GetReportOverviewParams, enabled = true) {
+  return useGetReportOverview(normalizeBaseFilter(params), {
+    query: {
+      enabled,
+      placeholderData: keepPreviousData,
+    },
+  });
+}
+
+export function useMovieRankingsReport(params: GetReportMoviesParams, enabled = true) {
+  const normalized: GetReportMoviesParams = {
+    ...normalizeBaseFilter(params),
+    ...(params.sort ? { sort: params.sort } : {}),
+    ...(params.page ? { page: params.page } : {}),
+    ...(params.limit ? { limit: params.limit } : {}),
+  };
+  return useGetReportMovies(normalized, {
+    query: {
+      enabled,
+      placeholderData: keepPreviousData,
+    },
+  });
+}
+
+export function useCinemaComparisonReport(params: GetReportCinemasParams, enabled = true) {
+  return useGetReportCinemas(normalizeBaseFilter(params), {
+    query: {
+      enabled,
+      placeholderData: keepPreviousData,
+    },
+  });
+}
+
+export function useTimeSlotsReport(params: GetReportTimeSlotsParams, enabled = true) {
+  return useGetReportTimeSlots(normalizeBaseFilter(params), {
+    query: {
+      enabled,
+      placeholderData: keepPreviousData,
+    },
+  });
+}
+
+export function useConcessionsReport(params: GetReportConcessionsParams, enabled = true) {
+  const normalized: GetReportConcessionsParams = {
+    ...normalizeBaseFilter(params),
+    ...(params.limit ? { limit: params.limit } : {}),
+  };
+  return useGetReportConcessions(normalized, {
     query: {
       enabled,
       placeholderData: keepPreviousData,
