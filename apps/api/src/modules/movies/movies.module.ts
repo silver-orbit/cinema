@@ -30,7 +30,10 @@ export type MoviesModuleDeps = {
   rateLimitStore?: RateLimitStore;
 };
 
-export type MoviesModule = { routes: RouteGroup[] };
+export type MoviesModule = {
+  routes: RouteGroup[];
+  catalogMovies: CatalogMoviesService;
+};
 
 export type MoviesModuleFactory = {
   catalogFilms: CatalogFilms;
@@ -53,7 +56,9 @@ export function createMoviesModule(db: Db): MoviesModuleFactory {
         showtimeUsage,
         audit,
       );
+      const catalogMovies = new CatalogMoviesService(new CatalogMoviesRepository(db));
       return {
+        catalogMovies,
         routes: [
           ...adminMoviesRoutes(new AdminMoviesController(movies, versions)),
           adminMovieImportsRoutes(
@@ -61,9 +66,7 @@ export function createMoviesModule(db: Db): MoviesModuleFactory {
             rateLimitStore,
           ),
           adminMovieVersionsRoutes(new AdminMovieVersionsController(versions)),
-          catalogMoviesRoutes(
-            new CatalogMoviesController(new CatalogMoviesService(new CatalogMoviesRepository(db))),
-          ),
+          catalogMoviesRoutes(new CatalogMoviesController(catalogMovies)),
         ],
       };
     },

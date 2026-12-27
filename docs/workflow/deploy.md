@@ -114,6 +114,7 @@ Hotfix đi qua `develop` như mọi thay đổi, xem [quy ước nhánh](../conv
 | `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_TOTAL` | Số câu hỏi mỗi 24 giờ của một tài khoản và của cả hệ thống, mặc định 100 và 1000 |
 | `TRUST_PROXY` | `1` |
 | `CORS_ORIGINS` | Staging: `https://staging.<domain>`. Production: `https://<domain>` |
+| `WEB_URL` | Địa chỉ web dùng cho link trên [trang chia sẻ phim](../feature/movie-sharing-ssr.md). Staging: `https://staging.<domain>`. Production: `https://<domain>`. Đặt trước khi deploy, thiếu thì link trỏ về localhost |
 | `GOOGLE_CLIENT_ID` | OAuth Client ID cho domain của môi trường. `POST /auth/google` trả 503 nếu thiếu |
 
 Tạo cặp Ed25519 key riêng cho từng môi trường bằng `npm run keys:service`. Khi smoke test login, kiểm tra IP qua Render ingress và rate limit khi client tự gửi header chuyển tiếp. Container chỉ chạy migration khi start. Nếu cần admin để thử, chạy seed theo [hướng dẫn seed](../feature/guide.md#seed).
@@ -165,6 +166,8 @@ Workflow deploy tìm service theo tên, nên `cinema-ai-staging` và `cinema-ai`
 | `VITE_GOOGLE_CLIENT_ID` | Cùng Client ID với `GOOGLE_CLIENT_ID` của API staging | Cùng Client ID với `GOOGLE_CLIENT_ID` của API production |
 
 Vite đưa các key `VITE_*` vào bundle lúc build. Chỉ đặt giá trị công khai. Xem [`.env.example`](../../apps/web/.env.example) cho local.
+
+[vercel.json](../../apps/web/vercel.json) chuyển `/share/*` sang API theo host. Đổi domain web hoặc api thì sửa cả file này.
 
 ## Lưu ý
 
