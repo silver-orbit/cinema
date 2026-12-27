@@ -31,6 +31,7 @@ import {
 } from '@/api/generated/endpoints/movies/movies';
 import { ErrorCode, MovieAdminStatus, type MovieAdmin } from '@/api/generated/model';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { genreLabel } from '@/components/movie/genre-label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -843,7 +844,7 @@ export function MovieForm({
                               disabled ? 'cursor-not-allowed' : 'cursor-pointer',
                             )}
                           >
-                            {genre}
+                            {genreLabel(genre)}
                           </label>
                         </div>
                       );

@@ -36,6 +36,7 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { genreLabel } from '@/components/movie/genre-label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -305,7 +306,7 @@ export function MoviesPage() {
                   key={g}
                   className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-muted-foreground"
                 >
-                  {g}
+                  {genreLabel(g)}
                 </span>
               ))}
               {extra > 0 ? (
@@ -514,7 +515,7 @@ export function MoviesPage() {
               <SelectItem value={ALL}>{t('All genres')}</SelectItem>
               {MOVIE_GENRES.map((genre) => (
                 <SelectItem key={genre} value={genre}>
-                  {genre}
+                  {genreLabel(genre)}
                 </SelectItem>
               ))}
             </SelectContent>

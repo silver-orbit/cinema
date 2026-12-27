@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { genreLabel } from '@/components/movie/genre-label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -210,7 +211,7 @@ function TmdbPrefillContent({
                 </p>
                 {preview.genres?.length ? (
                   <p className="text-xs text-muted-foreground">
-                    {t('Genres: {{genres}}', { genres: preview.genres.join(', ') })}
+                    {t('Genres: {{genres}}', { genres: preview.genres.map(genreLabel).join(', ') })}
                   </p>
                 ) : null}
                 {preview.synopsis ? (
