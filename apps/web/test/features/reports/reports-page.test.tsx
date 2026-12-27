@@ -448,6 +448,96 @@ describe('ReportsPage (#223 + #303)', () => {
     ).toBeInTheDocument();
   });
 
+  it('updates the URL and refetches every report when the movie filter changes', async () => {
+    const fetchSpy = stubAllReportsFetch();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const { router } = renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Movie' }));
+    fireEvent.click(await screen.findByRole('option', { name: MOVIE_A.title }));
+
+    await waitFor(() => {
+      expect(router.state.location.search).toContain(`movieId=${MOVIE_A.id}`);
+      const filtered = fetchSpy.mock.calls
+        .map(([u]) => new URL(String(u), 'http://localhost'))
+        .filter((url) => url.searchParams.get('movieId') === MOVIE_A.id)
+        .map((url) => url.pathname.replace('/api/v1/admin/reports/', ''));
+      expect(filtered.sort()).toEqual([
+        'cinemas',
+        'concessions',
+        'movies',
+        'overview',
+        'time-slots',
+      ]);
+    });
+  });
+
+  it('distinguishes all-zero period from no-data period and handles null previous summary', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubAllReportsFetch({
+        overview: () =>
+          jsonResponse(
+            overviewResponse({
+              summary: {
+                revenue: 0,
+                ticketRevenue: 0,
+                concessionRevenue: 0,
+                retainedRevenue: 0,
+                ticketsSold: 0,
+                seatsSold: 0,
+                capacity: 120,
+                occupancyRate: 0,
+                paidOrders: 0,
+                cancelledOrders: 0,
+              },
+              previous: { from: '2026-12-11', to: '2026-12-17', summary: null },
+              byDay: [
+                { date: '2026-12-18', revenue: 0, ticketsSold: 0, capacity: 120, occupancyRate: 0 },
+              ],
+            }),
+          ),
+      }),
+    );
+
+    const { unmount } = renderWithProviders(<ReportsPage />, {
+      path: '/admin/reports?from=2026-12-18&to=2026-12-18',
+    });
+
+    expect((await screen.findAllByText('No prior period data')).length).toBeGreaterThan(0);
+    const byDay = screen.getByRole('table', { name: 'Revenue by day' });
+    expect(within(byDay).getByText('0%')).toBeInTheDocument();
+    expect(screen.queryByText('No data')).not.toBeInTheDocument();
+    unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      stubAllReportsFetch({
+        overview: () =>
+          jsonResponse(
+            overviewResponse({
+              summary: null,
+              previous: { from: '2026-12-11', to: '2026-12-17', summary: null },
+              byDay: [
+                {
+                  date: '2026-12-18',
+                  revenue: null,
+                  ticketsSold: null,
+                  capacity: null,
+                  occupancyRate: null,
+                },
+              ],
+            }),
+          ),
+      }),
+    );
+
+    renderWithProviders(<ReportsPage />, {
+      path: '/admin/reports?from=2026-12-18&to=2026-12-18',
+    });
+    expect((await screen.findAllByText('No data')).length).toBe(5);
+  });
+
   it('marks every overview figure as busy while a new filter loads', async () => {
     let finish = () => {};
     vi.stubGlobal(
@@ -595,5 +685,32 @@ describe('ReportsPage (#223 + #303)', () => {
     expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/v1/admin/reports/'))).toBe(
       false,
     );
+  });
+
+  it('shows an error alert when the overview API fails, keeps filters usable, and recovers on Try again', async () => {
+    let failedOnce = false;
+    vi.stubGlobal(
+      'fetch',
+      stubAllReportsFetch({
+        overview: () => {
+          if (!failedOnce) {
+            failedOnce = true;
+            return jsonResponse(
+              { success: false, code: 'INTERNAL_ERROR', message: 'Overview failed' },
+              500,
+            );
+          }
+          return jsonResponse(overviewResponse(makeOverview()));
+        },
+      }),
+    );
+
+    renderWithProviders(<ReportsPage />, { path: '/admin/reports' });
+
+    expect(await screen.findByText('Could not load the overview report')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Movie' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('img', { name: /Revenue over 2 days/i })).toBeInTheDocument();
   });
 });
