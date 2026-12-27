@@ -68,7 +68,7 @@ Dockerfile gồm các stage:
 - Image backend dùng đầu ra của tsup, đã bundle code từ `@repo/backend` và `@repo/contracts`. Image chạy bằng user `node` với `NODE_ENV=production`.
 - Image backend tự chạy `migrate` rồi mới chạy server (`CMD` trong Dockerfile), nên mọi môi trường khởi động giống nhau. Migration lỗi thì container dừng với mã lỗi.
 - CI gắn nhãn `org.opencontainers.image.revision` (commit) và `org.opencontainers.image.source` cho image. Xem bằng `docker buildx imagetools inspect <image> --format '{{json .Image.Config.Labels}}'`.
-- Web cần thêm `apps/api/openapi.json` để sinh client nên Dockerfile copy riêng file này. Build arg `VITE_API_BASE` mặc định là `/api/v1`. Image web chạy Nginx: trả `index.html` cho mọi đường dẫn của SPA và chuyển `/api/` sang service `api` trong mạng Docker.
+- Web cần thêm `apps/api/openapi.json` để sinh client nên Dockerfile copy riêng file này. Build arg `VITE_API_BASE` mặc định là `/api/v1`. Image web chạy Nginx: trả `index.html` cho mọi đường dẫn của SPA và chuyển `/api/`, `/share/` sang service `api` trong mạng Docker.
 - `.dockerignore` ở gốc repo chỉ cho phép manifest, `apps/` và `packages/`, bỏ `node_modules`, `dist`, `.env*` và code sinh ra.
 
 ## Chạy thử một image backend
