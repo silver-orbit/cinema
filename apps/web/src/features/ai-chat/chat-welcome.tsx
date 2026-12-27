@@ -1,4 +1,5 @@
 import { Baby, MapPin, Moon, TicketX, type LucideIcon } from 'lucide-react';
+import { Trans } from 'react-i18next';
 import { ChatOrb } from './chat-orb';
 
 const SUGGESTIONS: { icon: LucideIcon; text: string }[] = [
@@ -15,10 +16,16 @@ export function ChatWelcome({ name, onPick }: ChatWelcomeProps) {
     <div className="flex min-h-full flex-col items-center justify-center gap-6 py-6">
       <ChatOrb className="size-14" />
       <h3 className="text-center text-2xl/8 font-bold text-balance">
-        Hi {name}, what are you
-        <span className="block bg-linear-to-r from-primary to-primary-strong bg-clip-text text-transparent">
-          watching next?
-        </span>
+        <Trans
+          ns="public"
+          i18nKey="Hi {{name}}, what are you <highlight>watching next?</highlight>"
+          values={{ name }}
+          components={{
+            highlight: (
+              <span className="block bg-linear-to-r from-primary to-primary-strong bg-clip-text text-transparent" />
+            ),
+          }}
+        />
       </h3>
       <div className="grid w-full max-w-lg grid-cols-2 gap-2">
         {SUGGESTIONS.map(({ icon: Icon, text }) => (

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatWidget } from '@/features/ai-chat/chat-widget';
 import { useSession, type SessionUser } from '@/features/auth/session';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../../render';
 import { cinema, movie, prices, showtime } from './fixtures';
 import { sse, text, tool } from './sse';
@@ -620,4 +621,16 @@ describe('ChatWidget', () => {
     expect(await chat.findByText('This question has no answer yet.')).toBeVisible();
     expect(chat.queryByText('Answer failed before finishing.')).toBeNull();
   });
+});
+
+it('greets the customer in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  renderWithProviders(<ChatWidget />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mở trợ lý' }));
+
+  const chat = within(await screen.findByRole('region', { name: 'Trợ lý CVA' }));
+  expect(
+    await chat.findByRole('heading', { name: 'Chào An, bạn muốn xem phim gì?' }),
+  ).toBeInTheDocument();
+  expect(chat.getByLabelText('Câu hỏi của bạn')).toBeInTheDocument();
 });

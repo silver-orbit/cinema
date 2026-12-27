@@ -1,10 +1,18 @@
 import type { ChatPrices } from '@repo/contracts';
 import { ArrowRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDate, formatTime } from '@/lib/format';
 import { cardSurface } from './card-surface';
 import { saleState } from './sale-state';
+
+const SEAT_LABELS: Record<string, string | undefined> = {
+  STANDARD: tKey('standard seat', 'public'),
+  VIP: tKey('VIP seat', 'public'),
+  COUPLE: tKey('couple seat', 'public'),
+};
 
 export function PriceCards({ prices }: { prices: ChatPrices[] }) {
   return (
@@ -17,6 +25,7 @@ export function PriceCards({ prices }: { prices: ChatPrices[] }) {
 }
 
 function PriceCard({ showtime, prices }: ChatPrices) {
+  const { t } = useTranslation('public');
   return (
     <li className={cn(cardSurface, 'overflow-hidden')}>
       <div className="border-b border-white/5 px-4 py-3">
@@ -28,7 +37,11 @@ function PriceCard({ showtime, prices }: ChatPrices) {
       <dl className="px-4 py-1">
         {prices.map(({ seatTypeCode, amount }) => (
           <div key={seatTypeCode} className="flex justify-between py-1.5 text-sm">
-            <dt className="text-body-foreground capitalize">{seatTypeCode.toLowerCase()} seat</dt>
+            <dt className="text-body-foreground first-letter:uppercase">
+              {SEAT_LABELS[seatTypeCode]
+                ? t(SEAT_LABELS[seatTypeCode])
+                : t('{{type}} seat', { type: seatTypeCode.toLowerCase() })}
+            </dt>
             <dd className="font-bold text-primary">{formatCurrency(amount)}</dd>
           </div>
         ))}
@@ -38,7 +51,7 @@ function PriceCard({ showtime, prices }: ChatPrices) {
           to={`/showtimes/${showtime.id}/seats`}
           className="flex items-center justify-center gap-1.5 bg-primary/10 py-2.5 text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
         >
-          Choose seats <ArrowRight className="size-4" />
+          {t('Choose seats')} <ArrowRight className="size-4" />
         </Link>
       )}
     </li>

@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Loader2, MessageSquare } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getListConversationsQueryKey, listConversations } from '@/api/generated/endpoints/ai/ai';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,6 +28,7 @@ export function ChatHistory({
   onNewChat,
   onDeleted,
 }: ChatHistoryProps) {
+  const { t } = useTranslation('public');
   const [editing, setEditing] = useState<Editing | null>(null);
   const history = useInfiniteQuery({
     queryKey: [...getListConversationsQueryKey(), userId],
@@ -53,7 +55,7 @@ export function ChatHistory({
     >
       <div className="mx-auto w-full max-w-3xl space-y-3">
         <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Past chats
+          {t('Past chats')}
         </h3>
 
         {history.isPending ? (
@@ -63,7 +65,7 @@ export function ChatHistory({
         ) : conversations.length === 0 ? (
           <NoChats onNewChat={onNewChat} />
         ) : (
-          <ul aria-label="Chat history" className="space-y-1.5">
+          <ul aria-label={t('Chat history')} className="space-y-1.5">
             {conversations.map((item) => {
               const action = editing?.id === item.id ? editing.action : null;
               if (action === 'rename')
@@ -98,7 +100,7 @@ export function ChatHistory({
               {history.isFetchingNextPage && (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
               )}
-              {history.isFetchingNextPage ? 'Loading older chats' : 'Load older chats'}
+              {history.isFetchingNextPage ? t('Loading older chats') : t('Load older chats')}
             </Button>
           </div>
         )}
@@ -108,8 +110,9 @@ export function ChatHistory({
 }
 
 function LoadingRows() {
+  const { t } = useTranslation('public');
   return (
-    <div role="status" aria-label="Loading chat history" className="space-y-2">
+    <div role="status" aria-label={t('Loading chat history')} className="space-y-2">
       {Array.from({ length: 4 }, (_, index) => (
         <div
           key={index}
@@ -124,19 +127,20 @@ function LoadingRows() {
 }
 
 function NoChats({ onNewChat }: { onNewChat: () => void }) {
+  const { t } = useTranslation('public');
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/5 bg-surface px-5 py-10 text-center">
       <div className="grid size-10 place-items-center rounded-full bg-white/5 text-muted-foreground">
         <MessageSquare className="size-5" aria-hidden="true" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">No past chats yet</p>
+        <p className="text-sm font-semibold text-foreground">{t('No past chats yet')}</p>
         <p className="text-xs text-muted-foreground">
-          Start a conversation and it will appear here so you can pick up anytime.
+          {t('Start a conversation and it will appear here so you can pick up anytime.')}
         </p>
       </div>
       <Button type="button" size="sm" onClick={onNewChat}>
-        Start a new chat
+        {t('Start a new chat')}
       </Button>
     </div>
   );

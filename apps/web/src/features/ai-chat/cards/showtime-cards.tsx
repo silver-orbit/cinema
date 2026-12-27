@@ -1,4 +1,5 @@
 import type { ChatShowtime } from '@repo/contracts';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 import { MoviePoster } from '@/components/movie/movie-poster';
@@ -44,6 +45,7 @@ export function ShowtimeCards({ showtimes }: { showtimes: ChatShowtime[] }) {
 }
 
 function TimeChip({ showtime }: { showtime: ChatShowtime }) {
+  const { t } = useTranslation('public');
   const { id, startAt, movie, version, salesOpenAt } = showtime;
   const time = formatTime(startAt);
   const format = `${version.dimension} ${version.experience}`;
@@ -55,7 +57,9 @@ function TimeChip({ showtime }: { showtime: ChatShowtime }) {
       <span className={`${chip} border-white/10 text-body-foreground`}>
         {time}
         <span className="text-[10px] font-medium text-faint-foreground">
-          {salesOpenAt ? `Opens ${formatDateMinute(salesOpenAt)}` : 'Not on sale yet'}
+          {salesOpenAt
+            ? t('Opens {{time}}', { time: formatDateMinute(salesOpenAt) })
+            : t('Not on sale yet')}
         </span>
       </span>
     );
@@ -64,14 +68,14 @@ function TimeChip({ showtime }: { showtime: ChatShowtime }) {
     return (
       <span className={`${chip} border-white/5 text-faint-foreground line-through`}>
         {time}
-        <span className="sr-only">not available</span>
+        <span className="sr-only">{t('not available')}</span>
       </span>
     );
   }
   return (
     <Link
       to={`/showtimes/${id}/seats`}
-      aria-label={`Book ${movie.title} at ${time}, ${format}`}
+      aria-label={t('Book {{title}} at {{time}}, {{format}}', { title: movie.title, time, format })}
       className={`${chip} border-primary/40 bg-primary/10 text-primary transition-colors hover:bg-primary hover:text-primary-foreground`}
     >
       {time}

@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CHAT_MAX_TITLE_LENGTH } from '@repo/contracts';
 import { getErrorMessage } from '@/api/errors';
 import {
@@ -28,6 +30,7 @@ type ChatHistoryRowProps = {
 };
 
 export function ChatHistoryRow({ item, active, onOpen, onRename, onDelete }: ChatHistoryRowProps) {
+  const { t } = useTranslation('public');
   return (
     <li
       className={cn(
@@ -45,19 +48,19 @@ export function ChatHistoryRow({ item, active, onOpen, onRename, onDelete }: Cha
       >
         <span className="truncate text-sm font-medium text-foreground">{item.title}</span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {describeDay(item.updatedAt)}
+          {describeDay(t, item.updatedAt)}
         </span>
       </button>
       <div className="flex shrink-0 items-center pr-1.5">
         <IconButton
-          label={`Rename ${item.title}`}
+          label={t('Rename {{title}}', { title: item.title })}
           className="hover:bg-white/10 hover:text-white"
           onClick={onRename}
         >
           <Pencil className="size-3.5" />
         </IconButton>
         <IconButton
-          label={`Delete ${item.title}`}
+          label={t('Delete {{title}}', { title: item.title })}
           className="hover:bg-error/20 hover:text-error"
           onClick={onDelete}
         >
@@ -69,6 +72,7 @@ export function ChatHistoryRow({ item, active, onOpen, onRename, onDelete }: Cha
 }
 
 export function RenameRow({ item, onDone }: EditorProps) {
+  const { t } = useTranslation('public');
   const [title, setTitle] = useState(item.title);
   const refresh = useRefreshHistory();
   const rename = useRenameConversation({ mutation: { onSuccess: refresh } });
@@ -83,7 +87,7 @@ export function RenameRow({ item, onDone }: EditorProps) {
     <li className="rounded-2xl border border-primary/40 bg-surface p-2.5">
       <form onSubmit={save} className="flex items-center gap-1.5">
         <Input
-          aria-label="Conversation title"
+          aria-label={t('Conversation title')}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           maxLength={CHAT_MAX_TITLE_LENGTH}
@@ -92,7 +96,7 @@ export function RenameRow({ item, onDone }: EditorProps) {
         />
         <button
           type="submit"
-          aria-label="Save title"
+          aria-label={t('Save title')}
           disabled={!title.trim() || rename.isPending}
           className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
         >
@@ -103,7 +107,7 @@ export function RenameRow({ item, onDone }: EditorProps) {
           )}
         </button>
         <IconButton
-          label="Cancel rename"
+          label={t('Cancel rename')}
           disabled={rename.isPending}
           className="hover:bg-white/10 hover:text-white"
           onClick={onDone}
@@ -121,6 +125,7 @@ export function DeleteRow({
   onDone,
   onDeleted,
 }: EditorProps & { onDeleted: (id: string) => void }) {
+  const { t } = useTranslation('public');
   const refresh = useRefreshHistory();
   const remove = useDeleteConversation({ mutation: { onSuccess: refresh } });
 
@@ -136,7 +141,7 @@ export function DeleteRow({
     <li className="rounded-2xl border border-error/35 bg-error/10 px-3.5 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-          Delete &ldquo;{item.title}&rdquo;?
+          {t('Delete “{{title}}”?', { title: item.title })}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button
@@ -147,7 +152,7 @@ export function DeleteRow({
             onClick={confirm}
             className="h-7 px-2.5 text-xs"
           >
-            {remove.isPending ? 'Deleting' : 'Delete'}
+            {remove.isPending ? t('Deleting') : t('Delete')}
           </Button>
           <Button
             type="button"
@@ -158,7 +163,7 @@ export function DeleteRow({
             onClick={onDone}
             className="h-7 px-2.5 text-xs"
           >
-            Cancel
+            {t('Cancel')}
           </Button>
         </div>
       </div>
@@ -204,9 +209,9 @@ function useRefreshHistory() {
 }
 
 /** `Today`, `Yesterday`, or the day and month in Vietnam. */
-function describeDay(iso: string): string {
+function describeDay(t: TFunction<'public'>, iso: string): string {
   const day = formatDate(iso);
-  if (day === formatDate(new Date())) return 'Today';
-  if (day === formatDate(new Date(Date.now() - DAY_MS))) return 'Yesterday';
+  if (day === formatDate(new Date())) return t('Today');
+  if (day === formatDate(new Date(Date.now() - DAY_MS))) return t('Yesterday');
   return day.slice(0, 5);
 }

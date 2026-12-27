@@ -1,5 +1,7 @@
 import { splitAnswer } from '@repo/contracts';
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { CardGroup } from './cards/card-group';
 import { ActionButton, CopyButton } from './chat-actions';
@@ -10,8 +12,8 @@ import type { ChatMessageStatus, ChatUiMessage } from './chat.types';
 
 const UNFINISHED_NOTES: Record<ChatMessageStatus, string | null> = {
   completed: null,
-  stopped: 'Answer was stopped before finishing.',
-  failed: 'Answer failed before finishing.',
+  stopped: tKey('Answer was stopped before finishing.', 'public'),
+  failed: tKey('Answer failed before finishing.', 'public'),
 };
 
 type ChatAnswerProps = {
@@ -34,6 +36,7 @@ export function ChatAnswer({
   onAsk,
   onAskAgain,
 }: ChatAnswerProps) {
+  const { t } = useTranslation('public');
   const answer = textOf(message);
   const content = contentOf(message, splitAnswer(answer));
   const blocks = streaming ? content : withNamedMovies(message, content);
@@ -59,7 +62,7 @@ export function ChatAnswer({
       {unfinishedNote && (
         <p className="flex items-center gap-1.5 text-xs text-warning" role="status">
           <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{unfinishedNote}</span>
+          <span>{t(unfinishedNote)}</span>
         </p>
       )}
       {!streaming && answer && (
@@ -67,7 +70,7 @@ export function ChatAnswer({
           <div className="flex gap-1">
             {plainText && <CopyButton text={plainText} />}
             {latest && (
-              <ActionButton aria-label="Ask again" onClick={onAskAgain}>
+              <ActionButton aria-label={t('Ask again')} onClick={onAskAgain}>
                 <RefreshCw className="size-3.5" />
               </ActionButton>
             )}

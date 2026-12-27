@@ -1,4 +1,6 @@
 import type { ChatMovie } from '@repo/contracts';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { MovieCardStatus } from '@/api/generated/model';
 import { AgeBadge } from '@/components/movie/age-badge';
@@ -7,6 +9,7 @@ import { isAgeRating } from '@/components/movie/types';
 import { formatDate } from '@/lib/format';
 
 export function MovieCards({ movies }: { movies: ChatMovie[] }) {
+  const { t } = useTranslation('public');
   return (
     <ul className="-mx-4 flex scrollbar-none snap-x gap-3 overflow-x-auto px-4">
       {movies.map((movie) => (
@@ -33,7 +36,7 @@ export function MovieCards({ movies }: { movies: ChatMovie[] }) {
                 {movie.title}
               </span>
               <span className="mt-0.5 block truncate text-[11px] text-faint-foreground">
-                {movieMeta(movie)}
+                {movieMeta(t, movie)}
               </span>
             </span>
           </Link>
@@ -43,7 +46,14 @@ export function MovieCards({ movies }: { movies: ChatMovie[] }) {
   );
 }
 
-function movieMeta({ status, releaseDate, durationMinutes, genres }: ChatMovie): string {
-  if (status === MovieCardStatus.coming_soon) return `From ${formatDate(releaseDate)}`;
-  return [durationMinutes && `${durationMinutes} min`, genres[0]].filter(Boolean).join(', ');
+function movieMeta(
+  t: TFunction<'public'>,
+  { status, releaseDate, durationMinutes, genres }: ChatMovie,
+): string {
+  if (status === MovieCardStatus.coming_soon)
+    return t('From {{date}}', { date: formatDate(releaseDate) });
+  const length = durationMinutes && t('{{minutes}} min', { minutes: durationMinutes });
+  // i18n-dynamic
+  const genre = genres[0] && t(genres[0]);
+  return [length, genre].filter(Boolean).join(', ');
 }

@@ -1,10 +1,12 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 const COPIED_MS = 1500;
 
 export function CopyButton({ text }: { text: string }) {
+  const { t } = useTranslation('public');
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -18,12 +20,12 @@ export function CopyButton({ text }: { text: string }) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
-      toast.error('Could not copy the answer.');
+      toast.error(t('Could not copy the answer.'));
     }
   }
 
   return (
-    <ActionButton aria-label={copied ? 'Copied' : 'Copy answer'} onClick={() => void copy()}>
+    <ActionButton aria-label={copied ? t('Copied') : t('Copy answer')} onClick={() => void copy()}>
       {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
     </ActionButton>
   );

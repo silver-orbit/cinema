@@ -10,5 +10,13 @@
   "{{count}} auditorium_one": "{{count}} auditorium",
   "{{count}} auditorium_other": "{{count}} auditoriums",
   "{{count}} movie_one": "{{count}} movie",
-  "{{count}} movie_other": "{{count}} movies"
+  "{{count}} movie_other": "{{count}} movies",
+  "Please wait {{count}} second before asking again._one": "Please wait {{count}} second before asking again.",
+  "Please wait {{count}} second before asking again._other": "Please wait {{count}} seconds before asking again.",
+  "You have reached the question limit. Please try again in {{count}} minute._one": "You have reached the question limit. Please try again in {{count}} minute.",
+  "You have reached the question limit. Please try again in {{count}} minute._other": "You have reached the question limit. Please try again in {{count}} minutes.",
+  "You have reached the question limit. Please try again in {{count}} hour._one": "You have reached the question limit. Please try again in {{count}} hour.",
+  "You have reached the question limit. Please try again in {{count}} hour._other": "You have reached the question limit. Please try again in {{count}} hours.",
+  "Looked up {{count}} thing_one": "Looked up {{count}} thing",
+  "Looked up {{count}} thing_other": "Looked up {{count}} things"
 }
