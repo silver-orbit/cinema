@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { niceMax } from '@/features/reports/charts/nice-max';
 import { TimeSeriesChart } from '@/features/reports/charts/time-series-chart';
 
@@ -12,6 +12,10 @@ const POINTS = [
 ];
 
 const fmt = (v: number) => `${v}`;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('TimeSeriesChart', () => {
   it('renders one slot per point with distinct kinds for value/zero/null', () => {
@@ -95,5 +99,44 @@ describe('TimeSeriesChart', () => {
     );
     expect(xLabels.length).toBeLessThanOrEqual(8);
     expect(xLabels.length).toBeLessThan(31);
+  });
+
+  it('draws at the container width and thins x labels further on narrow screens', () => {
+    let resize = (_width: number) => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = (width) =>
+            callback(
+              [{ contentRect: { width } } as ResizeObserverEntry],
+              this as unknown as ResizeObserver,
+            );
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const month = Array.from({ length: 31 }, (_, i) => ({
+      date: `2026-05-${String(i + 1).padStart(2, '0')}`,
+      value: i,
+    }));
+    const { container } = render(
+      <TimeSeriesChart label="Revenue" points={month} formatValue={fmt} />,
+    );
+    const chart = screen.getByRole('img', { name: /Revenue over 31 days/ });
+    const xLabels = () =>
+      [...container.querySelectorAll('svg text')].filter((t) =>
+        /^\d{2}\/\d{2}$/.test(t.textContent ?? ''),
+      ).length;
+
+    act(() => resize(260));
+    expect(chart).toHaveAttribute('viewBox', '0 0 260 220');
+    const narrow = xLabels();
+    expect(narrow).toBeGreaterThan(1);
+
+    act(() => resize(900));
+    expect(chart).toHaveAttribute('viewBox', '0 0 900 220');
+    expect(xLabels()).toBeGreaterThan(narrow);
   });
 });
