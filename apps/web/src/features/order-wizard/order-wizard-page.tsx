@@ -45,13 +45,16 @@ import {
   effectiveSelection,
   estimateTotal,
 } from '@/features/seat-selection/seat-map.rules';
+import { clearBookingDraft } from '@/features/booking/booking.draft';
 import {
-  clearSeatDraft,
-  readSeatDraft,
-  updateSeatDraft,
-} from '@/features/seat-selection/seat-selection.draft';
+  BOOKING_ACTIONS,
+  type BookingContact,
+  type BookingFlow,
+  type BookingState,
+} from '@/features/booking/booking.state';
+import { useBooking, useBookingContext } from '@/features/booking/use-booking';
 import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
-import { ContactForm, type ContactValue } from './contact-form';
+import { ContactForm } from './contact-form';
 import { ConcessionPicker } from './concession-picker';
 import {
   buildCreatePayload,
@@ -59,37 +62,41 @@ import {
   isOrderError,
   payloadHash,
   resolveIdempotencyKey,
-  type ConcessionSelection,
 } from './order-wizard.submit';
 
 const EMPTY_SET = new Set<string>();
+const EMPTY_CONTACT: BookingContact = { name: '', email: '' };
+
+/** Rejections after which the sent idempotency key must not be reused. */
+const KEY_REJECTED_CODES: ErrorCode[] = [
+  ErrorCode.ORDERSEAT_UNAVAILABLE,
+  ErrorCode.ORDERALREADY_OPEN,
+  ErrorCode.ORDERIDEMPOTENCY_CONFLICT,
+];
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
-type PageInput = { seatIds: string[]; orderId?: string; version?: number };
+type PageInput = BookingFlow & { seatIds?: string[] };
 
-function readInput(showtimeId: string, state: unknown): PageInput | null {
+/**
+ * The URL carries no order id, so the flow comes from router state first (it also tells
+ * back/forward entries of different flows apart), then from the booking restored on reload.
+ */
+function readInput(booking: BookingState, state: unknown): PageInput | null {
   const st = state as { seatIds?: unknown; orderId?: unknown; version?: unknown } | null;
-  const stateOrderId = z.uuid().safeParse(st?.orderId).success
-    ? (st!.orderId as string)
-    : undefined;
-  // The seat page writes the draft before navigating and the wizard keeps it
-  // in sync, so a reload restores the freshest selection.
-  const draft = readSeatDraft(showtimeId);
-  if (draft && draft.seatIds.length > 0 && draft.orderId === stateOrderId) {
-    return { seatIds: draft.seatIds, orderId: draft.orderId, version: draft.version };
+  const orderId = z.uuid().safeParse(st?.orderId).data;
+  const seatIds = Array.isArray(st?.seatIds)
+    ? st.seatIds.filter((s): s is string => typeof s === 'string')
+    : [];
+  const sameFlow = booking.orderId === orderId;
+  if (orderId || seatIds.length > 0 || (sameFlow && booking.seatIds !== null)) {
+    const version = typeof st?.version === 'number' ? st.version : undefined;
+    return { orderId, version, seatIds: seatIds.length > 0 ? seatIds : undefined };
   }
-  if (st && Array.isArray(st.seatIds) && st.seatIds.length > 0) {
-    return {
-      seatIds: st.seatIds.filter((s): s is string => typeof s === 'string'),
-      orderId: stateOrderId,
-      version: typeof st.version === 'number' ? st.version : undefined,
-    };
-  }
-  if (!draft || draft.seatIds.length === 0) return null;
-  return { seatIds: draft.seatIds, orderId: draft.orderId, version: draft.version };
+  if (booking.orderId) return { orderId: booking.orderId, version: booking.version };
+  return null;
 }
 
 function isOrderGone(error: unknown): boolean {
@@ -110,7 +117,8 @@ function contactFieldErrors(e: unknown): { name?: string; email?: string } {
 export function OrderWizardPage() {
   const { id = '' } = useParams();
   const location = useLocation();
-  const input = readInput(id, location.state);
+  const { state: booking } = useBookingContext();
+  const input = readInput(booking, location.state);
   const orderId = input?.orderId;
   // Remount per showtime/edit target so state never leaks across orders.
   return <OrderWizardContent key={`${id}:${orderId ?? ''}`} id={id} input={input} />;
@@ -123,6 +131,10 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const isStaffAccount =
     sessionStatus === 'authenticated' && user !== null && user.role !== 'customer';
   const editMode = Boolean(input?.orderId);
+  const { state: booking, dispatch } = useBooking({
+    orderId: input?.orderId,
+    version: input?.version,
+  });
 
   const showtimeQuery = useGetCatalogShowtime(id, {
     query: { enabled: Boolean(id), retry: false },
@@ -188,9 +200,6 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
 
   // ---- local state -------------------------------------------------------
 
-  const [seatIds, setSeatIds] = useState<string[] | null>(input?.seatIds ?? null);
-  const [quantities, setQuantities] = useState<Map<string, number> | null>(null);
-  const [contact, setContact] = useState<ContactValue | null>(null);
   const [changeContact, setChangeContact] = useState(false);
   const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
   const [actionError, setActionError] = useState<{
@@ -205,63 +214,44 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const guestRetried = useRef(false);
   const inFlight = useRef(false);
 
-  // One-time initialisation during render, like the seat page. In edit mode
-  // wait for the order (or a definitive 404/403) so items can prefill.
-  if (
-    quantities === null &&
-    (!editMode || orderQuery.isSuccess || (orderQuery.isError && isOrderGone(orderQuery.error)))
-  ) {
-    const draft = readSeatDraft(id);
-    let initial: ConcessionSelection[] | undefined;
-    if (draft?.concessions && draft.orderId === input?.orderId) {
-      initial = draft.concessions;
-    } else if (editable && order) {
-      initial = order.items
+  // Untouched parts show the edited order or the signed-in customer's profile.
+  const seatIds = useMemo(
+    () => booking.seatIds ?? input?.seatIds ?? [...ownSeatIds],
+    [booking.seatIds, input?.seatIds, ownSeatIds],
+  );
+  const ownConcessions = useMemo(
+    () =>
+      (editable && order ? order.items : [])
         .filter((i) => i.kind === 'concession')
-        .map((i) => ({ concessionId: i.concessionId, quantity: i.quantity }));
-    }
-    setQuantities(new Map((initial ?? []).map((c) => [c.concessionId, c.quantity])));
-  }
-  if (contact === null) {
-    const draft = readSeatDraft(id);
-    if (draft?.contact && draft.orderId === input?.orderId) {
-      setContact(draft.contact);
-    } else if (sessionStatus === 'authenticated' && user?.role === 'customer') {
-      setContact({ name: user.fullName, email: user.email });
-    } else if (sessionStatus !== 'loading') {
-      setContact({ name: '', email: '' });
-    }
-  }
+        .map((i) => ({ concessionId: i.concessionId, quantity: i.quantity })),
+    [editable, order],
+  );
+  const concessions = booking.concessions ?? ownConcessions;
+  const quantities = new Map(concessions.map((c) => [c.concessionId, c.quantity]));
+  const contact =
+    booking.contact ??
+    (user?.role === 'customer' ? { name: user.fullName, email: user.email } : EMPTY_CONTACT);
 
   const effective = useMemo(
-    () => effectiveSelection(new Set(seatIds ?? []), seats?.seats ?? [], prices, ownSeatIds),
+    () => effectiveSelection(new Set(seatIds), seats?.seats ?? [], prices, ownSeatIds),
     [seatIds, seats, prices, ownSeatIds],
   );
   const inventoryReady =
     seatsQuery.isSuccess && pricesQuery.isSuccess && (!editMode || orderQuery.isSuccess);
-  const lostSeatIds = inventoryReady && seatIds ? seatIds.filter((sid) => !effective.has(sid)) : [];
+  const lostSeatIds = inventoryReady ? seatIds.filter((sid) => !effective.has(sid)) : [];
 
-  const portionsUsed = countPortions(
-    [...(quantities ?? new Map()).entries()].map(([, quantity]) => ({ quantity })),
-  );
+  const portionsUsed = countPortions(concessions);
   const seatTotal = estimateTotal(effective, seats?.seats ?? [], prices);
-  const concessionTotal = [...(quantities ?? new Map()).entries()].reduce(
-    (sum, [cid, qty]) => sum + (catalog.find((c) => c.id === cid)?.effectivePrice ?? 0) * qty,
+  const concessionTotal = concessions.reduce(
+    (sum, { concessionId, quantity }) =>
+      sum + (catalog.find((c) => c.id === concessionId)?.effectivePrice ?? 0) * quantity,
     0,
   );
   const total = seatTotal + concessionTotal;
 
   // A lost POST response can make our own seats look held after a reload.
-  const previousRequest = readSeatDraft(id)?.idempotency;
-  const selection = {
-    showtimeId: id,
-    seatIds: seatIds ?? [],
-    concessions: Array.from(quantities ?? [], ([concessionId, quantity]) => ({
-      concessionId,
-      quantity,
-    })),
-    contact,
-  };
+  const previousRequest = booking.idempotency;
+  const selection = { showtimeId: id, seatIds, concessions, contact };
   const retryPayload =
     !editMode && !rejectedAsClosed && previousRequest && (lostSeatIds.length > 0 || newOrderClosed)
       ? createOrderSchema.safeParse(selection)
@@ -281,23 +271,19 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     sessionStatus !== 'loading' &&
     !seatsQuery.isError &&
     !pricesQuery.isError &&
-    (seatIds?.length ?? 0) > 0 &&
+    seatIds.length > 0 &&
     (recovering || (effective.size > 0 && lostSeatIds.length === 0)) &&
-    contact !== null &&
     (!editMode || (editable && !orderQuery.isFetching));
 
   const seatsPath = (withOrder: boolean) =>
     `/showtimes/${id}/seats${withOrder && input?.orderId ? `?orderId=${input.orderId}` : ''}`;
 
   const setConcession = (concessionId: string, quantity: number) => {
-    setQuantities((prev) => {
-      const next = new Map(prev ?? []);
-      if (quantity <= 0) next.delete(concessionId);
-      else next.set(concessionId, quantity);
-      updateSeatDraft(id, {
-        concessions: [...next].map(([cid, q]) => ({ concessionId: cid, quantity: q })),
-      });
-      return next;
+    dispatch({
+      type: BOOKING_ACTIONS.concessionChanged,
+      concessionId,
+      quantity,
+      shown: ownConcessions,
     });
     setUnavailableIds((prev) => {
       if (!prev.has(concessionId)) return prev;
@@ -308,17 +294,16 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   };
 
   const tryAddConcession = (concessionId: string, quantity: number) => {
-    const current = quantities?.get(concessionId) ?? 0;
+    const current = quantities.get(concessionId) ?? 0;
     if (quantity > current && portionsUsed + (quantity - current) > MAX_ORDER_PORTIONS) {
       return; // the + button is disabled at the cap; the hint below explains why
     }
     setConcession(concessionId, quantity);
   };
 
-  const onContactChange = (value: ContactValue) => {
-    setContact(value);
+  const onContactChange = (value: BookingContact) => {
+    dispatch({ type: BOOKING_ACTIONS.contactChanged, contact: value });
     setFieldErrors({});
-    updateSeatDraft(id, { contact: value });
   };
 
   // ---- submit -------------------------------------------------------------
@@ -335,19 +320,18 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   };
 
   const handleOrderError = (error: unknown, createKey?: string) => {
-    if (createKey && error instanceof ApiError && error.status === 422) {
-      if (readSeatDraft(id)?.idempotency?.key === createKey)
-        updateSeatDraft(id, { idempotency: null });
-      if (error.code === ErrorCode.ORDERSALES_CLOSED) {
+    if (createKey && error instanceof ApiError) {
+      if (error.status === 422 || KEY_REJECTED_CODES.some((code) => code === error.code))
+        dispatch({ type: BOOKING_ACTIONS.idempotencyKeyDropped, key: createKey });
+      if (error.status === 422 && error.code === ErrorCode.ORDERSALES_CLOSED) {
         setRejectedAsClosed(true);
         return;
       }
     }
     if (isOrderError(error, ErrorCode.ORDERSEAT_UNAVAILABLE)) {
       const ids = errorResourceIds(error, 'seatIds');
-      const nextSeats = (seatIds ?? []).filter((sid) => !ids.includes(sid));
-      setSeatIds(nextSeats);
-      updateSeatDraft(id, { seatIds: nextSeats, idempotency: null });
+      if (ids.length > 0)
+        dispatch({ type: BOOKING_ACTIONS.seatsLost, seatIds: ids, shown: seatIds });
       seatsQuery.refetch();
       setActionError({
         message: !ids.length
@@ -358,7 +342,6 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       return;
     }
     if (isOrderError(error, ErrorCode.ORDERALREADY_OPEN)) {
-      updateSeatDraft(id, { idempotency: null });
       setActionError({
         message: 'You already have an open order for this showtime.',
         checkoutOrderId: errorResourceIds(error)[0],
@@ -366,7 +349,6 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       return;
     }
     if (isOrderError(error, ErrorCode.ORDERIDEMPOTENCY_CONFLICT)) {
-      updateSeatDraft(id, { idempotency: null });
       setActionError({
         message: 'This request was already handled differently. Please submit again.',
       });
@@ -375,13 +357,10 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     if (isOrderError(error, ErrorCode.ORDERCONCESSION_UNAVAILABLE)) {
       const ids = errorResourceIds(error, 'concessions');
       setUnavailableIds((prev) => new Set([...prev, ...ids]));
-      setQuantities((prev) => {
-        const next = new Map(prev ?? []);
-        ids.forEach((cid) => next.delete(cid));
-        updateSeatDraft(id, {
-          concessions: [...next].map(([cid, q]) => ({ concessionId: cid, quantity: q })),
-        });
-        return next;
+      dispatch({
+        type: BOOKING_ACTIONS.concessionsLost,
+        concessionIds: ids,
+        shown: ownConcessions,
       });
       concessionsQuery.refetch();
       const names = ids.map((cid) => catalog.find((c) => c.id === cid)?.name ?? 'An item');
@@ -441,7 +420,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
   const submitCreate = async () => {
     let payload;
     try {
-      payload = buildCreatePayload({ ...selection, contact: contact! });
+      payload = buildCreatePayload(selection);
     } catch (e) {
       applyPayloadIssues(e);
       return;
@@ -456,11 +435,11 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       return;
     }
     const hash = payloadHash(payload);
-    const stored = readSeatDraft(id)?.idempotency;
+    const stored = booking.idempotency;
     if ((newOrderClosed || lostSeatIds.length > 0) && (!recovering || stored?.payloadHash !== hash))
       return;
     const { key } = resolveIdempotencyKey(stored, hash);
-    updateSeatDraft(id, { idempotency: { key, payloadHash: hash } });
+    dispatch({ type: BOOKING_ACTIONS.idempotencyKeySet, key, payloadHash: hash });
     const send = () => createOrder(payload, { headers: { 'Idempotency-Key': key } });
     try {
       let receipt;
@@ -481,7 +460,9 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
         }
       }
       const orderId = receipt.data.orderId;
-      clearSeatDraft(id);
+      dispatch({ type: BOOKING_ACTIONS.idempotencyKeyDropped, key });
+      // Only the stored draft: this page stays visible while the checkout chunk loads.
+      clearBookingDraft(id);
       queryClient.invalidateQueries({ queryKey: getGetCatalogShowtimeSeatsQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getGetOrderCheckoutQueryKey(orderId) });
       navigate(`/checkout/${orderId}`);
@@ -497,10 +478,8 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
       body = editOrderSchema.parse({
         version: order.version,
         seatIds: [...effective].sort(),
-        concessions: [...(quantities ?? new Map())]
-          .map(([cid, q]) => ({ concessionId: cid, quantity: q }))
-          .sort((a, b) => a.concessionId.localeCompare(b.concessionId)),
-        ...(changeContact && contact ? { contact } : {}),
+        concessions: [...concessions].sort((a, b) => a.concessionId.localeCompare(b.concessionId)),
+        ...(changeContact ? { contact } : {}),
       });
     } catch (e) {
       applyPayloadIssues(e);
@@ -508,7 +487,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
     }
     try {
       const response = await editPendingOrder(input.orderId, body);
-      clearSeatDraft(id);
+      clearBookingDraft(id);
       queryClient.setQueryData(getGetOrderCheckoutQueryKey(input.orderId), response);
       queryClient.invalidateQueries({ queryKey: getGetCatalogShowtimeSeatsQueryKey(id) });
       navigate(`/checkout/${input.orderId}`);
@@ -644,7 +623,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
                 </li>
               );
             })}
-            {[...(quantities ?? new Map())].map(([cid, qty]) => {
+            {concessions.map(({ concessionId: cid, quantity: qty }) => {
               const item = catalog.find((c) => c.id === cid);
               return (
                 <li key={cid} className="flex justify-between gap-4">
@@ -920,7 +899,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
                 <ConcessionPicker
                   items={catalog}
                   unavailableIds={unavailableIds}
-                  quantities={quantities ?? new Map()}
+                  quantities={quantities}
                   portionsUsed={portionsUsed}
                   maxPortions={MAX_ORDER_PORTIONS}
                   readOnly={readOnly}
@@ -955,7 +934,7 @@ function OrderWizardContent({ id, input }: { id: string; input: PageInput | null
                     </button>
                   )}
                   <ContactForm
-                    value={contact ?? { name: '', email: '' }}
+                    value={contact}
                     errors={fieldErrors}
                     disabled={readOnly}
                     onChange={onContactChange}
