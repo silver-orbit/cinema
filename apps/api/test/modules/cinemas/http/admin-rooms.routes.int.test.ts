@@ -186,4 +186,29 @@ describe('/api/v1/admin/rooms/:id with Postgres', () => {
 
     expect(await auditActions(roomId)).toEqual([]);
   });
+
+  it('reads a room and returns 404 for an unknown one', async () => {
+    const { roomId } = await createDraftRoom();
+    const get = (id: string) =>
+      request(app).get(`/api/v1/admin/rooms/${id}`).set('authorization', adminToken);
+
+    const res = await get(roomId).expect(200);
+    expect(res.body.data).toMatchObject({ id: roomId, code: 'HALL-01', status: 'draft' });
+    expect((await get(randomUUID()).expect(404)).body.code).toBe('ROOM.NOT_FOUND');
+  });
+
+  it('deletes a draft room but not one with a layout', async () => {
+    const { roomId } = await createDraftRoom();
+    const remove = () =>
+      request(app).delete(`/api/v1/admin/rooms/${roomId}`).set('authorization', adminToken);
+
+    const layoutId = await publishLayout(roomId);
+    expect((await remove().expect(409)).body.code).toBe('ROOM.IN_USE');
+    expect(await db('rooms').where({ id: roomId })).toHaveLength(1);
+
+    await db('room_layouts').where({ id: layoutId }).delete();
+    await remove().expect(204);
+    expect(await db('rooms').where({ id: roomId })).toEqual([]);
+    expect(await auditActions(roomId)).toEqual(['room.create', 'room.delete']);
+  });
 });
