@@ -4,7 +4,6 @@ import {
   FilmIcon,
   HelpCircleIcon,
   MailIcon,
-  PhoneIcon,
   ShieldCheckIcon,
   TicketIcon,
 } from 'lucide-react';
@@ -80,10 +79,21 @@ function InfoPageShell({
   );
 }
 
-function InfoCard({ title, children }: { title: string; children: ReactNode }) {
+function InfoCard({
+  title,
+  icon,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="space-y-3 rounded-2xl border border-white/10 bg-surface p-5 sm:p-6">
-      <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+      <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-foreground">
+        <span>{title}</span>
+        {icon}
+      </h2>
       <div className="space-y-2.5 text-sm leading-relaxed text-body-foreground">{children}</div>
     </section>
   );
@@ -284,30 +294,30 @@ export function PrivacyPage() {
         </ul>
       </InfoCard>
 
-      <InfoCard title={t('2. Security and session protection', { ns: 'public' })}>
-        <div className="flex items-start gap-3">
-          <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-          <ul className="list-disc space-y-1.5 pl-4">
-            <li>
-              {t(
-                'Passwords are stored as salted bcrypt hashes and are never returned in API responses or logs.',
-                { ns: 'public' },
-              )}
-            </li>
-            <li>
-              {t(
-                'Access tokens expire after 15 minutes and stay in memory only; refresh tokens rotate in HttpOnly, SameSite=Strict cookies with reuse detection.',
-                { ns: 'public' },
-              )}
-            </li>
-            <li>
-              {t(
-                'Guest booking lookup requires email OTP verification and masks sensitive personal details.',
-                { ns: 'public' },
-              )}
-            </li>
-          </ul>
-        </div>
+      <InfoCard
+        title={t('2. Security and session protection', { ns: 'public' })}
+        icon={<ShieldCheckIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />}
+      >
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            {t(
+              'Passwords are stored as salted bcrypt hashes and are never returned in API responses or logs.',
+              { ns: 'public' },
+            )}
+          </li>
+          <li>
+            {t(
+              'Access tokens expire after 15 minutes and stay in memory only; refresh tokens rotate in HttpOnly, SameSite=Strict cookies with reuse detection.',
+              { ns: 'public' },
+            )}
+          </li>
+          <li>
+            {t(
+              'Guest booking lookup requires email OTP verification and masks sensitive personal details.',
+              { ns: 'public' },
+            )}
+          </li>
+        </ul>
       </InfoCard>
 
       <InfoCard title={t('3. Your account controls', { ns: 'public' })}>
@@ -359,21 +369,13 @@ export function SupportPage() {
         { ns: 'public' },
       )}
     >
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5 rounded-2xl border border-white/10 bg-surface p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <MailIcon className="size-4 text-primary" aria-hidden="true" />
             {t('Support email', { ns: 'public' })}
           </div>
           <p className="font-mono text-sm text-body-foreground">support@cva-cinema.vn</p>
-        </div>
-
-        <div className="space-y-1.5 rounded-2xl border border-white/10 bg-surface p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <PhoneIcon className="size-4 text-primary" aria-hidden="true" />
-            {t('Hotline', { ns: 'public' })}
-          </div>
-          <p className="font-mono text-sm text-body-foreground">1900 6017</p>
         </div>
 
         <div className="space-y-1.5 rounded-2xl border border-white/10 bg-surface p-5">
