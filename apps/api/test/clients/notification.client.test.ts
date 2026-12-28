@@ -41,7 +41,7 @@ beforeAll(async () => {
   app.use(express.json());
 
   app.post(
-    '/api/v1/emails',
+    '/api/v1/internal/emails',
     requireServiceToken({
       audience: 'notification',
       scope: 'emails:send',
@@ -83,7 +83,7 @@ beforeEach(() => {
 });
 
 describe('NotificationClient', () => {
-  it('posts to /emails with a valid Ed25519 service token, body and x-request-id', async () => {
+  it('posts to /internal/emails with a valid Ed25519 service token, body and x-request-id', async () => {
     const client = new NotificationClient(
       { baseUrl, timeoutMs: 3000, servicePrivateKey: privateKeyBase64 },
       silentLogger,

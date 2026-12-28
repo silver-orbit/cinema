@@ -7,6 +7,7 @@ import {
   type ListAuditLogsParams,
   type ListAuditLogsTargetType,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const PAGE_SIZE = 20;
 
@@ -29,20 +30,22 @@ const KEY_TARGET_TYPES = new Set<string>([
 ]);
 
 export const TARGET_TYPE_LABELS: Record<AuditLogTargetType, string> = {
-  user: 'User',
-  cinema: 'Cinema',
-  room: 'Room',
-  seat_type: 'Seat type',
-  room_layout: 'Room layout',
-  seat: 'Seat',
-  movie: 'Movie',
-  movie_version: 'Movie version',
-  showtime: 'Showtime',
-  price_list: 'Price list',
-  combo: 'Combo',
-  cinema_combo: 'Cinema combo',
-  concession: 'Concession',
-  cinema_concession: 'Cinema concession',
+  user: tKey('User', 'admin'),
+  cinema: tKey('Cinema', 'admin'),
+  room: tKey('Room', 'admin'),
+  seat_type: tKey('Seat type', 'admin'),
+  room_layout: tKey('Room layout', 'admin'),
+  seat: tKey('Seat', 'admin'),
+  movie: tKey('Movie', 'admin'),
+  movie_version: tKey('Movie version', 'admin'),
+  showtime: tKey('Showtime', 'admin'),
+  price_list: tKey('Price list', 'admin'),
+  combo: tKey('Combo', 'admin'),
+  cinema_combo: tKey('Cinema combo', 'admin'),
+  concession: tKey('Concession', 'admin'),
+  cinema_concession: tKey('Cinema concession', 'admin'),
+  refund: tKey('Refund', 'admin'),
+  reconciliation: tKey('Reconciliation', 'admin'),
 };
 
 export type AuditLogsQuery = {
@@ -173,22 +176,24 @@ export function validateAuditLogsDraft(draft: AuditLogsFilterDraft): AuditLogsFi
   const to = draft.to.trim();
 
   if (actorId && !isUuid(actorId)) {
-    errors.actorId = 'Actor ID must be a valid UUID.';
+    errors.actorId = tKey('Actor ID must be a valid UUID.', 'admin');
   }
   if (targetId && !isUuid(targetId)) {
-    errors.targetId =
-      'Target ID must be a valid UUID. Key-based resources cannot be filtered by Target ID.';
+    errors.targetId = tKey(
+      'Target ID must be a valid UUID. Key-based resources cannot be filtered by Target ID.',
+      'admin',
+    );
   }
   if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) {
-    errors.dateRange = 'Enter valid calendar dates.';
+    errors.dateRange = tKey('Enter valid calendar dates.', 'admin');
   } else if (isInvertedDateRange(from, to)) {
-    errors.dateRange = 'Start date cannot be after end date.';
+    errors.dateRange = tKey('Start date cannot be after end date.', 'admin');
   }
   return errors;
 }
 
 /**
- * Converts a parsed query into OpenAPI `GET /audit-logs` query parameters.
+ * Converts a parsed query into OpenAPI `GET /admin/audit-logs` query parameters.
  * Only sends `actorId` and `targetId` when they are valid UUIDs, and converts
  * calendar dates to inclusive Vietnam time (`+07:00`) ISO 8601 bounds.
  */

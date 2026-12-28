@@ -58,7 +58,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        app: [api, payment, notification]
+        app: [api, payment, notification, ai]
     steps:
       - uses: docker/login-action@v4
         with:

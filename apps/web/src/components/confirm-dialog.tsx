@@ -1,5 +1,6 @@
 import { Loader2Icon } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,6 +19,7 @@ type ConfirmDialogProps = {
   /** Extra content between the description and the buttons. */
   children?: ReactNode;
   confirmLabel?: string;
+  pendingLabel?: string;
   cancelLabel?: string;
   /** `destructive` paints the confirm button red, for actions that cannot be undone. */
   variant?: 'default' | 'destructive';
@@ -37,14 +39,18 @@ export function ConfirmDialog({
   title,
   description,
   children,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  pendingLabel,
+  cancelLabel,
   variant = 'default',
   onConfirm,
   trigger,
   open: openProp,
   onOpenChange,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation();
+  const resolvedConfirmLabel = confirmLabel ?? t('Confirm');
+  const resolvedCancelLabel = cancelLabel ?? t('Cancel');
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const returnFocusTo = useRef<HTMLElement | null>(null);
@@ -118,7 +124,7 @@ export function ConfirmDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline" disabled={pending}>
-              {cancelLabel}
+              {resolvedCancelLabel}
             </Button>
           </DialogClose>
           <Button
@@ -128,7 +134,7 @@ export function ConfirmDialog({
             onClick={handleConfirm}
           >
             {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-            {confirmLabel}
+            {pending && pendingLabel ? pendingLabel : resolvedConfirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

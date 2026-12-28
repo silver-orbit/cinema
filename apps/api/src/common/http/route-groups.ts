@@ -1,7 +1,7 @@
 import type { Route } from './route';
 
 export type RouteGroup = {
-  /** e.g. `/users`. */
+  /** e.g. `/admin/users`. */
   prefix: string;
   tag: string;
   routes: Route[];
@@ -19,8 +19,8 @@ export function defineRoutes(prefix: string, tag: string, routes: Route[]): Rout
     if (r.status === 204 && r.response) {
       throw new Error(`${name}: a 204 route has no response schema`);
     }
-    if (r.status !== 202 && r.status !== 204 && !r.response) {
-      throw new Error(`${name}: only 202 and 204 routes may omit a response schema`);
+    if (r.status !== 202 && r.status !== 204 && !r.response && !r.stream) {
+      throw new Error(`${name}: only 202, 204 and stream routes may omit a response schema`);
     }
 
     const inPath = [...r.path.matchAll(PATH_PARAM)].map((m) => m[1]).sort();
@@ -34,7 +34,7 @@ export function defineRoutes(prefix: string, tag: string, routes: Route[]): Rout
   return { prefix, tag, routes };
 }
 
-/** `GET /users/:id` and `GET /users/:userId` are the same route to Express. */
+/** `GET /admin/users/:id` and `GET /admin/users/:userId` are the same route to Express. */
 const routeKey = (method: string, prefix: string, path: string) =>
   `${method} ${prefix}${path}`.replace(/\/$/, '').replace(PATH_PARAM, ':');
 

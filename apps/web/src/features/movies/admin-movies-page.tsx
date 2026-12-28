@@ -13,6 +13,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -35,6 +36,7 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { genreLabel } from '@/components/movie/genre-label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -75,6 +77,7 @@ type ListActionError = {
 };
 
 export function MoviesPage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -141,7 +144,7 @@ export function MoviesPage() {
         queryClient.setQueryData(getGetMovieQueryKey(response.data.id), response);
         invalidateMovies();
         setActionError(null);
-        toast.success(`"${response.data.title}" published`);
+        toast.success(t('"{{title}}" published', { title: response.data.title }));
       },
     },
   });
@@ -152,7 +155,7 @@ export function MoviesPage() {
         queryClient.setQueryData(getGetMovieQueryKey(response.data.id), response);
         invalidateMovies();
         setActionError(null);
-        toast.success(`"${response.data.title}" archived`);
+        toast.success(t('"{{title}}" archived', { title: response.data.title }));
       },
     },
   });
@@ -163,7 +166,7 @@ export function MoviesPage() {
         queryClient.removeQueries({ queryKey: getGetMovieQueryKey(variables.id) });
         invalidateMovies();
         setActionError(null);
-        toast.success('Draft movie deleted');
+        toast.success(t('Draft movie deleted'));
       },
     },
   });
@@ -203,7 +206,9 @@ export function MoviesPage() {
         setActionError({
           movieId: movie.id,
           movieTitle: movie.title,
-          message: `"${movie.title}" cannot be published yet. Missing requirements:`,
+          message: t('"{{title}}" cannot be published yet. Missing requirements:', {
+            title: movie.title,
+          }),
           missingLabels: missing.labels.length > 0 ? missing.labels : undefined,
           missingVersions: missing.missingVersions,
         });
@@ -213,7 +218,9 @@ export function MoviesPage() {
 
       const message =
         kind === 'archive' && error instanceof ApiError && error.code === ErrorCode.MOVIESCHEDULED
-          ? `Cannot archive "${movie.title}" while running or upcoming screenings exist.`
+          ? t('Cannot archive "{{title}}" while running or upcoming screenings exist.', {
+              title: movie.title,
+            })
           : getErrorMessage(error);
       setActionError({
         movieId: movie.id,
@@ -231,7 +238,7 @@ export function MoviesPage() {
     return [
       {
         accessorKey: 'title',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Movie" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Movie')} />,
         cell: ({ row }) => {
           const movie = row.original;
           return (
@@ -265,7 +272,7 @@ export function MoviesPage() {
                   {movie.isFeatured ? (
                     <SparklesIcon
                       className="size-3.5 shrink-0 text-primary"
-                      aria-label="Featured"
+                      aria-label={t('Featured')}
                     />
                   ) : null}
                 </div>
@@ -278,13 +285,13 @@ export function MoviesPage() {
       {
         accessorKey: 'status',
         enableSorting: false,
-        header: 'Status',
+        header: t('Status'),
         cell: ({ row }) => <MovieStatusBadge status={row.original.status} />,
       },
       {
         id: 'genres',
         enableSorting: false,
-        header: 'Genres',
+        header: t('Genres'),
         cell: ({ row }) => {
           const genres = row.original.genres;
           if (genres.length === 0) {
@@ -299,7 +306,7 @@ export function MoviesPage() {
                   key={g}
                   className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-muted-foreground"
                 >
-                  {g}
+                  {genreLabel(g)}
                 </span>
               ))}
               {extra > 0 ? (
@@ -313,7 +320,7 @@ export function MoviesPage() {
       },
       {
         accessorKey: 'releaseDate',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Release" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Release')} />,
         cell: ({ row }) =>
           row.original.releaseDate ? (
             <span className="whitespace-nowrap">{formatDate(row.original.releaseDate)}</span>
@@ -324,11 +331,12 @@ export function MoviesPage() {
       {
         id: 'runtime',
         enableSorting: false,
-        header: 'Details',
+        header: t('Details'),
         cell: ({ row }) => {
           const { durationMinutes, ageRating } = row.original;
           const parts: string[] = [];
-          if (durationMinutes !== null) parts.push(`${durationMinutes} min`);
+          if (durationMinutes !== null)
+            parts.push(t('{{minutes}} min', { minutes: durationMinutes }));
           if (ageRating) parts.push(ageRating);
           return parts.length > 0 ? (
             <span className="whitespace-nowrap text-muted-foreground">{parts.join(' · ')}</span>
@@ -339,7 +347,7 @@ export function MoviesPage() {
       },
       {
         accessorKey: 'createdAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Created')} />,
         cell: ({ row }) => (
           <span className="whitespace-nowrap">{formatDate(row.original.createdAt)}</span>
         ),
@@ -355,7 +363,11 @@ export function MoviesPage() {
                 asChild
                 variant="ghost"
                 size="icon"
-                aria-label={`${canManage ? 'Edit' : 'View'} ${movie.title}`}
+                aria-label={
+                  canManage
+                    ? t('Edit {{title}}', { title: movie.title })
+                    : t('View {{title}}', { title: movie.title })
+                }
               >
                 <Link to={`/admin/movies/${movie.id}`} state={{ returnTo }}>
                   {canManage ? <PencilIcon className="size-4" /> : <EyeIcon className="size-4" />}
@@ -365,7 +377,7 @@ export function MoviesPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Publish ${movie.title}`}
+                  aria-label={t('Publish {{title}}', { title: movie.title })}
                   onClick={() => setPendingAction({ kind: 'publish', movie })}
                 >
                   <RocketIcon className="size-4" />
@@ -375,7 +387,7 @@ export function MoviesPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Archive ${movie.title}`}
+                  aria-label={t('Archive {{title}}', { title: movie.title })}
                   onClick={() => setPendingAction({ kind: 'archive', movie })}
                 >
                   <ArchiveIcon className="size-4" />
@@ -385,7 +397,7 @@ export function MoviesPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Delete ${movie.title}`}
+                  aria-label={t('Delete {{title}}', { title: movie.title })}
                   onClick={() => setPendingAction({ kind: 'delete', movie })}
                 >
                   <Trash2Icon className="size-4" />
@@ -396,22 +408,22 @@ export function MoviesPage() {
         },
       },
     ];
-  }, [canManage, returnTo]);
+  }, [canManage, returnTo, t]);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Movies</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Movies')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage draft, published and archived movie records across the catalog.
+            {t('Manage draft, published and archived movie records across the catalog.')}
           </p>
         </div>
         {canManage ? (
           <Button asChild>
             <Link to="/admin/movies/new" state={{ returnTo }}>
               <PlusIcon className="size-4" aria-hidden="true" />
-              New movie
+              {t('New movie')}
             </Link>
           </Button>
         ) : null}
@@ -425,7 +437,7 @@ export function MoviesPage() {
             {actionError.missingLabels && actionError.missingLabels.length > 0 ? (
               <ul className="list-disc space-y-0.5 pl-5 text-xs">
                 {actionError.missingLabels.map((label) => (
-                  <li key={label}>{label}</li>
+                  <li key={label}>{/* i18n-dynamic */ t(label)}</li>
                 ))}
               </ul>
             ) : null}
@@ -435,14 +447,14 @@ export function MoviesPage() {
                 state={{ returnTo }}
                 className="underline underline-offset-4 hover:opacity-80"
               >
-                Edit {actionError.movieTitle}
+                {t('Edit {{title}}', { title: actionError.movieTitle })}
               </Link>
               {actionError.missingVersions ? (
                 <Link
                   to={`/admin/movies/${actionError.movieId}/versions`}
                   className="underline underline-offset-4 hover:opacity-80"
                 >
-                  Manage movie versions
+                  {t('Manage movie versions')}
                 </Link>
               ) : null}
             </div>
@@ -453,11 +465,11 @@ export function MoviesPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="movies-search" className="text-xs">
-            Search
+            {t('Search')}
           </Label>
           <Input
             id="movies-search"
-            placeholder="Title, original title or slug…"
+            placeholder={t('Title, original title or slug…')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="w-64"
@@ -466,7 +478,7 @@ export function MoviesPage() {
 
         <div className="grid gap-1.5">
           <Label htmlFor="movies-status" className="text-xs">
-            Status
+            {t('Status')}
           </Label>
           <Select
             value={query.status ?? ALL}
@@ -474,21 +486,21 @@ export function MoviesPage() {
               update({ status: v === ALL ? undefined : (v as ListMoviesStatus), page: 1 }, true)
             }
           >
-            <SelectTrigger id="movies-status" className="w-36">
+            <SelectTrigger id="movies-status" className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All statuses</SelectItem>
-              <SelectItem value={ListMoviesStatus.draft}>Draft</SelectItem>
-              <SelectItem value={ListMoviesStatus.published}>Published</SelectItem>
-              <SelectItem value={ListMoviesStatus.archived}>Archived</SelectItem>
+              <SelectItem value={ALL}>{t('All statuses')}</SelectItem>
+              <SelectItem value={ListMoviesStatus.draft}>{t('Draft')}</SelectItem>
+              <SelectItem value={ListMoviesStatus.published}>{t('Published')}</SelectItem>
+              <SelectItem value={ListMoviesStatus.archived}>{t('Archived')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div className="grid gap-1.5">
           <Label htmlFor="movies-genre" className="text-xs">
-            Genre
+            {t('Genre')}
           </Label>
           <Select
             value={query.genre ?? ALL}
@@ -496,14 +508,14 @@ export function MoviesPage() {
               update({ genre: v === ALL ? undefined : (v as MovieGenre), page: 1 }, true)
             }
           >
-            <SelectTrigger id="movies-genre" className="w-40">
+            <SelectTrigger id="movies-genre" className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All genres</SelectItem>
+              <SelectItem value={ALL}>{t('All genres')}</SelectItem>
               {MOVIE_GENRES.map((genre) => (
                 <SelectItem key={genre} value={genre}>
-                  {genre}
+                  {genreLabel(genre)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -519,7 +531,7 @@ export function MoviesPage() {
               update({ q: undefined, status: undefined, genre: undefined, page: 1 }, true);
             }}
           >
-            Clear filters
+            {t('Clear filters')}
           </Button>
         ) : null}
       </div>
@@ -527,11 +539,11 @@ export function MoviesPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Movies"
+        label={t('Movies')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No movies match your filters.' : 'No movies yet.'}
+        emptyMessage={hasFilters ? t('No movies match your filters.') : t('No movies yet.')}
         sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
         onSortingChange={(sorting: SortingState) => {
           const next = sorting[0]
@@ -553,26 +565,32 @@ export function MoviesPage() {
         variant={pendingAction?.kind === 'delete' ? 'destructive' : 'default'}
         title={
           pendingAction?.kind === 'publish'
-            ? `Publish "${pendingAction.movie.title}"?`
+            ? t('Publish "{{title}}"?', { title: pendingAction.movie.title })
             : pendingAction?.kind === 'archive'
-              ? `Archive "${pendingAction.movie.title}"?`
+              ? t('Archive "{{title}}"?', { title: pendingAction.movie.title })
               : pendingAction
-                ? `Delete draft "${pendingAction.movie.title}"?`
+                ? t('Delete draft "{{title}}"?', { title: pendingAction.movie.title })
                 : ''
         }
         description={
           pendingAction?.kind === 'publish'
-            ? 'This movie will appear in the public catalog once all required fields and an active version exist.'
+            ? t(
+                'This movie will appear in the public catalog once all required fields and an active version exist.',
+              )
             : pendingAction?.kind === 'archive'
-              ? 'Archiving hides the movie from the public catalog. Movies with running or upcoming screenings cannot be archived.'
-              : 'This cannot be undone. Draft movies with versions or referenced by any screening cannot be deleted.'
+              ? t(
+                  'Archiving hides the movie from the public catalog. Movies with running or upcoming screenings cannot be archived.',
+                )
+              : t(
+                  'This cannot be undone. Draft movies with versions or referenced by any screening cannot be deleted.',
+                )
         }
         confirmLabel={
           pendingAction?.kind === 'publish'
-            ? 'Publish'
+            ? t('Publish')
             : pendingAction?.kind === 'archive'
-              ? 'Archive'
-              : 'Delete draft'
+              ? t('Archive')
+              : t('Delete draft')
         }
         onConfirm={handleConfirmAction}
       />

@@ -1,7 +1,8 @@
 import { DIMENSIONS, EXPERIENCES, type Dimension, type Experience } from '@repo/contracts';
+import { tKey } from '@/i18n';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
-/** Business days run 05:00→05:00 Vietnam time. */
+/** Business days run 05:00 to 05:00 Vietnam time. */
 const CUTOFF_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,11 +33,15 @@ export function dayTabs(start: string, count: number): string[] {
 
 /** Time-of-day presets; `from` inclusive, `to` exclusive within the business day. */
 export const TIME_PRESETS = {
-  morning: { label: 'Morning (before 12:00)', timeFrom: '05:00', timeTo: '12:00' },
-  afternoon: { label: 'Afternoon (12:00–17:00)', timeFrom: '12:00', timeTo: '17:00' },
-  evening: { label: 'Evening (17:00–22:00)', timeFrom: '17:00', timeTo: '22:00' },
+  morning: { label: tKey('Morning (before 12:00)', 'public'), timeFrom: '05:00', timeTo: '12:00' },
+  afternoon: {
+    label: tKey('Afternoon (12:00–17:00)', 'public'),
+    timeFrom: '12:00',
+    timeTo: '17:00',
+  },
+  evening: { label: tKey('Evening (17:00–22:00)', 'public'), timeFrom: '17:00', timeTo: '22:00' },
   /** Crosses midnight: 22:00 until the 05:00 business-day cutoff. */
-  late: { label: 'Late night (after 22:00)', timeFrom: '22:00', timeTo: '05:00' },
+  late: { label: tKey('Late night (after 22:00)', 'public'), timeFrom: '22:00', timeTo: '05:00' },
 } as const;
 
 export type TimePreset = keyof typeof TIME_PRESETS;
@@ -57,8 +62,9 @@ export function parseScreeningParams(
   validDates: string[],
   {
     cinemaFilter = true,
+    formatFilter = true,
     timeFilter = false,
-  }: { cinemaFilter?: boolean; timeFilter?: boolean } = {},
+  }: { cinemaFilter?: boolean; formatFilter?: boolean; timeFilter?: boolean } = {},
 ): ScreeningFilters {
   const date = params.get('date');
   const cinema = params.get('cinema');
@@ -68,10 +74,14 @@ export function parseScreeningParams(
   return {
     date: date && DATE_RE.test(date) && validDates.includes(date) ? date : undefined,
     cinema: cinemaFilter && cinema && UUID_RE.test(cinema) ? cinema : undefined,
-    dimension: DIMENSIONS.includes(dimension as Dimension) ? (dimension as Dimension) : undefined,
-    experience: EXPERIENCES.includes(experience as Experience)
-      ? (experience as Experience)
-      : undefined,
+    dimension:
+      formatFilter && DIMENSIONS.includes(dimension as Dimension)
+        ? (dimension as Dimension)
+        : undefined,
+    experience:
+      formatFilter && EXPERIENCES.includes(experience as Experience)
+        ? (experience as Experience)
+        : undefined,
     time: timeFilter && time && time in TIME_PRESETS ? (time as TimePreset) : undefined,
   };
 }

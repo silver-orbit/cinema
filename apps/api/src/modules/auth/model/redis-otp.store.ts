@@ -2,6 +2,7 @@ import { ServiceUnavailableException } from '@repo/backend';
 import type { RedisClient } from '@repo/backend/redis';
 import { SERVICE_NAME } from '@/config';
 import type {
+  HoldCooldownParams,
   OtpPurpose,
   OtpStore,
   SaveOtpParams,
@@ -38,22 +39,18 @@ export class RedisOtpStore implements OtpStore {
   constructor(private readonly redis: RedisClient) {}
 
   async save({
-    userId,
+    subject,
     purpose,
     codeHash,
     target,
     ttlSeconds,
     cooldownSeconds,
   }: SaveOtpParams): Promise<SaveOtpResult> {
-    const cdKey = cooldownKey(purpose, userId);
-    const codeKey = otpKey(purpose, userId);
+    const codeKey = otpKey(purpose, subject);
 
     try {
-      const acquired = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
-      if (!acquired) {
-        const ttl = await this.redis.ttl(cdKey);
-        return { status: 'cooldown', retryAfterSeconds: Math.max(1, ttl) };
-      }
+      const cooldown = await this.holdCooldown({ subject, purpose, cooldownSeconds });
+      if (cooldown.status === 'cooldown') return cooldown;
 
       const fields: Record<string, string> = {
         codeHash,
@@ -74,15 +71,31 @@ export class RedisOtpStore implements OtpStore {
     }
   }
 
+  async holdCooldown({
+    subject,
+    purpose,
+    cooldownSeconds,
+  }: HoldCooldownParams): Promise<SaveOtpResult> {
+    const cdKey = cooldownKey(purpose, subject);
+    try {
+      const acquired = await this.redis.set(cdKey, '1', { NX: true, EX: cooldownSeconds });
+      if (acquired) return { status: 'saved' };
+      const ttl = await this.redis.ttl(cdKey);
+      return { status: 'cooldown', retryAfterSeconds: Math.max(1, ttl) };
+    } catch (cause) {
+      throw new ServiceUnavailableException({ cause });
+    }
+  }
+
   async verify({
-    userId,
+    subject,
     purpose,
     codeHash,
     maxAttempts,
   }: VerifyOtpParams): Promise<VerifyOtpResult> {
     try {
       const reply = await this.redis.eval(VERIFY_OTP_SCRIPT, {
-        keys: [otpKey(purpose, userId)],
+        keys: [otpKey(purpose, subject)],
         arguments: [codeHash, String(maxAttempts)],
       });
 
@@ -105,10 +118,10 @@ export class RedisOtpStore implements OtpStore {
   }
 }
 
-function otpKey(purpose: OtpPurpose, userId: string): string {
-  return `${SERVICE_NAME}:otp:${purpose}:${userId}`;
+function otpKey(purpose: OtpPurpose, subject: string): string {
+  return `${SERVICE_NAME}:otp:${purpose}:${subject}`;
 }
 
-function cooldownKey(purpose: OtpPurpose, userId: string): string {
-  return `${SERVICE_NAME}:otp:cooldown:${purpose}:${userId}`;
+function cooldownKey(purpose: OtpPurpose, subject: string): string {
+  return `${SERVICE_NAME}:otp:cooldown:${purpose}:${subject}`;
 }

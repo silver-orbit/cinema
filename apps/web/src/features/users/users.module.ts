@@ -1,10 +1,11 @@
 import { UsersIcon } from 'lucide-react';
 import type { AdminModule, AdminRoute } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const usersModule: AdminModule = {
   path: 'users',
-  label: 'Users',
-  description: 'Browse customer and employee accounts, roles and account statuses.',
+  label: tKey('Users', 'admin'),
+  description: tKey('Browse customer and employee accounts, roles and account statuses.', 'admin'),
   icon: UsersIcon,
   permission: 'users:read',
   lazy: () =>
@@ -24,7 +25,7 @@ export const usersModule: AdminModule = {
 
 export const userNewRoute: AdminRoute = {
   path: 'users/new',
-  label: 'New employee',
+  label: tKey('New employee', 'admin'),
   permission: 'users:create',
   lazy: () =>
     import('@/features/users/user-new-page').then((m) => ({

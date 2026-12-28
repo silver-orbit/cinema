@@ -1,0 +1,6 @@
+{
+  "{{count}} person_one": "{{count}} person",
+  "{{count}} person_other": "{{count}} people",
+  "{{count}} used ticket is left out._one": "{{count}} used ticket is left out.",
+  "{{count}} used ticket is left out._other": "{{count}} used tickets are left out."
+}

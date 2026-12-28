@@ -60,6 +60,10 @@ const seatTypes = [
   },
 ];
 
+const roomPath = '/api/v1/admin/rooms/r1';
+const draftPath = `${roomPath}/layout-draft`;
+const publishPath = `${draftPath}/publish`;
+
 const room = {
   id: 'r1',
   name: 'Room 1',
@@ -154,22 +158,22 @@ function mockApi(
     const custom = overrides.onRequest?.(input, init);
     if (custom) return Promise.resolve(custom);
     const method = (init?.method ?? 'GET').toUpperCase();
-    if (input.includes('/layout-draft/publish')) {
+    if (input === publishPath) {
       return Promise.resolve(ok(publishedValue));
     }
-    if (input.includes('/layout-draft')) {
+    if (input === draftPath) {
       if (method === 'PUT') {
         return Promise.resolve(ok({ ...draft, version: draft.version + 1 }));
       }
       return Promise.resolve(ok({ draft: draftValue }));
     }
-    if (input.includes('/room-layouts/')) {
+    if (input.includes('/api/v1/admin/room-layouts/')) {
       return Promise.resolve(ok(publishedValue));
     }
-    if (input.includes('/rooms/')) {
+    if (input === roomPath) {
       return Promise.resolve(ok(roomValue));
     }
-    if (input.includes('/seat-types')) {
+    if (input.includes('/api/v1/admin/seat-types')) {
       return Promise.resolve(seatTypesPage());
     }
     return Promise.resolve(ok(null, 404));
@@ -228,9 +232,7 @@ describe('LayoutEditorPage', () => {
     });
     renderPage();
 
-    expect(
-      await screen.findByText('Published v1 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v1. Save to create a new draft')).toBeInTheDocument();
     expect(cell('Row 1, column 1, STANDARD seat A1')).toBeInTheDocument();
     expect(cell('Row 1, column 2, STANDARD seat A2')).toBeInTheDocument();
   });
@@ -260,7 +262,7 @@ describe('LayoutEditorPage', () => {
 
     await waitFor(() => {
       const puts = fetchMock.mock.calls.filter(
-        ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+        ([url, init]) => url === draftPath && init?.method === 'PUT',
       );
       expect(puts).toHaveLength(1);
       expect(JSON.parse(puts[0][1]?.body as string)).toEqual({
@@ -291,7 +293,7 @@ describe('LayoutEditorPage', () => {
 
     await waitFor(() => {
       const puts = fetchMock.mock.calls.filter(
-        ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+        ([url, init]) => url === draftPath && init?.method === 'PUT',
       );
       expect(puts).toHaveLength(1);
       const body = JSON.parse(puts[0][1]?.body as string);
@@ -304,7 +306,7 @@ describe('LayoutEditorPage', () => {
   it('highlights the offending seat on INVALID_SEAT', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/layout-draft') && init?.method === 'PUT'
+        url === draftPath && init?.method === 'PUT'
           ? jsonResponse(
               {
                 success: false,
@@ -331,7 +333,7 @@ describe('LayoutEditorPage', () => {
   it('shows the changed alert with reload on LAYOUT.CHANGED', async () => {
     mockApi({
       onRequest: (url, init) =>
-        url.includes('/layout-draft') && init?.method === 'PUT'
+        url === draftPath && init?.method === 'PUT'
           ? jsonResponse({ success: false, code: 'LAYOUT.CHANGED', message: 'changed' }, 409)
           : undefined,
     });
@@ -372,7 +374,7 @@ describe('LayoutEditorPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
 
     await waitFor(() => {
-      const posts = fetchMock.mock.calls.filter(([url]) => url.includes('/layout-draft/publish'));
+      const posts = fetchMock.mock.calls.filter(([url]) => url === publishPath);
       expect(posts).toHaveLength(1);
       expect(JSON.parse(posts[0][1]?.body as string)).toEqual({
         expectedDraftId: 'd1',
@@ -385,7 +387,7 @@ describe('LayoutEditorPage', () => {
   it('sends only one save request on a double click', async () => {
     const fetchMock = mockApi({
       onRequest: (url, init) =>
-        url.includes('/layout-draft') && init?.method === 'PUT'
+        url === draftPath && init?.method === 'PUT'
           ? new Promise<Response>((resolve) =>
               setTimeout(() => resolve(ok({ ...draft, version: 3 })), 50),
             )
@@ -402,7 +404,7 @@ describe('LayoutEditorPage', () => {
 
     await waitFor(() => {
       const puts = fetchMock.mock.calls.filter(
-        ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+        ([url, init]) => url === draftPath && init?.method === 'PUT',
       );
       expect(puts).toHaveLength(1);
     });
@@ -602,14 +604,14 @@ describe('LayoutEditorPage', () => {
     let changed = false;
     mockApi({
       onRequest: (url, init) => {
-        if (url.includes('/layout-draft') && init?.method === 'PUT') {
+        if (url === draftPath && init?.method === 'PUT') {
           changed = true;
           return jsonResponse({ success: false, code: 'LAYOUT.CHANGED' }, 409);
         }
-        if (url.includes('/layout-draft')) {
+        if (url === draftPath) {
           return Promise.resolve(ok({ draft: changed ? null : draft }));
         }
-        if (url.includes('/rooms/')) {
+        if (url === roomPath) {
           return Promise.resolve(
             ok(
               changed
@@ -636,9 +638,7 @@ describe('LayoutEditorPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
 
     // The draft is gone and the room now points at the published v1.
-    expect(
-      await screen.findByText('Published v1 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v1. Save to create a new draft')).toBeInTheDocument();
     expect(cell('Row 1, column 2, STANDARD seat A2')).toBeInTheDocument();
   });
 
@@ -651,17 +651,17 @@ describe('LayoutEditorPage', () => {
         publishedLayout: { layoutId: 'pub1', version: 1, seatCount: 2, capacity: 2 },
       },
       onRequest: (url, init) => {
-        if (url.includes('/layout-draft') && init?.method === 'PUT') {
+        if (url === draftPath && init?.method === 'PUT') {
           changed = true;
           return jsonResponse({ success: false, code: 'LAYOUT.CHANGED' }, 409);
         }
-        if (url.includes('/layout-draft')) {
+        if (url === draftPath) {
           return Promise.resolve(ok({ draft: changed ? null : draft }));
         }
-        if (url.includes('/room-layouts/')) {
+        if (url.includes('/api/v1/admin/room-layouts/')) {
           return Promise.resolve(ok(changed ? publishedV2 : published));
         }
-        if (url.includes('/rooms/')) {
+        if (url === roomPath) {
           return Promise.resolve(
             ok(
               changed
@@ -691,20 +691,18 @@ describe('LayoutEditorPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
 
     // v2, not the stale v1 the room pointed at before the reload.
-    expect(
-      await screen.findByText('Published v2 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v2. Save to create a new draft')).toBeInTheDocument();
   });
 
   it('keeps local edits and shows an alert when the reload fetch fails', async () => {
     let changed = false;
     mockApi({
       onRequest: (url, init) => {
-        if (url.includes('/layout-draft') && init?.method === 'PUT') {
+        if (url === draftPath && init?.method === 'PUT') {
           changed = true;
           return jsonResponse({ success: false, code: 'LAYOUT.CHANGED' }, 409);
         }
-        if (url.includes('/rooms/') && changed) {
+        if (url === roomPath && changed) {
           return Promise.resolve(jsonResponse({ success: false, message: 'down' }, 500));
         }
         return undefined;
@@ -735,11 +733,11 @@ describe('LayoutEditorPage', () => {
         publishedLayout: { layoutId: 'pub1', version: 1, seatCount: 2, capacity: 2 },
       },
       onRequest: (url) => {
-        if (url.includes('/layout-draft/publish')) {
+        if (url === publishPath) {
           return Promise.resolve(ok(publishedV3));
         }
         // Stale room + layout fetches would return v1 if the editor re-adopted them.
-        if (url.includes('/room-layouts/')) {
+        if (url.includes('/api/v1/admin/room-layouts/')) {
           return Promise.resolve(ok(published));
         }
         return undefined;
@@ -752,18 +750,16 @@ describe('LayoutEditorPage', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
 
-    expect(
-      await screen.findByText('Published v3 — save to create a new draft'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Published v3. Save to create a new draft')).toBeInTheDocument();
   });
 
-  it.each(['/rooms/r1', '/seat-types'])(
+  it.each([roomPath, '/api/v1/admin/seat-types'])(
     'offers retry when %s fails even though the draft loaded',
     async (endpoint) => {
       let failing = true;
       mockApi({
         onRequest: (url) =>
-          failing && new URL(url, 'http://localhost').pathname.endsWith(endpoint)
+          failing && new URL(url, 'http://localhost').pathname === endpoint
             ? jsonResponse({ success: false, message: 'down' }, 500)
             : undefined,
       });
@@ -778,7 +774,7 @@ describe('LayoutEditorPage', () => {
   it('retry after a load error refetches only enabled queries (staff)', async () => {
     const fetchMock = mockApi({
       onRequest: (url) =>
-        url.includes('/rooms/')
+        url === roomPath
           ? Promise.resolve(jsonResponse({ success: false, message: 'down' }, 500))
           : undefined,
     });
@@ -788,11 +784,13 @@ describe('LayoutEditorPage', () => {
 
     await waitFor(() =>
       expect(
-        fetchMock.mock.calls.filter(([url]) => url.includes('/rooms/')).length,
+        fetchMock.mock.calls.filter(([url]) => url === roomPath).length,
       ).toBeGreaterThanOrEqual(2),
     );
-    expect(fetchMock.mock.calls.some(([url]) => url.includes('/layout-draft'))).toBe(false);
-    expect(fetchMock.mock.calls.some(([url]) => url.includes('/room-layouts/'))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => url === draftPath)).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/api/v1/admin/room-layouts/'))).toBe(
+      false,
+    );
   });
 
   it.each(['admin', 'staff'] as const)(
@@ -802,7 +800,9 @@ describe('LayoutEditorPage', () => {
       renderPage(role);
 
       await screen.findByText(role === 'admin' ? 'New layout' : 'No published layout');
-      expect(fetchMock.mock.calls.some(([url]) => url.includes('/room-layouts/'))).toBe(false);
+      expect(
+        fetchMock.mock.calls.some(([url]) => url.includes('/api/v1/admin/room-layouts/')),
+      ).toBe(false);
       expect(screen.queryByText('Something went wrong. Please try again.')).not.toBeInTheDocument();
     },
   );
@@ -819,7 +819,7 @@ describe('LayoutEditorPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     const puts = fetchMock.mock.calls.filter(
-      ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+      ([url, init]) => url === draftPath && init?.method === 'PUT',
     );
     expect(puts).toHaveLength(0);
   });
@@ -827,7 +827,7 @@ describe('LayoutEditorPage', () => {
   it('locks editing after the server reports LAYOUT.CLOSED', async () => {
     const fetchMock = mockApi({
       onRequest: (url, init) =>
-        url.includes('/layout-draft') && init?.method === 'PUT'
+        url === draftPath && init?.method === 'PUT'
           ? jsonResponse({ success: false, code: 'LAYOUT.CLOSED', message: 'closed' }, 409)
           : undefined,
     });
@@ -847,7 +847,7 @@ describe('LayoutEditorPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     const puts = fetchMock.mock.calls.filter(
-      ([url, init]) => url.includes('/layout-draft') && init?.method === 'PUT',
+      ([url, init]) => url === draftPath && init?.method === 'PUT',
     );
     expect(puts).toHaveLength(1);
   });

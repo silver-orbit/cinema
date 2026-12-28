@@ -129,7 +129,9 @@ describe('Home', () => {
       'href',
       '/movies/midnight-heist',
     );
-    expect(heroSection.querySelector('img')).toHaveAttribute('loading', 'lazy');
+    // The active slide's backdrop is lazy; slide 0 stays eager for LCP.
+    const activeLayer = heroSection.querySelector('[data-slot="hero-backdrop"][data-active]')!;
+    expect(activeLayer.querySelector('img')).toHaveAttribute('loading', 'lazy');
 
     // Movies appear in their respective shelves
     const nowShowingSection = screen
@@ -249,7 +251,7 @@ describe('Home', () => {
       'aria-busy',
       'true',
     );
-    expect(screen.getByRole('heading', { level: 1, name: 'CTS Cinema' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'CVA' })).toBeInTheDocument();
     expect(screen.getByLabelText('Loading Now Showing')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByLabelText('Loading Coming Soon')).toHaveAttribute('aria-busy', 'true');
   });

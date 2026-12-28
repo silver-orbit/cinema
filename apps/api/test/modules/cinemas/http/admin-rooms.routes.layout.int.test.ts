@@ -13,7 +13,7 @@ const app = createTestApp({ db });
 const roomId = randomUUID();
 const cinema = makeCinemaRow();
 const admin = makeUserRow();
-const path = '/api/v1/rooms/' + roomId + '/layout-draft';
+const path = '/api/v1/admin/rooms/' + roomId + '/layout-draft';
 const seat = { x: 1, y: 1, seatTypeCode: 'COUPLE' };
 type Revision = { id: string; updatedAt: string };
 const expected = (draft: Revision) => ({
@@ -331,7 +331,7 @@ it('copies a retired layout into a new draft without mutating the source, and bl
   const otherRoomId = randomUUID();
   await db('rooms').insert({ id: otherRoomId, cinema_id: cinema.id, name: 'Room B', code: 'B' });
   const crossRoom = await request(app)
-    .post(`/api/v1/rooms/${otherRoomId}/layout-draft/copy`)
+    .post(`/api/v1/admin/rooms/${otherRoomId}/layout-draft/copy`)
     .set('authorization', token)
     .send({ sourceLayoutId: v1Draft.id })
     .expect(404);
@@ -493,7 +493,7 @@ it('lists layout versions and reads viewer detail according to role permissions 
   const customerToken = await bearer('customer');
 
   const listRes = await request(app)
-    .get(`/api/v1/rooms/${roomId}/layouts?page=1&limit=2`)
+    .get(`/api/v1/admin/rooms/${roomId}/layouts?page=1&limit=2`)
     .set('authorization', staffToken)
     .expect(200);
   expect(listRes.body.meta).toEqual({
@@ -511,7 +511,7 @@ it('lists layout versions and reads viewer detail according to role permissions 
   expect(listRes.body.data[1].publishedAt).toEqual(expect.any(String));
 
   const detailRes = await request(app)
-    .get(`/api/v1/room-layouts/${v2.id}`)
+    .get(`/api/v1/admin/room-layouts/${v2.id}`)
     .set('authorization', staffToken)
     .expect(200);
   expect(detailRes.body.data).toMatchObject({
@@ -525,20 +525,20 @@ it('lists layout versions and reads viewer detail according to role permissions 
 
   // Out-of-scope resources return 404 to scoped staff
   const outList = await request(app)
-    .get(`/api/v1/rooms/${otherRoomId}/layouts`)
+    .get(`/api/v1/admin/rooms/${otherRoomId}/layouts`)
     .set('authorization', staffToken)
     .expect(404);
   expect(outList.body.code).toBe('LAYOUT.ROOM_NOT_FOUND');
 
   const outDetail = await request(app)
-    .get(`/api/v1/room-layouts/${otherLayoutId}`)
+    .get(`/api/v1/admin/room-layouts/${otherLayoutId}`)
     .set('authorization', staffToken)
     .expect(404);
   expect(outDetail.body.code).toBe('LAYOUT.NOT_FOUND');
 
   // Admin can read across all cinemas
   await request(app)
-    .get(`/api/v1/room-layouts/${otherLayoutId}`)
+    .get(`/api/v1/admin/room-layouts/${otherLayoutId}`)
     .set('authorization', token)
     .expect(200);
 
@@ -550,8 +550,8 @@ it('lists layout versions and reads viewer detail according to role permissions 
     .expect(403);
   await request(app).delete(path).set('authorization', staffToken).expect(403);
   await request(app)
-    .get(`/api/v1/rooms/${roomId}/layouts`)
+    .get(`/api/v1/admin/rooms/${roomId}/layouts`)
     .set('authorization', customerToken)
     .expect(403);
-  await request(app).get(`/api/v1/room-layouts/${v2.id}`).expect(401);
+  await request(app).get(`/api/v1/admin/room-layouts/${v2.id}`).expect(401);
 });

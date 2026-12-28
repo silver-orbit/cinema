@@ -39,7 +39,7 @@ const showtimes = new ShowtimesService(db, new ShowtimesRepository(db), {
     films: { films: async () => new Map() },
     layoutVersions: async () => new Map(),
   },
-  audit: slowAudit,
+  audit: { recordMany: slowAudit.record },
 });
 
 let catalog: Awaited<ReturnType<typeof createCatalogFixture>>;

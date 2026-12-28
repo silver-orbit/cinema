@@ -33,6 +33,7 @@ type RouteSpec = {
   operationId: string;
   summary: string;
   /** Refresh-cookie security in OpenAPI. Runtime cookie checks belong to the handler. */
+  paymentCallback?: boolean;
   cookieAuth?: 'required' | 'optional';
   description?: string;
   /** Runs before authentication. */
@@ -47,6 +48,8 @@ type RouteSpec = {
   /** Headers of the success response, for the spec only: the handler sets them. */
   responseHeaders?: z.ZodObject;
   status?: SuccessStatus;
+  /** The handler writes a `text/event-stream` response itself. */
+  stream?: boolean;
   errors?: RouteErrorStatus[];
 };
 

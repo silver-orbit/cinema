@@ -1,4 +1,13 @@
-import { AppException, PAYMENT_ERROR_CODE, type AppExceptionOptions } from '@repo/backend';
+import {
+  AppException,
+  PAYMENT_ERROR_CODE,
+  RECONCILIATION_ERROR_HTTP_STATUS,
+  ReconciliationAlreadyClosedException,
+  ReconciliationNotFoundException,
+  type AppExceptionOptions,
+} from '@repo/backend';
+
+export { ReconciliationAlreadyClosedException, ReconciliationNotFoundException };
 
 export class PaymentAmountMismatchException extends AppException {
   readonly code = PAYMENT_ERROR_CODE.AMOUNT_MISMATCH;
@@ -32,4 +41,5 @@ export class ProviderOrderCodeCollisionException extends Error {
 export const MODULE_ERROR_HTTP_STATUS = {
   [PAYMENT_ERROR_CODE.AMOUNT_MISMATCH]: 409,
   [PAYMENT_ERROR_CODE.ORDER_EXPIRED]: 422,
+  ...RECONCILIATION_ERROR_HTTP_STATUS,
 } as const;

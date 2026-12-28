@@ -7,11 +7,16 @@ import {
   AuditLogsService,
   type AuditActors,
   type AuditWriter,
+  type BatchAuditWriter,
+  type OnceAuditWriter,
 } from './services/audit-logs.service';
 
 export type AuditLogsModuleDeps = { actors: AuditActors };
 
-export type AuditLogsModule = { routes: RouteGroup[]; writer: AuditWriter };
+export type AuditLogsModule = {
+  routes: RouteGroup[];
+  writer: AuditWriter & BatchAuditWriter & OnceAuditWriter;
+};
 
 export type AuditLogsModuleFactory = {
   wire(deps: AuditLogsModuleDeps): AuditLogsModule;

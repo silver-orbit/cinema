@@ -158,7 +158,8 @@ describe('AuthPage tabs and register', () => {
 
     fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'New User' } });
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'new@cts.vn' } });
-    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText(/Confirm password/), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/verify-email'));
@@ -177,7 +178,8 @@ describe('AuthPage tabs and register', () => {
 
     fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'New User' } });
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'old@cts.vn' } });
-    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText(/Confirm password/), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(

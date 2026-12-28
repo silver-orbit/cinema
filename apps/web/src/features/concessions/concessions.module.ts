@@ -1,10 +1,14 @@
 import { PopcornIcon } from 'lucide-react';
 import type { AdminModule } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const concessionsModule: AdminModule = {
   path: 'concessions',
-  label: 'Concessions',
-  description: 'Manage food, drink and combo concession items and default VND prices.',
+  label: tKey('Concessions', 'admin'),
+  description: tKey(
+    'Manage food, drink and combo concession items and default VND prices.',
+    'admin',
+  ),
   icon: PopcornIcon,
   permission: 'concessions:read',
   lazy: () =>

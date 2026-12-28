@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type ConcessionType } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -78,7 +80,7 @@ type CinemaConcessionFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   cinemaId: string;
   cinemaName: string;
-  /** Set to load an existing offering via `GET /cinemas/:id/concessions/:concessionId`; omit to add. */
+  /** Set to load an existing offering via `GET /admin/cinemas/:id/concessions/:concessionId`; omit to add. */
   concessionId?: string;
   configuredIds?: ReadonlySet<string>;
   readOnly?: boolean;
@@ -86,14 +88,14 @@ type CinemaConcessionFormDialogProps = {
   onEditConcession?: (concessionId: string) => void;
 };
 
-function formatExistingPriceSummary(offering: CinemaConcession): string {
+function formatExistingPriceSummary(t: TFunction<'admin'>, offering: CinemaConcession): string {
   if (offering.priceOverride === null) {
-    return `Catalog default (${formatCurrency(offering.catalogPrice)})`;
+    return t('Catalog default ({{price}})', { price: formatCurrency(offering.catalogPrice) });
   }
   if (offering.priceOverride === 0) {
-    return `${formatCurrency(0)} (Override · Free)`;
+    return t('{{price}} (Override · Free)', { price: formatCurrency(0) });
   }
-  return `${formatCurrency(offering.priceOverride)} (Override)`;
+  return t('{{price}} (Override)', { price: formatCurrency(offering.priceOverride) });
 }
 
 export function CinemaConcessionFormDialog({
@@ -163,19 +165,24 @@ function CinemaConcessionDetailLoader({
   readOnly: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const detailQuery = useGetCinemaConcession(cinemaId, concessionId);
 
   if (detailQuery.isPending) {
     return (
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{readOnly ? 'Cinema offering details' : 'Edit cinema offering'}</DialogTitle>
-          <DialogDescription>Loading concession configuration for {cinemaName}…</DialogDescription>
+          <DialogTitle>
+            {readOnly ? t('Cinema offering details') : t('Edit cinema offering')}
+          </DialogTitle>
+          <DialogDescription>
+            {t('Loading concession configuration for {{cinemaName}}…', { cinemaName })}
+          </DialogDescription>
         </DialogHeader>
         <div
           role="status"
           aria-busy="true"
-          aria-label="Loading cinema offering"
+          aria-label={t('Loading cinema offering')}
           className="space-y-3 py-2"
         >
           <Skeleton className="h-16 w-full rounded-xl" />
@@ -195,11 +202,13 @@ function CinemaConcessionDetailLoader({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {isNotFound ? 'Offering not found' : 'Could not load cinema offering'}
+            {isNotFound ? t('Offering not found') : t('Could not load cinema offering')}
           </DialogTitle>
           <DialogDescription>
             {isNotFound
-              ? 'This concession offering no longer exists at this cinema or is outside your scope.'
+              ? t(
+                  'This concession offering no longer exists at this cinema or is outside your scope.',
+                )
               : getErrorMessage(detailQuery.error)}
           </DialogDescription>
         </DialogHeader>
@@ -212,11 +221,11 @@ function CinemaConcessionDetailLoader({
               onClick={() => void detailQuery.refetch()}
             >
               <RotateCwIcon className="size-4" aria-hidden="true" />
-              Try again
+              {t('Try again')}
             </Button>
           ) : null}
           <DialogClose asChild>
-            <Button type="button">Close</Button>
+            <Button type="button">{t('Close')}</Button>
           </DialogClose>
         </DialogFooter>
       </DialogContent>
@@ -252,6 +261,7 @@ function CinemaConcessionFormContent({
   onOpenChange: (open: boolean) => void;
   onSwitchToEdit?: (concessionId: string) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const isEdit = offering !== undefined;
 
@@ -322,8 +332,11 @@ function CinemaConcessionFormContent({
         });
         toast.success(
           isEdit
-            ? `Updated "${response.data.name}" for ${cinemaName}`
-            : `Configured "${response.data.name}" for ${cinemaName}`,
+            ? t('Updated "{{name}}" for {{cinemaName}}', { name: response.data.name, cinemaName })
+            : t('Configured "{{name}}" for {{cinemaName}}', {
+                name: response.data.name,
+                cinemaName,
+              }),
         );
       },
     },
@@ -366,7 +379,7 @@ function CinemaConcessionFormContent({
           queryKey: getListCinemaConcessionsQueryKey(cinemaId),
         });
         setFormError(
-          'This cinema or concession no longer exists, or is outside your assigned scope.',
+          t('This cinema or concession no longer exists, or is outside your assigned scope.'),
         );
         return;
       }
@@ -420,17 +433,23 @@ function CinemaConcessionFormContent({
       <DialogHeader>
         <DialogTitle>
           {readOnly
-            ? `Offering ${offering?.code ?? ''}`
+            ? t('Offering {{code}}', { code: offering?.code ?? '' })
             : isEdit
-              ? `Edit offering ${offering.code}`
-              : 'Configure cinema offering'}
+              ? t('Edit offering {{code}}', { code: offering.code })
+              : t('Configure cinema offering')}
         </DialogTitle>
         <DialogDescription>
           {readOnly
-            ? `Read-only offering configuration for ${cinemaName}.`
+            ? t('Read-only offering configuration for {{cinemaName}}.', { cinemaName })
             : isEdit
-              ? `Configure availability and optional cinema-specific VND pricing at ${cinemaName}. Chain catalog prices are not edited here.`
-              : `Link a catalog concession to ${cinemaName} with either its default catalog price or a custom cinema price in VND.`}
+              ? t(
+                  'Configure availability and optional cinema-specific VND pricing at {{cinemaName}}. Chain catalog prices are not edited here.',
+                  { cinemaName },
+                )
+              : t(
+                  'Link a catalog concession to {{cinemaName}} with either its default catalog price or a custom cinema price in VND.',
+                  { cinemaName },
+                )}
         </DialogDescription>
       </DialogHeader>
 
@@ -461,14 +480,16 @@ function CinemaConcessionFormContent({
                       CONCESSION_TYPE_BADGE_STYLES[itemType],
                     )}
                   >
-                    {CONCESSION_TYPE_LABELS[itemType]}
+                    {/* i18n-dynamic */ t(CONCESSION_TYPE_LABELS[itemType])}
                   </span>
                 </div>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   <span className="font-mono">{selectedCatalogItem.code}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
-                    Catalog default: {formatCurrency(selectedCatalogItem.price)}
+                    {t('Catalog default: {{price}}', {
+                      price: formatCurrency(selectedCatalogItem.price),
+                    })}
                   </span>
                 </p>
               </div>
@@ -480,7 +501,7 @@ function CinemaConcessionFormContent({
               render={({ field, fieldState }) => (
                 <FormItem>
                   <FormLabel>
-                    Catalog concession <span className="text-required">*</span>
+                    {t('Catalog concession')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <CatalogConcessionPicker
@@ -498,8 +519,9 @@ function CinemaConcessionFormContent({
                     />
                   </FormControl>
                   <FormDescription>
-                    Select an unconfigured item from the chain catalog. Catalog prices are read-only
-                    here.
+                    {t(
+                      'Select an unconfigured item from the chain catalog. Catalog prices are read-only here.',
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -514,20 +536,26 @@ function CinemaConcessionFormContent({
               className="flex items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2 text-xs text-muted-foreground"
             >
               <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
-              Checking whether this concession is already configured for {cinemaName}…
+              {t('Checking whether this concession is already configured for {{cinemaName}}…', {
+                cinemaName,
+              })}
             </div>
           ) : null}
 
           {existingOffering ? (
             <Alert variant="warning">
               <AlertTriangleIcon aria-hidden="true" />
-              <AlertTitle>Already configured for {cinemaName}</AlertTitle>
+              <AlertTitle>{t('Already configured for {{cinemaName}}', { cinemaName })}</AlertTitle>
               <AlertDescription className="space-y-2">
                 <p>
-                  &ldquo;{existingOffering.name}&rdquo; is already configured at this cinema (
-                  {formatExistingPriceSummary(existingOffering)} ·{' '}
-                  {existingOffering.active ? 'Active' : 'Inactive'}). Switch to edit mode to update
-                  it without overwriting its current settings.
+                  {t(
+                    '“{{name}}” is already configured at this cinema ({{price}} · {{status}}). Switch to edit mode to update it without overwriting its current settings.',
+                    {
+                      name: existingOffering.name,
+                      price: formatExistingPriceSummary(t, existingOffering),
+                      status: existingOffering.active ? t('Active') : t('Inactive'),
+                    },
+                  )}
                 </p>
                 {onSwitchToEdit ? (
                   <Button
@@ -537,7 +565,7 @@ function CinemaConcessionFormContent({
                     onClick={() => onSwitchToEdit(existingOffering.concessionId)}
                   >
                     <PencilIcon className="size-3.5" aria-hidden="true" />
-                    Edit existing configuration
+                    {t('Edit existing configuration')}
                   </Button>
                 ) : null}
               </AlertDescription>
@@ -557,7 +585,7 @@ function CinemaConcessionFormContent({
                   onClick={() => void existingCheckQuery.refetch()}
                 >
                   <RotateCwIcon className="size-3.5" aria-hidden="true" />
-                  Try again
+                  {t('Try again')}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -567,8 +595,9 @@ function CinemaConcessionFormContent({
             <Alert variant="info">
               <InfoIcon className="text-primary" aria-hidden="true" />
               <AlertDescription>
-                This concession is currently inactive in the chain catalog and will stay hidden from
-                public menus until reactivated in Concessions.
+                {t(
+                  'This concession is currently inactive in the chain catalog and will stay hidden from public menus until reactivated in Concessions.',
+                )}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -579,7 +608,7 @@ function CinemaConcessionFormContent({
               name="priceMode"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Pricing rule</FormLabel>
+                  <FormLabel>{t('Pricing rule')}</FormLabel>
                   <Select
                     value={field.value}
                     disabled={fieldsDisabled}
@@ -593,17 +622,17 @@ function CinemaConcessionFormContent({
                     }}
                   >
                     <FormControl>
-                      <SelectTrigger aria-label="Pricing rule">
+                      <SelectTrigger aria-label={t('Pricing rule')}>
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="inherit">Use catalog default price</SelectItem>
-                      <SelectItem value="override">Custom cinema price (VND)</SelectItem>
+                      <SelectItem value="inherit">{t('Use catalog default price')}</SelectItem>
+                      <SelectItem value="override">{t('Custom cinema price (VND)')}</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    Use the catalog default price or set a custom VND price.
+                    {t('Use the catalog default price or set a custom VND price.')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -615,23 +644,27 @@ function CinemaConcessionFormContent({
               name="active"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Cinema availability</FormLabel>
+                  <FormLabel>{t('Cinema availability')}</FormLabel>
                   <Select
                     value={field.value ? 'active' : 'inactive'}
                     disabled={fieldsDisabled}
                     onValueChange={(next) => field.onChange(next === 'active')}
                   >
                     <FormControl>
-                      <SelectTrigger aria-label="Cinema availability">
+                      <SelectTrigger aria-label={t('Cinema availability')}>
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="active">Active (selling at this cinema)</SelectItem>
-                      <SelectItem value="inactive">Inactive (paused at this cinema)</SelectItem>
+                      <SelectItem value="active">{t('Active (selling at this cinema)')}</SelectItem>
+                      <SelectItem value="inactive">
+                        {t('Inactive (paused at this cinema)')}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
-                  <FormDescription>Controls sales only at {cinemaName}.</FormDescription>
+                  <FormDescription>
+                    {t('Controls sales only at {{cinemaName}}.', { cinemaName })}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -645,12 +678,12 @@ function CinemaConcessionFormContent({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Custom cinema price (VND) <span className="text-required">*</span>
+                    {t('Custom cinema price (VND)')} <span className="text-required">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input
                       inputMode="numeric"
-                      placeholder="55000 (or 0 for free)"
+                      placeholder={t('55000 (or 0 for free)')}
                       disabled={fieldsDisabled}
                       aria-required="true"
                       {...field}
@@ -659,9 +692,11 @@ function CinemaConcessionFormContent({
                   <FormDescription>
                     {parsedOverride !== null
                       ? parsedOverride === 0
-                        ? `Preview: ${formatCurrency(0)} (Free item)`
-                        : `Preview: ${formatCurrency(parsedOverride)}`
-                      : 'Whole number in VND (>= 0). Enter 0 for a free promotional item.'}
+                        ? t('Preview: {{price}} (Free item)', { price: formatCurrency(0) })
+                        : t('Preview: {{parsedOverride}}', {
+                            parsedOverride: formatCurrency(parsedOverride),
+                          })
+                      : t('Whole number in VND (>= 0). Enter 0 for a free promotional item.')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -671,14 +706,16 @@ function CinemaConcessionFormContent({
 
           {effectivePreview !== null && !existingOffering ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface/60 px-3.5 py-2.5 text-xs">
-              <span className="font-medium text-muted-foreground">Effective price at cinema</span>
+              <span className="font-medium text-muted-foreground">
+                {t('Effective price at cinema')}
+              </span>
               <span className="font-bold tabular-nums text-foreground">
-                {formatCurrency(effectivePreview)}
+                {formatCurrency(effectivePreview)}{' '}
                 {priceMode === 'inherit'
-                  ? ' (catalog default)'
+                  ? t('(catalog default)')
                   : effectivePreview === 0
-                    ? ' (custom · Free)'
-                    : ' (custom override)'}
+                    ? t('(custom · Free)')
+                    : t('(custom override)')}
               </span>
             </div>
           ) : null}
@@ -686,7 +723,7 @@ function CinemaConcessionFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                {readOnly ? 'Close' : 'Cancel'}
+                {readOnly ? t('Close') : t('Cancel')}
               </Button>
             </DialogClose>
             {!readOnly ? (
@@ -700,11 +737,11 @@ function CinemaConcessionFormContent({
                 ) : null}
                 {isEdit
                   ? pending
-                    ? 'Saving…'
-                    : 'Save offering'
+                    ? t('Saving…')
+                    : t('Save offering')
                   : pending
-                    ? 'Saving…'
-                    : 'Add offering'}
+                    ? t('Saving…')
+                    : t('Add offering')}
               </Button>
             ) : null}
           </DialogFooter>

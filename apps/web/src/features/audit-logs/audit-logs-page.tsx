@@ -2,6 +2,7 @@ import { keepPreviousData } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { EyeIcon, RotateCcwIcon, SearchIcon } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useListAuditLogs } from '@/api/generated/endpoints/audit-logs/audit-logs';
 import type { AuditLog, ListAuditLogsAction, ListAuditLogsTargetType } from '@/api/generated/model';
@@ -51,6 +52,7 @@ function draftFromQuery(query: AuditLogsQuery): AuditLogsFilterDraft {
 }
 
 export function AuditLogsPage() {
+  const { t } = useTranslation('admin');
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
   const query = useMemo(() => parseAuditLogsParams(searchParams), [searchParams]);
@@ -74,7 +76,7 @@ export function AuditLogsPage() {
 
   // Live date-range validation so inverted dates are flagged immediately as well as on submit.
   const liveDateError = isInvertedDateRange(draft.from.trim(), draft.to.trim())
-    ? 'Start date cannot be after end date.'
+    ? t('Start date cannot be after end date.')
     : undefined;
   const fieldErrors: AuditLogsFilterErrors = {
     actorId: activeSubmittedErrors.actorId,
@@ -178,7 +180,7 @@ export function AuditLogsPage() {
     () => [
       {
         accessorKey: 'createdAt',
-        header: 'Time (ICT)',
+        header: t('Time (ICT)'),
         enableSorting: false,
         cell: ({ row }) => (
           <span className="font-mono text-xs tabular-nums text-soft-foreground">
@@ -188,7 +190,7 @@ export function AuditLogsPage() {
       },
       {
         id: 'actor',
-        header: 'Actor',
+        header: t('Actor'),
         enableSorting: false,
         cell: ({ row }) => (
           <div className="min-w-0 max-w-32 lg:max-w-48">
@@ -199,20 +201,20 @@ export function AuditLogsPage() {
       },
       {
         accessorKey: 'action',
-        header: 'Action',
+        header: t('Action'),
         enableSorting: false,
         cell: ({ row }) => <AuditActionBadge action={row.original.action} />,
       },
       {
         id: 'resource',
-        header: 'Resource',
+        header: t('Resource'),
         enableSorting: false,
         cell: ({ row }) => {
           const target = getAuditTargetIdentifier(row.original);
           return (
             <div className="min-w-0 max-w-32 lg:max-w-52">
               <p className="text-xs font-medium text-foreground">
-                {TARGET_TYPE_LABELS[row.original.targetType]}
+                {/* i18n-dynamic */ t(TARGET_TYPE_LABELS[row.original.targetType])}
               </p>
               <p
                 className="truncate font-mono text-xs text-muted-foreground"
@@ -226,7 +228,7 @@ export function AuditLogsPage() {
       },
       {
         id: 'details',
-        header: () => <span className="sr-only">Details</span>,
+        header: () => <span className="sr-only">{t('Details')}</span>,
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex justify-end">
@@ -235,17 +237,20 @@ export function AuditLogsPage() {
               variant="ghost"
               size="sm"
               className="px-2.5"
-              aria-label={`View details for ${row.original.action} at ${formatDateTime(row.original.createdAt)}`}
+              aria-label={t('View details for {{action}} at {{createdAt}}', {
+                action: row.original.action,
+                createdAt: formatDateTime(row.original.createdAt),
+              })}
               onClick={() => setSelectedLog(row.original)}
             >
               <EyeIcon className="size-4" aria-hidden="true" />
-              <span className="hidden lg:inline">Details</span>
+              <span className="hidden lg:inline">{t('Details')}</span>
             </Button>
           </div>
         ),
       },
     ],
-    [],
+    [setSelectedLog, t],
   );
 
   const totalCount = page?.meta.total;
@@ -254,29 +259,30 @@ export function AuditLogsPage() {
     <div className="space-y-5">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold tracking-tight">Audit logs</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Audit logs')}</h1>
           {totalCount !== undefined && !urlDateRangeInverted && !listQuery.error && (
             <p className="rounded-lg border border-border bg-panel px-3 py-1.5 text-xs font-medium tabular-nums text-muted-foreground">
-              {totalCount} {totalCount === 1 ? 'entry' : 'entries'}
+              {t('{{count}} entry', { count: totalCount })}
             </p>
           )}
         </div>
         <p className="text-sm text-muted-foreground">
-          Read-only record of employee actions, newest first. All timestamps are shown in Vietnam
-          time (UTC+7).
+          {t(
+            'Read-only record of employee actions, newest first. All timestamps are shown in Vietnam time (UTC+7).',
+          )}
         </p>
       </div>
 
       <form
         noValidate
         onSubmit={handleApplyFilters}
-        aria-label="Filter audit logs"
+        aria-label={t('Filter audit logs')}
         className="space-y-4 rounded-xl border border-border bg-panel p-4"
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <div className="grid gap-1.5">
             <Label htmlFor="audit-target-type" className="text-xs">
-              Resource type
+              {t('Resource type')}
             </Label>
             <Select
               value={draft.targetType}
@@ -296,10 +302,10 @@ export function AuditLogsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All resources</SelectItem>
+                <SelectItem value={ALL}>{t('All resources')}</SelectItem>
                 {AUDIT_TARGET_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
-                    {TARGET_TYPE_LABELS[type]}
+                    {/* i18n-dynamic */ t(TARGET_TYPE_LABELS[type])}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -308,7 +314,7 @@ export function AuditLogsPage() {
 
           <div className="grid gap-1.5">
             <Label htmlFor="audit-action" className="text-xs">
-              Action
+              {t('Action')}
             </Label>
             <Select
               value={draft.action}
@@ -318,7 +324,7 @@ export function AuditLogsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All actions</SelectItem>
+                <SelectItem value={ALL}>{t('All actions')}</SelectItem>
                 {availableActions.map((action) => (
                   <SelectItem key={action} value={action}>
                     {action}
@@ -330,11 +336,11 @@ export function AuditLogsPage() {
 
           <div className="grid gap-1.5">
             <Label htmlFor="audit-actor-id" className="text-xs">
-              Actor ID (UUID)
+              {t('Actor ID (UUID)')}
             </Label>
             <Input
               id="audit-actor-id"
-              placeholder="Actor UUID"
+              placeholder={t('Actor UUID')}
               value={draft.actorId}
               aria-invalid={fieldErrors.actorId ? true : undefined}
               aria-describedby={fieldErrors.actorId ? 'audit-actor-id-error' : undefined}
@@ -342,18 +348,18 @@ export function AuditLogsPage() {
             />
             {fieldErrors.actorId && (
               <p id="audit-actor-id-error" role="alert" className="text-xs text-error">
-                {fieldErrors.actorId}
+                {/* i18n-dynamic */ t(fieldErrors.actorId)}
               </p>
             )}
           </div>
 
           <div className="grid gap-1.5">
             <Label htmlFor="audit-target-id" className="text-xs">
-              Target ID (UUID)
+              {t('Target ID (UUID)')}
             </Label>
             <Input
               id="audit-target-id"
-              placeholder="Target UUID"
+              placeholder={t('Target UUID')}
               value={draft.targetId}
               aria-invalid={fieldErrors.targetId ? true : undefined}
               aria-describedby={
@@ -367,13 +373,14 @@ export function AuditLogsPage() {
             />
             {fieldErrors.targetId ? (
               <p id="audit-target-id-error" role="alert" className="text-xs text-error">
-                {fieldErrors.targetId}
+                {/* i18n-dynamic */ t(fieldErrors.targetId)}
               </p>
             ) : (
               isDraftKeyTarget && (
                 <p id="audit-target-id-hint" className="text-xs text-muted-foreground">
-                  Seat types, cinema combos and cinema concessions use target keys; Target ID only
-                  filters UUID resources.
+                  {t(
+                    'Seat types, cinema combos and cinema concessions use target keys; Target ID only filters UUID resources.',
+                  )}
                 </p>
               )
             )}
@@ -381,7 +388,7 @@ export function AuditLogsPage() {
 
           <div className="grid gap-1.5">
             <Label htmlFor="audit-from-date" className="text-xs">
-              From date (UTC+7)
+              {t('From date (UTC+7)')}
             </Label>
             <Input
               id="audit-from-date"
@@ -396,7 +403,7 @@ export function AuditLogsPage() {
 
           <div className="grid gap-1.5">
             <Label htmlFor="audit-to-date" className="text-xs">
-              To date (UTC+7)
+              {t('To date (UTC+7)')}
             </Label>
             <Input
               id="audit-to-date"
@@ -412,19 +419,19 @@ export function AuditLogsPage() {
 
         {fieldErrors.dateRange && (
           <p id="audit-date-range-error" role="alert" className="text-xs text-error">
-            {fieldErrors.dateRange}
+            {/* i18n-dynamic */ t(fieldErrors.dateRange)}
           </p>
         )}
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button type="submit" size="sm" disabled={Boolean(liveDateError)}>
             <SearchIcon className="size-4" aria-hidden="true" />
-            Apply filters
+            {t('Apply filters')}
           </Button>
           {(hasFilters || hasDraftValues) && (
             <Button type="button" variant="ghost" size="sm" onClick={handleClearFilters}>
               <RotateCcwIcon className="size-4" aria-hidden="true" />
-              Clear filters
+              {t('Clear filters')}
             </Button>
           )}
         </div>
@@ -433,20 +440,21 @@ export function AuditLogsPage() {
       {urlDateRangeInverted ? (
         <Alert variant="error">
           <AlertDescription>
-            The date range in the URL is invalid because the start date is after the end date.
-            Adjust the dates above and apply filters to load audit logs.
+            {t(
+              'The date range in the URL is invalid because the start date is after the end date. Adjust the dates above and apply filters to load audit logs.',
+            )}
           </AlertDescription>
         </Alert>
       ) : (
         <DataTable
           columns={columns}
           data={page?.data}
-          label="Audit logs"
+          label={t('Audit logs')}
           isLoading={listQuery.isLoading}
           error={listQuery.error}
           onRetry={() => void listQuery.refetch()}
           emptyMessage={
-            hasFilters ? 'No audit logs match your filters.' : 'No audit logs recorded yet.'
+            hasFilters ? t('No audit logs match your filters.') : t('No audit logs recorded yet.')
           }
           pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
           onPaginationChange={(next) => commitQuery({ ...query, page: next.pageIndex + 1 })}

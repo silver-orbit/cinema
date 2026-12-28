@@ -34,11 +34,11 @@ export function useMovieVersionFixture() {
 
   const base = { dimension: '2D', experience: 'STANDARD', audioLanguageCode: 'en' };
   const create = (body: object, id = movieId) =>
-    request(app).post(`/api/v1/movies/${id}/versions`).set('authorization', token).send(body);
+    request(app).post(`/api/v1/admin/movies/${id}/versions`).set('authorization', token).send(body);
   const createVersion = async (body: object = base, id = movieId) =>
     ((await create(body, id).expect(201)).body as { data: Version }).data;
   const list = (query = '', id = movieId) =>
-    request(app).get(`/api/v1/movies/${id}/versions?${query}`).set('authorization', token);
+    request(app).get(`/api/v1/admin/movies/${id}/versions?${query}`).set('authorization', token);
   const code = (res: { body: unknown }) => (res.body as ErrorBody).code;
 
   async function auditActions(targetId: string) {

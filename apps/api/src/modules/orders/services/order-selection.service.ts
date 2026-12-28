@@ -1,8 +1,10 @@
 import { isOnSale, ShowtimeException, type Showtime } from '@/modules/showtimes';
-import type { CreateOrder, Dimension, Experience } from '@repo/contracts';
+import { newOrphanSeats, type CreateOrder, type Dimension, type Experience } from '@repo/contracts';
 import type { Knex } from 'knex';
+import type { Order, OrderDetail } from '../model/orders.model';
 import type { OrdersRepository } from '../model/orders.repository';
-import { OrderException } from '../orders.errors';
+import { effectiveStatus } from './order.policy';
+import { OrderNotFoundException, OrderException } from '../orders.errors';
 import { invalidTotal } from './bill.policy';
 import type { OrderCatalog } from './orders.ports';
 
@@ -17,6 +19,25 @@ type LockedScreening = {
 export function requireSales(show: Showtime, now: Date) {
   if (!isOnSale(show, now))
     throw new OrderException('ORDER.SALES_CLOSED', 'Screening is not on sale');
+}
+
+export async function lockOrderScreening(
+  selection: OrderSelectionService,
+  trx: Knex.Transaction,
+  orders: OrdersRepository<Knex.Transaction>,
+  initial: Order,
+) {
+  try {
+    return await selection.lockScreening(trx, initial.showtimeId);
+  } catch (error) {
+    if (!(error instanceof ShowtimeException) || error.code !== 'SHOWTIME.NOT_FOUND') throw error;
+    // Cancellation can win while an expired bill is waiting for the screening lock.
+    const latest = await orders.findOwnedState(initial.id, initial);
+    if (!latest) throw new OrderNotFoundException();
+    if (effectiveStatus(latest, await orders.now()) === 'expired')
+      throw new OrderException('ORDER.EXPIRED', 'Order has expired');
+    throw new OrderException('ORDER.SALES_CLOSED', 'Screening is no longer on sale');
+  }
 }
 
 export class OrderSelectionService {
@@ -44,7 +65,6 @@ export class OrderSelectionService {
       show.movieVersionId !== initial.movieVersionId
     )
       throw hidden();
-    requireSales(show, await this.orders.with(trx).now());
     return {
       show,
       venue,
@@ -107,6 +127,30 @@ export class OrderSelectionService {
         return { ...seat, unitAmount };
       }),
     };
+  }
+
+  /** For an edit, pass the locked order so gaps are judged against the seats it holds now. */
+  async rejectOrphanSeats(
+    trx: Knex.Transaction,
+    show: Showtime,
+    seatIds: readonly string[],
+    current?: OrderDetail,
+  ) {
+    const orders = this.orders.with(trx);
+    const layout = await this.catalog.venues.activeSeats(trx, show.layoutId);
+    const others = await orders.activeOccupiedSeats(show.id, await orders.now(), current?.id);
+    const held = current?.seats.map((seat) => seat.seatId) ?? [];
+    const orphans = newOrphanSeats(
+      layout,
+      new Set([...others, ...held]),
+      new Set([...others, ...seatIds]),
+    );
+    if (orphans.length)
+      throw new OrderException(
+        'ORDER.ORPHAN_SEAT',
+        'Selected seats leave a single seat on its own',
+        orphans.map((resourceId) => ({ field: 'seatIds', message: 'Seat left alone', resourceId })),
+      );
   }
 }
 

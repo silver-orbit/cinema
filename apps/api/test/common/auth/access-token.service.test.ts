@@ -157,7 +157,7 @@ describe('AccessTokenService', () => {
   it.each(invalidTokens)('returns 401 for a token %s', async (_name, make) => {
     const token = await make();
     const res = await request(createTestApp())
-      .get('/api/v1/users')
+      .get('/api/v1/admin/users')
       .set('authorization', `Bearer ${token}`);
     expect(res.status).toBe(401);
     expect(res.body.code).toBe('UNAUTHORIZED');

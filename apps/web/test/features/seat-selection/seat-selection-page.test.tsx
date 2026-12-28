@@ -9,7 +9,9 @@ import type {
   ShowtimePublic,
 } from '@/api/generated/model';
 import { useSession } from '@/features/auth/session';
+import { BookingLayout } from '@/features/booking/booking-context';
 import { SeatSelectionPage } from '@/features/seat-selection/seat-selection-page';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../../render';
 
 vi.mock('@/features/auth/session', () => ({
@@ -32,7 +34,8 @@ const showtime: ShowtimePublic = {
   startAt: '2026-06-15T12:00:00Z', // 19:00 VN
   endAt: '2026-06-15T14:00:00Z',
   salesOpenAt: '2026-06-01T00:00:00Z',
-  salesCloseAt: '2026-06-15T11:00:00Z',
+  salesCloseAt: new Date(Date.now() + 3_600_000).toISOString(),
+  orderCreationDeadline: new Date(Date.now() + 3_000_000).toISOString(),
   isOnSale: true,
   phase: 'on_sale' as ShowtimePublic['phase'],
   cinema: { id: 'c1', name: 'Rap Demo', slug: 'rap-demo', province: 'Ho Chi Minh City' },
@@ -148,8 +151,10 @@ function renderPage(
   useSessionMock.mockReturnValue({ user: null, status: 'unauthenticated' });
   return renderWithProviders(
     <Routes>
-      <Route path="/showtimes/:id/seats" element={<SeatSelectionPage />} />
-      {extra}
+      <Route element={<BookingLayout />}>
+        <Route path="/showtimes/:id/seats" element={<SeatSelectionPage />} />
+        {extra}
+      </Route>
     </Routes>,
     queryClient ? { path: url, queryClient } : { path: url },
   );
@@ -161,7 +166,7 @@ const seatButton = (code: string) =>
 async function renderLoaded(url?: string, extra?: React.ReactElement | null) {
   const utils = renderPage(url, extra);
   await screen.findByRole('grid', { name: 'Seat map' });
-  await screen.findByText(/STANDARD — 90.000 ₫/);
+  await screen.findByText(/STANDARD, 90.000 ₫/);
   return utils;
 }
 
@@ -179,12 +184,10 @@ describe('SeatSelectionPage', () => {
     vi.stubGlobal('fetch', stubFetch(defaultMap()));
     await renderLoaded();
     expect(screen.getByRole('heading', { name: 'Stellar Odyssey' })).toBeInTheDocument();
-    expect(screen.getByText(/Rap Demo · Hall 1/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/2D · IMAX · English audio · Vietnamese subtitles/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Rap Demo, Hall 1/)).toBeInTheDocument();
+    expect(screen.getByText(/2D, IMAX, English audio, Vietnamese subtitles/)).toBeInTheDocument();
     expect(screen.getByText('Screen')).toBeInTheDocument();
-    expect(screen.getByText(/COUPLE — 200.000 ₫/)).toBeInTheDocument();
+    expect(screen.getByText(/COUPLE, 200.000 ₫/)).toBeInTheDocument();
     expect(screen.getByText(/Available 11 \/ 14/)).toBeInTheDocument();
   });
 
@@ -345,6 +348,31 @@ describe('SeatSelectionPage', () => {
     expect(target).toHaveBeenCalled();
   });
 
+  it('saves seats as soon as they are clicked', async () => {
+    const seats = buildSeats();
+    vi.stubGlobal('fetch', stubFetch(defaultMap(seats)));
+    const { unmount } = await renderLoaded();
+    fireEvent.click(seatButton('A1'));
+    unmount();
+    await renderLoaded();
+    expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the stored key when a seat only looks lost', async () => {
+    const seats = buildSeats();
+    const idempotency = { key: ORDER_ID, payloadHash: 'hash' };
+    sessionStorage.setItem(
+      `booking-draft:${SHOWTIME_ID}`,
+      JSON.stringify({ showtimeId: SHOWTIME_ID, seatIds: [seats[0].id], idempotency, savedAt: 1 }),
+    );
+    seats[0].availability = 'held';
+    vi.stubGlobal('fetch', stubFetch(defaultMap(seats)));
+    await renderLoaded();
+    await screen.findByText(/Seat A1 is no longer available and was removed/);
+    const draft = JSON.parse(sessionStorage.getItem(`booking-draft:${SHOWTIME_ID}`)!);
+    expect(draft).toMatchObject({ seatIds: [seats[0].id], idempotency });
+  });
+
   it('restores the saved draft selection on reload', async () => {
     const seats = buildSeats();
     sessionStorage.setItem(
@@ -397,7 +425,7 @@ describe('SeatSelectionPage', () => {
     );
     const { router } = renderPage();
     await screen.findByRole('grid', { name: 'Seat map' });
-    await screen.findByText(/STANDARD — 90.000 ₫/);
+    await screen.findByText(/STANDARD, 90.000 ₫/);
     fireEvent.click(seatButton('A1'));
     await screen.findByText('STANDARD × 1');
     await act(async () => {
@@ -411,6 +439,14 @@ describe('SeatSelectionPage', () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
     const order: CheckoutResponseData = {
+      ticketsIssuedAt: null,
+      availableActions: [],
+      cancellationPolicy: {
+        refundable: false,
+        deadline: null,
+        refundPercent: null,
+        refundAmount: null,
+      },
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',
@@ -728,6 +764,14 @@ describe('SeatSelectionPage', () => {
     const seats = buildSeats();
     const ownSeat = seats.find((s) => s.seatCode === 'C5')!;
     const order: CheckoutResponseData = {
+      ticketsIssuedAt: null,
+      availableActions: [],
+      cancellationPolicy: {
+        refundable: false,
+        deadline: null,
+        refundPercent: null,
+        refundAmount: null,
+      },
       orderId: ORDER_ID,
       bookingCode: 'ABC123',
       status: 'pending',
@@ -777,4 +821,44 @@ describe('SeatSelectionPage', () => {
     fireEvent.click(c5);
     await waitFor(() => expect(c5).toHaveAttribute('aria-pressed', 'false'));
   });
+});
+
+it.each([-10, 10])(
+  'uses the server deadline on the seat map with %i minutes of clock skew',
+  async (skew) => {
+    const server = Date.now() - skew * 60_000;
+    vi.stubGlobal(
+      'fetch',
+      stubFetch({
+        ...defaultMap(),
+        [SHOWTIME_URL]: async () =>
+          jsonResponse({
+            success: true,
+            message: 'OK',
+            timestamp: new Date(server).toISOString(),
+            data: {
+              ...showtime,
+              orderCreationDeadline: new Date(server + Math.sign(skew) * 60_000).toISOString(),
+            },
+          }),
+      }),
+    );
+    await renderLoaded();
+    expect(seatButton('A1')).toHaveAttribute('aria-disabled', String(skew < 0));
+  },
+);
+
+it('shows seat names, the legend and seat warnings in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  vi.stubGlobal('fetch', stubFetch(defaultMap()));
+  renderPage();
+  expect(await screen.findByRole('grid', { name: 'Sơ đồ ghế' })).toBeInTheDocument();
+  expect(await screen.findByText(/Ghế đôi, 200.000 ₫/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Ghế C6, .*đã bán$/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /^Ghế A1, Ghế thường, .*còn trống$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Ghế A3,/ }));
+  expect(screen.getByText(/Ghế A2 sẽ bị trống lẻ/)).toBeInTheDocument();
+  expect(screen.getByText(/^2 ghế, 180.000 ₫$/)).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Tiếp tục' })[0]).toBeDisabled();
 });

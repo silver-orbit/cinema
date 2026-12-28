@@ -63,7 +63,7 @@ describe('ShowtimesPage', () => {
     stubShowtimes(() => emptyPage());
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Showtimes' })).toBeInTheDocument();
-    expect(screen.getByText(/across all CTS Cinema locations/)).toBeInTheDocument();
+    expect(screen.getByText(/across all CVA locations/)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Show dates' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Time' })).toBeInTheDocument();
   });

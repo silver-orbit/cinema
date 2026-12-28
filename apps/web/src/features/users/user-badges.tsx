@@ -1,6 +1,8 @@
 import { cva } from 'class-variance-authority';
+import { useTranslation } from 'react-i18next';
 import type { UserAdminRole, UserAdminStatus } from '@/api/generated/model';
-import { USER_ROLE_LABELS, USER_STATUS_LABELS } from '@/features/users/users.search';
+import { USER_STATUS_LABELS } from '@/features/users/users.search';
+import { getRoleLabel } from '@/layouts/role-label';
 import { cn } from '@/lib/cn';
 
 const roleBadgeVariants = cva(
@@ -36,8 +38,9 @@ const statusBadgeVariants = cva(
 );
 
 export function UserRoleBadge({ role, className }: { role: UserAdminRole; className?: string }) {
+  const { t } = useTranslation('admin');
   return (
-    <span className={cn(roleBadgeVariants({ role }), className)}>{USER_ROLE_LABELS[role]}</span>
+    <span className={cn(roleBadgeVariants({ role }), className)}>{getRoleLabel(role, t)}</span>
   );
 }
 
@@ -48,9 +51,10 @@ export function UserStatusBadge({
   status: UserAdminStatus;
   className?: string;
 }) {
+  const { t } = useTranslation('admin');
   return (
     <span className={cn(statusBadgeVariants({ status }), className)}>
-      {USER_STATUS_LABELS[status]}
+      {/* i18n-dynamic */ t(USER_STATUS_LABELS[status])}
     </span>
   );
 }

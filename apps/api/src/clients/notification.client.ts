@@ -25,7 +25,7 @@ export class NotificationClient {
       SERVICE_NAME,
       importServicePrivateKey(config.servicePrivateKey),
     );
-    // `baseUrl` ends with `/api/v1`, so the path is `/emails`.
+    // `baseUrl` ends with `/api/v1`, so the path is `/internal/emails`.
     this.call = createServiceClient({ baseUrl: config.baseUrl, timeoutMs: config.timeoutMs });
   }
 
@@ -41,7 +41,7 @@ export class NotificationClient {
       const token = await this.signToken('notification', 'emails:send');
       return await this.call(sendEmailDtoSchema, {
         method: 'POST',
-        url: '/emails',
+        url: '/internal/emails',
         headers: { Authorization: `Bearer ${token}` },
         data: { template, to, data, idempotencyKey },
         requestId,

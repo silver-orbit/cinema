@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShowtimeSchedule } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { ShowtimeDetailPage } from '@/features/showtimes-admin/showtime-detail-page';
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 import {
   adminUser,
@@ -26,7 +27,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const useSessionMock = vi.mocked(useSession);
 
-const ST_URL = `/api/v1/showtimes/${SHOWTIME_ID}`;
+const ST_URL = `/api/v1/admin/showtimes/${SHOWTIME_ID}`;
 
 const prices = {
   showtimeId: SHOWTIME_ID,
@@ -38,10 +39,10 @@ const prices = {
 };
 
 const draftMap = (st: ShowtimeSchedule = makeSchedule(), overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => jsonResponse({ success: true, data: [], meta: {} }),
-  [`/api/v1/cinemas/${st.cinemaId}/rooms`]: () =>
+  '/api/v1/admin/cinemas': () => jsonResponse({ success: true, data: [], meta: {} }),
+  [`/api/v1/admin/cinemas/${st.cinemaId}/rooms`]: () =>
     jsonResponse({ success: true, data: [], meta: {} }),
-  '/api/v1/movies': () => jsonResponse({ success: true, data: [], meta: {} }),
+  '/api/v1/admin/movies': () => jsonResponse({ success: true, data: [], meta: {} }),
   [`${ST_URL}/prices`]: () => jsonResponse({ success: true, data: prices }),
   [ST_URL]: () => jsonResponse({ success: true, data: st }),
   ...overrides,
@@ -87,10 +88,8 @@ describe('ShowtimeDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Stellar Odyssey' })).toBeInTheDocument();
     expect(screen.getByText('Rap Demo')).toBeInTheDocument();
-    expect(screen.getByText('Hall 1 · Layout v3')).toBeInTheDocument();
-    expect(
-      screen.getByText('2D · IMAX · English audio · Vietnamese subtitles'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Room 1 · Layout v3')).toBeInTheDocument();
+    expect(screen.getByText('2D, IMAX, English audio, Vietnamese subtitles')).toBeInTheDocument();
     expect(screen.getByText('Default (05:00 three days before)')).toBeInTheDocument();
     expect(await screen.findByText(/120\.000/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to showtimes' })).toHaveAttribute(
@@ -121,6 +120,15 @@ describe('ShowtimeDetailPage', () => {
     await screen.findByRole('heading', { name: 'Stellar Odyssey' });
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('keeps edit and delete but hides publish for an elapsed draft', async () => {
+    vi.stubGlobal('fetch', stubFetch(draftMap(makeSchedule({ startAt: '2020-01-01T10:00:00Z' }))));
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Stellar Odyssey' });
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Edit/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Delete/ })).toBeInTheDocument();
   });
 
   it('publishes with the server default sales opening', async () => {
@@ -169,7 +177,7 @@ describe('ShowtimeDetailPage', () => {
     });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
     expect(
-      await screen.findByText('Sales already opened — the opening time can no longer be changed.'),
+      await screen.findByText('Sales already opened. The opening time can no longer be changed.'),
     ).toBeInTheDocument();
     const patches = calls.filter((c) => c.method === 'PATCH' && c.url === `${ST_URL}/sales-window`);
     expect(patches[0].body).toEqual({ salesOpenAt: '2026-12-18T09:00:00+07:00' });
@@ -220,6 +228,7 @@ describe('ShowtimeDetailPage', () => {
     fireEvent.keyDown(await screen.findByLabelText('Reason'), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'Low demand' }));
     const confirm = within(dialog()).getByRole('button', { name: 'Cancel screening' });
+    await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await waitFor(() =>
@@ -245,7 +254,9 @@ describe('ShowtimeDetailPage', () => {
     renderDetail();
     await screen.findByRole('heading', { name: 'Stellar Odyssey' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel screening' }));
-    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel screening' }));
+    const confirmBtn = within(dialog()).getByRole('button', { name: 'Cancel screening' });
+    await waitFor(() => expect(confirmBtn).toBeEnabled());
+    fireEvent.click(confirmBtn);
     expect(
       await screen.findByText('This screening has sold or held seats and cannot be cancelled.'),
     ).toBeInTheDocument();
@@ -267,5 +278,17 @@ describe('ShowtimeDetailPage', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/showtimes'));
     expect(calls.filter((c) => c.method === 'DELETE' && c.url === ST_URL)).toHaveLength(1);
+  });
+
+  it('shows the page and its confirm dialog in Vietnamese', async () => {
+    await i18n.changeLanguage('vi');
+    vi.stubGlobal('fetch', stubFetch(draftMap()));
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Stellar Odyssey' });
+    expect(screen.getByRole('link', { name: 'Về danh sách suất chiếu' })).toBeInTheDocument();
+    expect(screen.getByText('Room 1 · Sơ đồ v3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất bản' }));
+    expect(within(dialog()).getByText('Xuất bản suất chiếu này?')).toBeInTheDocument();
   });
 });

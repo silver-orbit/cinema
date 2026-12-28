@@ -36,12 +36,12 @@ describe('admin changes users', () => {
 
   const patch = async (path: string, body: object, actorId = admin.id) =>
     request(app)
-      .patch(`/api/v1/users/${path}`)
+      .patch(`/api/v1/admin/users/${path}`)
       .set('authorization', await adminBearer(db, actorId))
       .send(body);
   const logs = () => db<LogRow>('audit_logs').select();
 
-  it('PATCH /users/:id changes the email, verifies it and writes the audit log', async () => {
+  it('PATCH /admin/users/:id changes the email, verifies it and writes the audit log', async () => {
     const user = await insertUser('staff');
 
     const res = await patch(user.id, { email: 'Le.Tan@Cinova.vn', phone: '0901234567' });
@@ -63,7 +63,7 @@ describe('admin changes users', () => {
     ]);
   });
 
-  it('PATCH /users/:id keeps an unverified email unverified when it does not change', async () => {
+  it('PATCH /admin/users/:id keeps an unverified email unverified when it does not change', async () => {
     const user = await insertUser('customer');
 
     const res = await patch(user.id, { email: user.email });
@@ -101,7 +101,7 @@ describe('admin changes users', () => {
     }
   });
 
-  it('PATCH /users/:id returns 409 for a taken email and 404 for an unknown user', async () => {
+  it('PATCH /admin/users/:id returns 409 for a taken email and 404 for an unknown user', async () => {
     const user = await insertUser('customer');
     const other = await insertUser('customer');
 
@@ -111,7 +111,7 @@ describe('admin changes users', () => {
     expect((await patch(randomUUID(), { fullName: 'X' })).status).toBe(404);
   });
 
-  it('PATCH /users/:id/role revokes the sessions and writes the audit log', async () => {
+  it('PATCH /admin/users/:id/role revokes the sessions and writes the audit log', async () => {
     const user = await insertUser('customer');
     const later = new Date(Date.now() + 60_000);
     await db('auth_sessions').insert({
@@ -133,7 +133,7 @@ describe('admin changes users', () => {
     ]);
   });
 
-  it('PATCH /users/:id/role refuses your own role', async () => {
+  it('PATCH /admin/users/:id/role refuses your own role', async () => {
     const res = await patch(`${admin.id}/role`, { role: 'staff', cinemaId: cinema.id });
 
     expect(res.status).toBe(422);
@@ -148,14 +148,17 @@ describe('admin changes users', () => {
       patch(`${admin.id}/role`, { role: 'staff', cinemaId: cinema.id }, other.id),
     ]);
 
-    expect(results.map(({ status }) => status).sort()).toEqual([200, 422]);
+    const [won, lost] = results.map(({ status }) => status).sort();
+    expect(won).toBe(200);
+    // 401 when the winner committed before the loser's session was checked.
+    expect([401, 422]).toContain(lost);
     expect(await db<UserRow>('users').where({ role: 'admin' })).toHaveLength(1);
   });
 
   it('is for admins only', async () => {
     for (const path of [admin.id, `${admin.id}/role`]) {
       const res = await request(app)
-        .patch(`/api/v1/users/${path}`)
+        .patch(`/api/v1/admin/users/${path}`)
         .set('authorization', await bearer('manager'))
         .send({ fullName: 'X', role: 'staff' });
       expect(res.status).toBe(403);

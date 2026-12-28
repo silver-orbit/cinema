@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { seatTypeLabel } from '@/features/booking/seat-type-label';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/format';
 import {
@@ -8,7 +11,24 @@ import {
   seatStateClasses,
   type PriceMap,
   type SeatMapSeat,
+  type SeatVisualState,
 } from './seat-map.rules';
+
+function seatStateLabel(
+  seat: SeatMapSeat,
+  state: SeatVisualState,
+  isPriced: boolean,
+  isOwn: boolean,
+): string {
+  if (state === 'selected') return tKey('selected', 'booking');
+  if (state === 'own') return tKey('your seat', 'booking');
+  if (state === 'held') return tKey('held', 'booking');
+  if (state === 'sold') return tKey('sold', 'booking');
+  if (!isPriced) return tKey('not available for sale', 'booking');
+  if (seat.availability === 'unavailable') return tKey('unavailable', 'booking');
+  if (isOwn) return tKey('available, currently in your order', 'booking');
+  return tKey('available', 'booking');
+}
 
 function neighbors(rows: SeatMapSeat[][], seat: SeatMapSeat, dir: 'up' | 'down') {
   const rowIdx = rows.findIndex((row) => row.some((s) => s.id === seat.id));
@@ -47,20 +67,31 @@ export function SeatMap({
   readOnly: boolean;
   onToggle: (seatId: string) => void;
 }) {
+  const { t } = useTranslation('booking');
   const [focusId, setFocusId] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLButtonElement | null>());
 
-  // One anchor cell per seat; wide seats span width columns, tail cells empty.
-  const { rows, anchors } = useMemo(() => {
+  // One anchor cell per seat; trim empty outer columns so any layout stays centered.
+  const { rows, anchors, visibleCols, minX } = useMemo(() => {
     const covered = new Map<string, SeatMapSeat>();
+    let minX = seats.length > 0 ? Infinity : 0;
+    let maxX = seats.length > 0 ? -Infinity : gridCols - 1;
     for (const seat of seats) {
+      if (seat.x < minX) minX = seat.x;
+      if (seat.x + seat.width - 1 > maxX) maxX = seat.x + seat.width - 1;
       for (let dx = 0; dx < seat.width; dx++) {
         covered.set(`${seat.y}:${seat.x + dx}`, seat);
       }
     }
+    const visibleCols = Math.max(1, maxX - minX + 1);
     const rows: (SeatMapSeat | null)[][] = [];
     for (let y = 0; y < gridRows; y++) {
-      rows.push(Array.from({ length: gridCols }, (_, x) => covered.get(`${y}:${x}`) ?? null));
+      rows.push(
+        Array.from(
+          { length: visibleCols },
+          (_, offset) => covered.get(`${y}:${minX + offset}`) ?? null,
+        ),
+      );
     }
     const byRow = new Map<number, SeatMapSeat[]>();
     for (const seat of seats) {
@@ -71,7 +102,7 @@ export function SeatMap({
     const anchors = [...byRow.keys()]
       .sort((a, b) => a - b)
       .map((y) => byRow.get(y)!.sort((a, b) => a.x - b.x));
-    return { rows, anchors };
+    return { rows, anchors, visibleCols, minX };
   }, [seats, gridRows, gridCols]);
 
   // Exactly one tab stop: the focused seat, falling back to the first seat in
@@ -113,19 +144,21 @@ export function SeatMap({
 
   return (
     <div className="overflow-x-auto pb-2">
-      <div className="mx-auto mb-4 w-fit min-w-full">
+      <div className="mx-auto mb-4 flex w-fit flex-col items-center">
         <div
           aria-hidden
-          className="mx-auto mb-4 w-3/4 rounded-b-2xl border-x border-b border-seat-held-border bg-seat-held px-6 py-1 text-center text-xs font-medium uppercase tracking-[0.3em] text-subtle-foreground"
+          className="mb-6 w-full rounded-b-2xl border-x border-b border-primary/35 bg-primary/10 px-6 py-1.5 text-center text-xs font-semibold uppercase tracking-[0.3em] text-primary/90"
         >
-          Screen
+          {t('Screen')}
         </div>
         <div
           role="grid"
-          aria-label="Seat map"
+          aria-label={t('Seat map')}
           aria-rowcount={gridRows}
-          className="grid w-fit gap-1"
-          style={{ gridTemplateColumns: `auto repeat(${gridCols}, minmax(0, 1fr)) auto` }}
+          className="mx-auto grid w-fit gap-1.5"
+          style={{
+            gridTemplateColumns: `auto repeat(${visibleCols}, minmax(2.25rem, 2.5rem)) auto`,
+          }}
         >
           {rows.map((row, y) => {
             const rowLabel = row.find((s) => s)?.rowLabel ?? '';
@@ -137,32 +170,24 @@ export function SeatMap({
                 >
                   {rowLabel}
                 </div>
-                {row.map((seat, x) => {
+                {row.map((seat, offset) => {
+                  const x = minX + offset;
                   const key = `c-${y}-${x}`;
                   if (!seat) {
-                    return <div key={key} role="gridcell" aria-hidden className="size-8" />;
+                    return <div key={key} role="gridcell" aria-hidden className="h-9" />;
                   }
                   if (seat.x !== x) return null; // tail cell of a wide seat
                   const state = seatState(seat, selectedIds, ownSeatIds, prices);
                   const selectable = isSelectable(seat, prices, ownSeatIds, readOnly);
                   const price = prices.get(seat.seatTypeCode);
-                  const stateLabel =
-                    state === 'selected'
-                      ? 'selected'
-                      : state === 'own'
-                        ? 'your seat'
-                        : state === 'held'
-                          ? 'held'
-                          : state === 'sold'
-                            ? 'sold'
-                            : price === undefined
-                              ? 'not available for sale'
-                              : seat.availability === 'unavailable'
-                                ? 'unavailable'
-                                : ownSeatIds.has(seat.id)
-                                  ? 'available, currently in your order'
-                                  : 'available';
-                  const priceLabel = price === undefined ? '' : `, ${formatCurrency(price)}`;
+                  const label = [
+                    t('Seat {{seat}}', { seat: seat.seatCode }),
+                    seatTypeLabel(seat.seatTypeCode),
+                    price === undefined ? null : formatCurrency(price),
+                    t(seatStateLabel(seat, state, price !== undefined, ownSeatIds.has(seat.id))),
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
                   return (
                     <div
                       key={key}
@@ -177,12 +202,12 @@ export function SeatMap({
                         tabIndex={focusableId === seat.id ? 0 : -1}
                         aria-pressed={selectedIds.has(seat.id)}
                         aria-disabled={!selectable}
-                        aria-label={`Seat ${seat.seatCode}, ${seat.seatTypeCode}${priceLabel}, ${stateLabel}`}
+                        aria-label={label}
                         onFocus={() => setFocusId(seat.id)}
                         onKeyDown={onKeyDown(seat)}
                         onClick={() => selectable && onToggle(seat.id)}
                         className={cn(
-                          'flex h-8 w-full min-w-8 items-center justify-center rounded-md border text-[10px] font-medium transition-colors',
+                          'flex h-9 w-full min-w-8 items-center justify-center rounded-md border text-[10px] font-medium transition-colors',
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           selectable ? 'cursor-pointer hover:brightness-125' : 'cursor-not-allowed',
                           seatStateClasses(state, seat.seatTypeCode),

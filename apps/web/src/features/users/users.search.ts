@@ -4,9 +4,9 @@ import {
   ListUsersStatus,
   type ListUsersParams,
   type ListUsersSortItem,
-  type UserAdminRole,
   type UserAdminStatus,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const PAGE_SIZE = 20;
 
@@ -21,16 +21,9 @@ export const DEFAULT_USER_SORT: { id: UserSortField; desc: boolean } = {
   desc: true,
 };
 
-export const USER_ROLE_LABELS: Record<UserAdminRole, string> = {
-  admin: 'Admin',
-  manager: 'Manager',
-  staff: 'Staff',
-  customer: 'Customer',
-};
-
 export const USER_STATUS_LABELS: Record<UserAdminStatus, string> = {
-  active: 'Active',
-  banned: 'Banned',
+  active: tKey('Active', 'admin'),
+  banned: tKey('Banned', 'admin'),
 };
 
 const ROLE_SET = new Set<string>(USER_ROLES);

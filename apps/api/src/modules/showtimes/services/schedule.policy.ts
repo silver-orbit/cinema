@@ -146,3 +146,54 @@ export function businessMinute(time: string, end = false): number {
   const minute = (hours * 60 + minutes - BUSINESS_DAY_START_MINUTES + DAY_MINUTES) % DAY_MINUTES;
   return end && minute === 0 ? DAY_MINUTES : minute;
 }
+
+// A room overlap takes precedence over a duplicate start, including saved conflicts.
+export function scheduleConflicts(
+  drafts: Pick<Showtime, 'roomId' | 'cinemaId' | 'movieVersionId' | 'startAt' | 'blockedUntil'>[],
+  saved: Map<number, boolean>,
+) {
+  // Saved entries are true for an overlap, false for a duplicate start only.
+  const overlaps = new Set<number>();
+  const duplicates = new Set<number>();
+  for (const [index, roomConflict] of saved) (roomConflict ? overlaps : duplicates).add(index);
+  const starts = new Map<string, number>();
+  const rooms = new Map<string, number[]>();
+  drafts.forEach(({ cinemaId, movieVersionId, startAt, roomId }, i) => {
+    const key = cinemaId + ':' + movieVersionId + ':' + startAt.getTime();
+    const first = starts.get(key);
+    if (first === undefined) starts.set(key, i);
+    else duplicates.add(first).add(i);
+    const group = rooms.get(roomId) ?? [];
+    group.push(i);
+    rooms.set(roomId, group);
+  });
+  for (const group of rooms.values()) {
+    group.sort((a, b) => drafts[a]!.startAt.getTime() - drafts[b]!.startAt.getTime());
+    // The interval ending latest also catches screenings nested inside a longer one.
+    let latest = group[0]!;
+    for (const index of group.slice(1)) {
+      if (drafts[index]!.startAt < drafts[latest]!.blockedUntil) overlaps.add(latest).add(index);
+      if (drafts[index]!.blockedUntil > drafts[latest]!.blockedUntil) latest = index;
+    }
+  }
+  const conflicts = new Map<number, ShowtimeException>();
+  for (const index of duplicates)
+    conflicts.set(
+      index,
+      new ShowtimeException(
+        'SHOWTIME.DUPLICATE_START',
+        'Movie version already starts at this cinema at this time',
+        'startAt',
+      ),
+    );
+  for (const index of overlaps)
+    conflicts.set(
+      index,
+      new ShowtimeException(
+        'SHOWTIME.SCHEDULE_CONFLICT',
+        'Room is occupied during this time',
+        'startAt',
+      ),
+    );
+  return conflicts;
+}

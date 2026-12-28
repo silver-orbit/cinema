@@ -18,7 +18,7 @@ const IN_USE =
   '409 PRICE_LIST.IN_USE when a published screening still on sale would be left without a base price for one of its seat types';
 
 export function adminPriceListsRoutes(controller: AdminPriceListsController) {
-  return defineRoutes('/price-lists', 'Pricing', [
+  return defineRoutes('/admin/price-lists', 'Pricing', [
     route({
       method: 'get',
       path: '/',

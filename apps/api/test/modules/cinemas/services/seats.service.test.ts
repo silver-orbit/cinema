@@ -223,7 +223,7 @@ function createHarness(options: {
     claimsPort,
     pricingPort,
     audit,
-    options.clock,
+    options.clock ?? (() => new Date()),
   );
 
   return {

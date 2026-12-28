@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { setAppLanguage } from '@/i18n';
 import {
   formatCurrency,
   formatDate,
   formatDateTime,
   formatMovieMeta,
+  formatScreeningVersion,
   formatTime,
   parseReleaseYear,
 } from '@/lib/format';
@@ -29,8 +31,8 @@ describe('format', () => {
   });
 
   it('formats movie duration and release year and handles missing parts', () => {
-    expect(formatMovieMeta(145, 2026)).toBe('145 min · 2026');
-    expect(formatMovieMeta(92, 2025)).toBe('92 min · 2025');
+    expect(formatMovieMeta(145, 2026)).toBe('145 min, 2026');
+    expect(formatMovieMeta(92, 2025)).toBe('92 min, 2025');
     expect(formatMovieMeta(null, 2026)).toBe('2026');
     expect(formatMovieMeta(120, null)).toBe('120 min');
     expect(formatMovieMeta(null, null)).toBe('');
@@ -40,5 +42,40 @@ describe('format', () => {
     expect(parseReleaseYear('2026-06-15')).toBe(2026);
     expect(parseReleaseYear('')).toBeNull();
     expect(parseReleaseYear(null)).toBeNull();
+  });
+
+  it('formats movie metadata and screening version in Vietnamese and English', async () => {
+    expect(
+      formatScreeningVersion({
+        dimension: '2D',
+        experience: 'IMAX',
+        audioLanguageCode: 'en',
+        subtitleLanguageCode: 'vi',
+      }),
+    ).toBe('2D, IMAX, English audio, Vietnamese subtitles');
+
+    await setAppLanguage('vi');
+
+    expect(formatMovieMeta(145, 2026)).toBe('145 phút, 2026');
+    expect(formatMovieMeta(120, null)).toBe('120 phút');
+    expect(
+      formatScreeningVersion({
+        dimension: '2D',
+        experience: 'IMAX',
+        audioLanguageCode: 'en',
+        subtitleLanguageCode: 'vi',
+      }),
+    ).toBe('2D, IMAX, Âm thanh Tiếng Anh, Phụ đề Tiếng Việt');
+    expect(
+      formatScreeningVersion({
+        dimension: '3D',
+        experience: 'Standard',
+        audioLanguageCode: 'vi',
+        subtitleLanguageCode: null,
+      }),
+    ).toBe('3D, Standard, Âm thanh Tiếng Việt');
+    // Currency and dates remain in vi-VN regardless of language.
+    expect(normalize(formatCurrency(95000))).toBe('95.000 ₫');
+    expect(formatDate('2026-12-20T12:30:00.000Z')).toBe('20/12/2026');
   });
 });

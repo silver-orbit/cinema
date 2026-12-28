@@ -12,7 +12,7 @@ import {
 const UPSTREAM_ERRORS =
   'Returns 503 MOVIE_IMPORT.NOT_CONFIGURED without a TMDB token, 503 MOVIE_IMPORT.UNAVAILABLE when TMDB is rate-limiting or unreachable, ' +
   '502 MOVIE_IMPORT.BAD_GATEWAY when TMDB fails or answers in another shape, and 504 MOVIE_IMPORT.TIMEOUT when it is too slow. ' +
-  'Nothing is saved: review the values, then create the movie with POST /movies.';
+  'Nothing is saved: review the values, then create the movie with POST /admin/movies.';
 
 export function adminMovieImportsRoutes(
   controller: AdminMovieImportsController,
@@ -29,7 +29,7 @@ export function adminMovieImportsRoutes(
     }),
   ];
 
-  return defineRoutes('/movie-imports', 'Movies', [
+  return defineRoutes('/admin/movie-imports', 'Movies', [
     route({
       method: 'get',
       path: '/tmdb',

@@ -24,7 +24,7 @@ async function withDb<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   }
 }
 
-/** Cap sales close to soon after now so a new bill's deadlines are capped by it. */
+/** Move a screening into the final ten minutes of sales. */
 export async function closeSalesSoon(showtimeId: string): Promise<string> {
   const { rows } = await withDb((c) =>
     c.query<{ sales_close_at: Date }>(
@@ -63,14 +63,32 @@ async function shiftOrder(orderId: string, anchorColumn: string, gap: string) {
   } satisfies ShiftedOrder;
 }
 
-/** Move a confirmed order's clock so paymentExpiresAt passed a few seconds ago. */
+/** Move a confirmed order's clock so the provider deadline passed a few seconds ago. */
 export function enterReconciliationMinute(orderId: string) {
-  return shiftOrder(orderId, 'payment_expires_at', '5 seconds');
+  return shiftOrder(orderId, 'payment_expires_at', '65 seconds');
 }
 
 /** Move a confirmed order's clock so expiresAt just passed. */
 export function passExpiresAt(orderId: string) {
   return shiftOrder(orderId, 'expires_at', '1 second');
+}
+
+// Teardown only: shift active holds for this run after all browser assertions have finished.
+export async function expireTrackedHolds(orderIds: string[], showtimeIds: string[]) {
+  if (!process.env.E2E_DATABASE_URL || !orderIds.length) return;
+  await withDb((c) =>
+    c.query(
+      `
+    UPDATE api.orders SET created_at=created_at-interval '12 minutes',
+      confirmed_at=confirmed_at-interval '12 minutes',
+      payment_expires_at=payment_expires_at-interval '12 minutes',
+      expires_at=expires_at-interval '12 minutes'
+    WHERE id=ANY($1::uuid[]) AND showtime_id=ANY($2::uuid[])
+      AND status IN ('pending','pending_payment') AND expires_at>clock_timestamp()
+  `,
+      [orderIds, showtimeIds],
+    ),
+  );
 }
 
 export async function countPayments(orderId: string): Promise<number> {

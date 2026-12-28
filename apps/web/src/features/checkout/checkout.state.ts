@@ -1,4 +1,17 @@
 import type { CheckoutResponseData, CheckoutResponseDataItemsItem } from '@/api/generated/model';
+import { tKey } from '@/i18n';
+
+export function orderEditable(
+  order: CheckoutResponseData | undefined,
+  showtimeId: string,
+  now: number,
+) {
+  return (
+    order?.status === 'pending' &&
+    order.screening.showtimeId.toLowerCase() === showtimeId.toLowerCase() &&
+    Date.parse(order.expiresAt) > now
+  );
+}
 
 export type CheckoutPhase =
   | 'pending'
@@ -8,12 +21,24 @@ export type CheckoutPhase =
   | 'expired'
   | 'cancelled';
 
+export type TicketState = 'unknown' | 'preparing' | 'ready';
+
+export function deriveTicketState(
+  checkout: Pick<CheckoutResponseData, 'ticketsIssuedAt' | 'availableActions'>,
+): TicketState {
+  if (checkout.ticketsIssuedAt === null) return 'preparing';
+  if (!checkout.ticketsIssuedAt || !Number.isFinite(Date.parse(checkout.ticketsIssuedAt)))
+    return 'unknown';
+  return checkout.availableActions?.includes('view_tickets') ? 'ready' : 'unknown';
+}
+
 export type SeatLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'seat' }>;
 export type ConcessionLineItem = Extract<CheckoutResponseDataItemsItem, { kind: 'concession' }>;
 
 export type ActiveDeadline = {
   targetIso: string;
   targetMs: number;
+  /** Translation key. */
   label: string;
 };
 
@@ -23,7 +48,7 @@ export type ActiveDeadline = {
  * - `pending` expires immediately once `nowMs >= expiresAt`.
  * - `pending_payment` splits cleanly at `paymentExpiresAt`:
  *   - before `paymentExpiresAt`: user can continue the existing PayOS link.
- *   - from `paymentExpiresAt` until `expiresAt`: reconciliation window (no new payment link).
+ *   - from `paymentExpiresAt` until `expiresAt`: wait for settlement and reconciliation (no new link).
  *   - from `expiresAt` onward: expired (all actions locked).
  */
 export function deriveCheckoutPhase(
@@ -59,19 +84,23 @@ export function getActiveDeadline(
   if (phase === 'pending') {
     const targetMs = Date.parse(checkout.expiresAt);
     return Number.isFinite(targetMs)
-      ? { targetIso: checkout.expiresAt, targetMs, label: 'Hold expires in' }
+      ? { targetIso: checkout.expiresAt, targetMs, label: tKey('Hold expires in', 'booking') }
       : null;
   }
   if (phase === 'pending_payment_active' && checkout.paymentExpiresAt) {
     const targetMs = Date.parse(checkout.paymentExpiresAt);
     return Number.isFinite(targetMs)
-      ? { targetIso: checkout.paymentExpiresAt, targetMs, label: 'Payment link expires in' }
+      ? {
+          targetIso: checkout.paymentExpiresAt,
+          targetMs,
+          label: tKey('Checkout closes in', 'booking'),
+        }
       : null;
   }
   if (phase === 'pending_payment_reconciling') {
     const targetMs = Date.parse(checkout.expiresAt);
     return Number.isFinite(targetMs)
-      ? { targetIso: checkout.expiresAt, targetMs, label: 'Verification ends in' }
+      ? { targetIso: checkout.expiresAt, targetMs, label: tKey('Verification ends in', 'booking') }
       : null;
   }
   return null;
@@ -145,38 +174,53 @@ export function splitCheckoutItems(items: readonly CheckoutResponseDataItemsItem
   };
 }
 
+/** Translation keys of the page heading. */
 export function getCheckoutHeading(phase: CheckoutPhase): { title: string; subtitle: string } {
   switch (phase) {
     case 'pending':
       return {
-        title: 'Review your bill',
-        subtitle: 'Check your seats, concessions, and total before continuing to PayOS.',
+        title: tKey('Review your bill', 'booking'),
+        subtitle: tKey('Check your seats, concessions, and total before paying.', 'booking'),
       };
     case 'pending_payment_active':
       return {
-        title: 'Complete your payment',
-        subtitle:
-          'Your order is locked for payment. Continue to PayOS before the payment link expires.',
+        title: tKey('Complete your payment', 'booking'),
+        subtitle: tKey(
+          'Your order is locked for payment. Continue to the payment page before checkout closes.',
+          'booking',
+        ),
       };
     case 'pending_payment_reconciling':
       return {
-        title: 'Verifying your payment',
-        subtitle: 'The payment link has expired while we check for a completed PayOS transaction.',
+        title: tKey('Verifying your payment', 'booking'),
+        subtitle: tKey(
+          'Checkout has closed. We are checking whether your payment was completed.',
+          'booking',
+        ),
       };
     case 'paid':
       return {
-        title: 'Payment confirmed',
-        subtitle: 'Your booking is confirmed. Keep your booking code ready for cinema check-in.',
+        title: tKey('Payment confirmed', 'booking'),
+        subtitle: tKey(
+          'Your booking is confirmed. Keep your booking code ready for cinema check-in.',
+          'booking',
+        ),
       };
     case 'expired':
       return {
-        title: 'Order expired',
-        subtitle: 'This reservation has expired and your held seats have been released.',
+        title: tKey('Order expired', 'booking'),
+        subtitle: tKey(
+          'This reservation has expired and your held seats have been released.',
+          'booking',
+        ),
       };
     case 'cancelled':
       return {
-        title: 'Order cancelled',
-        subtitle: 'This order was cancelled and your reserved seats have been released.',
+        title: tKey('Order cancelled', 'booking'),
+        subtitle: tKey(
+          'This order was cancelled and your reserved seats have been released.',
+          'booking',
+        ),
       };
   }
 }

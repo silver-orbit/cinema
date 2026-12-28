@@ -42,4 +42,15 @@ describe('cinema permissions', () => {
     expect(can('manager', 'showtimes:manage')).toBe(true);
     expect(can('customer', 'showtimes:read')).toBe(false);
   });
+
+  it.each([
+    ['tickets:check-in', ['staff', 'manager', 'admin']],
+    ['counter:serve', ['staff', 'manager', 'admin']],
+    ['refunds:process', ['staff', 'manager', 'admin']],
+    ['orders:read', ['manager', 'admin']],
+    ['reports:read', ['manager', 'admin']],
+    ['payments:reconcile', ['admin']],
+  ] as const)('grants %s to %j only', (permission, roles) => {
+    expect(ROLES.filter((role) => can(role, permission)).sort()).toEqual([...roles].sort());
+  });
 });

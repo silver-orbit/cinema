@@ -19,6 +19,10 @@ import { CinemaConcessionsPage } from '@/features/concessions/cinema-concessions
 
 const CINEMA_A_ID = '11111111-1111-4111-8111-111111111111';
 const CINEMA_B_ID = '22222222-2222-4222-8222-222222222222';
+const cinemaAPath = `/api/v1/admin/cinemas/${CINEMA_A_ID}`;
+const cinemaBPath = `/api/v1/admin/cinemas/${CINEMA_B_ID}`;
+const offeringsAPath = `${cinemaAPath}/concessions`;
+const offeringsBPath = `${cinemaBPath}/concessions`;
 const CONCESSION_1_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CONCESSION_2_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const CONCESSION_3_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -214,12 +218,13 @@ describe('CinemaConcessionsPage', () => {
     const requestedUrls: string[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockImplementation((url: string) => {
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
         requestedUrls.push(url);
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
         }
-        if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath) {
           return Promise.resolve(pageResponse([offeringA1, offeringA2]));
         }
         return Promise.reject(new Error(`Unexpected URL: ${url}`));
@@ -240,7 +245,9 @@ describe('CinemaConcessionsPage', () => {
     expect(screen.getByText('Catalog paused')).toBeInTheDocument();
 
     // Admin cinema concessions list must NOT send `type` query param.
-    const listUrl = requestedUrls.find((u) => u.includes(`/cinemas/${CINEMA_A_ID}/concessions`))!;
+    const listUrl = requestedUrls.find(
+      (u) => new URL(u, 'http://localhost').pathname === offeringsAPath,
+    )!;
     expect(new URL(listUrl, 'http://localhost').searchParams.has('type')).toBe(false);
   });
 
@@ -252,11 +259,13 @@ describe('CinemaConcessionsPage', () => {
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
         const method = (init?.method ?? 'GET').toUpperCase();
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
         }
-        if (method === 'PUT' && url.includes(`/cinemas/${CINEMA_A_ID}/concessions/`)) {
-          const concessionId = url.split('/').pop()!;
+        const concessionId = [CONCESSION_2_ID, CONCESSION_3_ID].find(
+          (id) => url === `${offeringsAPath}/${id}`,
+        );
+        if (method === 'PUT' && concessionId) {
           const body = JSON.parse(String(init?.body)) as {
             active: boolean;
             priceOverride: number | null;
@@ -281,8 +290,7 @@ describe('CinemaConcessionsPage', () => {
           else offeringsState.push(updated);
           return Promise.resolve(jsonResponse({ success: true, data: updated }));
         }
-        if (method === 'GET' && /\/cinemas\/[^/]+\/concessions\/[^/?]+$/.test(url)) {
-          const concessionId = url.split('/').pop()!;
+        if (method === 'GET' && concessionId) {
           const found = offeringsState.find((o) => o.concessionId === concessionId);
           if (!found) {
             return Promise.resolve(
@@ -294,10 +302,13 @@ describe('CinemaConcessionsPage', () => {
           }
           return Promise.resolve(jsonResponse({ success: true, data: found }));
         }
-        if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath) {
           return Promise.resolve(pageResponse([...offeringsState]));
         }
-        if (url.includes('/concessions?')) {
+        if (
+          method === 'GET' &&
+          new URL(url, 'http://localhost').pathname === '/api/v1/admin/concessions'
+        ) {
           return Promise.resolve(pageResponse(catalogItems, 1, 5));
         }
         return Promise.reject(new Error(`Unexpected URL: ${method} ${url}`));
@@ -330,13 +341,13 @@ describe('CinemaConcessionsPage', () => {
       ).not.toBeInTheDocument();
     });
     expect(putCalls[0]).toEqual({
-      url: expect.stringContaining(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_3_ID}`),
+      url: expect.stringContaining(`${offeringsAPath}/${CONCESSION_3_ID}`),
       body: { active: true, priceOverride: 0 },
     });
     expect(await screen.findByText('Coca-Cola Large')).toBeInTheDocument();
     expect(screen.getByText('Override · Free')).toBeInTheDocument();
 
-    // 2. Edit Duo Combo via GET /cinemas/:id/concessions/:concessionId -> switch to catalog default (null).
+    // 2. Edit Duo Combo via GET /admin/cinemas/:id/concessions/:concessionId -> switch to catalog default (null).
     fireEvent.click(screen.getByRole('button', { name: 'Edit Duo Combo' }));
     const editDialog = await screen.findByRole('dialog', { name: 'Edit offering CB-DUO' });
     expect(within(editDialog).getByText(/Catalog default:/)).toBeInTheDocument();
@@ -352,7 +363,7 @@ describe('CinemaConcessionsPage', () => {
       ).not.toBeInTheDocument();
     });
     expect(putCalls[1]).toEqual({
-      url: expect.stringContaining(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_2_ID}`),
+      url: expect.stringContaining(`${offeringsAPath}/${CONCESSION_2_ID}`),
       body: { active: false, priceOverride: null },
     });
 
@@ -380,10 +391,10 @@ describe('CinemaConcessionsPage', () => {
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
         const method = (init?.method ?? 'GET').toUpperCase();
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
         }
-        if (method === 'PUT') {
+        if (method === 'PUT' && url === `${offeringsAPath}/${CONCESSION_1_ID}`) {
           const body = JSON.parse(String(init?.body)) as {
             active: boolean;
             priceOverride: number | null;
@@ -392,12 +403,14 @@ describe('CinemaConcessionsPage', () => {
           offeringsState[0] = { ...offeringsState[0], active: body.active };
           return Promise.resolve(jsonResponse({ success: true, data: offeringsState[0] }));
         }
-        if (method === 'DELETE') {
+        if (method === 'DELETE' && url === `${offeringsAPath}/${CONCESSION_1_ID}`) {
           deletedUrls.push(url);
           offeringsState.splice(0, offeringsState.length);
           return Promise.resolve(new Response(null, { status: 204 }));
         }
-        return Promise.resolve(pageResponse([...offeringsState]));
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath)
+          return Promise.resolve(pageResponse([...offeringsState]));
+        throw new Error(`Unexpected request: ${method} ${url}`);
       }),
     );
 
@@ -414,7 +427,7 @@ describe('CinemaConcessionsPage', () => {
       expect(putBodies).toEqual([{ active: false, priceOverride: null }]);
     });
 
-    // Remove offering -> confirmation dialog -> DELETE /cinemas/:id/concessions/:concessionId.
+    // Remove offering -> confirmation dialog -> DELETE /admin/cinemas/:id/concessions/:concessionId.
     fireEvent.click(screen.getByRole('button', { name: 'Remove Caramel Popcorn' }));
     const removeConfirm = await screen.findByRole('dialog', {
       name: /Remove "Caramel Popcorn"/,
@@ -425,7 +438,7 @@ describe('CinemaConcessionsPage', () => {
     await waitFor(() => {
       expect(deletedUrls).toHaveLength(1);
     });
-    expect(deletedUrls[0]).toContain(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_1_ID}`);
+    expect(deletedUrls[0]).toContain(`${offeringsAPath}/${CONCESSION_1_ID}`);
     expect(
       await screen.findByText('No concessions configured for this cinema yet.'),
     ).toBeInTheDocument();
@@ -436,17 +449,18 @@ describe('CinemaConcessionsPage', () => {
 
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
         }
-        if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath) {
           return Promise.resolve(pageResponse([offeringA1]));
         }
-        if (url.endsWith(`/cinemas/${CINEMA_B_ID}`)) {
+        if (method === 'GET' && url === cinemaBPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaB }));
         }
-        if (url.includes(`/cinemas/${CINEMA_B_ID}/concessions`)) {
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsBPath) {
           return new Promise<Response>((resolve) => {
             resolveCinemaBOfferings = resolve;
           });
@@ -477,11 +491,12 @@ describe('CinemaConcessionsPage', () => {
     mockSession.user = staffSession;
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
         }
-        if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath) {
           return Promise.resolve(pageResponse([offeringA1]));
         }
         return Promise.resolve(
@@ -507,8 +522,9 @@ describe('CinemaConcessionsPage', () => {
   it('locks closed cinemas to read-only and maps 422 CONCESSION.CINEMA_CLOSED cleanly', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(
             jsonResponse({
               success: true,
@@ -516,7 +532,9 @@ describe('CinemaConcessionsPage', () => {
             }),
           );
         }
-        return Promise.resolve(pageResponse([offeringA1]));
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath)
+          return Promise.resolve(pageResponse([offeringA1]));
+        throw new Error(`Unexpected request: ${method} ${url}`);
       }),
     );
 
@@ -544,10 +562,10 @@ describe('CinemaConcessionsPage', () => {
       'fetch',
       vi.fn().mockImplementation((url: string, init?: RequestInit) => {
         const method = (init?.method ?? 'GET').toUpperCase();
-        if (url.endsWith(`/cinemas/${CINEMA_A_ID}`)) {
+        if (method === 'GET' && url === cinemaAPath) {
           return Promise.resolve(jsonResponse({ success: true, data: cinemaA }));
         }
-        if (method === 'PUT' && url.includes(`/cinemas/${CINEMA_A_ID}/concessions/`)) {
+        if (method === 'PUT' && url === `${offeringsAPath}/${CONCESSION_3_ID}`) {
           const body = JSON.parse(String(init?.body)) as {
             active: boolean;
             priceOverride: number | null;
@@ -565,18 +583,18 @@ describe('CinemaConcessionsPage', () => {
             }),
           );
         }
-        if (
-          method === 'GET' &&
-          url.endsWith(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_3_ID}`)
-        ) {
+        if (method === 'GET' && url === `${offeringsAPath}/${CONCESSION_3_ID}`) {
           detailChecks.push(url);
           return Promise.resolve(jsonResponse({ success: true, data: offPageOffering }));
         }
-        if (url.includes(`/cinemas/${CINEMA_A_ID}/concessions`)) {
+        if (method === 'GET' && new URL(url, 'http://localhost').pathname === offeringsAPath) {
           // Page 1 returns only offeringA1 out of 25 total offerings (offPageOffering is on page 2).
           return Promise.resolve(pageResponse([offeringA1], 1, 20, 25));
         }
-        if (url.includes('/concessions?')) {
+        if (
+          method === 'GET' &&
+          new URL(url, 'http://localhost').pathname === '/api/v1/admin/concessions'
+        ) {
           return Promise.resolve(pageResponse(catalogItems, 1, 5));
         }
         return Promise.reject(new Error(`Unexpected URL: ${method} ${url}`));
@@ -634,7 +652,7 @@ describe('CinemaConcessionsPage', () => {
     });
     expect(putCalls).toEqual([
       {
-        url: expect.stringContaining(`/cinemas/${CINEMA_A_ID}/concessions/${CONCESSION_3_ID}`),
+        url: expect.stringContaining(`${offeringsAPath}/${CONCESSION_3_ID}`),
         body: { active: false, priceOverride: 25000 },
       },
     ]);

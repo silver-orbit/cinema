@@ -1,5 +1,6 @@
 import { FilmIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 type MoviePosterProps = {
@@ -13,6 +14,8 @@ type MoviePosterProps = {
   imgClassName?: string;
   /** Decorative images (for example hero backdrops) hide the fallback label. */
   decorative?: boolean;
+  /** Fires after the img element fails; the placeholder still renders. */
+  onError?: () => void;
 };
 
 function PosterImage({
@@ -25,7 +28,9 @@ function PosterImage({
   className,
   imgClassName,
   decorative = false,
+  onError,
 }: MoviePosterProps) {
+  const { t } = useTranslation();
   const normalizedSrc = src?.trim() ?? '';
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
     normalizedSrc ? 'loading' : 'error',
@@ -43,7 +48,7 @@ function PosterImage({
         )}
       >
         <FilmIcon className="size-8 opacity-60" aria-hidden="true" />
-        {!decorative && <span className="text-xs">Poster unavailable</span>}
+        {!decorative && <span className="text-xs">{t('Poster unavailable')}</span>}
       </div>
     );
   }
@@ -67,7 +72,10 @@ function PosterImage({
         decoding="async"
         fetchPriority={fetchPriority}
         onLoad={() => setStatus('loaded')}
-        onError={() => setStatus('error')}
+        onError={() => {
+          setStatus('error');
+          onError?.();
+        }}
         className={cn(
           'size-full object-cover transition-opacity duration-300',
           status === 'loaded' ? 'opacity-100' : 'opacity-0',

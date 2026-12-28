@@ -1,15 +1,34 @@
+import { createTicketsModule } from '@/modules/tickets';
+import { createDeliveryModule, type DeliveryMailer } from '@/modules/delivery';
 import { AccessTokenService, createAuthenticate } from '@/common/auth';
 import { checkRouteGroups } from '@/common/http';
 import type { ConfigService } from '@/config';
 import { createOrderExpirationJob } from '@/jobs/order-expiration.job';
+import {
+  createAiModule,
+  RedisChatQuota,
+  type ChatConversations,
+  type ChatQuota,
+  type ChatStreams,
+} from '@/modules/ai';
 import { createAuditLogsModule } from '@/modules/audit-logs';
 import { createAuthModule, createAuthOtp, type AuthMailer, type AuthOtp } from '@/modules/auth';
 import { createCinemasModule } from '@/modules/cinemas';
 import { createConcessionsModule } from '@/modules/concessions';
 import { createMoviesModule, TmdbClient } from '@/modules/movies';
-import { NotificationClient, PaymentClient } from '@/clients';
-import { createOrdersModule, type OrderPayments } from '@/modules/orders';
+import { AiClient, NotificationClient, PaymentClient } from '@/clients';
+import {
+  createOrdersModule,
+  RedisBookingLookupSessions,
+  type BookingLookupMailer,
+  type BookingLookupSessions,
+  type OrderPaymentHistory,
+  type OrderPayments,
+} from '@/modules/orders';
 import { createPricingModule } from '@/modules/pricing';
+import { createReconciliationsModule, type ReconciliationClient } from '@/modules/reconciliations';
+import { createReportsModule } from '@/modules/reports';
+import { createRefundsModule, type OrderTransferNotes } from '@/modules/refunds';
 import { createShowtimesModule } from '@/modules/showtimes';
 import { createUsersModule, type EmailChangeMailer } from '@/modules/users';
 import type { RateLimitStore } from '@repo/backend';
@@ -21,11 +40,14 @@ export type ApiDependencies = {
   db: Db;
   accessTokens: AccessTokenService;
   otp: AuthOtp;
-  mailer: AuthMailer & EmailChangeMailer;
+  mailer: AuthMailer & EmailChangeMailer & BookingLookupMailer;
+  lookupSessions: BookingLookupSessions;
   http: { allowedOrigins: readonly string[]; rateLimitStore?: RateLimitStore };
   googleClientId?: string;
   tmdb: TmdbClient;
-  payments: OrderPayments;
+  payments: OrderPayments & OrderPaymentHistory & OrderTransferNotes & ReconciliationClient;
+  chats: ChatStreams & ChatConversations;
+  chatQuota: ChatQuota;
 };
 
 export function composeApi({
@@ -37,6 +59,9 @@ export function composeApi({
   googleClientId,
   tmdb,
   payments,
+  chats,
+  chatQuota,
+  lookupSessions,
 }: ApiDependencies) {
   const auditLogs = createAuditLogsModule(db);
   const auth = createAuthModule(db, otp);
@@ -102,7 +127,20 @@ export function composeApi({
     screenings: showtimes.onSaleScreenings(schedule),
     audit,
   });
+  const delivery = createDeliveryModule(db);
+  const refunds = createRefundsModule(db, delivery.requests);
+  const tickets = createTicketsModule(db, orders.ticketHolders);
+  const ticketsModule = tickets.wire({
+    screenings: showtimes.screenings,
+    staff: users.staffNames,
+    rateLimitStore: http.rateLimitStore,
+  });
   const ordersModule = orders.wire({
+    tickets: tickets.issuance,
+    delivery: delivery.requests,
+    refunds: refunds.latePayments,
+    orderRefunds: refunds.orderRefunds,
+    staff: users.staffNames,
     catalog: {
       screenings: showtimes.screenings,
       venues: cinemas.orderVenues,
@@ -113,25 +151,70 @@ export function composeApi({
     },
     ...http,
     payments,
+    paymentHistory: payments,
     screenings: showtimes.expiration,
+    lookup: {
+      // Auth's OTP store under its own purpose, apart from account codes.
+      otp: {
+        ttlMinutes: otp.ttlMinutes,
+        issue: (subject, bookingCode) =>
+          otp.issueCode({ subject, purpose: 'booking_lookup', target: bookingCode }),
+        holdCooldown: (subject) => otp.holdCooldown({ subject, purpose: 'booking_lookup' }),
+        verify: (subject, code) =>
+          // One answer for wrong, expired and discarded codes: no hint that the email has orders.
+          otp.verifyCode({ subject, purpose: 'booking_lookup', code, uniformErrors: true }),
+      },
+      mailer,
+      sessions: lookupSessions,
+    },
   });
+  const refundsModule = refunds.wire({
+    orders: ordersModule.cancellations,
+    access: ordersModule.access,
+    refundedOrders: orders.refundedOrders,
+    staff: users.staffNames,
+    transferNotes: payments,
+    audit,
+    ...http,
+  });
+  const reconciliationsModule = createReconciliationsModule(db).wire({
+    client: payments,
+    orders: orders.reconciledOrders,
+    staff: users.staffNames,
+    audit,
+  });
+  const aiModule = createAiModule({ chats, conversations: chats, quota: chatQuota });
+  const reportsModule = createReportsModule(db);
   const routeGroups = [
     cinemasModule,
     concessionsModule,
     moviesModule,
     showtimesModule,
     ordersModule,
+    refundsModule,
+    reconciliationsModule,
+    ticketsModule,
     pricingModule,
+    reportsModule,
     usersModule,
     authModule,
     auditModule,
+    aiModule,
   ].flatMap((module) => module.routes);
   checkRouteGroups(routeGroups);
   return {
     routeGroups,
+    catalogMovies: moviesModule.catalogMovies,
     authenticate: createAuthenticate(accessTokens),
     checkAccess: authModule.checkAccess,
     expiration: ordersModule.expiration,
+    ticketDelivery: (client: DeliveryMailer) =>
+      delivery.wire({
+        tickets: ordersModule.ticketReader,
+        refundOrders: orders.refundMailOrders,
+        refunds: refunds.mailState,
+        mailer: client,
+      }).ticketDelivery,
   };
 }
 
@@ -146,12 +229,15 @@ export function createAppModule(
   const otp = createAuthOtp(redis, config.auth.otp);
   const notification = new NotificationClient(config.notification, logger);
   const payments = new PaymentClient(config.payment);
-  const { expiration, ...http } = composeApi({
+  const { expiration, ticketDelivery, ...http } = composeApi({
     db,
     accessTokens,
     otp,
     mailer: notification,
     payments,
+    chats: new AiClient(config.ai),
+    chatQuota: new RedisChatQuota(redis, config.ai.dailyLimits),
+    lookupSessions: new RedisBookingLookupSessions(redis),
     http: {
       allowedOrigins: config.app.corsOrigins,
       rateLimitStore,
@@ -159,5 +245,13 @@ export function createAppModule(
     googleClientId: config.auth.google.clientId,
     tmdb: new TmdbClient(config.tmdb),
   });
-  return { ...http, jobs: [createOrderExpirationJob(expiration, config.app.expiration, logger)] };
+  const worker = ticketDelivery(notification);
+  return {
+    ...http,
+    rateLimitStore,
+    jobs: [
+      createOrderExpirationJob(expiration, config.app.expiration, logger),
+      { name: 'deliver-tickets', intervalMs: 2000, run: () => worker.runBatch() },
+    ],
+  };
 }

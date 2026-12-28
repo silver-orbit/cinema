@@ -5,6 +5,7 @@ import { createOrderSchema, editOrderSchema } from '@repo/contracts';
 import type { Request } from 'express';
 import {
   checkoutResponseSchema,
+  orderTicketsResponseSchema,
   createOrderHeadersSchema,
   orderParamsSchema,
   orderReceiptResponseSchema,
@@ -64,9 +65,10 @@ export function ordersRoutes(
         `A signed-in customer reads with the Bearer token; a guest reads with the \`${GUEST_SESSION_COOKIE}\` cookie set by POST /orders/guest-session. ` +
         'The owner is never taken from the URL. Another owner, an unknown id and a missing or malformed session all return the same 404 ORDER.NOT_FOUND. ' +
         'Amounts and lines come from what the order saved, not current prices. ' +
-        'status is computed with the database clock: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. ' +
+        'The response timestamp is the database time used to evaluate status: a pending or pending_payment order past expiresAt reads as expired before cleanup runs; paid stays paid. ' +
         'Always sent with Cache-Control: no-store. Reads only.',
       access: 'optional',
+      checkSessionIfPresent: true,
       before: [noStore],
       rateLimit: [
         createRateLimit({
@@ -79,8 +81,30 @@ export function ordersRoutes(
       ],
       request: orderRequest,
       response: checkoutResponseSchema,
-      errors: [404],
+      errors: [403, 404],
       handler: ({ params, auth, cookies }) => controller.get(params.id, auth, cookies),
+    }),
+    route({
+      method: 'get',
+      path: '/:id/tickets',
+      operationId: 'getOrderTickets',
+      summary: 'Read issued tickets for the checkout owner',
+      access: 'optional',
+      checkSessionIfPresent: true,
+      before: [noStore],
+      rateLimit: [
+        createRateLimit({
+          name: 'order-tickets',
+          limit: 60,
+          windowMs: 60000,
+          key: ownerRateLimitKey,
+          store,
+        }),
+      ],
+      request: orderRequest,
+      response: orderTicketsResponseSchema,
+      errors: [403, 404],
+      handler: ({ params, auth, cookies }) => controller.tickets(params.id, auth, cookies),
     }),
     route({
       method: 'post',
@@ -106,7 +130,7 @@ export function ordersRoutes(
       operationId: 'createOrder',
       summary: 'Create a pending bill and reserve its seats',
       description:
-        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. Select up to 8 seats and 20 portions in total. The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order.',
+        'Requires an allowed Origin and a customer Bearer token or guest_session cookie. New online orders must be created before orderCreationDeadline (10 minutes before sales close). Bills are held for 3 minutes. Select up to 8 seats and 20 portions, up to 10,000,000 VND per order (422 ORDER.INVALID_TOTAL above the limit). The same Idempotency-Key and selection return the original order without extending the deadline. A conflict returns 409 with errors[].resourceId for occupied seats or the caller’s existing open order. Selections that newly isolate a single empty seat return 422 ORDER.ORPHAN_SEAT with errors[].resourceId for each orphaned seat.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
@@ -128,7 +152,7 @@ export function ordersRoutes(
       operationId: 'editPendingOrder',
       summary: 'Edit my pending order without extending its deadline',
       description:
-        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections roll back the entire edit.',
+        'Requires an allowed Origin and the current version. Send all seats and concessions. Omit contact to keep it. Conflicting selections, totals above 10,000,000 VND, or changes that newly isolate a single empty seat (422 ORDER.ORPHAN_SEAT with errors[].resourceId) roll back the entire edit. The response timestamp is the database time used to evaluate status.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
@@ -142,18 +166,24 @@ export function ordersRoutes(
       method: 'delete',
       path: '/:id',
       operationId: 'cancelPendingOrder',
-      summary: 'Cancel my pending order and release its seats',
+      summary: 'Cancel my unpaid order and release its seats',
       description:
-        'Requires an allowed Origin and version query parameter. Repeating cancellation for the same owner returns 204. Stale, expired, paid or payment-in-progress orders return 409.',
+        'Requires an allowed Origin and version query parameter. Supports both pending and pending_payment orders. For pending_payment orders, cancels the active payment link first and only cancels the order when the gateway confirms zero payment. Repeating cancellation for the same owner returns 204. Returns 409 for stale version, expired, or already paid orders, and 503 with Retry-After when the payment gateway cannot confirm cancellation.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,
       rateLimit: mutationLimits(MUTATIONS.CANCEL),
       request: { ...orderRequest, query: orderVersionQuerySchema },
       status: 204,
-      errors: [403, 404, 409],
-      handler: ({ params, query, auth, cookies }) =>
-        controller.cancel(params.id, query.version, auth, cookies),
+      errors: [403, 404, 409, 503],
+      handler: ({ params, query, auth, cookies, req }) =>
+        controller.cancel(
+          params.id,
+          query.version,
+          auth,
+          cookies,
+          typeof req.id === 'string' ? req.id : undefined,
+        ),
     }),
     route({
       method: 'post',
@@ -163,8 +193,9 @@ export function ordersRoutes(
       description:
         `Requires an allowed Origin and either a customer Bearer token or the \`${GUEST_SESSION_COOKIE}\` cookie. ` +
         'Accepts only the bill version reviewed by the caller; amounts, return URLs and credentials are resolved on the server. ' +
-        'Confirms the pending order at most once into pending_payment, sets paymentExpiresAt up to 5 minutes capped at salesCloseAt, and reserves seats for 1 extra reconciliation minute. ' +
-        'A price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries return the existing payment link without extending paymentExpiresAt and are rejected once the reconciliation minute begins.',
+        'Confirms the pending order at most once into pending_payment, allows opening checkout for 5 minutes, accepts payment for one more minute and holds seats for a final reconciliation minute. Legacy orders retain their original deadlines. ' +
+        'A new total above 10,000,000 VND returns 422 ORDER.INVALID_TOTAL without changing the bill. Otherwise a price change saves the updated pending bill and returns 409 ORDER.PRICE_CHANGED. Reload and confirm the new version. Retries verify the previous attempt without extending paymentExpiresAt. If supplied, checkoutExpiresAt limits link use further. Returns 409 ORDER.PAYMENT_EXPIRED after the checkout window and ORDER.EXPIRED after the seat hold ends. ' +
+        'The response may include `qr` (a scannable payload for the payment page, or a VietQR bank-transfer payload with bank details); `qr` is null when the provider returned none or `PAYMENT_QR_ENABLED` is off.',
       access: 'optional',
       checkSessionIfPresent: true,
       before: writeMiddleware,

@@ -71,7 +71,7 @@ export class EmailsService {
     }
     let stage: FailureStage = 'render';
     try {
-      const rendered = renderEmailTemplate(message.type, prepared.data, message.recipient);
+      const rendered = renderEmailTemplate(prepared.template, prepared.data, message.recipient);
       stage = 'smtp';
       const { messageId } = await this.mailer.send({ to: message.recipient, ...rendered });
       stage = 'mark_sent';

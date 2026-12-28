@@ -12,6 +12,7 @@ import {
 } from '../services/schedule.policy';
 import type { ScreeningPrice } from '../services/schedule.ports';
 
+export const MAX_BULK_SHOWTIMES = 100;
 const instant = z.iso
   .datetime({ offset: true })
   .refine(
@@ -259,3 +260,28 @@ export type ShowtimeScheduleResponse = z.infer<typeof showtimeScheduleResponseSc
 export type ShowtimeSchedulePageResponse = z.infer<typeof showtimeSchedulePageResponseSchema>;
 export type PreviewPricesResponse = z.infer<typeof previewPricesResponseSchema>;
 export type PublicPricesResponse = z.infer<typeof publicPricesResponseSchema>;
+
+const ids = z
+  .array(z.uuid().toLowerCase())
+  .min(1)
+  .max(MAX_BULK_SHOWTIMES)
+  .superRefine((values, ctx) => {
+    const seen = new Set<string>();
+    values.forEach((id, i) => {
+      if (seen.has(id))
+        ctx.addIssue({ code: 'custom', path: [i], message: 'Duplicate screening ID.' });
+      seen.add(id);
+    });
+  })
+  .openapi({ uniqueItems: true });
+export const bulkCreateShowtimesBodySchema = z
+  .strictObject({ items: z.array(createShowtimeBodySchema).min(1).max(MAX_BULK_SHOWTIMES) })
+  .openapi('BulkCreateShowtimesRequest');
+export const bulkShowtimeIdsBodySchema = z.strictObject({ ids }).openapi('BulkShowtimeIdsRequest');
+export const bulkCancelShowtimesBodySchema = z
+  .strictObject({ ids, ...cancelShowtimeBodySchema.shape })
+  .openapi('BulkCancelShowtimesRequest');
+export const bulkShowtimesResponseSchema = successResponseSchema(
+  z.object({ ids }).openapi('BulkShowtimesResult'),
+  'BulkShowtimesResponse',
+);

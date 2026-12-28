@@ -47,7 +47,7 @@ describe('create', () => {
   it('returns 404 for an unknown movie and 403 without the permission', async () => {
     expect(code(await create(base, randomUUID()).expect(404))).toBe('MOVIE.NOT_FOUND');
     await request(app)
-      .post(`/api/v1/movies/${fixture.movieId}/versions`)
+      .post(`/api/v1/admin/movies/${fixture.movieId}/versions`)
       .set('authorization', await bearer('customer'))
       .send(base)
       .expect(403);

@@ -14,7 +14,7 @@ describe('users routes', () => {
   const app = createTestApp();
 
   it('require authentication', async () => {
-    const res = await request(app).get('/api/v1/users');
+    const res = await request(app).get('/api/v1/admin/users');
 
     expect(res.status).toBe(401);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -23,7 +23,7 @@ describe('users routes', () => {
 
   it('are for admins only', async () => {
     const res = await request(app)
-      .get('/api/v1/users')
+      .get('/api/v1/admin/users')
       .set('authorization', await bearer('manager'));
 
     expect(res.status).toBe(403);
@@ -43,7 +43,7 @@ describe('users with a database', () => {
 
   it('validates sort fields for a signed-in admin', async () => {
     const res = await request(createTestApp({ db: ctx.db }))
-      .get('/api/v1/users?sort=passwordHash:asc')
+      .get('/api/v1/admin/users?sort=passwordHash:asc')
       .set('authorization', await adminBearer(ctx.db, admin.id));
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION');
@@ -56,7 +56,7 @@ describe('users with a database', () => {
     ]);
 
     const res = await request(createTestApp({ db: ctx.db }))
-      .get('/api/v1/users')
+      .get('/api/v1/admin/users')
       .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(res.status).toBe(200);
@@ -78,7 +78,7 @@ describe('users with a database', () => {
     });
 
     const res = await request(createTestApp({ db: ctx.db }))
-      .get(`/api/v1/users/${user.id}`)
+      .get(`/api/v1/admin/users/${user.id}`)
       .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(res.status).toBe(200);
@@ -100,7 +100,7 @@ describe('users with a database', () => {
     const app = createTestApp({ db: ctx.db });
     const page = async (n: number) => {
       const res = await request(app)
-        .get(`/api/v1/users?limit=2&page=${n}`)
+        .get(`/api/v1/admin/users?limit=2&page=${n}`)
         .set('authorization', await adminBearer(ctx.db, admin.id));
       return (res.body as { data: { id: string }[] }).data.map((u) => u.id);
     };
@@ -116,7 +116,7 @@ describe('users with a database', () => {
     ]);
 
     const res = await request(createTestApp({ db: ctx.db }))
-      .get('/api/v1/users?q=a_b')
+      .get('/api/v1/admin/users?q=a_b')
       .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(emails(res)).toEqual(['a_b@example.com']);
@@ -133,7 +133,7 @@ describe('users with a database', () => {
     const app = createTestApp({ db: ctx.db });
     const list = async (emailVerified: boolean) =>
       request(app)
-        .get(`/api/v1/users?emailVerified=${emailVerified}`)
+        .get(`/api/v1/admin/users?emailVerified=${emailVerified}`)
         .set('authorization', await adminBearer(ctx.db, admin.id));
 
     const verified = await list(true);
@@ -145,7 +145,7 @@ describe('users with a database', () => {
 
   it('returns 404 USER.NOT_FOUND for an unknown id', async () => {
     const res = await request(createTestApp({ db: ctx.db }))
-      .get('/api/v1/users/00000000-0000-4000-8000-000000000099')
+      .get('/api/v1/admin/users/00000000-0000-4000-8000-000000000099')
       .set('authorization', await adminBearer(ctx.db, admin.id));
 
     expect(res.status).toBe(404);

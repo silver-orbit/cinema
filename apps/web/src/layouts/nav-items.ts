@@ -1,4 +1,5 @@
 import type { Location } from 'react-router';
+import { tKey } from '@/i18n';
 
 export type NavItem =
   | { label: string; to: string; disabled?: false; badge?: string }
@@ -6,12 +7,11 @@ export type NavItem =
 
 /** Shared by the desktop nav and the mobile sheet menu. */
 export const navItems: NavItem[] = [
-  { label: 'Now Showing', to: '/movies?status=now_showing' },
-  { label: 'Coming Soon', to: '/movies?status=coming_soon' },
-  { label: 'Showtimes', to: '/showtimes' },
-  { label: 'Cinemas', to: '/cinemas' },
-  { label: 'Genres', disabled: true },
-  { label: 'My Tickets', disabled: true, badge: 'TICKET' },
+  { label: tKey('Now Showing'), to: '/movies?status=now_showing' },
+  { label: tKey('Coming Soon'), to: '/movies?status=coming_soon' },
+  { label: tKey('Showtimes'), to: '/showtimes' },
+  { label: tKey('Cinemas'), to: '/cinemas' },
+  { label: tKey('My Tickets'), to: '/tickets' },
 ];
 
 /** Active only when both the pathname and the search string match exactly. */

@@ -1,6 +1,7 @@
 import { MOVIE_GENRES, type MovieGenre } from '@repo/contracts';
 import { z } from 'zod';
 import type { CreateMovieRequest, MovieAdmin, UpdateMovieRequest } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const AGE_RATING_SUGGESTIONS = ['P', 'K', 'T13', 'T16', 'T18', 'C'] as const;
 
@@ -58,24 +59,30 @@ function isValidIsoDate(value: string): boolean {
 const optionalUrlField = z
   .string()
   .trim()
-  .max(2048, 'URL must be at most 2048 characters')
-  .refine((v) => v === '' || isValidHttpUrl(v), 'Use a valid http:// or https:// URL');
+  .max(2048, tKey('URL must be at most 2048 characters', 'admin'))
+  .refine(
+    (v) => v === '' || isValidHttpUrl(v),
+    tKey('Use a valid http:// or https:// URL', 'admin'),
+  );
 
 const optionalNameListField = z
   .string()
-  .refine((v) => !v.includes('\0'), 'Must not contain a NUL character')
+  .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin'))
   .superRefine((raw, ctx) => {
     const items = parseNameList(raw);
     if (items.length > 50) {
-      ctx.addIssue({ code: 'custom', message: 'Enter at most 50 names' });
+      ctx.addIssue({ code: 'custom', message: tKey('Enter at most 50 names', 'admin') });
       return;
     }
     if (items.some((name) => name.length > 100)) {
-      ctx.addIssue({ code: 'custom', message: 'Each name must be at most 100 characters' });
+      ctx.addIssue({
+        code: 'custom',
+        message: tKey('Each name must be at most 100 characters', 'admin'),
+      });
       return;
     }
     if (new Set(items).size !== items.length) {
-      ctx.addIssue({ code: 'custom', message: 'Remove duplicate names' });
+      ctx.addIssue({ code: 'custom', message: tKey('Remove duplicate names', 'admin') });
     }
   });
 
@@ -83,44 +90,47 @@ export const movieFormSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(1, 'Title is required')
-    .max(200, 'Title must be at most 200 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .min(1, tKey('Title is required', 'admin'))
+    .max(200, tKey('Title must be at most 200 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   slug: z
     .string()
     .trim()
-    .min(1, 'Slug is required')
-    .max(200, 'Slug must be at most 200 characters')
-    .regex(SLUG_RE, 'Use lower-case letters, digits and single hyphens')
-    .refine((v) => v !== 'suggestions', 'The slug "suggestions" is reserved'),
+    .min(1, tKey('Slug is required', 'admin'))
+    .max(200, tKey('Slug must be at most 200 characters', 'admin'))
+    .regex(SLUG_RE, tKey('Use lower-case letters, digits and single hyphens', 'admin'))
+    .refine((v) => v !== 'suggestions', tKey('The slug "suggestions" is reserved', 'admin')),
   originalTitle: z
     .string()
     .trim()
-    .max(200, 'Original title must be at most 200 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .max(200, tKey('Original title must be at most 200 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   synopsis: z
     .string()
     .trim()
-    .max(5000, 'Synopsis must be at most 5000 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .max(5000, tKey('Synopsis must be at most 5000 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   durationMinutes: z
     .string()
     .trim()
-    .refine((v) => {
-      if (v === '') return true;
-      if (!/^\d+$/.test(v)) return false;
-      const n = Number(v);
-      return Number.isInteger(n) && n >= 1 && n <= 600;
-    }, 'Enter a whole number between 1 and 600 minutes'),
+    .refine(
+      (v) => {
+        if (v === '') return true;
+        if (!/^\d+$/.test(v)) return false;
+        const n = Number(v);
+        return Number.isInteger(n) && n >= 1 && n <= 600;
+      },
+      tKey('Enter a whole number between 1 and 600 minutes', 'admin'),
+    ),
   releaseDate: z
     .string()
     .trim()
-    .refine((v) => v === '' || isValidIsoDate(v), 'Enter a valid date (YYYY-MM-DD)'),
+    .refine((v) => v === '' || isValidIsoDate(v), tKey('Enter a valid date (YYYY-MM-DD)', 'admin')),
   ageRating: z
     .string()
     .trim()
-    .max(20, 'Age rating must be at most 20 characters')
-    .refine((v) => !v.includes('\0'), 'Must not contain a NUL character'),
+    .max(20, tKey('Age rating must be at most 20 characters', 'admin'))
+    .refine((v) => !v.includes('\0'), tKey('Must not contain a NUL character', 'admin')),
   posterUrl: optionalUrlField,
   backdropUrl: optionalUrlField,
   trailerUrl: optionalUrlField,
@@ -130,12 +140,15 @@ export const movieFormSchema = z.object({
   tmdbId: z
     .string()
     .trim()
-    .refine((v) => {
-      if (v === '') return true;
-      if (!/^\d+$/.test(v)) return false;
-      const n = Number(v);
-      return Number.isInteger(n) && n >= 1 && n <= MAX_INT32;
-    }, 'Enter a valid positive TMDB ID'),
+    .refine(
+      (v) => {
+        if (v === '') return true;
+        if (!/^\d+$/.test(v)) return false;
+        const n = Number(v);
+        return Number.isInteger(n) && n >= 1 && n <= MAX_INT32;
+      },
+      tKey('Enter a valid positive TMDB ID', 'admin'),
+    ),
   isFeatured: z.boolean(),
 });
 
@@ -194,7 +207,7 @@ function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, idx) => item === b[idx]);
 }
 
-/** Builds the POST /movies payload, omitting blank optional fields for drafts. */
+/** Builds the POST /admin/movies payload, omitting blank optional fields for drafts. */
 export function toCreateMovieRequest(values: MovieFormValues): CreateMovieRequest {
   const payload: CreateMovieRequest = {
     title: values.title.trim(),
@@ -304,11 +317,11 @@ export function diffMovieUpdate(current: MovieAdmin, values: MovieFormValues): U
 }
 
 const PUBLISH_FIELD_LABELS: Record<string, string> = {
-  durationMinutes: 'Duration (minutes)',
-  releaseDate: 'Release date',
-  ageRating: 'Age rating',
-  posterUrl: 'Poster URL',
-  versions: 'At least one active movie version',
+  durationMinutes: tKey('Duration (minutes)', 'admin'),
+  releaseDate: tKey('Release date', 'admin'),
+  ageRating: tKey('Age rating', 'admin'),
+  posterUrl: tKey('Poster URL', 'admin'),
+  versions: tKey('At least one active movie version', 'admin'),
 };
 
 export function getPublishFieldLabel(field: string): string {

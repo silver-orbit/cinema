@@ -3,6 +3,7 @@ import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowLeftIcon, EllipsisIcon, OctagonXIcon, PlusIcon, XIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -55,6 +56,7 @@ import {
   serializeRoomsParams,
   toListRoomsParams,
 } from '@/features/rooms/rooms.search';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 
@@ -63,24 +65,25 @@ const ANY3D = '__any__';
 
 const ROOM_STATUS_STYLES: Record<Room['status'], { label: string; className: string }> = {
   [RoomStatus.draft]: {
-    label: 'Draft',
+    label: tKey('Draft', 'admin'),
     className: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
   },
   [RoomStatus.active]: {
-    label: 'Active',
+    label: tKey('Active', 'admin'),
     className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
   },
   [RoomStatus.inactive]: {
-    label: 'Inactive',
+    label: tKey('Inactive', 'admin'),
     className: 'border-orange-500/30 bg-orange-500/15 text-orange-300',
   },
   [RoomStatus.closed]: {
-    label: 'Closed',
+    label: tKey('Closed', 'admin'),
     className: 'border-border bg-white/5 text-muted-foreground',
   },
 };
 
 function RoomStatusBadge({ status }: { status: Room['status'] }) {
+  const { t } = useTranslation('admin');
   const cfg = ROOM_STATUS_STYLES[status];
   return (
     <span
@@ -89,7 +92,7 @@ function RoomStatusBadge({ status }: { status: Room['status'] }) {
         cfg.className,
       )}
     >
-      {cfg.label}
+      {t(cfg.label)}
     </span>
   );
 }
@@ -98,15 +101,16 @@ function RoomStatusBadge({ status }: { status: Room['status'] }) {
 const STATUS_ACTIONS: Partial<
   Record<Room['status'], { next: UpdateRoomRequestStatus; label: string; permanent?: boolean }[]>
 > = {
-  [RoomStatus.draft]: [{ next: 'active', label: 'Activate' }],
-  [RoomStatus.active]: [{ next: 'inactive', label: 'Deactivate' }],
+  [RoomStatus.draft]: [{ next: 'active', label: tKey('Activate', 'admin') }],
+  [RoomStatus.active]: [{ next: 'inactive', label: tKey('Deactivate', 'admin') }],
   [RoomStatus.inactive]: [
-    { next: 'active', label: 'Activate' },
-    { next: 'closed', label: 'Close', permanent: true },
+    { next: 'active', label: tKey('Activate', 'admin') },
+    { next: 'closed', label: tKey('Close', 'admin'), permanent: true },
   ],
 };
 
 export function RoomsPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const { user } = useSession();
   const queryClient = useQueryClient();
@@ -182,7 +186,12 @@ export function RoomsPage() {
   const statusMutation = useUpdateRoom({
     mutation: {
       onSuccess: (res) => {
-        toast.success(`Room ${res.data.code} is now ${res.data.status}`);
+        toast.success(
+          t('Room {{code}} is now {{status}}', {
+            code: res.data.code,
+            status: t(ROOM_STATUS_STYLES[res.data.status].label).toLowerCase(),
+          }),
+        );
         invalidate();
       },
     },
@@ -190,7 +199,7 @@ export function RoomsPage() {
   const deleteMutation = useDeleteRoom({
     mutation: {
       onSuccess: () => {
-        toast.success('Room deleted');
+        toast.success(t('Room deleted'));
         invalidate();
       },
     },
@@ -208,9 +217,9 @@ export function RoomsPage() {
     if (error instanceof ApiError && error.code === ErrorCode.ROOMNO_PUBLISHED_LAYOUT) {
       setActionError(
         <>
-          Publish a seat layout before activating this room.{' '}
+          {t('Publish a seat layout before activating this room.')}{' '}
           <Link to={`/admin/rooms/${room.id}/layout`} className="underline">
-            Open the layout editor
+            {t('Open the layout editor')}
           </Link>
         </>,
       );
@@ -264,7 +273,7 @@ export function RoomsPage() {
     const cols: ColumnDef<Room>[] = [
       {
         accessorKey: 'code',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Room" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Room')} />,
         cell: ({ row }) => (
           <div className="min-w-24">
             <span className="font-mono text-xs font-semibold">{row.original.code}</span>
@@ -275,7 +284,7 @@ export function RoomsPage() {
       {
         id: 'formats',
         accessorFn: (r) => r.experiences.join(' ') + (r.supports3D ? ' 3D' : ''),
-        header: 'Formats',
+        header: t('Formats'),
         cell: ({ row }) => (
           <div className="flex max-w-36 flex-wrap gap-1">
             {row.original.experiences.map((x) => (
@@ -296,12 +305,12 @@ export function RoomsPage() {
       },
       {
         accessorKey: 'status',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Status')} />,
         cell: ({ row }) => (
           <div>
             <RoomStatusBadge status={row.original.status} />
             {!row.original.sellable && (
-              <div className="mt-0.5 text-xs text-muted-foreground">Not sellable</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{t('Not sellable')}</div>
             )}
           </div>
         ),
@@ -309,23 +318,25 @@ export function RoomsPage() {
       {
         id: 'seats',
         accessorFn: (r) => r.publishedLayout?.seatCount ?? -1,
-        header: 'Seats',
+        header: t('Seats'),
         cell: ({ row }) =>
           row.original.publishedLayout ? (
             <div className="text-sm whitespace-nowrap">
-              Active seats {row.original.publishedLayout.seatCount}
+              {t('Active seats {{seats}}', { seats: row.original.publishedLayout.seatCount })}
               <div className="text-xs text-muted-foreground">
-                Capacity {row.original.publishedLayout.capacity} · Layout v
-                {row.original.publishedLayout.version}
+                {t('Capacity {{capacity}} · Layout v{{version}}', {
+                  capacity: row.original.publishedLayout.capacity,
+                  version: row.original.publishedLayout.version,
+                })}
               </div>
             </div>
           ) : (
-            <span className="text-muted-foreground">No published layout</span>
+            <span className="text-muted-foreground">{t('No published layout')}</span>
           ),
       },
       {
         accessorKey: 'createdAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Created')} />,
         cell: ({ row }) => formatDate(row.original.createdAt),
       },
     ];
@@ -343,22 +354,30 @@ export function RoomsPage() {
               <Button asChild variant="ghost" size="sm">
                 <Link
                   to={`/admin/rooms/${r.id}/layout`}
-                  aria-label={`${canManage ? 'Edit' : 'View'} seat layout for ${r.code}`}
+                  aria-label={
+                    canManage
+                      ? t('Edit seat layout for {{code}}', { code: r.code })
+                      : t('View seat layout for {{code}}', { code: r.code })
+                  }
                 >
-                  {canManage ? 'Edit layout' : 'View layout'}
+                  {canManage ? t('Edit layout') : t('View layout')}
                 </Link>
               </Button>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label={`Actions for ${r.code}`}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('Actions for {{code}}', { code: r.code })}
+                >
                   <EllipsisIcon className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {canReadLayouts && (
                   <DropdownMenuItem onSelect={() => setPreviewRoom(r)}>
-                    Layout versions
+                    {t('Layout versions')}
                   </DropdownMenuItem>
                 )}
                 {canManage && !closed && (
@@ -368,7 +387,7 @@ export function RoomsPage() {
                       setDialogOpen(true);
                     }}
                   >
-                    Edit
+                    {t('Edit')}
                   </DropdownMenuItem>
                 )}
                 {canManage &&
@@ -379,7 +398,7 @@ export function RoomsPage() {
                         startAction({ kind: 'status', room: r, next: a.next, label: a.label })
                       }
                     >
-                      {a.label}
+                      {t(a.label)}
                     </DropdownMenuItem>
                   ))}
                 {canManage && r.status === RoomStatus.draft && (
@@ -387,7 +406,7 @@ export function RoomsPage() {
                     variant="destructive"
                     onSelect={() => startAction({ kind: 'delete', room: r })}
                   >
-                    Delete
+                    {t('Delete')}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -397,17 +416,17 @@ export function RoomsPage() {
       },
     });
     return cols;
-  }, [canManage, canReadLayouts, startAction]);
+  }, [canManage, canReadLayouts, startAction, t]);
 
   const filtersRow = (
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="rooms-search" className="text-xs">
-          Search
+          {t('Search')}
         </Label>
         <Input
           id="rooms-search"
-          placeholder="Code or name…"
+          placeholder={t('Code or name…')}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="w-56"
@@ -415,7 +434,7 @@ export function RoomsPage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="rooms-status" className="text-xs">
-          Status
+          {t('Status')}
         </Label>
         <Select
           value={query.status ?? ALL}
@@ -423,14 +442,14 @@ export function RoomsPage() {
             update({ status: v === ALL ? undefined : (v as ListRoomsStatus), page: 1 })
           }
         >
-          <SelectTrigger id="rooms-status" className="w-32">
+          <SelectTrigger id="rooms-status" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
             {Object.values(RoomStatus).map((s) => (
               <SelectItem key={s} value={s}>
-                {ROOM_STATUS_STYLES[s].label}
+                {t(ROOM_STATUS_STYLES[s].label)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -438,7 +457,7 @@ export function RoomsPage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="rooms-experience" className="text-xs">
-          Experience
+          {t('Experience')}
         </Label>
         <Select
           value={query.experience ?? ALL}
@@ -446,11 +465,11 @@ export function RoomsPage() {
             update({ experience: v === ALL ? undefined : (v as typeof query.experience), page: 1 })
           }
         >
-          <SelectTrigger id="rooms-experience" className="w-36">
+          <SelectTrigger id="rooms-experience" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
             {EXPERIENCES.map((x) => (
               <SelectItem key={x} value={x}>
                 {x}
@@ -461,7 +480,7 @@ export function RoomsPage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="rooms-3d" className="text-xs">
-          3D support
+          {t('3D support')}
         </Label>
         <Select
           value={query.supports3D === undefined ? ANY3D : String(query.supports3D)}
@@ -472,13 +491,13 @@ export function RoomsPage() {
             })
           }
         >
-          <SelectTrigger id="rooms-3d" className="w-32">
+          <SelectTrigger id="rooms-3d" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ANY3D}>Any</SelectItem>
-            <SelectItem value="true">3D only</SelectItem>
-            <SelectItem value="false">Non-3D only</SelectItem>
+            <SelectItem value={ANY3D}>{t('Any')}</SelectItem>
+            <SelectItem value="true">{t('3D only')}</SelectItem>
+            <SelectItem value="false">{t('Non-3D only')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -496,7 +515,7 @@ export function RoomsPage() {
             })
           }
         >
-          Clear filters
+          {t('Clear filters')}
         </Button>
       )}
     </div>
@@ -509,12 +528,12 @@ export function RoomsPage() {
           <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
             <Link to={`/admin/cinemas/${id}`}>
               <ArrowLeftIcon className="size-4" aria-hidden="true" />
-              Back to cinema
+              {t('Back to cinema')}
             </Link>
           </Button>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-tight">
-              {cinema ? `Rooms — ${cinema.name}` : 'Rooms'}
+              {cinema ? t('Rooms · {{name}}', { name: cinema.name }) : t('Rooms')}
             </h1>
             {cinema && <CinemaStatusBadge status={cinema.status} />}
           </div>
@@ -527,23 +546,23 @@ export function RoomsPage() {
             }}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
-            Add room
+            {t('Add room')}
           </Button>
         )}
       </div>
 
       {isNotFound ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground">Cinema not found</h2>
+          <h2 className="text-lg font-bold text-foreground">{t('Cinema not found')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This cinema does not exist or is outside your assigned scope.
+            {t('This cinema does not exist or is outside your assigned scope.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to="/admin/cinemas">Return to cinemas</Link>
+            <Link to="/admin/cinemas">{t('Return to cinemas')}</Link>
           </Button>
         </div>
       ) : cinemaQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading cinema" className="space-y-4">
+        <div role="status" aria-busy="true" aria-label={t('Loading cinema')} className="space-y-4">
           <Skeleton className="h-16 w-full rounded-xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
         </div>
@@ -559,7 +578,7 @@ export function RoomsPage() {
               disabled={cinemaQuery.isFetching}
               onClick={() => void cinemaQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -567,11 +586,15 @@ export function RoomsPage() {
         <>
           {cinemaClosed && (
             <Alert>
-              <AlertDescription>This cinema is closed. Rooms are read-only.</AlertDescription>
+              <AlertDescription>
+                {t('This cinema is closed. Rooms are read-only.')}
+              </AlertDescription>
             </Alert>
           )}
           {!hasManagePermission && !cinemaClosed && (
-            <p className="text-sm text-muted-foreground">You have read-only access to rooms.</p>
+            <p className="text-sm text-muted-foreground">
+              {t('You have read-only access to rooms.')}
+            </p>
           )}
           {filtersRow}
           {actionError && (
@@ -583,7 +606,7 @@ export function RoomsPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Dismiss error"
+                  aria-label={t('Dismiss error')}
                   className="size-7 shrink-0"
                   onClick={() => setActionError(null)}
                 >
@@ -596,16 +619,16 @@ export function RoomsPage() {
             className="overflow-x-auto [&_td]:px-2 [&_th]:px-2"
             columns={columns}
             data={page?.data}
-            label="Rooms"
+            label={t('Rooms')}
             isLoading={listQuery.isLoading}
             error={listQuery.error}
             onRetry={() => void listQuery.refetch()}
             emptyMessage={
               hasFilters
-                ? 'No rooms match your filters.'
+                ? t('No rooms match your filters.')
                 : canManage
-                  ? 'No rooms yet. Add the first room to set up screenings.'
-                  : 'No rooms yet.'
+                  ? t('No rooms yet. Add the first room to set up screenings.')
+                  : t('No rooms yet.')
             }
             pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
             onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
@@ -652,26 +675,31 @@ export function RoomsPage() {
             }
             title={
               pendingAction?.kind === 'delete'
-                ? `Delete room ${pendingAction.room.code}?`
+                ? t('Delete room {{code}}?', { code: pendingAction.room.code })
                 : pendingAction?.kind === 'status'
-                  ? `${pendingAction.label} room ${pendingAction.room.code}?`
+                  ? t('{{label}} room {{code}}?', {
+                      label: t(pendingAction.label),
+                      code: pendingAction.room.code,
+                    })
                   : ''
             }
             description={
               pendingAction?.kind === 'delete'
-                ? 'This cannot be undone. Only draft rooms without referenced layouts or screenings can be deleted.'
+                ? t(
+                    'This cannot be undone. Only draft rooms without referenced layouts or screenings can be deleted.',
+                  )
                 : pendingAction?.kind === 'status' && pendingAction.next === 'closed'
-                  ? 'Closing is permanent — the room cannot be reopened.'
+                  ? t('Closing is permanent. The room cannot be reopened.')
                   : pendingAction?.kind === 'status' && pendingAction.next === 'active'
-                    ? 'Activating requires a published seat layout with active seats.'
-                    : 'Running or upcoming screenings may keep this room active.'
+                    ? t('Activating requires a published seat layout with active seats.')
+                    : t('Running or upcoming screenings may keep this room active.')
             }
             confirmLabel={
               pendingAction?.kind === 'delete'
-                ? 'Delete'
+                ? t('Delete')
                 : pendingAction?.kind === 'status'
                   ? pendingAction.label
-                  : 'Confirm'
+                  : t('Confirm')
             }
             onConfirm={confirmAction}
           />

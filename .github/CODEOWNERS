@@ -3,6 +3,7 @@
 /apps/api/ @silver-orbit/be
 /apps/payment/ @silver-orbit/be
 /apps/notification/ @silver-orbit/be
+/apps/ai/ @silver-orbit/be
 
 /.github/ @silver-orbit/devops
 

@@ -85,7 +85,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '1',
     movie: 'Spider-Man: Brand New Day',
-    cinema: 'CTS District 1',
+    cinema: 'CVA District 1',
     screen: 'Hall 1 (IMAX)',
     price: 165000,
     status: 'On sale',
@@ -93,7 +93,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '2',
     movie: 'Inside Out 2',
-    cinema: 'CTS Thu Duc',
+    cinema: 'CVA Thu Duc',
     screen: 'Hall 3 (2D)',
     price: 95000,
     status: 'On sale',
@@ -101,7 +101,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '3',
     movie: 'Godzilla x Kong: The New Empire',
-    cinema: 'CTS District 7',
+    cinema: 'CVA District 7',
     screen: 'Hall 2 (4DX)',
     price: 185000,
     status: 'On sale',
@@ -109,7 +109,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '4',
     movie: 'Exhuma',
-    cinema: 'CTS District 1',
+    cinema: 'CVA District 1',
     screen: 'Hall 4 (2D)',
     price: 105000,
     status: 'Completed',
@@ -117,7 +117,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '5',
     movie: 'Deadpool & Wolverine',
-    cinema: 'CTS Tan Binh',
+    cinema: 'CVA Tan Binh',
     screen: 'Hall 1 (IMAX)',
     price: 170000,
     status: 'Draft',
@@ -125,7 +125,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '6',
     movie: 'Despicable Me 4',
-    cinema: 'CTS Binh Thanh',
+    cinema: 'CVA Binh Thanh',
     screen: 'Hall 5 (2D)',
     price: 90000,
     status: 'On sale',
@@ -133,7 +133,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '7',
     movie: 'Dune: Part Two',
-    cinema: 'CTS District 1',
+    cinema: 'CVA District 1',
     screen: 'Hall 1 (IMAX)',
     price: 180000,
     status: 'Completed',
@@ -141,7 +141,7 @@ const demoShowtimes: DemoShowtime[] = [
   {
     id: '8',
     movie: 'Kung Fu Panda 4',
-    cinema: 'CTS Thu Duc',
+    cinema: 'CVA Thu Duc',
     screen: 'Hall 2 (2D)',
     price: 85000,
     status: 'On sale',

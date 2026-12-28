@@ -49,13 +49,13 @@ const room = {
   id: ROOM_ID,
   cinemaId: CINEMA_ID,
   code: 'H1',
-  name: 'Hall 1',
+  name: 'Room 1',
   status: RoomStatus.active,
   experiences: ['STANDARD'],
   supports3D: false,
   publishedLayout: { version: 1, seatCount: 20, capacity: 20 },
 };
-const room2 = { ...room, id: ROOM_2, name: 'Hall 2' };
+const room2 = { ...room, id: ROOM_2, name: 'Room 2' };
 
 const movie = { id: MOVIE_ID, title: 'Stellar Odyssey', slug: 'stellar-odyssey' };
 const version = {
@@ -69,12 +69,12 @@ const version = {
 };
 
 const baseMap = (overrides: FetchMap = {}): FetchMap => ({
-  '/api/v1/cinemas': () => page([cinema, cinema2]),
-  [`/api/v1/cinemas/${CINEMA_ID}/rooms`]: () => page([room, room2]),
-  [`/api/v1/cinemas/${cinema2.id}/rooms`]: () => page([]),
-  '/api/v1/movies': () => page([movie]),
-  [`/api/v1/movies/${MOVIE_ID}/versions`]: () => page([version]),
-  'POST /api/v1/showtimes': () =>
+  '/api/v1/admin/cinemas': () => page([cinema, cinema2]),
+  [`/api/v1/admin/cinemas/${CINEMA_ID}/rooms`]: () => page([room, room2]),
+  [`/api/v1/admin/cinemas/${cinema2.id}/rooms`]: () => page([]),
+  '/api/v1/admin/movies': () => page([movie]),
+  [`/api/v1/admin/movies/${MOVIE_ID}/versions`]: () => page([version]),
+  'POST /api/v1/admin/showtimes': () =>
     jsonResponse({ success: true, data: { id: 'new-id' }, message: 'OK' }, 201),
   ...overrides,
 });
@@ -82,7 +82,8 @@ const baseMap = (overrides: FetchMap = {}): FetchMap => ({
 const posts = () =>
   calls.filter(
     (c) =>
-      c.method === 'POST' && new URL(c.url, 'http://localhost').pathname === '/api/v1/showtimes',
+      c.method === 'POST' &&
+      new URL(c.url, 'http://localhost').pathname === '/api/v1/admin/showtimes',
   );
 
 const draftShowtime: ShowtimeAdmin = {
@@ -134,12 +135,12 @@ async function selectOption(trigger: HTMLElement, name: RegExp | string) {
 /** Fill the whole form up to a valid submit. */
 async function fillForm() {
   await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
-  await selectOption(screen.getByLabelText('Room'), /Hall 1/);
+  await selectOption(screen.getByLabelText('Room'), /Room 1/);
   fireEvent.change(screen.getByPlaceholderText('Search published movies…'), {
     target: { value: 'stel' },
   });
   fireEvent.click(await screen.findByRole('button', { name: 'Stellar Odyssey' }));
-  await selectOption(screen.getByLabelText('Version'), /2D · STANDARD/);
+  await selectOption(screen.getByLabelText('Version'), /2D, STANDARD/);
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-25' } });
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '19:30' } });
 }
@@ -174,7 +175,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
     vi.stubGlobal('fetch', stubFetch(baseMap()));
     renderDialog();
     await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
-    await selectOption(screen.getByLabelText('Room'), /Hall 1/);
+    await selectOption(screen.getByLabelText('Room'), /Room 1/);
     await selectOption(screen.getByLabelText('Cinema'), 'Second Cinema');
     // Room select is back to its placeholder.
     expect(screen.getByLabelText('Room')).toHaveTextContent('Select a room');
@@ -184,12 +185,12 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
     vi.stubGlobal('fetch', stubFetch(baseMap()));
     renderDialog();
     await selectOption(screen.getByLabelText('Cinema'), 'Rap Demo');
-    await selectOption(screen.getByLabelText('Room'), /Hall 1/);
+    await selectOption(screen.getByLabelText('Room'), /Room 1/);
     fireEvent.change(screen.getByPlaceholderText('Search published movies…'), {
       target: { value: 'stel' },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Stellar Odyssey' }));
-    await selectOption(screen.getByLabelText('Version'), /2D · STANDARD/);
+    await selectOption(screen.getByLabelText('Version'), /2D, STANDARD/);
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByLabelText('Version')).toHaveTextContent('Select a movie first');
   });
@@ -200,7 +201,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/showtimes': () =>
+          'POST /api/v1/admin/showtimes': () =>
             conflict
               ? err(409, 'SHOWTIME.SCHEDULE_CONFLICT', 'overlap', [
                   { field: 'startAt', message: 'overlap' },
@@ -219,16 +220,32 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       ),
     ).not.toHaveLength(0);
     // All inputs kept
-    expect(screen.getByLabelText('Room')).toHaveTextContent('Hall 1');
+    expect(screen.getByLabelText('Room')).toHaveTextContent('Room 1');
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-25');
     expect(screen.getByLabelText('Start time')).toHaveValue('19:30');
 
     // change room then resubmit succeeds
     conflict = false;
-    await selectOption(screen.getByLabelText('Room'), /Hall 2/);
+    await selectOption(screen.getByLabelText('Room'), /Room 2/);
     fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(posts()[1].body).toMatchObject({ roomId: ROOM_2 });
+  });
+
+  it('keeps the scheduled time and explains duplicate starts across rooms', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        baseMap({
+          'POST /api/v1/admin/showtimes': () => err(409, 'SHOWTIME.DUPLICATE_START', 'duplicate'),
+        }),
+      ),
+    );
+    renderDialog();
+    await fillForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule screening' }));
+    await screen.findAllByText(/already starts at this cinema/);
+    expect(screen.getByLabelText('Start time')).toHaveValue('19:30');
   });
 
   it('maps FORMAT_MISMATCH to the version field', async () => {
@@ -236,7 +253,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/showtimes': () =>
+          'POST /api/v1/admin/showtimes': () =>
             err(422, 'SHOWTIME.FORMAT_MISMATCH', 'format', [
               { field: 'movieVersionId', message: 'This room does not support 3D' },
             ]),
@@ -266,7 +283,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          '/api/v1/movies': () => (failed ? err(500, 'X', 'boom') : page([movie])),
+          '/api/v1/admin/movies': () => (failed ? err(500, 'X', 'boom') : page([movie])),
         }),
       ),
     );
@@ -283,12 +300,12 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          [`/api/v1/showtimes/${SHOWTIME_ID}/prices`]: () =>
+          [`/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`]: () =>
             jsonResponse({
               success: true,
               data: { prices: [{ seatTypeCode: 'STD', amount: 80000 }] },
             }),
-          'PATCH /api/v1/showtimes': () =>
+          [`PATCH /api/v1/admin/showtimes/${SHOWTIME_ID}`]: () =>
             jsonResponse({ success: true, data: draftShowtime, message: 'OK' }),
         }),
       ),
@@ -327,7 +344,8 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       calls.filter(
         (c) =>
           c.method === 'GET' &&
-          new URL(c.url, 'http://localhost').pathname === `/api/v1/showtimes/${SHOWTIME_ID}/prices`,
+          new URL(c.url, 'http://localhost').pathname ===
+            `/api/v1/admin/showtimes/${SHOWTIME_ID}/prices`,
       );
     await waitFor(() => expect(priceCalls()).toHaveLength(1));
 
@@ -342,7 +360,7 @@ describe('ShowtimeFormDialog', { timeout: 15_000 }, () => {
       'fetch',
       stubFetch(
         baseMap({
-          'POST /api/v1/showtimes': () =>
+          'POST /api/v1/admin/showtimes': () =>
             new Promise<Response>((r) => {
               release = () => r(jsonResponse({ success: true, data: { id: 'x' } }, 201));
             }),

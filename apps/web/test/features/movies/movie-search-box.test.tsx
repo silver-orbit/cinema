@@ -134,7 +134,7 @@ describe('MovieSearchBox', () => {
 
     fireEvent.change(input(), { target: { value: 'st' } });
     // Let the 'st' debounce fire, then type ahead to 'star'.
-    await waitFor(() => expect(resolvers.has('st')).toBe(true), { timeout: 1000 });
+    await waitFor(() => expect(resolvers.has('st')).toBe(true));
     fireEvent.change(input(), { target: { value: 'star' } });
 
     // The delayed 'st' response must never surface.

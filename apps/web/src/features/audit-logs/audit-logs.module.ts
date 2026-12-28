@@ -1,10 +1,11 @@
 import { ScrollTextIcon } from 'lucide-react';
 import type { AdminModule } from '@/features/admin/admin-module';
+import { tKey } from '@/i18n';
 
 export const auditLogsModule: AdminModule = {
   path: 'audit-logs',
-  label: 'Audit logs',
-  description: 'Inspect employee actions, resource changes and request metadata.',
+  label: tKey('Audit logs', 'admin'),
+  description: tKey('Inspect employee actions, resource changes and request metadata.', 'admin'),
   icon: ScrollTextIcon,
   permission: 'audit-logs:read',
   lazy: () =>

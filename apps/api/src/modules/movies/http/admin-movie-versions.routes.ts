@@ -4,7 +4,7 @@ import type { AdminMovieVersionsController } from './admin-movie-versions.contro
 import { movieVersionResponseSchema, updateMovieVersionBodySchema } from './movie-versions.dto';
 
 export function adminMovieVersionsRoutes(controller: AdminMovieVersionsController) {
-  return defineRoutes('/movie-versions', 'Movie versions', [
+  return defineRoutes('/admin/movie-versions', 'Movie versions', [
     route({
       method: 'patch',
       path: '/:id',

@@ -1,7 +1,9 @@
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -14,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { canEnterAdmin } from '@/features/admin/admin-modules';
+import { canEnterStaff } from '@/features/staff/staff-modules';
 import { loginPath } from '@/features/auth/return-to';
 import { signOut, useSession } from '@/features/auth/session';
 import { isNavItemActive, navItems } from '@/layouts/nav-items';
@@ -32,6 +35,7 @@ function SearchForm({
   inputClassName?: string;
   onSubmitted?: () => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -48,8 +52,8 @@ function SearchForm({
         <Input
           type="search"
           name="q"
-          aria-label="Search movies"
-          placeholder="Search movies..."
+          aria-label={t('Search movies')}
+          placeholder={t('Search movies...')}
           className={cn(
             'h-9 w-48 rounded-lg border-white/10 bg-white/10 pr-3 pl-9 text-xs placeholder:text-subtle-foreground',
             inputClassName,
@@ -77,12 +81,15 @@ function NavItems({
   itemClassName?: string;
   onNavigate?: () => void;
 }) {
+  const { t } = useTranslation();
   const location = useLocation();
 
   return (
     <ul className={className}>
       {navItems.map((item) => {
         const active = item.to !== undefined && isNavItemActive(location, item.to);
+        // i18n-dynamic
+        const label = t(item.label);
         return (
           <li key={item.label}>
             {item.disabled ? (
@@ -95,7 +102,7 @@ function NavItems({
                 )}
               >
                 {item.badge && <NavItemBadge>{item.badge}</NavItemBadge>}
-                {item.label}
+                {label}
               </span>
             ) : (
               <Link
@@ -110,7 +117,7 @@ function NavItems({
                 )}
               >
                 {item.badge && <NavItemBadge>{item.badge}</NavItemBadge>}
-                {item.label}
+                {label}
               </Link>
             )}
           </li>
@@ -121,9 +128,10 @@ function NavItems({
 }
 
 const accountPillClass =
-  'h-auto min-w-[115px] rounded-full bg-white px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground shadow-[0_1px_1px_rgba(0,0,0,0.05)] hover:bg-white/90';
+  'h-auto min-w-[115px] rounded-full bg-primary px-4 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground shadow-[0_1px_1px_rgba(0,0,0,0.08)] hover:bg-primary-strong';
 
 function AccountArea() {
+  const { t } = useTranslation();
   const { user, status } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
@@ -143,7 +151,7 @@ function AccountArea() {
       <Button asChild className={accountPillClass}>
         <Link to={loginTo}>
           <User className="size-3.5" />
-          Sign in
+          {t('Sign in')}
         </Link>
       </Button>
     );
@@ -154,7 +162,7 @@ function AccountArea() {
       <DropdownMenuTrigger asChild>
         <button type="button" className={cn(accountPillClass, 'inline-flex items-center gap-2')}>
           <User className="size-3.5 shrink-0" />
-          <span className="max-w-40 truncate">{user.fullName}</span>
+          <span className="max-w-20 truncate sm:max-w-40">{user.fullName}</span>
           <ChevronDown className="size-3.5 shrink-0" />
         </button>
       </DropdownMenuTrigger>
@@ -166,22 +174,29 @@ function AccountArea() {
         <DropdownMenuSeparator />
         {user.role === 'customer' && (
           <DropdownMenuItem asChild>
-            <Link to="/account">Account</Link>
+            <Link to="/account">{t('Account')}</Link>
           </DropdownMenuItem>
         )}
         {canEnterAdmin(user.role) && (
           <DropdownMenuItem asChild>
-            <Link to="/admin">Admin</Link>
+            <Link to="/admin">{t('Admin')}</Link>
+          </DropdownMenuItem>
+        )}
+        {canEnterStaff(user.role) && (
+          <DropdownMenuItem asChild>
+            <Link to="/staff">{t('Staff workspace')}</Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
           onSelect={() => {
             void signOut()
               .then(() => navigate('/'))
-              .catch(() => toast.error('Could not sign out. Check your connection and try again.'));
+              .catch(() =>
+                toast.error(t('Could not sign out. Check your connection and try again.')),
+              );
           }}
         >
-          Sign out
+          {t('Sign out')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -189,6 +204,7 @@ function AccountArea() {
 }
 
 function MobileMenu() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
@@ -197,7 +213,7 @@ function MobileMenu() {
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Open menu"
+        aria-label={t('Open menu')}
         className="text-white xl:hidden"
         onClick={() => setOpen(true)}
       >
@@ -205,10 +221,10 @@ function MobileMenu() {
       </Button>
       <SheetContent side="right" className="w-72 gap-6 p-4">
         <SheetHeader className="p-0">
-          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <SheetTitle className="sr-only">{t('Menu')}</SheetTitle>
         </SheetHeader>
         <SearchForm className="md:hidden" inputClassName="w-full" onSubmitted={close} />
-        <nav aria-label="Mobile">
+        <nav aria-label={t('Mobile')}>
           <NavItems
             className="flex flex-col gap-1"
             itemClassName="flex w-full"
@@ -221,17 +237,20 @@ function MobileMenu() {
 }
 
 export function SiteHeader() {
+  const { t } = useTranslation();
+
   return (
     <header className="absolute inset-x-0 top-0 z-40 h-16 lg:h-[85px]">
-      <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-6 px-4 md:px-6 lg:px-10">
+      <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-3 px-4 sm:gap-6 md:px-6 lg:px-10">
         <div className="flex shrink-0 items-center gap-6">
           <SiteLogo textClassName="hidden md:inline" />
           <SearchForm className="hidden md:block" />
         </div>
-        <nav aria-label="Primary" className="hidden xl:block">
+        <nav aria-label={t('Primary')} className="hidden xl:block">
           <NavItems className="flex items-center gap-1" />
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <LanguageSwitcher />
           <MobileMenu />
           <AccountArea />
         </div>

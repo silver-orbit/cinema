@@ -20,6 +20,9 @@ const useSessionMock = vi.mocked(useSession);
 const toastMock = vi.mocked(toast);
 
 const MOVIE_ID = '11111111-1111-4111-8111-111111111111';
+const moviePath = `/api/v1/admin/movies/${MOVIE_ID}`;
+const versionsPath = `${moviePath}/versions`;
+const isVersionsUrl = (url: string) => new URL(url, 'http://localhost').pathname === versionsPath;
 
 const adminUser: SessionUser = {
   id: 'u1',
@@ -96,10 +99,10 @@ function mockApi(handler: Handler) {
     const custom = handler(input, init);
     if (custom) return Promise.resolve(custom);
     const method = (init?.method ?? 'GET').toUpperCase();
-    if (input.includes(`/movies/${MOVIE_ID}/versions`) && method === 'GET') {
+    if (isVersionsUrl(input) && method === 'GET') {
       return Promise.resolve(pageBody());
     }
-    if (input.includes(`/movies/${MOVIE_ID}`) && method === 'GET') {
+    if (input === moviePath && method === 'GET') {
       return Promise.resolve(movieBody());
     }
     return Promise.resolve(jsonResponse({ success: true }));
@@ -150,7 +153,7 @@ describe('MovieVersionsPage', () => {
       fail = resolve;
     });
     let retry = false;
-    mockApi((url) => (!retry && url.endsWith(`/movies/${MOVIE_ID}`) ? pending : undefined));
+    mockApi((url) => (!retry && url === moviePath ? pending : undefined));
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
     const add = () => screen.queryByRole('button', { name: 'Add version' });
     expect(await screen.findByLabelText('Loading movie')).toBeInTheDocument();
@@ -168,7 +171,7 @@ describe('MovieVersionsPage', () => {
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
 
     expect(
-      await screen.findByRole('heading', { name: 'Versions — Dune: Part Two' }),
+      await screen.findByRole('heading', { name: 'Versions · Dune: Part Two' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Published')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to movie' })).toHaveAttribute(
@@ -183,7 +186,7 @@ describe('MovieVersionsPage', () => {
 
   it('shows "None" for a version without subtitles', async () => {
     mockApi((input) =>
-      input.includes('/versions') ? pageBody([version({ subtitleLanguageCode: null })]) : undefined,
+      isVersionsUrl(input) ? pageBody([version({ subtitleLanguageCode: null })]) : undefined,
     );
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
     expect(await screen.findByText('None')).toBeInTheDocument();
@@ -203,24 +206,20 @@ describe('MovieVersionsPage', () => {
   it('shows movie not found on a 404 without requesting versions', async () => {
     const fetchMock = mockApi((input, init) => {
       const method = (init?.method ?? 'GET').toUpperCase();
-      if (
-        input.includes(`/movies/${MOVIE_ID}`) &&
-        !input.includes('versions') &&
-        method === 'GET'
-      ) {
+      if (input === moviePath && method === 'GET') {
         return errorBody('MOVIE.NOT_FOUND', 404);
       }
       return undefined;
     });
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
     expect(await screen.findByText('Movie not found')).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/versions'))).toBe(false);
+    expect(fetchMock.mock.calls.some(([u]) => isVersionsUrl(String(u)))).toBe(false);
   });
 
   it('shows the versions error state and retries', async () => {
     let fail = true;
     mockApi((input) =>
-      input.includes('/versions') && fail
+      isVersionsUrl(input) && fail
         ? jsonResponse({ success: false, code: 'X', message: 'down' }, 503)
         : undefined,
     );
@@ -232,7 +231,7 @@ describe('MovieVersionsPage', () => {
   });
 
   it('distinguishes empty states and clears filters', async () => {
-    mockApi((input) => (input.includes('/versions') ? pageBody([]) : undefined));
+    mockApi((input) => (isVersionsUrl(input) ? pageBody([]) : undefined));
     const { router } = renderPage(`/admin/movies/${MOVIE_ID}/versions?status=inactive`);
     expect(await screen.findByText('No versions match your filters.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
@@ -259,7 +258,7 @@ describe('MovieVersionsPage', () => {
 
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Version created'));
     const post = requests(fetchMock, 'POST').at(-1)!;
-    expect(post[0]).toContain(`/movies/${MOVIE_ID}/versions`);
+    expect(post[0]).toBe(versionsPath);
     expect(JSON.parse(post[1]!.body as string)).toEqual({
       dimension: '3D',
       experience: 'IMAX',
@@ -272,7 +271,7 @@ describe('MovieVersionsPage', () => {
   it('blocks a duplicate submit client-side, treating null subtitles as equal', async () => {
     // The listed version has no subtitles; the form submits the same combo with subtitle empty.
     const fetchMock = mockApi((input) =>
-      input.includes('/versions') ? pageBody([version({ subtitleLanguageCode: null })]) : undefined,
+      isVersionsUrl(input) ? pageBody([version({ subtitleLanguageCode: null })]) : undefined,
     );
     renderPage(`/admin/movies/${MOVIE_ID}/versions`);
     const dialog = await openAddDialog();
@@ -331,7 +330,7 @@ describe('MovieVersionsPage', () => {
 
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Version updated'));
     const patch = requests(fetchMock, 'PATCH').at(-1)!;
-    expect(patch[0]).toContain('/movie-versions/v-1');
+    expect(patch[0]).toBe('/api/v1/admin/movie-versions/v-1');
     expect(JSON.parse(patch[1]!.body as string)).toEqual({
       experience: 'IMAX',
       subtitleLanguageCode: null,
@@ -408,7 +407,7 @@ describe('MovieVersionsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Version deleted'));
     const del = requests(fetchMock, 'DELETE').at(-1)!;
-    expect(del[0]).toContain('/movie-versions/v-1');
+    expect(del[0]).toBe('/api/v1/admin/movie-versions/v-1');
   });
 
   it('is read-only for staff', async () => {

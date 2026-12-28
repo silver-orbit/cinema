@@ -15,14 +15,14 @@ export function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        'flex h-10 w-full items-center justify-between rounded-lg border border-input bg-surface-2 pr-3 pl-4 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-error data-[placeholder]:text-muted-foreground',
+        'flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-surface-2 pr-3 pl-4 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-error data-[placeholder]:text-muted-foreground [&>span]:truncate [&>span]:text-left',
         className,
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDown className="size-4 opacity-50" aria-hidden />
+        <ChevronDown className="size-4 shrink-0 opacity-50" aria-hidden />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

@@ -39,7 +39,7 @@ export function previewResize(seats: Seat[], nextGrid: Grid) {
   return { remaining, removedCount: seats.length - remaining.length };
 }
 
-/** DTO fields only, sorted y → x so paint order never matters. */
+/** DTO fields only, sorted by y then x, so paint order never matters. */
 export function serialize(seats: Seat[]) {
   return [...seats]
     .sort((a, b) => a.y - b.y || a.x - b.x)

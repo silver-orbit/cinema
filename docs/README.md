@@ -26,14 +26,20 @@
 - [Bản đồ nghiệp vụ](feature/README.md)
 - [Auth, vai trò và quyền](feature/auth.md)
 - [Phim, suất chiếu và giá vé](feature/movies.md)
+- [Trang chia sẻ phim](feature/movie-sharing-ssr.md)
 - [Thanh toán PayOS](feature/payment.md) và [gửi email](feature/notification.md)
 - [Đơn hàng, giữ ghế và thanh toán](feature/orders.md)
+- [Contract nhận tiền, phát vé và tra cứu](feature/ticket-delivery.md)
+- [Hủy vé và hoàn tiền](feature/cancellation-refund.md)
+- [Vận hành tại rạp](feature/cinema-operations.md) và [báo cáo](feature/reports.md)
 - [Rạp, phòng, sơ đồ ghế và sản phẩm](feature/cinemas.md)
+- [Trợ lý AI](feature/ai-assistant.md)
 - [Hướng dẫn phát triển tính năng](feature/guide.md)
 
 ## Quy ước
 
 - [Viết code](convention/code-style.md) và [viết test](convention/testing.md)
+- [Kết quả kiểm thử bảo mật](convention/security-testing.md)
 - [Nhánh](convention/branching.md), [commit](convention/commits.md), [issue](convention/issues.md) và [pull request](convention/pull-requests.md)
 - [GitHub Rulesets](convention/rulesets.md)
 

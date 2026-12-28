@@ -36,6 +36,21 @@ function signedSuccessEnvelope<T extends Record<string, unknown>>(data: T) {
 }
 
 describe('PayOS signature, deterministic codes & state interpretation', () => {
+  it('floors the effective checkout deadline without extending a partial second', () => {
+    const adapter = new PayosAdapter({ ...TEST_CONFIG, baseUrl: 'https://example.org' });
+    const expiresAt = new Date('2026-12-20T20:00:00.800Z');
+    expect(adapter.checkoutDeadline(expiresAt)).toEqual(new Date('2026-12-20T20:00:00.000Z'));
+    expect(() =>
+      adapter.prepareAttempt({
+        orderId: 'order',
+        amount: 100,
+        attempt: 0,
+        expiresAt,
+        now: new Date('2026-12-20T20:00:00.100Z'),
+      }),
+    ).toThrow('Invalid payment deadline');
+  });
+
   it('derives stable 13-digit safe integer order codes per (orderId, attempt)', () => {
     const orderId = '0194f0c2-7e3a-7b8a-9c1d-1234567890ab';
     const first = derivePayosOrderCode(orderId, 0);
@@ -293,8 +308,135 @@ describe('PayOS adapter over HTTP', () => {
     expect(JSON.stringify(err)).not.toContain('secret');
     expect(err).not.toHaveProperty('cause');
   });
+  it('maps VietQR fields from the create response into a qr payload', async () => {
+    const qrFields = {
+      qrCode:
+        '00020101021238570010A0000007270127000697042201131234567890208QRIBFTTA530370454061500005802VN6304AAAA',
+      bin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      description: 'DH7890123',
+    };
+    const adapter = await local((_, res) =>
+      res.end(JSON.stringify(signedSuccessEnvelope({ ...data, ...qrFields }))),
+    );
+    const link = await adapter.createLink(input);
+    expect(link.qr).toEqual({
+      format: 'vietqr',
+      data: qrFields.qrCode,
+      bankBin: '970422',
+      accountNumber: '1234567890',
+      accountName: 'CVA CINEMA',
+      transferNote: 'DH7890123',
+    });
+  });
+
+  it('returns no qr when the create response lacks qrCode or on lookup', async () => {
+    const adapter = await local((_, res) =>
+      res.end(JSON.stringify(signedSuccessEnvelope({ ...data, id: 'lookup-id' }))),
+    );
+    expect((await adapter.createLink(input)).qr).toBeUndefined();
+    // GET lookups never carry bank details even if the provider echoes them.
+    expect((await adapter.findLink(input.reference))?.qr).toBeUndefined();
+  });
+
   it('bounds the request and strips the underlying Axios error', async () => {
     const adapter = await local(() => {}, 100);
     await expect(adapter.createLink(input)).rejects.toMatchObject({ kind: 'timeout', meta: {} });
+  });
+
+  it('cancels a PayOS link then re-fetches via GET to confirm final state and amountPaid', async () => {
+    const seen: { method?: string; url?: string; body?: unknown }[] = [];
+    const adapter = await local(async (req, res) => {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+      seen.push({
+        method: req.method,
+        url: req.url,
+        body: text ? (JSON.parse(text) as unknown) : undefined,
+      });
+      if (req.method === 'POST') {
+        res.end(
+          JSON.stringify(
+            signedSuccessEnvelope({
+              id: 'link-cancel-1',
+              orderCode: data.orderCode,
+              amount: data.amount,
+              amountPaid: 0,
+              amountRemaining: data.amount,
+              status: 'CANCELLED',
+            }),
+          ),
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify(
+          signedSuccessEnvelope({
+            id: 'link-cancel-1',
+            orderCode: data.orderCode,
+            amount: data.amount,
+            amountPaid: 0,
+            amountRemaining: data.amount,
+            status: 'CANCELLED',
+            transactions: [],
+          }),
+        ),
+      );
+    });
+
+    const cancelled = await adapter.cancelLink(input.reference, 'Order cancelled');
+    expect(seen).toEqual([
+      {
+        method: 'POST',
+        url: `/v2/payment-requests/${data.orderCode}/cancel`,
+        body: { cancellationReason: 'Order cancelled' },
+      },
+      {
+        method: 'GET',
+        url: `/v2/payment-requests/${data.orderCode}`,
+        body: undefined,
+      },
+    ]);
+    expect(cancelled).toMatchObject({
+      providerRef: 'link-cancel-1',
+      state: 'failed',
+      amountPaid: 0,
+      amountRemaining: data.amount,
+    });
+  });
+
+  it('re-fetches via GET even when PayOS rejects cancel because link was already paid or absent', async () => {
+    let step = 0;
+    const adapter = await local((req, res) => {
+      step++;
+      if (req.method === 'POST') {
+        res.end(JSON.stringify({ code: step <= 2 ? '211' : '101', desc: 'Cannot cancel' }));
+        return;
+      }
+      if (step === 2) {
+        res.end(
+          JSON.stringify(
+            signedSuccessEnvelope({
+              id: 'link-already-paid',
+              orderCode: data.orderCode,
+              amount: data.amount,
+              amountPaid: data.amount,
+              amountRemaining: 0,
+              status: 'PAID',
+              transactions: [{ amount: data.amount, reference: 'FT99' }],
+            }),
+          ),
+        );
+        return;
+      }
+      res.end(JSON.stringify({ code: '101', desc: 'Not found' }));
+    });
+
+    expect(await adapter.cancelLink(input.reference)).toMatchObject({
+      state: 'paid',
+      amountPaid: data.amount,
+    });
+    expect(await adapter.cancelLink(input.reference)).toBeNull();
   });
 });

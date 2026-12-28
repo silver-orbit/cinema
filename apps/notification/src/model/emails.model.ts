@@ -73,8 +73,21 @@ export type MarkOutboxFailedParams = {
   failedAt: Date;
 };
 
-/** Removes one-time secrets (`code`) from the stored outbox payload once delivery terminates. */
+/** Removes one-time secrets and ticket credentials from the stored outbox payload once delivery terminates. */
 export function redactOutboxPayload(payload: Record<string, unknown>): Record<string, unknown> {
   const { code: _code, ...redacted } = payload;
+  if (Array.isArray(redacted.tickets)) {
+    redacted.tickets = redacted.tickets.map((item) => {
+      if (!item || typeof item !== 'object') {
+        return item;
+      }
+      const {
+        ticketCode: _ticketCode,
+        qrPayload: _qrPayload,
+        ...safeItem
+      } = item as Record<string, unknown>;
+      return safeItem;
+    });
+  }
   return redacted;
 }

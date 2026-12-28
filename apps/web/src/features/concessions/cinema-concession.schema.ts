@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { CinemaConcession, UpsertCinemaConcessionRequest } from '@/api/generated/model';
 import { isUuid } from '@/features/cinemas/cinema.schema';
 import { CONCESSION_MAX_PRICE } from '@/features/concessions/concession.schema';
+import { tKey } from '@/i18n';
 
 export const CINEMA_CONCESSIONS_PAGE_SIZE = 20;
 
@@ -17,7 +18,7 @@ export type PriceMode = (typeof PRICE_MODES)[number];
 
 export const cinemaConcessionFormSchema = z
   .object({
-    concessionId: z.string().refine((v) => isUuid(v), 'Select a concession item'),
+    concessionId: z.string().refine((v) => isUuid(v), tKey('Select a concession item', 'admin')),
     priceMode: z.enum(PRICE_MODES),
     priceOverride: z.string().trim(),
     active: z.boolean(),
@@ -30,7 +31,7 @@ export const cinemaConcessionFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['priceOverride'],
-        message: 'Enter a custom price in VND (0 is valid for free items)',
+        message: tKey('Enter a custom price in VND (0 is valid for free items)', 'admin'),
       });
       return;
     }
@@ -38,7 +39,7 @@ export const cinemaConcessionFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['priceOverride'],
-        message: 'Price override must be a non-negative whole number in VND',
+        message: tKey('Price override must be a non-negative whole number in VND', 'admin'),
       });
       return;
     }
@@ -46,7 +47,7 @@ export const cinemaConcessionFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['priceOverride'],
-        message: 'Price override must be a whole number in VND without decimals',
+        message: tKey('Price override must be a whole number in VND without decimals', 'admin'),
       });
       return;
     }
@@ -54,7 +55,7 @@ export const cinemaConcessionFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['priceOverride'],
-        message: 'Enter a whole number in VND (digits only)',
+        message: tKey('Enter a whole number in VND (digits only)', 'admin'),
       });
       return;
     }
@@ -63,7 +64,7 @@ export const cinemaConcessionFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['priceOverride'],
-        message: `Price override must be at most ${CONCESSION_MAX_PRICE.toLocaleString('en-US')} VND`,
+        message: tKey('Price override must be at most 2,147,483,647 VND', 'admin'),
       });
     }
   });
@@ -87,7 +88,7 @@ export function offeringToFormValues(offering: CinemaConcession): CinemaConcessi
 }
 
 /**
- * Builds the `PUT /cinemas/:id/concessions/:concessionId` payload:
+ * Builds the `PUT /admin/cinemas/:id/concessions/:concessionId` payload:
  * `priceOverride: null` inherits the catalog price; `0` is a valid free override.
  */
 export function toUpsertCinemaConcessionRequest(

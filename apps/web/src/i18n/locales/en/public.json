@@ -1,0 +1,22 @@
+{
+  "Show all {{count}}_one": "Show all {{count}}",
+  "Show all {{count}}_other": "Show all {{count}}",
+  "Looked up {{count}} thing_one": "Looked up {{count}} thing",
+  "Looked up {{count}} thing_other": "Looked up {{count}} things",
+  "{{count}} found_one": "{{count}} found",
+  "{{count}} found_other": "{{count}} found",
+  "{{count}} movie_one": "{{count}} movie",
+  "{{count}} movie_other": "{{count}} movies",
+  "{{count}} auditorium_one": "{{count}} auditorium",
+  "{{count}} auditorium_other": "{{count}} auditoriums",
+  "Public auditoriums ({{count}})_one": "Public auditoriums ({{count}})",
+  "Public auditoriums ({{count}})_other": "Public auditoriums ({{count}})",
+  "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_one": "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema in {{province}} matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas in {{province}} matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema in {{province}}_one": "Showing {{shown}} of {{total}} cinema in {{province}}",
+  "Showing {{shown}} of {{total}} cinema in {{province}}_other": "Showing {{shown}} of {{total}} cinemas in {{province}}",
+  "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"_one": "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema matching \"{{query}}\"_other": "Showing {{shown}} of {{total}} cinemas matching \"{{query}}\"",
+  "Showing {{shown}} of {{total}} cinema_one": "Showing {{shown}} of {{total}} cinema",
+  "Showing {{shown}} of {{total}} cinema_other": "Showing {{shown}} of {{total}} cinemas"
+}

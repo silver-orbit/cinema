@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import {
   Building2Icon,
   ChevronLeftIcon,
@@ -11,6 +12,7 @@ import {
   XIcon,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/api/errors';
 import { useListCatalogCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
@@ -42,10 +44,51 @@ const ALL_PROVINCES_VALUE = '__all__';
 const PROVINCE_LOOKUP_LIMIT = 100;
 const SKELETON_CARD_COUNT = 6;
 
+function formatResultsSummary(
+  t: TFunction<'public'>,
+  shown: number,
+  total: number,
+  province: string,
+  query: string,
+): string {
+  if (province && query) {
+    return t('Showing {{shown}} of {{total}} cinema in {{province}} matching "{{query}}"', {
+      count: total,
+      shown,
+      total,
+      province,
+      query,
+    });
+  }
+  if (province) {
+    return t('Showing {{shown}} of {{total}} cinema in {{province}}', {
+      count: total,
+      shown,
+      total,
+      province,
+    });
+  }
+  if (query) {
+    return t('Showing {{shown}} of {{total}} cinema matching "{{query}}"', {
+      count: total,
+      shown,
+      total,
+      query,
+    });
+  }
+  return t('Showing {{shown}} of {{total}} cinema', {
+    count: total,
+    shown,
+    total,
+  });
+}
+
 function CinemaGridSkeleton() {
+  const { t } = useTranslation('public');
+
   return (
     <div
-      aria-label="Loading cinemas"
+      aria-label={t('Loading cinemas')}
       aria-busy="true"
       className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
     >
@@ -67,6 +110,7 @@ function CinemaGridSkeleton() {
 }
 
 function CinemaCard({ cinema }: { cinema: CinemaPublic }) {
+  const { t } = useTranslation('public');
   const address = formatCinemaAddress(cinema);
   const phone = cinema.phone?.trim();
 
@@ -74,7 +118,7 @@ function CinemaCard({ cinema }: { cinema: CinemaPublic }) {
     <article className="h-full">
       <Link
         to={`/cinemas/${cinema.slug}`}
-        aria-label={`View details for ${cinema.name}`}
+        aria-label={t('View details for {{name}}', { name: cinema.name })}
         className="group flex h-full flex-col rounded-2xl border border-border bg-panel p-5 transition-colors hover:border-primary/40 hover:bg-surface sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
@@ -91,7 +135,7 @@ function CinemaCard({ cinema }: { cinema: CinemaPublic }) {
         <dl className="mt-4 flex flex-1 flex-col gap-2.5 text-sm text-muted-foreground">
           {address && (
             <div className="flex items-start gap-2.5">
-              <dt className="sr-only">Address</dt>
+              <dt className="sr-only">{t('Address')}</dt>
               <MapPinIcon
                 className="mt-0.5 size-4 shrink-0 text-subtle-foreground"
                 aria-hidden="true"
@@ -102,7 +146,7 @@ function CinemaCard({ cinema }: { cinema: CinemaPublic }) {
 
           {phone && (
             <div className="flex items-center gap-2.5">
-              <dt className="sr-only">Contact</dt>
+              <dt className="sr-only">{t('Contact')}</dt>
               <PhoneIcon className="size-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
               <dd className="min-w-0 break-words text-soft-foreground">{phone}</dd>
             </div>
@@ -110,7 +154,7 @@ function CinemaCard({ cinema }: { cinema: CinemaPublic }) {
         </dl>
 
         <div className="mt-5 flex items-center justify-between border-t border-border pt-3.5 text-xs font-semibold text-primary">
-          <span>View cinema &amp; showtimes</span>
+          <span>{t('View cinema & showtimes')}</span>
           <ChevronRightIcon
             className="size-4 transition-transform group-hover:translate-x-0.5"
             aria-hidden="true"
@@ -122,6 +166,7 @@ function CinemaCard({ cinema }: { cinema: CinemaPublic }) {
 }
 
 export function CinemasPage() {
+  const { t } = useTranslation('public');
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
   const query = useMemo(() => parseCinemaListQuery(searchParams), [searchParams]);
@@ -195,16 +240,16 @@ export function CinemasPage() {
       <div className="space-y-6 lg:space-y-8">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-            Cinemas
+            {t('Cinemas')}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Find CTS Cinema locations, addresses, and contact information across Vietnam.
+            {t('Find CVA locations, addresses, and contact information across Vietnam.')}
           </p>
         </div>
 
         {/* Filter bar synced to URL (q, province, page) */}
         <section
-          aria-label="Filter cinemas"
+          aria-label={t('Filter cinemas')}
           className="rounded-2xl border border-border bg-panel p-4 sm:p-5"
         >
           <form
@@ -212,7 +257,7 @@ export function CinemasPage() {
             className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end"
           >
             <div className="grid gap-1.5">
-              <Label htmlFor="cinema-search">Search cinemas</Label>
+              <Label htmlFor="cinema-search">{t('Search cinemas')}</Label>
               <div className="relative">
                 <SearchIcon
                   className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle-foreground"
@@ -223,7 +268,7 @@ export function CinemasPage() {
                   type="search"
                   value={searchDraft}
                   maxLength={MAX_CINEMA_QUERY_LENGTH}
-                  placeholder="Search by name or address..."
+                  placeholder={t('Search by name or address...')}
                   onChange={(event) => setDraft({ key: paramsKey, value: event.target.value })}
                   className="pl-10"
                 />
@@ -231,16 +276,16 @@ export function CinemasPage() {
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="cinema-province">Province</Label>
+              <Label htmlFor="cinema-province">{t('Province')}</Label>
               <Select
                 value={query.province || ALL_PROVINCES_VALUE}
                 onValueChange={handleProvinceChange}
               >
                 <SelectTrigger id="cinema-province" className="h-11">
-                  <SelectValue placeholder="All provinces" />
+                  <SelectValue placeholder={t('All provinces')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_PROVINCES_VALUE}>All provinces</SelectItem>
+                  <SelectItem value={ALL_PROVINCES_VALUE}>{t('All provinces')}</SelectItem>
                   {provinces.map((province) => (
                     <SelectItem key={province} value={province}>
                       {province}
@@ -252,7 +297,7 @@ export function CinemasPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" className="h-11 px-5">
-                Search
+                {t('Search')}
               </Button>
               {hasActiveFilters && (
                 <Button
@@ -262,7 +307,7 @@ export function CinemasPage() {
                   onClick={handleClearFilters}
                 >
                   <XIcon className="size-4" aria-hidden="true" />
-                  Clear filters
+                  {t('Clear filters')}
                 </Button>
               )}
             </div>
@@ -274,7 +319,7 @@ export function CinemasPage() {
           <CinemaGridSkeleton />
         ) : cinemasQuery.isError ? (
           <section
-            aria-label="Cinema list error"
+            aria-label={t('Cinema list error')}
             className="space-y-4 rounded-2xl border border-border bg-panel p-6 sm:p-8"
           >
             <Alert variant="error">
@@ -296,12 +341,12 @@ export function CinemasPage() {
               ) : (
                 <RotateCwIcon className="size-4" aria-hidden="true" />
               )}
-              Try again
+              {t('Try again')}
             </Button>
           </section>
         ) : cinemas.length === 0 ? (
           <section
-            aria-label="No cinemas found"
+            aria-label={t('No cinemas found')}
             className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-panel px-6 py-12 text-center"
           >
             <div className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-muted-foreground">
@@ -309,25 +354,25 @@ export function CinemasPage() {
             </div>
             <div className="space-y-1">
               <h2 className="text-base font-bold text-foreground">
-                {hasActiveFilters ? 'No cinemas match your filters' : 'No cinemas available'}
+                {hasActiveFilters ? t('No cinemas match your filters') : t('No cinemas available')}
               </h2>
               <p className="text-sm text-muted-foreground">
                 {hasActiveFilters
-                  ? 'Try adjusting your search keywords or clearing the active filters.'
+                  ? t('Try adjusting your search keywords or clearing the active filters.')
                   : query.page > 1
-                    ? 'There are no cinemas on this page.'
-                    : 'No active cinemas are listed right now. Please check back later.'}
+                    ? t('There are no cinemas on this page.')
+                    : t('No active cinemas are listed right now. Please check back later.')}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {hasActiveFilters && (
                 <Button type="button" variant="outline" onClick={handleClearFilters}>
-                  Clear filters
+                  {t('Clear filters')}
                 </Button>
               )}
               {query.page > 1 && (
                 <Button type="button" variant="outline" onClick={() => handlePageChange(1)}>
-                  Back to page 1
+                  {t('Back to page 1')}
                 </Button>
               )}
             </div>
@@ -336,9 +381,7 @@ export function CinemasPage() {
           <div className="space-y-6">
             {meta && (
               <p className="text-xs text-muted-foreground">
-                Showing {cinemas.length} of {meta.total} {meta.total === 1 ? 'cinema' : 'cinemas'}
-                {query.province ? ` in ${query.province}` : ''}
-                {query.q ? ` matching "${query.q}"` : ''}
+                {formatResultsSummary(t, cinemas.length, meta.total, query.province, query.q)}
               </p>
             )}
 
@@ -350,12 +393,19 @@ export function CinemasPage() {
 
             {meta && meta.totalPages > 1 && (
               <nav
-                aria-label="Cinema list pagination"
+                aria-label={t('Cinema list pagination')}
                 className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5"
               >
                 <p className="text-sm text-muted-foreground">
-                  Page <span className="font-semibold text-foreground">{meta.page}</span> of{' '}
-                  <span className="font-semibold text-foreground">{meta.totalPages}</span>
+                  <Trans
+                    ns="public"
+                    i18nKey="Page <current>{{page}}</current> of <total>{{totalPages}}</total>"
+                    values={{ page: meta.page, totalPages: meta.totalPages }}
+                    components={{
+                      current: <span className="font-semibold text-foreground" />,
+                      total: <span className="font-semibold text-foreground" />,
+                    }}
+                  />
                 </p>
                 <div className="flex items-center gap-2">
                   <Button
@@ -366,7 +416,7 @@ export function CinemasPage() {
                     onClick={() => handlePageChange(meta.page - 1)}
                   >
                     <ChevronLeftIcon className="size-4" aria-hidden="true" />
-                    Previous
+                    {t('Previous')}
                   </Button>
                   <Button
                     type="button"
@@ -375,7 +425,7 @@ export function CinemasPage() {
                     disabled={!meta.hasNextPage || cinemasQuery.isFetching}
                     onClick={() => handlePageChange(meta.page + 1)}
                   >
-                    Next
+                    {t('Next')}
                     <ChevronRightIcon className="size-4" aria-hidden="true" />
                   </Button>
                 </div>

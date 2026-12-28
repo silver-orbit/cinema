@@ -11,7 +11,8 @@ export function referenceFor(id: string, attempt: number) {
 export const preparation = {
   provider: 'mock',
   prepareAttempt: ({ orderId, attempt }) => ({ reference: referenceFor(orderId, attempt) }),
-} satisfies Pick<PaymentGateway, 'provider' | 'prepareAttempt'>;
+  cancelLink: async () => null,
+} satisfies Pick<PaymentGateway, 'provider' | 'prepareAttempt' | 'cancelLink'>;
 export class FakeGateway implements PaymentGateway {
   readonly provider = 'mock';
   prepareAttempt = preparation.prepareAttempt;
@@ -31,5 +32,21 @@ export class FakeGateway implements PaymentGateway {
 
   async findLink(reference: string) {
     return this.links.get(reference) ?? null;
+  }
+
+  async cancelLink(reference: string) {
+    const existing = this.links.get(reference);
+    if (!existing) return null;
+    if (existing.state === 'paid') {
+      return { ...existing, amountPaid: existing.amount, amountRemaining: 0 };
+    }
+    const cancelled: GatewayLink = {
+      ...existing,
+      state: 'expired',
+      amountPaid: 0,
+      amountRemaining: existing.amount,
+    };
+    this.links.set(reference, cancelled);
+    return cancelled;
   }
 }

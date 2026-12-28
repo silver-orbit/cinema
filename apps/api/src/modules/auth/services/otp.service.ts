@@ -15,16 +15,21 @@ export const OTP_COOLDOWN_SECONDS = 60;
 export const OTP_MAX_ATTEMPTS = 5;
 
 export type IssueOtpInput = {
-  userId: string;
+  subject: string;
   purpose: OtpPurpose;
   /** Recipient email for email change or password reset, or password version for email verification. */
   target?: string;
 };
 
 export type VerifyOtpInput = {
-  userId: string;
+  subject: string;
   purpose: OtpPurpose;
   code: string;
+  /**
+   * Answer a wrong, expired and discarded code alike with OTP_INVALID, so the reply never shows
+   * whether a code existed. The code is still discarded after the last attempt.
+   */
+  uniformErrors?: boolean;
 };
 
 /** Issues and verifies 6-digit one-time codes in Redis. */
@@ -38,10 +43,10 @@ export class OtpService {
   ) {}
 
   /** Stores only the HMAC-SHA256 digest and returns the raw 6-digit code to email. */
-  async issueCode({ userId, purpose, target }: IssueOtpInput): Promise<string> {
+  async issueCode({ subject, purpose, target }: IssueOtpInput): Promise<string> {
     const code = newOtpCode();
     const result = await this.store.save({
-      userId,
+      subject,
       purpose,
       codeHash: hashOtpCode(code, this.config.secret),
       target,
@@ -55,17 +60,38 @@ export class OtpService {
     return code;
   }
 
+  /**
+   * Starts the resend cooldown as if a code were issued, but keeps the current code valid.
+   * Lets a caller answer the same way without replacing a code the user may still type.
+   */
+  async holdCooldown({ subject, purpose }: Omit<IssueOtpInput, 'target'>): Promise<void> {
+    const result = await this.store.holdCooldown({
+      subject,
+      purpose,
+      cooldownSeconds: OTP_COOLDOWN_SECONDS,
+    });
+    if (result.status === 'cooldown') {
+      throw new OtpResendTooSoonException({ retryAfterSeconds: result.retryAfterSeconds });
+    }
+  }
+
   /** Consumes a valid code once and returns `target` (if stored, e.g. for `email_change`). */
-  async verifyCode({ userId, purpose, code }: VerifyOtpInput): Promise<string | undefined> {
+  async verifyCode({
+    subject,
+    purpose,
+    code,
+    uniformErrors = false,
+  }: VerifyOtpInput): Promise<string | undefined> {
     const result = await this.store.verify({
-      userId,
+      subject,
       purpose,
       codeHash: hashOtpCode(code, this.config.secret),
       maxAttempts: OTP_MAX_ATTEMPTS,
     });
 
-    if (result.status === 'attempts_exceeded') throw new OtpAttemptsExceededException();
-    if (result.status === 'invalid') throw new OtpInvalidException();
+    if (result.status === 'attempts_exceeded' && !uniformErrors)
+      throw new OtpAttemptsExceededException();
+    if (result.status !== 'valid') throw new OtpInvalidException();
     return result.target;
   }
 }

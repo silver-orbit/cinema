@@ -19,6 +19,10 @@ const envSchema = databaseEnvSchema.extend({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  WEB_URL: z
+    .url({ protocol: /^https?$/ })
+    .default('http://localhost:5173')
+    .transform((url) => url.replace(/\/+$/, '')),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
@@ -28,8 +32,22 @@ const envSchema = databaseEnvSchema.extend({
   SERVICE_PRIVATE_KEY: z.base64().refine(isServicePrivateKey, 'Expected an Ed25519 private key'),
   NOTIFICATION_URL: z.url().default('http://localhost:3002/api/v1'),
   NOTIFICATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  PAYMENT_CALLBACK_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(24).optional(),
+  ),
+  PAYMENT_CALLBACK_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
   PAYMENT_URL: z.url().default('http://localhost:3001/api/v1'),
   PAYMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  /** Expose provider QR on checkout only once payment results reach Core. */
+  PAYMENT_QR_ENABLED: z.stringbool().default(false),
+  AI_URL: z.url().default('http://localhost:3003/api/v1'),
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  AI_DAILY_LIMIT_PER_USER: z.coerce.number().int().positive().default(100),
+  AI_DAILY_LIMIT_TOTAL: z.coerce.number().int().positive().default(1000),
   /** Without it, POST /auth/google answers 503 and the rest of the API still runs. */
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
   /** TMDB API Read Access Token. Without it, the TMDB import routes answer 503. */

@@ -1,10 +1,11 @@
 import type { NewOrder } from '@/modules/orders/model/orders.model';
 import { newBookingCode, newGuestSession } from '@/modules/orders/services/order-identity';
-import { checkoutSchema } from '@repo/contracts';
+import { cancellationPolicySchema, checkoutSchema, ticketAccessSchema } from '@repo/contracts';
 import { useTestDb } from '@test/support/database';
 import { createOrderFixture, guestCookie, seedCheckout } from '@test/support/factories/orders';
 import { makeUserRow } from '@test/support/factories/users';
-import { bearer, createTestApp } from '@test/support/helpers';
+import { AccessTokenService } from '@/common/auth';
+import { testConfig, createTestApp } from '@test/support/helpers';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -24,6 +25,25 @@ const asGuest = (id: string, session = token) =>
   request(app).get(path(id)).set('cookie', guestCookie(session));
 
 /** On another seat of the same screening, so it never competes with the guest order. */
+async function liveCustomerBearer(userId: string) {
+  const sessionId = randomUUID();
+  const later = new Date(Date.now() + 600_000);
+  await db('auth_sessions').insert({
+    id: sessionId,
+    user_id: userId,
+    remember: false,
+    last_refreshed_at: new Date(),
+    idle_expires_at: later,
+    absolute_expires_at: later,
+  });
+  const jwt = await new AccessTokenService(testConfig().auth.jwt).issue({
+    userId,
+    sessionId,
+    role: 'customer',
+  });
+  return `Bearer ${jwt}`;
+}
+
 async function customerOrder() {
   const user = makeUserRow();
   await db('users').insert({ ...user, role: 'customer' });
@@ -50,7 +70,7 @@ async function customerOrder() {
     } as NewOrder,
     'pending',
   );
-  return { id, authorization: await bearer('customer', user.id) };
+  return { id, authorization: await liveCustomerBearer(user.id) };
 }
 
 /** Moves the order back in time; offsets are seconds from now, created 11 minutes ago. */
@@ -81,7 +101,17 @@ describe('GET /orders/:id as a guest', () => {
     const reload = await asGuest(id).expect(200);
 
     expect(first.headers['cache-control']).toBe('no-store');
-    expect(checkoutSchema.parse(first.body.data)).toEqual(first.body.data);
+    expect(
+      checkoutSchema
+        .extend({ ...ticketAccessSchema.shape, cancellationPolicy: cancellationPolicySchema })
+        .parse(first.body.data),
+    ).toEqual(first.body.data);
+    // The fixture screening is far away: 80% of 210,000 VND.
+    expect(first.body.data.cancellationPolicy).toMatchObject({
+      refundable: true,
+      refundPercent: 80,
+      refundAmount: 168_000,
+    });
     expect(first.body.data).toMatchObject({
       orderId: id,
       bookingCode: order.bookingCode,
@@ -114,6 +144,22 @@ describe('GET /orders/:id as a guest', () => {
     ]) {
       expect(text).not.toContain(secret);
     }
+  });
+
+  it('shows the refund terms saved on the order, not the current policy', async () => {
+    const id = await seedCheckout(db, order, 'pending');
+    await db('orders')
+      .where({ id })
+      .update({ cancellation_tiers: JSON.stringify([{ hours: 48, percent: 50 }]) });
+
+    const res = await asGuest(id).expect(200);
+
+    expect(res.body.data.cancellationPolicy).toEqual({
+      refundable: true,
+      deadline: '2098-12-30T12:00:00.000Z',
+      refundPercent: 50,
+      refundAmount: 105_000,
+    });
   });
 
   it('keeps the saved amounts after catalog prices change', async () => {
@@ -149,6 +195,15 @@ describe('who can read', () => {
 
     const res = await request(app).get(path(id)).set('authorization', authorization).expect(200);
     expect(res.body.data.orderId).toBe(id);
+    await request(app)
+      .get(path(id) + '/tickets')
+      .set('authorization', authorization)
+      .expect(200);
+    await db('auth_sessions').delete();
+    await request(app)
+      .get(path(id) + '/tickets')
+      .set('authorization', authorization)
+      .expect(401);
   });
 
   it('blocks IDOR between customers and guests in both directions', async () => {
@@ -166,7 +221,7 @@ describe('who can read', () => {
     await asGuest(customerId).expect(404);
     await request(app)
       .get(path(customerId))
-      .set('authorization', await bearer('customer', stranger.id))
+      .set('authorization', await liveCustomerBearer(stranger.id))
       .expect(404);
   });
 

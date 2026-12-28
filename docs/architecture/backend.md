@@ -27,14 +27,14 @@ Module lớn có thể có nhiều cặp `<entity>.model.ts` và `<entity>.repos
 
 Một controller có thể gọi nhiều service. Ví dụ, `OrdersController` nhận service riêng cho tạo, đọc, sửa và xác nhận đơn. DTO chia theo nhóm dữ liệu.
 
-Mỗi controller có một file route cùng tên và một hàm đăng ký chính. Nhóm các endpoint cùng prefix và tag vào `defineRoutes()`. Ví dụ `adminRoomsRoutes()` trả hai nhóm cùng prefix `/rooms`, lần lượt có tag `Rooms` và `Room layouts`. Tag quyết định cách Orval nhóm client. Khi chuyển endpoint giữa controller, giữ tag, operationId, quyền, middleware và rate limit.
+Mỗi controller có một file route cùng tên và một hàm đăng ký chính. Nhóm các endpoint cùng prefix và tag vào `defineRoutes()`. Ví dụ `adminRoomsRoutes()` trả hai nhóm cùng prefix `/admin/rooms`, lần lượt có tag `Rooms` và `Room layouts`. Tag quyết định cách Orval nhóm client. Khi chuyển endpoint giữa controller, giữ tag, operationId, quyền, middleware và rate limit.
 
 Module sở hữu dữ liệu tiếp tục xử lý nghiệp vụ và truy vấn. Ví dụ, `GET /catalog/showtimes/:id/seats` thuộc HTTP của Showtimes. Showtimes khai báo port `CatalogSeatInventory`, Cinemas cung cấp `SeatsService` và app nối hai bên.
 
 | Controller | Dùng cho | Ví dụ |
 | --- | --- | --- |
 | `Me…Controller` | Dữ liệu của chính người gọi, chỉ cần đăng nhập | `MeController` → `/me` (`me.controller.ts`, `me.routes.ts`) |
-| `Admin…Controller` | Thao tác quản trị trên dữ liệu của người khác, cần quyền | `AdminUsersController` → `/users` (`admin-users.controller.ts`, `admin-users.routes.ts`) |
+| `Admin…Controller` | Thao tác quản trị trên dữ liệu của người khác, cần quyền | `AdminUsersController` → `/admin/users` (`admin-users.controller.ts`, `admin-users.routes.ts`) |
 | `Catalog…Controller` | Tra cứu công khai trong catalog | `CatalogShowtimesController` → `/catalog/showtimes` |
 | `<Module>Controller` | Phần công khai hoặc theo quyền thông thường | |
 
@@ -78,6 +78,8 @@ Các middleware của route chạy theo khai báo. Lỗi đi qua error handler c
 ## Làm việc giữa các module
 
 Mỗi module có một factory chính với hai bước. Bước đầu trả về `XModuleFactory`, khai báo các port có thể dùng trước khi nối module và hàm `wire`. Factory tạo repository, reader độc lập và các hàm dựng reader cần thêm dependency. Bước sau gọi `wire(deps: XModuleDeps): XModule` để tạo service, controller và route. App chỉ dùng những gì module công bố. Repository chỉ đọc và ghi bảng của module sở hữu.
+
+**Ngoại lệ:** module `reports` được đọc thẳng bảng của module khác, chỉ SELECT. Báo cáo ghép nhiều bảng trong một truy vấn, gọi vòng qua port sẽ phải tải dữ liệu lên rồi cộng tay. Các module còn lại vẫn dùng port.
 
 Ví dụ Auth cần tài khoản từ Users, còn Users cần thao tác với phiên và mật khẩu từ Auth. Tạo `users.accounts` trước khi nối Auth, rồi mới truyền `authModule.sessions` và `authModule.passwords` vào Users. Không có service nào cần chờ gán thêm dependency sau khi tạo.
 

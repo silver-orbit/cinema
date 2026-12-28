@@ -34,12 +34,12 @@ beforeEach(async () => {
 
 const assign = (id: string, cinemaId: string) =>
   request(app)
-    .put('/api/v1/users/' + id + '/cinema')
+    .put('/api/v1/admin/users/' + id + '/cinema')
     .set('authorization', authorization)
     .send({ cinemaId });
 const role = (id: string, body: object) =>
   request(app)
-    .patch('/api/v1/users/' + id + '/role')
+    .patch('/api/v1/admin/users/' + id + '/role')
     .set('authorization', authorization)
     .send(body);
 
@@ -102,7 +102,7 @@ describe('employee cinema scope', () => {
       password: 'first-password',
     };
     const create = (body: object) =>
-      request(app).post('/api/v1/users').set('authorization', authorization).send(body);
+      request(app).post('/api/v1/admin/users').set('authorization', authorization).send(body);
     await create(employee).expect(422);
     await create({ ...employee, role: 'admin', cinemaId: a.id }).expect(422);
     const created = await create({ ...employee, cinemaId: a.id }).expect(201);
@@ -129,7 +129,7 @@ describe('employee cinema scope', () => {
         .expect(404);
     }
     await request(app)
-      .put('/api/v1/users/' + id + '/cinema')
+      .put('/api/v1/admin/users/' + id + '/cinema')
       .set('authorization', bearer)
       .send({ cinemaId: b.id })
       .expect(403);

@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import type { OrderVenues, SelectedSeat, VenueKeys } from '@/modules/orders';
+import type { SeatPosition } from '@repo/contracts';
 
 export class OrderVenuesReader implements OrderVenues {
   async lockVenue(trx: Knex.Transaction, { cinemaId, roomId, layoutId }: VenueKeys) {
@@ -37,5 +38,14 @@ export class OrderVenuesReader implements OrderVenues {
         't.max_occupancy as maxOccupancy',
         trx.raw('concat(s.row_label,s.column_number) AS "seatLabel"'),
       );
+  }
+
+  async activeSeats(trx: Knex.Transaction, layoutId: string) {
+    return trx('seats as s')
+      .join('seat_types as t', 's.seat_type_code', 't.code')
+      .where({ 's.layout_id': layoutId, 's.status': 'active' })
+      .orderBy('s.id')
+      .forShare('s')
+      .select<SeatPosition[]>('s.id', 's.x', 's.y', 't.width', 't.max_occupancy as maxOccupancy');
   }
 }

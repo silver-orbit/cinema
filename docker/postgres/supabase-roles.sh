@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates the api, payment and notification roles on a Supabase project (runs init.sql next to this
+# Creates the api, payment, notification and ai roles on a Supabase project (runs init.sql next to this
 # script) and saves their DATABASE_URLs to ~/.config/cinema/<env>.env (mode 600). Prints no secret.
 #
 # Usage, from the repo root: bash docker/postgres/supabase-roles.sh <env> <project-ref> <pooler-host>
@@ -29,11 +29,11 @@ export PGPASSWORD
 # Reuse passwords from an earlier run so the roles and the saved URLs stay in sync.
 declare -A pass
 if [[ -f "$out" ]]; then
-  for role in api payment notification; do
+  for role in api payment notification ai; do
     pass[$role]=$(grep "^${role^^}_DATABASE_URL=" "$out" | sed -E 's#.*://[^:]+:([^@]+)@.*#\1#' || true)
   done
 fi
-for role in api payment notification; do
+for role in api payment notification ai; do
   [[ -n "${pass[$role]:-}" ]] || pass[$role]=$(openssl rand -hex 24)
 done
 
@@ -43,17 +43,18 @@ docker run --rm -i -e PGPASSWORD postgres:17.11-alpine \
   -v api_password="${pass[api]}" \
   -v payment_password="${pass[payment]}" \
   -v notification_password="${pass[notification]}" \
+  -v ai_password="${pass[ai]}" \
   -q < "$(dirname "$0")/init.sql"
 
 mkdir -p "$out_dir"
 umask 077
 : > "$out"
-for role in api payment notification; do
+for role in api payment notification ai; do
   echo "${role^^}_DATABASE_URL=postgres://$role.$ref:${pass[$role]}@$host:5432/postgres" >> "$out"
 done
 
 # Each role must log in through the pooler with its own password.
-for role in api payment notification; do
+for role in api payment notification ai; do
   if docker run --rm -e PGPASSWORD="${pass[$role]}" postgres:17.11-alpine \
     psql "host=$host port=5432 dbname=postgres user=$role.$ref sslmode=require" -Atqc 'select current_user' > /dev/null; then
     echo "$role: login ok"

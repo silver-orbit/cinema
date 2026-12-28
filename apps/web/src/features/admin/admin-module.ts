@@ -1,4 +1,4 @@
-import type { Permission } from '@repo/contracts';
+import type { Permission, Role } from '@repo/contracts';
 import type { LucideIcon } from 'lucide-react';
 import type { RouteObject } from 'react-router';
 
@@ -12,6 +12,8 @@ export type AdminModule = {
   icon: LucideIcon;
   /** Read permission that grants the page. */
   permission: Permission;
+  /** Optional role allow-list on top of `permission` (e.g. manager/admin only). */
+  roles?: readonly Role[];
   lazy: NonNullable<RouteObject['lazy']>;
   /** Nested routes under `/admin/<path>` guarded by the same permission. */
   children?: RouteObject[];
@@ -23,5 +25,7 @@ export type AdminRoute = {
   /** Topbar title. */
   label: string;
   permission: Permission;
+  /** Optional role allow-list on top of `permission`. */
+  roles?: readonly Role[];
   lazy: NonNullable<RouteObject['lazy']>;
 };

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiFetch,
+  apiStreamFetch,
   getAccessToken,
   parseRetryAfter,
   setAccessToken,
@@ -33,8 +34,8 @@ describe('apiFetch', () => {
     const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data: [] }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(apiFetch('/users')).resolves.toEqual({ success: true, data: [] });
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/users');
+    await expect(apiFetch('/admin/users')).resolves.toEqual({ success: true, data: [] });
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/users');
   });
 
   it('sends the in-memory access token', async () => {
@@ -42,7 +43,7 @@ describe('apiFetch', () => {
     vi.stubGlobal('fetch', fetchMock);
     setAccessToken('token-1');
 
-    await apiFetch('/users');
+    await apiFetch('/admin/users');
 
     const headers = fetchMock.mock.calls[0][1].headers as Headers;
     expect(headers.get('Authorization')).toBe('Bearer token-1');
@@ -65,7 +66,7 @@ describe('apiFetch', () => {
       ),
     );
 
-    const error = await apiFetch('/users').catch((e: unknown) => e);
+    const error = await apiFetch('/admin/users').catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 400, code: 'VALIDATION', requestId: 'req-1' });
@@ -75,13 +76,16 @@ describe('apiFetch', () => {
   it('turns network failures into ApiError', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
-    await expect(apiFetch('/users')).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+    await expect(apiFetch('/admin/users')).rejects.toMatchObject({
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
   });
 
   it('falls back when an error response does not match the contract', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ code: 502 }, 502)));
 
-    await expect(apiFetch('/users')).rejects.toMatchObject({
+    await expect(apiFetch('/admin/users')).rejects.toMatchObject({
       status: 502,
       code: 'UNKNOWN',
       errors: [],
@@ -136,7 +140,7 @@ describe('apiFetch', () => {
 
       const results = await Promise.all([
         apiFetch('/me'),
-        apiFetch('/users'),
+        apiFetch('/admin/users'),
         apiFetch('/bookings'),
       ]);
 
@@ -177,6 +181,30 @@ describe('apiFetch', () => {
       await expect(apiFetch('/auth/login', { method: 'POST', body: '{}' })).rejects.toMatchObject({
         status: 401,
         code: 'AUTH.INVALID_CREDENTIALS',
+      });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('does not trigger bearer token refresh on guest booking lookup 401 responses', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            json({ message: 'Lookup session required', code: 'UNAUTHORIZED' }, 401),
+          ),
+      );
+      setAccessToken('customer-token');
+      const handler = vi.fn();
+      setUnauthorizedHandler(() => handler);
+
+      await expect(apiFetch('/orders/lookup/results?page=1&limit=20')).rejects.toMatchObject({
+        status: 401,
+      });
+      await expect(
+        apiFetch('/orders/lookup/results/e9a25399-ca49-4b36-aebd-74aebcb21181'),
+      ).rejects.toMatchObject({
+        status: 401,
       });
       expect(handler).not.toHaveBeenCalled();
     });
@@ -235,5 +263,38 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('0', now)).toBeUndefined();
     expect(parseRetryAfter('not-a-date', now)).toBeUndefined();
     expect(parseRetryAfter(null, now)).toBeUndefined();
+  });
+});
+
+describe('apiStreamFetch', () => {
+  it('returns the response unread', async () => {
+    setAccessToken('token-1');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('data: 1'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await apiStreamFetch('/api/v1/ai/chat', { method: 'POST' });
+
+    expect(res.bodyUsed).toBe(false);
+    const headers = fetchMock.mock.calls[0][1].headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer token-1');
+  });
+
+  it('refreshes an expired token once and sends the question again', async () => {
+    setAccessToken('old');
+    setUnauthorizedHandler(() => () => Promise.resolve('new'));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({}, 401))
+      .mockResolvedValueOnce(new Response('data: 1'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(apiStreamFetch('/chat')).resolves.toMatchObject({ status: 200 });
+    const headers = fetchMock.mock.calls[1][1].headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer new');
+  });
+
+  it('throws ApiError for a rejected request', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ code: 'TOO_MANY_REQUESTS' }, 429)));
+    await expect(apiStreamFetch('/chat')).rejects.toMatchObject({ status: 429 });
   });
 });

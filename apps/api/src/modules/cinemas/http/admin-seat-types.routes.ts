@@ -10,7 +10,7 @@ import {
 } from './seat-types.dto';
 
 export function adminSeatTypesRoutes(seatTypes: AdminSeatTypesController) {
-  return defineRoutes('/seat-types', 'Seat types', [
+  return defineRoutes('/admin/seat-types', 'Seat types', [
     route({
       method: 'get',
       path: '/',

@@ -1,0 +1,18 @@
+{
+  "{{count}} seat_one": "{{count}} seat",
+  "{{count}} seat_other": "{{count}} seats",
+  "{{count}} seat is no longer available._one": "{{count}} seat is no longer available.",
+  "{{count}} seat is no longer available._other": "{{count}} seats are no longer available.",
+  "{{count}} seat is no longer available and was removed from your selection._one": "A seat is no longer available and was removed from your selection.",
+  "{{count}} seat is no longer available and was removed from your selection._other": "{{count}} seats are no longer available and were removed from your selection.",
+  "Seat {{seats}} is no longer available._one": "Seat {{seats}} is no longer available.",
+  "Seat {{seats}} is no longer available._other": "Seats {{seats}} are no longer available.",
+  "Seat {{seats}} is no longer available and was removed from your selection._one": "Seat {{seats}} is no longer available and was removed from your selection.",
+  "Seat {{seats}} is no longer available and was removed from your selection._other": "Seats {{seats}} are no longer available and were removed from your selection.",
+  "{{seats}} and {{count}} more seat are no longer available._one": "{{seats}} and {{count}} more seat are no longer available.",
+  "{{seats}} and {{count}} more seat are no longer available._other": "{{seats}} and {{count}} more seats are no longer available.",
+  "{{seats}} and {{count}} more seat are no longer available and were removed from your selection._one": "{{seats}} and {{count}} more seat are no longer available and were removed from your selection.",
+  "{{seats}} and {{count}} more seat are no longer available and were removed from your selection._other": "{{seats}} and {{count}} more seats are no longer available and were removed from your selection.",
+  "{{items}} is no longer available and was removed from your selection._one": "{{items}} is no longer available and was removed from your selection.",
+  "{{items}} is no longer available and was removed from your selection._other": "{{items}} are no longer available and were removed from your selection."
+}

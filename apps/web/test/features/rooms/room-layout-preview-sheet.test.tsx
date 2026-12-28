@@ -97,14 +97,14 @@ const jsonResponse = (body: unknown, status = 200) =>
 
 function stubFetch() {
   return vi.fn().mockImplementation((url: string) => {
-    const u = String(url);
-    if (u.startsWith('/api/v1/rooms/r1/layouts')) {
+    const u = new URL(url, 'http://localhost').pathname;
+    if (u === '/api/v1/admin/rooms/r1/layouts') {
       return Promise.resolve(jsonResponse({ success: true, data: versions }));
     }
-    if (u.startsWith('/api/v1/room-layouts/l1')) {
+    if (u === '/api/v1/admin/room-layouts/l1') {
       return Promise.resolve(jsonResponse({ success: true, data: layouts.l1 }));
     }
-    if (u.startsWith('/api/v1/room-layouts/l2')) {
+    if (u === '/api/v1/admin/room-layouts/l2') {
       return Promise.resolve(jsonResponse({ success: true, data: layouts.l2 }));
     }
     return Promise.resolve(jsonResponse({ success: false, message: '?' }, 404));
@@ -140,7 +140,9 @@ describe('RoomLayoutPreviewSheet', () => {
     expect(await screen.findByText('A1')).toBeInTheDocument();
     expect(screen.queryByText('C1')).not.toBeInTheDocument();
     expect(screen.getByRole('grid')).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('room-layouts/l1'))).toBe(true);
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/admin/room-layouts/l1')).toBe(
+      true,
+    );
   });
 
   it('shows empty state when there are no versions', async () => {

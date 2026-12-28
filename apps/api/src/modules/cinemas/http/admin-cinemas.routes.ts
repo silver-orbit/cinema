@@ -17,7 +17,7 @@ import {
 
 export function adminCinemasRoutes(controller: AdminCinemasController) {
   return [
-    defineRoutes('/cinemas', 'Cinemas', [
+    defineRoutes('/admin/cinemas', 'Cinemas', [
       route({
         method: 'get',
         path: '/',
@@ -90,7 +90,7 @@ export function adminCinemasRoutes(controller: AdminCinemasController) {
         handler: ({ params, auth, req }) => controller.delete(params.id, auth, req),
       }),
     ]),
-    defineRoutes('/cinemas', 'Rooms', [
+    defineRoutes('/admin/cinemas', 'Rooms', [
       route({
         method: 'get',
         path: '/:id/rooms',

@@ -14,7 +14,7 @@ import {
 } from './users.dto';
 
 export function adminUsersRoutes(users: AdminUsersController) {
-  return defineRoutes('/users', 'Users', [
+  return defineRoutes('/admin/users', 'Users', [
     route({
       method: 'get',
       path: '/',

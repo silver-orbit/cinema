@@ -28,19 +28,56 @@ describe('loginSchema', () => {
 });
 
 describe('registerSchema', () => {
-  const base = { fullName: 'Nguyen Van A', email: 'member@cts.vn', password: 'secret123' };
+  const base = {
+    fullName: 'Nguyen Van A',
+    email: 'member@cts.vn',
+    password: 'secret123',
+    confirmPassword: 'secret123',
+  };
 
   it('enforces the 8–72 UTF-8 byte password range', () => {
-    expect(registerSchema.safeParse({ ...base, password: 'a'.repeat(7) }).success).toBe(false);
-    expect(registerSchema.safeParse({ ...base, password: 'a'.repeat(8) }).success).toBe(true);
-    expect(registerSchema.safeParse({ ...base, password: 'a'.repeat(72) }).success).toBe(true);
-    expect(registerSchema.safeParse({ ...base, password: 'a'.repeat(73) }).success).toBe(false);
+    expect(
+      registerSchema.safeParse({ ...base, password: 'a'.repeat(7), confirmPassword: 'a'.repeat(7) })
+        .success,
+    ).toBe(false);
+    expect(
+      registerSchema.safeParse({ ...base, password: 'a'.repeat(8), confirmPassword: 'a'.repeat(8) })
+        .success,
+    ).toBe(true);
+    expect(
+      registerSchema.safeParse({
+        ...base,
+        password: 'a'.repeat(72),
+        confirmPassword: 'a'.repeat(72),
+      }).success,
+    ).toBe(true);
+    expect(
+      registerSchema.safeParse({
+        ...base,
+        password: 'a'.repeat(73),
+        confirmPassword: 'a'.repeat(73),
+      }).success,
+    ).toBe(false);
     // 'é' is 2 bytes: 6 + 2 = 8 bytes → ok; 7 + 2 = 9 → also ok, check boundary via 6+'é'=8.
-    expect(registerSchema.safeParse({ ...base, password: `${'a'.repeat(6)}é` }).success).toBe(true);
+    expect(
+      registerSchema.safeParse({
+        ...base,
+        password: `${'a'.repeat(6)}é`,
+        confirmPassword: `${'a'.repeat(6)}é`,
+      }).success,
+    ).toBe(true);
     // 71 ASCII + 'é' = 73 bytes.
-    expect(registerSchema.safeParse({ ...base, password: `${'a'.repeat(71)}é` }).success).toBe(
-      false,
-    );
+    expect(
+      registerSchema.safeParse({
+        ...base,
+        password: `${'a'.repeat(71)}é`,
+        confirmPassword: `${'a'.repeat(71)}é`,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects mismatched passwords', () => {
+    expect(registerSchema.safeParse({ ...base, confirmPassword: 'different' }).success).toBe(false);
   });
 
   it('trims and bounds the full name', () => {

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const { db } = useTestDb();
 const app = createTestApp({ db });
 const admin = makeUserRow();
-const path = '/api/v1/movies';
+const path = '/api/v1/admin/movies';
 let token: string;
 
 beforeEach(async () => {

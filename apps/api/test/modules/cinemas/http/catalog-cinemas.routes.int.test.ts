@@ -257,8 +257,8 @@ describe('/api/v1/catalog/cinemas with Postgres', () => {
 
     const staffToken = await userBearer('staff', hcmId);
 
-    // Staff endpoint /api/v1/cinemas/:id enforces scope (404 on Hanoi cinema).
-    const staffRestricted = await fetch(`${origin}/api/v1/cinemas/${hanoiId}`, {
+    // Staff endpoint /api/v1/admin/cinemas/:id enforces scope (404 on Hanoi cinema).
+    const staffRestricted = await fetch(`${origin}/api/v1/admin/cinemas/${hanoiId}`, {
       headers: { authorization: staffToken },
     });
     expect(staffRestricted.status).toBe(404);

@@ -12,21 +12,33 @@ describe('visibleAdminModules', () => {
       'concessions',
       'showtimes',
       'pricing',
+      'orders',
+      'reconciliations',
+      'reports',
     ]);
   });
 
-  it.each(['manager', 'staff'] as const)(
-    '%s sees operational modules, not audit logs or users',
-    (role) => {
-      expect(visibleAdminModules(role).map((m) => m.path)).toEqual([
-        'seat-types',
-        'movies',
-        'cinemas',
-        'concessions',
-        'showtimes',
-      ]);
-    },
-  );
+  it('manager sees operational modules plus orders and reports', () => {
+    expect(visibleAdminModules('manager').map((m) => m.path)).toEqual([
+      'seat-types',
+      'movies',
+      'cinemas',
+      'concessions',
+      'showtimes',
+      'orders',
+      'reports',
+    ]);
+  });
+
+  it('staff sees operational modules only — orders and reports stay hidden', () => {
+    expect(visibleAdminModules('staff').map((m) => m.path)).toEqual([
+      'seat-types',
+      'movies',
+      'cinemas',
+      'concessions',
+      'showtimes',
+    ]);
+  });
 
   it('customer sees nothing', () => {
     expect(visibleAdminModules('customer')).toEqual([]);
@@ -46,7 +58,7 @@ describe('canEnterAdmin', () => {
 describe('adminModules', () => {
   it('declares a read or manage permission per module', () => {
     for (const m of adminModules) {
-      expect(m.permission).toMatch(/:(read|manage)$/);
+      expect(m.permission).toMatch(/:(read|manage|reconcile)$/);
       expect(m.path).toBeTruthy();
       expect(typeof m.lazy).toBe('function');
     }

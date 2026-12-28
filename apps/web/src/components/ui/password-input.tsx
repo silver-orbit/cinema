@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 
@@ -9,6 +10,7 @@ export function PasswordInput({
   ref,
   ...props
 }: Omit<ComponentProps<'input'>, 'type'>) {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
 
   return (
@@ -22,7 +24,7 @@ export function PasswordInput({
       />
       <button
         type="button"
-        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-label={visible ? t('Hide password') : t('Show password')}
         aria-pressed={visible}
         disabled={disabled}
         onClick={() => setVisible((v) => !v)}

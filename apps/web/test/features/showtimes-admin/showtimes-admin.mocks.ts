@@ -51,7 +51,7 @@ export function makeSchedule(overrides: Partial<ShowtimeSchedule> = {}): Showtim
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     cinema: { id: CINEMA_ID, name: 'Rap Demo' },
-    room: { id: ROOM_ID, name: 'Hall 1' },
+    room: { id: ROOM_ID, name: 'Room 1' },
     movie: { id: 'm1', title: 'Stellar Odyssey', slug: 'stellar-odyssey', posterUrl: null },
     version: {
       id: 'v1',
@@ -76,7 +76,7 @@ export const room = {
   id: ROOM_ID,
   cinemaId: CINEMA_ID,
   code: 'H1',
-  name: 'Hall 1',
+  name: 'Room 1',
   status: RoomStatus.active,
   experiences: ['STANDARD', 'IMAX'],
   supports3D: false,
@@ -112,9 +112,9 @@ export function stubFetch(map: FetchMap) {
     const method = (init?.method ?? 'GET').toUpperCase();
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, url, body });
-    for (const [key, handler] of Object.entries(map).sort((a, b) => b[0].length - a[0].length)) {
+    for (const [key, handler] of Object.entries(map)) {
       const [keyMethod, keyPath] = key.includes(' ') ? key.split(' ') : ['GET', key];
-      if (method === keyMethod && (pathname === keyPath || pathname.startsWith(`${keyPath}/`))) {
+      if (method === keyMethod && pathname === keyPath) {
         return handler(init);
       }
     }

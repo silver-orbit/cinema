@@ -1,3 +1,4 @@
+export type { AiConfig } from './ai.config';
 export type { AppConfig } from './app.config';
 export type { AuthConfig, JwtConfig, OtpConfig } from './auth.config';
 export { ConfigService } from './config.service';

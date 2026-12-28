@@ -1,7 +1,7 @@
 import { REQUEST_ID_HEADER } from '@repo/contracts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { pino, type Logger } from 'pino';
+import { pino, type Logger, type SerializedRequest } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { NodeEnv } from '../node-env';
 
@@ -23,6 +23,7 @@ export function createLogger(env: LoggerEnv, service: string): Logger {
       'req.headers.authorization',
       'req.headers.cookie',
       'req.headers["x-api-key"]',
+      'req.headers["x-signature"]',
       'res.headers["set-cookie"]',
     ],
     transport:
@@ -40,10 +41,21 @@ function requestId(req: IncomingMessage, res: ServerResponse): string {
   return id;
 }
 
+/** Search text can hold a customer name or a booking code, so logs only show that it was sent. */
+function hideSearch(req: SerializedRequest): SerializedRequest {
+  if (!/[?&]q=/.test(req.url)) return req;
+  return {
+    ...req,
+    url: req.url.replace(/([?&]q=)[^&#]*/g, '$1[Redacted]'),
+    query: { ...req.query, q: '[Redacted]' },
+  };
+}
+
 export function createHttpLogger(logger: Logger) {
   return pinoHttp({
     logger,
     genReqId: requestId,
+    serializers: { req: hideSearch },
     customLogLevel: (_req, res, err) => {
       if (err || res.statusCode >= 500) return 'error';
       if (res.statusCode >= 400) return 'warn';

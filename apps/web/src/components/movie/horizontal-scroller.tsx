@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
 const EDGE_TOLERANCE = 2;
@@ -16,6 +17,7 @@ type HorizontalScrollerProps = {
  * Navigation buttons hide automatically once the shelf reaches either edge.
  */
 export function HorizontalScroller({ label, children, className }: HorizontalScrollerProps) {
+  const { t } = useTranslation();
   const trackRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ canPrev: false, canNext: false });
@@ -72,7 +74,7 @@ export function HorizontalScroller({ label, children, className }: HorizontalScr
       {edges.canPrev && (
         <button
           type="button"
-          aria-label={`Scroll ${label} left`}
+          aria-label={t('Scroll {{label}} left', { label })}
           onClick={() => scrollByStep(-1)}
           className={cn(buttonClass, 'left-2 md:left-3')}
         >
@@ -83,7 +85,7 @@ export function HorizontalScroller({ label, children, className }: HorizontalScr
       {edges.canNext && (
         <button
           type="button"
-          aria-label={`Scroll ${label} right`}
+          aria-label={t('Scroll {{label}} right', { label })}
           onClick={() => scrollByStep(1)}
           className={cn(buttonClass, 'right-2 md:right-3')}
         >

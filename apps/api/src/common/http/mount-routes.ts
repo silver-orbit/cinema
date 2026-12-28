@@ -19,6 +19,7 @@ export function mountRoutes(
       ...(route.rateLimit ?? []),
       async (req, res) => {
         const result = await route.run(req, res);
+        if (route.stream) return;
         if (!route.response) {
           res.status(route.status ?? 204).end();
           return;

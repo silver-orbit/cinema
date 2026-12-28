@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
-const path = '/api/v1/cinemas';
+const path = '/api/v1/admin/cinemas';
 let adminToken: string;
 
 // Keep the transaction open until PostgreSQL confirms another session is waiting on it.
@@ -87,7 +87,7 @@ async function auditActions(targetId: string) {
   return rows.map((row: { action: string }) => row.action);
 }
 
-describe('/api/v1/cinemas with Postgres', () => {
+describe('/api/v1/admin/cinemas with Postgres', () => {
   it('creates a draft cinema, enforces unique slug (409), transitions through statuses, blocks closed edits (422), and audits atomically', async () => {
     const createdRes = await create({
       ...sampleCinema,
@@ -251,7 +251,7 @@ describe('/api/v1/cinemas with Postgres', () => {
 
     // Move banned staff to fallbackCinema
     await request(app)
-      .put(`/api/v1/users/${bannedStaff.id}/cinema`)
+      .put(`/api/v1/admin/users/${bannedStaff.id}/cinema`)
       .set('authorization', adminToken)
       .send({ cinemaId: fallbackCinema.id })
       .expect(200);
@@ -278,7 +278,7 @@ describe('/api/v1/cinemas with Postgres', () => {
 
     // Move movableStaff back to fallbackCinema, then test Order 2: close locks FOR UPDATE first -> assign gets 404
     await request(app)
-      .put(`/api/v1/users/${movableStaff.id}/cinema`)
+      .put(`/api/v1/admin/users/${movableStaff.id}/cinema`)
       .set('authorization', adminToken)
       .send({ cinemaId: fallbackCinema.id })
       .expect(200);
@@ -287,7 +287,7 @@ describe('/api/v1/cinemas with Postgres', () => {
       await trx('cinemas').where({ id: target.id }).forUpdate().first();
       const assigning = Promise.resolve(
         request(app)
-          .put(`/api/v1/users/${movableStaff.id}/cinema`)
+          .put(`/api/v1/admin/users/${movableStaff.id}/cinema`)
           .set('authorization', adminToken)
           .send({ cinemaId: target.id }),
       );

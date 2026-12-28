@@ -72,7 +72,7 @@ jobs:
         env:
           APPS: ${{ needs.changes.outputs.apps }}
         run: |
-          for app in api payment notification; do
+          for app in api payment notification ai; do
             if jq -e --arg app "$app" 'index($app)' <<< "$APPS" >/dev/null; then
               npm run openapi:generate -w "apps/$app"
               git ls-files --error-unmatch "apps/$app/openapi.json" >/dev/null
@@ -133,8 +133,18 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - name: Run integration tests
-        run: npm run test:int -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+      - name: Run integration tests outside the API
+        run: npm run test:int -- --filter='!cinema-api' ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+      # Runs the API unit and integration tests together, so its integration tests run once.
+      - name: Check API coverage
+        run: npm run test:coverage:all -- ${{ needs.changes.outputs.all != 'true' && '--affected' || '' }}
+      - name: Upload API coverage report
+        if: ${{ !cancelled() && contains(fromJSON(needs.changes.outputs.apps), 'api') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-coverage
+          path: apps/api/coverage
+          retention-days: 14
 
   build:
     needs: changes

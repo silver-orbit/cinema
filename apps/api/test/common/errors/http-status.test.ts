@@ -1,7 +1,13 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { AppException, createErrorHandler, createHttpLogger, createLogger } from '@repo/backend';
+import {
+  AppException,
+  createErrorHandler,
+  createHttpLogger,
+  createLogger,
+  PAYMENT_ERROR_CODE,
+} from '@repo/backend';
 import { COMMON_ERROR_CODE } from '@repo/contracts';
 import { ERROR_CODE_HTTP_STATUS, MODULE_ERROR_HTTP_STATUS } from '@/common/errors';
 import { AUTH_ERROR_CODE } from '@/modules/auth/auth.errors';
@@ -18,6 +24,15 @@ describe('error codes', () => {
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.NOT_FOUND]).toBe(404);
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.EMAIL_TAKEN]).toBe(409);
     expect(ERROR_CODE_HTTP_STATUS[USER_ERROR_CODE.EMAIL_UNCHANGED]).toBe(422);
+  });
+
+  it('maps the reconciliation codes it passes on from Payment', () => {
+    expect(ERROR_CODE_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_NOT_FOUND]).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS[PAYMENT_ERROR_CODE.RECONCILIATION_ALREADY_CLOSED]).toBe(409);
+  });
+
+  it('maps a wrong bank transfer note to 422', () => {
+    expect(ERROR_CODE_HTTP_STATUS['REFUND.TRANSFER_NOTE_MISMATCH']).toBe(422);
   });
 
   it('maps login error codes', () => {

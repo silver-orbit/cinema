@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ShowtimeAdmin, UpdateShowtimeRequest } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 import { isCalendarDate } from '@/lib/calendar-date';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
@@ -23,31 +24,34 @@ const vietnamTime = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 
-/** ISO instant → 'YYYY-MM-DD' in Vietnam time, for `date` inputs. */
+/** Shows an ISO instant as 'YYYY-MM-DD' in Vietnam time, for `date` inputs. */
 export const toVnDate = (iso: string) => vietnamDate.format(new Date(iso));
 
-/** ISO instant → 'HH:mm' in Vietnam time, for `time` inputs. */
+/** Shows an ISO instant as 'HH:mm' in Vietnam time, for `time` inputs. */
 export const toVnTime = (iso: string) => vietnamTime.format(new Date(iso));
 
-/** 'YYYY-MM-DD' + 'HH:mm' in Vietnam time → ISO with an explicit +07:00 offset. */
+/** Turns 'YYYY-MM-DD' and 'HH:mm' in Vietnam time into ISO with an explicit +07:00 offset. */
 export const vnLocalToIso = (date: string, time: string) => `${date}T${time}:00+07:00`;
 
 export const showtimeFormSchema = z
   .object({
-    cinemaId: z.string().min(1, 'Select a cinema'),
-    roomId: z.string().min(1, 'Select a room'),
-    movieId: z.string().min(1, 'Select a movie'),
-    movieVersionId: z.string().min(1, 'Select a version'),
-    date: z.string().regex(DATE_RE, 'Pick a date').refine(isCalendarDate, 'Pick a valid date'),
+    cinemaId: z.string().min(1, tKey('Select a cinema', 'admin')),
+    roomId: z.string().min(1, tKey('Select a room', 'admin')),
+    movieId: z.string().min(1, tKey('Select a movie', 'admin')),
+    movieVersionId: z.string().min(1, tKey('Select a version', 'admin')),
+    date: z
+      .string()
+      .regex(DATE_RE, tKey('Pick a date', 'admin'))
+      .refine(isCalendarDate, tKey('Pick a valid date', 'admin')),
     time: z
       .string()
-      .regex(TIME_RE, 'Pick a start time')
-      .refine((t) => Number(t.slice(3)) % 5 === 0, 'Start on a 5-minute mark'),
+      .regex(TIME_RE, tKey('Pick a start time', 'admin'))
+      .refine((t) => Number(t.slice(3)) % 5 === 0, tKey('Start on a 5-minute mark', 'admin')),
     prerollMinutes: z
       .number()
-      .int('Whole minutes only')
-      .min(0, 'At least 0 minutes')
-      .max(MAX_PREROLL_MINUTES, `At most ${MAX_PREROLL_MINUTES} minutes`),
+      .int(tKey('Whole minutes only', 'admin'))
+      .min(0, tKey('At least 0 minutes', 'admin'))
+      .max(MAX_PREROLL_MINUTES, tKey('At most 30 minutes', 'admin')),
     /** datetime-local value 'YYYY-MM-DDTHH:mm', empty = server default at publish. */
     salesOpen: z.string(),
   })
@@ -55,7 +59,11 @@ export const showtimeFormSchema = z
     if (!values.salesOpen) return;
     const match = SALES_OPEN_RE.exec(values.salesOpen);
     if (!match || !isCalendarDate(match[1])) {
-      ctx.addIssue({ code: 'custom', path: ['salesOpen'], message: 'Pick a date and time' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['salesOpen'],
+        message: tKey('Pick a date and time', 'admin'),
+      });
       return;
     }
     const [, d, t] = match;
@@ -65,7 +73,7 @@ export const showtimeFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['salesOpen'],
-        message: 'Sales must open before the screening starts',
+        message: tKey('Sales must open before the screening starts', 'admin'),
       });
     }
   });

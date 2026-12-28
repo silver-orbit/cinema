@@ -3,6 +3,7 @@ import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -40,6 +41,7 @@ const DIMENSION_OPTIONS = [1, 2, 3, 4];
 const ALL = '__all__';
 
 export function SeatTypesPage() {
+  const { t } = useTranslation('admin');
   const { user } = useSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -58,7 +60,7 @@ export function SeatTypesPage() {
   };
 
   // setSearchParams' function form still closes over the render-time params, so the
-  // debounced write merges into this ref instead — it always holds the latest URL.
+  // debounced write merges into this ref instead, which always holds the latest URL.
   const searchParamsRef = useRef(searchParams);
   useEffect(() => {
     searchParamsRef.current = searchParams;
@@ -94,7 +96,7 @@ export function SeatTypesPage() {
   const deleteMutation = useDeleteSeatType({
     mutation: {
       onSuccess: (_data, variables) => {
-        toast.success(`Seat type ${variables.code} deleted`);
+        toast.success(t('Seat type {{code}} deleted', { code: variables.code }));
         void queryClient.invalidateQueries({ queryKey: getListSeatTypesQueryKey() });
       },
     },
@@ -118,27 +120,28 @@ export function SeatTypesPage() {
     const cols: ColumnDef<SeatType>[] = [
       {
         accessorKey: 'code',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Code')} />,
         cell: ({ row }) => <span className="font-mono text-xs">{row.original.code}</span>,
       },
       {
         accessorKey: 'name',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Name')} />,
       },
       {
         accessorKey: 'width',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Width" />,
-        cell: ({ row }) => `${row.original.width} cell${row.original.width === 1 ? '' : 's'}`,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Width')} />,
+        cell: ({ row }) => t('{{count}} cell', { count: row.original.width }),
       },
       {
         accessorKey: 'maxOccupancy',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Max occupancy" />,
-        cell: ({ row }) =>
-          `${row.original.maxOccupancy} guest${row.original.maxOccupancy === 1 ? '' : 's'}`,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t('Max occupancy')} />
+        ),
+        cell: ({ row }) => t('{{count}} guest', { count: row.original.maxOccupancy }),
       },
       {
         accessorKey: 'createdAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Created')} />,
         cell: ({ row }) => formatDate(row.original.createdAt),
       },
     ];
@@ -151,7 +154,7 @@ export function SeatTypesPage() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Edit ${row.original.name}`}
+              aria-label={t('Edit {{name}}', { name: row.original.name })}
               onClick={() => {
                 setEditing(row.original);
                 setDialogOpen(true);
@@ -162,7 +165,7 @@ export function SeatTypesPage() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Delete ${row.original.name}`}
+              aria-label={t('Delete {{name}}', { name: row.original.name })}
               onClick={() => setDeleting(row.original)}
             >
               <Trash2Icon className="size-4" />
@@ -172,7 +175,7 @@ export function SeatTypesPage() {
       });
     }
     return cols;
-  }, [canManage]);
+  }, [canManage, t]);
 
   const handleDelete = async () => {
     if (!deleting) return;
@@ -193,9 +196,9 @@ export function SeatTypesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Seat types</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{t('Seat types')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Seat type codes, grid width and maximum occupancy used by room layouts.
+            {t('Seat type codes, grid width and maximum occupancy used by room layouts.')}
           </p>
         </div>
         {canManage && (
@@ -206,7 +209,7 @@ export function SeatTypesPage() {
             }}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
-            New seat type
+            {t('New seat type')}
           </Button>
         )}
       </div>
@@ -214,11 +217,11 @@ export function SeatTypesPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="seat-type-search" className="text-xs">
-            Search
+            {t('Search')}
           </Label>
           <Input
             id="seat-type-search"
-            placeholder="Code or name…"
+            placeholder={t('Code or name…')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="w-56"
@@ -226,7 +229,7 @@ export function SeatTypesPage() {
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="seat-type-width" className="text-xs">
-            Width
+            {t('Width')}
           </Label>
           <Select
             value={query.width === undefined ? ALL : String(query.width)}
@@ -234,11 +237,11 @@ export function SeatTypesPage() {
               update({ width: v === ALL ? undefined : Number(v), page: 1 }, true)
             }
           >
-            <SelectTrigger id="seat-type-width" className="w-28">
+            <SelectTrigger id="seat-type-width" className="w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All</SelectItem>
+              <SelectItem value={ALL}>{t('All')}</SelectItem>
               {DIMENSION_OPTIONS.map((n) => (
                 <SelectItem key={n} value={String(n)}>
                   {n}
@@ -249,7 +252,7 @@ export function SeatTypesPage() {
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="seat-type-max-occupancy" className="text-xs">
-            Max occupancy
+            {t('Max occupancy')}
           </Label>
           <Select
             value={query.maxOccupancy === undefined ? ALL : String(query.maxOccupancy)}
@@ -257,11 +260,11 @@ export function SeatTypesPage() {
               update({ maxOccupancy: v === ALL ? undefined : Number(v), page: 1 }, true)
             }
           >
-            <SelectTrigger id="seat-type-max-occupancy" className="w-28">
+            <SelectTrigger id="seat-type-max-occupancy" className="w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All</SelectItem>
+              <SelectItem value={ALL}>{t('All')}</SelectItem>
               {DIMENSION_OPTIONS.map((n) => (
                 <SelectItem key={n} value={String(n)}>
                   {n}
@@ -279,7 +282,7 @@ export function SeatTypesPage() {
               update({ q: undefined, width: undefined, maxOccupancy: undefined, page: 1 }, true);
             }}
           >
-            Clear filters
+            {t('Clear filters')}
           </Button>
         )}
       </div>
@@ -287,11 +290,11 @@ export function SeatTypesPage() {
       <DataTable
         columns={columns}
         data={page?.data}
-        label="Seat types"
+        label={t('Seat types')}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         onRetry={() => void listQuery.refetch()}
-        emptyMessage={hasFilters ? 'No seat types match your filters.' : 'No seat types yet.'}
+        emptyMessage={hasFilters ? t('No seat types match your filters.') : t('No seat types yet.')}
         sorting={[{ id: query.sort.id, desc: query.sort.desc }]}
         onSortingChange={(sorting: SortingState) => {
           const next = sorting[0] ?? { id: 'code', desc: false };
@@ -311,9 +314,11 @@ export function SeatTypesPage() {
           if (!open) setDeleting(undefined);
         }}
         variant="destructive"
-        title={`Delete seat type ${deleting?.code ?? ''}?`}
-        description="This cannot be undone. Seat types used by a room layout or price list cannot be deleted."
-        confirmLabel="Delete"
+        title={t('Delete seat type {{code}}?', { code: deleting?.code ?? '' })}
+        description={t(
+          'This cannot be undone. Seat types used by a room layout or price list cannot be deleted.',
+        )}
+        confirmLabel={t('Delete')}
         onConfirm={handleDelete}
       />
     </div>

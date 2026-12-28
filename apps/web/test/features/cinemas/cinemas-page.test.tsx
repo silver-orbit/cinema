@@ -136,7 +136,10 @@ describe('CinemasPage', () => {
   });
 
   it('populates the Province select from cinemas and filters by exact province while preserving typed search', async () => {
-    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(pageResponse()));
+    // Two pages exist, so page 2 is valid and the page does not correct the URL while loading.
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(pageResponse(sampleCinemas, 40)));
     vi.stubGlobal('fetch', fetchMock);
 
     const { router } = renderCinemas('/admin/cinemas?page=2', 'admin');

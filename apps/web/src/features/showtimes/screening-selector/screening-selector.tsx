@@ -1,6 +1,8 @@
+import { localDeadline, serverTime } from '@/lib/server-time';
 import { DIMENSIONS, EXPERIENCES } from '@repo/contracts';
-import { CalendarDays, Loader2 } from 'lucide-react';
+import { CalendarDays, Loader2, MapPin } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useListCatalogCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
 import type { ShowtimePublic } from '@/api/generated/model';
@@ -16,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { getAppLanguage, type AppLanguage } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
 import {
@@ -44,15 +47,24 @@ export type ScreeningSelectorProps = {
   className?: string;
 };
 
-const weekday = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'Asia/Ho_Chi_Minh',
-  weekday: 'short',
-});
+const weekdayByLocale: Record<AppLanguage, Intl.DateTimeFormat> = {
+  vi: new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    weekday: 'short',
+  }),
+  en: new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    weekday: 'short',
+  }),
+};
 
-function dayLabel(date: string, today: string) {
-  if (date === today) return 'Today';
-  const label = weekday.format(new Date(`${date}T12:00:00+07:00`));
-  return `${label} ${date.slice(8, 10)}/${date.slice(5, 7)}`;
+function dayParts(date: string, today: string, todayLabel: string) {
+  const shortDate = `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+  const top =
+    date === today
+      ? todayLabel
+      : weekdayByLocale[getAppLanguage()].format(new Date(`${date}T12:00:00+07:00`));
+  return { top, shortDate };
 }
 
 type Group = {
@@ -66,8 +78,8 @@ type Group = {
 type Grouping = { by: 'cinema' } | { by: 'movie'; chain?: boolean; cinemaInLabel?: boolean };
 
 /**
- * `by:'cinema'` — movie context: one section per cinema.
- * `by:'movie'` — cinema context or chain-wide mode; in chain mode sub-rows are keyed by
+ * `by:'cinema'` is the movie context: one section per cinema.
+ * `by:'movie'` is the cinema context or chain-wide mode; in chain mode sub-rows are keyed by
  * cinema+version so cinemas never mix and labels include the cinema unless a cinema
  * filter is already applied (`cinemaInLabel` off).
  */
@@ -90,7 +102,7 @@ function groupShowtimes(items: ShowtimePublic[], grouping: Grouping): Group[] {
       const format = formatScreeningVersion(item.version);
       version = {
         id: versionId,
-        label: chain && grouping.cinemaInLabel ? `${item.cinema.name} · ${format}` : format,
+        label: chain && grouping.cinemaInLabel ? `${item.cinema.name}, ${format}` : format,
         cinema: chain ? item.cinema.name : undefined,
         times: [],
       };
@@ -112,6 +124,7 @@ function TimeButton({
   now: number;
   fetchedAt: number;
 }) {
+  const { t } = useTranslation(['public', 'common']);
   const time = formatTime(showtime.startAt);
   const label = formatScreeningVersion(showtime.version);
   const state = saleState(showtime, now, fetchedAt);
@@ -119,26 +132,34 @@ function TimeButton({
     return (
       <Link
         to={`/showtimes/${showtime.id}/seats`}
-        aria-label={`Book ${time}, ${showtime.room.name}, ${label} at ${context}`}
-        className="flex min-w-24 flex-col items-center gap-0.5 rounded-lg border border-white/10 bg-surface-2 px-3 py-2 transition-colors hover:border-primary/60 hover:bg-primary/10"
+        aria-label={t('Book {{time}}, {{room}}, {{format}} at {{context}}', {
+          time,
+          room: showtime.room.name,
+          format: label,
+          context,
+        })}
+        className="flex min-w-28 flex-col items-start gap-0.5 rounded-xl border border-white/10 bg-surface-2 px-4 py-2.5 transition-colors hover:border-primary/70 hover:bg-primary/10"
       >
-        <span className="text-base font-bold">{time}</span>
-        <span className="text-[11px] text-muted-foreground">{showtime.room.name}</span>
+        <span className="text-lg font-bold leading-tight">{time}</span>
+        <span className="text-xs text-muted-foreground">{showtime.room.name}</span>
       </Link>
     );
   }
   return (
     <span
       aria-disabled="true"
-      className="flex min-w-24 flex-col items-center gap-0.5 rounded-lg border border-white/10 bg-surface-2 px-3 py-2 opacity-50"
+      className="flex min-w-28 flex-col items-start gap-0.5 rounded-xl border border-white/10 bg-surface-2 px-4 py-2.5 opacity-50"
     >
-      <span className="text-base font-bold">{time}</span>
-      <span className="text-[11px] text-muted-foreground">
+      <span className="text-lg font-bold leading-tight">{time}</span>
+      <span className="text-xs text-muted-foreground">
         {state === 'opens-later'
-          ? `Opens ${formatDate(showtime.salesOpenAt!)} ${formatTime(showtime.salesOpenAt!)}`
+          ? t('Opens {{date}} {{time}}', {
+              date: formatDate(showtime.salesOpenAt!),
+              time: formatTime(showtime.salesOpenAt!),
+            })
           : state === 'opening'
-            ? 'Opening…'
-            : 'Sales closed'}
+            ? t('Opening…')
+            : t('Sales closed')}
       </span>
     </span>
   );
@@ -156,12 +177,14 @@ export function ScreeningSelector({
   days = 7,
   className,
 }: ScreeningSelectorProps) {
+  const { t, i18n } = useTranslation(['public', 'common']);
   const [searchParams, setSearchParams] = useSearchParams();
   const today = businessToday();
   const firstDate = startDate && startDate > today ? startDate : today;
   const tabs = useMemo(() => dayTabs(firstDate, days), [firstDate, days]);
   const filters = parseScreeningParams(searchParams, tabs, {
     cinemaFilter: !cinemaId,
+    formatFilter: !movieId,
     timeFilter,
   });
   const date = filters.date ?? tabs[0];
@@ -177,22 +200,26 @@ export function ScreeningSelector({
     () => showtimes.data?.pages.flatMap((page) => page.data) ?? [],
     [showtimes.data],
   );
-  const [now, setNow] = useState(() => Date.now());
-  const fetchedAt = showtimes.dataUpdatedAt;
+  const [localNow, setNow] = useState(() => Date.now());
+  const dataUpdatedAt = showtimes.dataUpdatedAt;
+  const sample = { data: showtimes.data?.pages.at(-1), dataUpdatedAt };
+  const fetchedAt = serverTime(sample, dataUpdatedAt);
+  const now = serverTime(sample, localNow);
   const boundary = nextSaleBoundary(items, now);
+  const refreshAt = boundary === undefined ? undefined : localDeadline(sample, boundary);
 
   // Refetch (and re-render) just after the nearest sale window boundary.
   useEffect(() => {
-    if (boundary === undefined) return;
+    if (refreshAt === undefined) return;
     const timer = setTimeout(
       () => {
         setNow(Date.now());
         void showtimes.refetch();
       },
-      Math.min(Math.max(0, boundary - Date.now()) + 1000, 86_400_000),
+      Math.min(Math.max(0, refreshAt - Date.now()), 86_400_000),
     );
     return () => clearTimeout(timer);
-  }, [boundary, now, showtimes]);
+  }, [refreshAt, localNow, showtimes]);
 
   // Revalidate when the tab becomes visible again (focus refetch is off globally).
   useEffect(() => {
@@ -200,23 +227,26 @@ export function ScreeningSelector({
       if (document.visibilityState !== 'visible') return;
       setNow(Date.now());
       const missed = nextSaleBoundary(items, fetchedAt);
-      if (Date.now() - fetchedAt > 30_000 || (missed !== undefined && missed <= Date.now())) {
+      const elapsed = Math.max(0, Date.now() - dataUpdatedAt);
+      if (elapsed > 30_000 || (missed !== undefined && missed <= fetchedAt + elapsed)) {
         void showtimes.refetch();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [items, fetchedAt, showtimes]);
+  }, [items, fetchedAt, showtimes, dataUpdatedAt]);
 
   const chainMode = !movieId && !cinemaId;
   const cinemaInLabel = !filters.cinema;
+  const activeLanguage = i18n.language;
   const groups = useMemo(
     () =>
       groupShowtimes(
         items,
         movieId ? { by: 'cinema' } : { by: 'movie', chain: chainMode, cinemaInLabel },
       ),
-    [items, movieId, chainMode, cinemaInLabel],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- activeLanguage triggers formatScreeningVersion refresh
+    [items, movieId, chainMode, cinemaInLabel, activeLanguage],
   );
   const hasFilters = Boolean(
     (!cinemaId && filters.cinema) || filters.dimension || filters.experience || filters.time,
@@ -224,112 +254,198 @@ export function ScreeningSelector({
   const clearFilters = () =>
     setSearchParams(serializeScreeningParams({ date: filters.date }, searchParams));
 
+  const filterCount = (cinemaId ? 0 : 1) + 2 + (timeFilter ? 1 : 0);
+
   return (
     <div className={cn('flex flex-col gap-6', className)}>
-      <div
-        role="group"
-        aria-label="Show dates"
-        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-      >
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            aria-pressed={tab === date}
-            onClick={() => update({ date: tab === firstDate ? undefined : tab })}
-            className={cn(
-              'shrink-0 rounded-lg border px-4 py-2 text-sm font-medium transition-colors',
-              tab === date
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-white/10 bg-surface-2 text-muted-foreground hover:text-foreground',
-            )}
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2.5">
+          <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            <CalendarDays className="size-3.5 text-primary" aria-hidden="true" />
+            {t('1. Select date')}
+          </span>
+          <div
+            role="group"
+            aria-label={t('Show dates')}
+            className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-0.5"
           >
-            {dayLabel(tab, today)}
-          </button>
-        ))}
-      </div>
+            {tabs.map((tab) => {
+              const { top, shortDate } = dayParts(tab, today, t('Today'));
+              const active = tab === date;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => update({ date: tab === firstDate ? undefined : tab })}
+                  className={cn(
+                    'flex min-w-20 shrink-0 flex-col items-start justify-center rounded-xl border px-4 py-2.5 text-left transition-colors',
+                    active
+                      ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                      : 'border-white/10 bg-surface-2 text-muted-foreground hover:border-white/25 hover:text-foreground',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'text-xs font-medium leading-tight',
+                      active ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                    )}
+                  >
+                    {top}
+                  </span>{' '}
+                  <span
+                    className={cn(
+                      'mt-0.5 text-sm font-bold leading-tight tabular-nums',
+                      active ? 'text-primary-foreground' : 'text-foreground',
+                    )}
+                  >
+                    {shortDate}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        {!cinemaId && (
-          <Select
-            value={filters.cinema ?? 'all'}
-            onValueChange={(v) => update({ cinema: v === 'all' ? undefined : v })}
-          >
-            <SelectTrigger aria-label="Cinema" className="w-44">
-              <SelectValue placeholder="All cinemas" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All cinemas</SelectItem>
-              {(cinemas.data?.data ?? []).map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <Select
-          value={filters.dimension ?? 'all'}
-          onValueChange={(v) =>
-            update({ dimension: v === 'all' ? undefined : (v as ScreeningFilters['dimension']) })
-          }
-        >
-          <SelectTrigger aria-label="Dimension" className="w-40">
-            <SelectValue placeholder="All dimensions" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All dimensions</SelectItem>
-            {DIMENSIONS.map((d) => (
-              <SelectItem key={d} value={d}>
-                {d}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filters.experience ?? 'all'}
-          onValueChange={(v) =>
-            update({
-              experience: v === 'all' ? undefined : (v as ScreeningFilters['experience']),
-            })
-          }
-        >
-          <SelectTrigger aria-label="Experience" className="w-44">
-            <SelectValue placeholder="All experiences" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All experiences</SelectItem>
-            {EXPERIENCES.map((e) => (
-              <SelectItem key={e} value={e}>
-                {e}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {timeFilter && (
-          <Select
-            value={filters.time ?? 'all'}
-            onValueChange={(v) => update({ time: v === 'all' ? undefined : (v as TimePreset) })}
-          >
-            <SelectTrigger aria-label="Time" className="w-56">
-              <SelectValue placeholder="Any time" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Any time</SelectItem>
-              {Object.entries(TIME_PRESETS).map(([value, preset]) => (
-                <SelectItem key={value} value={value}>
-                  {preset.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {movieId ? (
+          <div className="flex flex-col gap-2.5">
+            <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <MapPin className="size-3.5 text-primary" aria-hidden="true" />
+              {t('2. Select cinema & showtimes')}
+            </span>
+            {(cinemas.data?.data ?? []).length > 0 && (
+              <div
+                role="group"
+                aria-label={t('Cinemas', { ns: 'common' })}
+                className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-0.5"
+              >
+                {(cinemas.data?.data ?? []).map((c) => {
+                  const active = filters.cinema === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => update({ cinema: active ? undefined : c.id })}
+                      className={cn(
+                        'flex min-w-44 shrink-0 flex-col items-start justify-center rounded-xl border px-4 py-2.5 text-left transition-colors',
+                        active
+                          ? 'border-primary/80 bg-surface-2 text-foreground'
+                          : 'border-white/10 bg-surface-2/60 text-muted-foreground hover:border-white/25 hover:text-foreground',
+                      )}
+                    >
+                      <span className="text-sm font-semibold leading-tight">{c.name}</span>
+                      {c.province && (
+                        <span className="mt-0.5 text-xs text-muted-foreground">{c.province}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              {t('2. Filter screenings')}
+            </span>
+            <div
+              className={cn(
+                'grid grid-cols-1 gap-3 sm:grid-cols-2',
+                filterCount === 3 && 'sm:grid-cols-3',
+                filterCount === 4 && 'lg:grid-cols-4',
+              )}
+            >
+              {!cinemaId && (
+                <Select
+                  value={filters.cinema ?? 'all'}
+                  onValueChange={(v) => update({ cinema: v === 'all' ? undefined : v })}
+                >
+                  <SelectTrigger aria-label={t('Cinema')} className="w-full">
+                    <SelectValue placeholder={t('All cinemas')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('All cinemas')}</SelectItem>
+                    {(cinemas.data?.data ?? []).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <Select
+                value={filters.dimension ?? 'all'}
+                onValueChange={(v) =>
+                  update({
+                    dimension: v === 'all' ? undefined : (v as ScreeningFilters['dimension']),
+                  })
+                }
+              >
+                <SelectTrigger aria-label={t('Dimension')} className="w-full">
+                  <SelectValue placeholder={t('All dimensions')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t('All dimensions')}</SelectItem>
+                  {DIMENSIONS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={filters.experience ?? 'all'}
+                onValueChange={(v) =>
+                  update({
+                    experience: v === 'all' ? undefined : (v as ScreeningFilters['experience']),
+                  })
+                }
+              >
+                <SelectTrigger aria-label={t('Experience')} className="w-full">
+                  <SelectValue placeholder={t('All experiences')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t('All experiences')}</SelectItem>
+                  {EXPERIENCES.map((e) => (
+                    <SelectItem key={e} value={e}>
+                      {e}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {timeFilter && (
+                <Select
+                  value={filters.time ?? 'all'}
+                  onValueChange={(v) =>
+                    update({ time: v === 'all' ? undefined : (v as TimePreset) })
+                  }
+                >
+                  <SelectTrigger aria-label={t('Time')} className="w-full">
+                    <SelectValue placeholder={t('Any time')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('Any time')}</SelectItem>
+                    {Object.entries(TIME_PRESETS).map(([value, preset]) => (
+                      <SelectItem key={value} value={value}>
+                        {/* i18n-dynamic */}
+                        {t(preset.label)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          </div>
         )}
       </div>
 
       {!cinemaId && cinemas.isError && (
         <div className="flex items-center gap-3">
           <Alert variant="error">
-            <AlertDescription className="text-error">Couldn&apos;t load cinemas.</AlertDescription>
+            <AlertDescription className="text-error">
+              {t("Couldn't load cinemas.")}
+            </AlertDescription>
           </Alert>
           <Button
             variant="secondary"
@@ -338,7 +454,7 @@ export function ScreeningSelector({
             disabled={cinemas.isFetching}
           >
             {cinemas.isFetching && <Loader2 className="animate-spin" aria-hidden />}
-            Retry
+            {t('Retry')}
           </Button>
         </div>
       )}
@@ -362,16 +478,16 @@ export function ScreeningSelector({
             disabled={showtimes.isFetching}
           >
             {showtimes.isFetching && <Loader2 className="animate-spin" aria-hidden />}
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
           <CalendarDays className="size-8 text-muted-foreground" aria-hidden />
-          <p className="text-muted-foreground">No showtimes on this date.</p>
+          <p className="text-muted-foreground">{t('No showtimes on this date.')}</p>
           {hasFilters && (
             <Button variant="secondary" onClick={clearFilters}>
-              Clear filters
+              {t('Clear filters')}
             </Button>
           )}
         </div>
@@ -382,8 +498,8 @@ export function ScreeningSelector({
               <Alert variant="error">
                 <AlertDescription className="text-error">
                   {showtimes.isFetchNextPageError
-                    ? "Couldn't load more showtimes."
-                    : "Couldn't refresh showtimes. Some times may be out of date."}
+                    ? t("Couldn't load more showtimes.")
+                    : t("Couldn't refresh showtimes. Some times may be out of date.")}
                 </AlertDescription>
               </Alert>
               <Button
@@ -395,7 +511,7 @@ export function ScreeningSelector({
                 disabled={showtimes.isFetching}
               >
                 {showtimes.isFetching && <Loader2 className="animate-spin" aria-hidden />}
-                Retry
+                {t('Retry')}
               </Button>
             </div>
           )}
@@ -430,7 +546,8 @@ export function ScreeningSelector({
                     {group.movie && isAgeRating(group.movie.ageRating) && (
                       <AgeBadge rating={group.movie.ageRating} />
                     )}
-                    {group.movie?.durationMinutes != null && `${group.movie.durationMinutes} min`}
+                    {group.movie?.durationMinutes != null &&
+                      t('{{minutes}} min', { minutes: group.movie.durationMinutes })}
                     {group.subtitle}
                   </div>
                 </div>
@@ -463,7 +580,7 @@ export function ScreeningSelector({
               disabled={showtimes.isFetchingNextPage}
             >
               {showtimes.isFetchingNextPage && <Loader2 className="animate-spin" aria-hidden />}
-              Load more showtimes
+              {t('Load more showtimes')}
             </Button>
           )}
         </div>

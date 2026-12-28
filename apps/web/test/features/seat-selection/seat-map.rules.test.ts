@@ -6,7 +6,6 @@ import {
   estimateTotal,
   isSelectable,
   orphanViolations,
-  rowSegments,
   seatState,
   type SeatMapSeat,
 } from '@/features/seat-selection/seat-map.rules';
@@ -36,35 +35,6 @@ const NO_OWN = new Set<string>();
 
 beforeEach(() => {
   n = 0;
-});
-
-describe('rowSegments', () => {
-  it('joins consecutive seats in a row and splits on x gaps (aisles)', () => {
-    const a = seat(0);
-    const b = seat(1);
-    const c = seat(3); // aisle at x=2
-    const d = seat(4);
-    expect(rowSegments([a, b, c, d], PRICES).map((s) => s.map((x) => x.id))).toEqual([
-      [a.id, b.id],
-      [c.id, d.id],
-    ]);
-  });
-
-  it('treats a wide seat as adjacent when prev.x + width === cur.x', () => {
-    const wide = seat(0, { width: 2, maxOccupancy: 2, seatTypeCode: 'COUPLE' });
-    const next = seat(2);
-    expect(rowSegments([wide, next], PRICES)).toHaveLength(1);
-  });
-
-  it('splits segments at unavailable and unpriced seats and excludes them', () => {
-    const a = seat(0);
-    const broken = seat(1, { availability: 'unavailable' });
-    const b = seat(2);
-    const unpriced = seat(3, { seatTypeCode: 'NO_PRICE' });
-    const c = seat(4);
-    const segments = rowSegments([a, broken, b, unpriced, c], PRICES);
-    expect(segments.map((s) => s.map((x) => x.id))).toEqual([[a.id], [b.id], [c.id]]);
-  });
 });
 
 describe('isSelectable / effectiveSelection', () => {
@@ -149,6 +119,17 @@ describe('orphanViolations', () => {
     // a and b are already lone free seats before anything is selected
     const v = orphanViolations([a, held, b], PRICES, new Set([a.id]), NO_OWN);
     expect(v.size).toBe(0);
+  });
+
+  it('treats unavailable and unpriced seats as the end of a segment', () => {
+    const a = seat(0);
+    const b = seat(1);
+    const unpriced = seat(2, { seatTypeCode: 'NO_PRICE' });
+    const broken = seat(3, { availability: 'unavailable' });
+    const c = seat(4);
+    const seats = [a, b, unpriced, broken, c];
+    expect([...orphanViolations(seats, PRICES, new Set([a.id]), NO_OWN)]).toEqual([b.id]);
+    expect(orphanViolations(seats, PRICES, new Set([a.id, b.id]), NO_OWN).size).toBe(0);
   });
 
   it('ignores a lone couple seat gap', () => {

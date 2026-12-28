@@ -268,13 +268,16 @@ describe('ConcessionsPage', () => {
     expect(toastMock.error).toHaveBeenCalled();
   });
 
-  it('loads detail via GET /concessions/:id, keeps unsaved edits across detail refetch, and saves type & price changes', async () => {
+  it('loads detail via GET /admin/concessions/:id, keeps unsaved edits across detail refetch, and saves type & price changes', async () => {
     let concessions = [...initialConcessions];
     let detailFetches = 0;
 
     const fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
       const method = (init?.method ?? 'GET').toUpperCase();
-      if (method === 'GET' && input.endsWith(`/concessions/${initialConcessions[0].id}`)) {
+      if (
+        method === 'GET' &&
+        input.endsWith(`/api/v1/admin/concessions/${initialConcessions[0].id}`)
+      ) {
         detailFetches += 1;
         return Promise.resolve(
           jsonResponse({
@@ -286,7 +289,10 @@ describe('ConcessionsPage', () => {
           }),
         );
       }
-      if (method === 'PATCH' && input.endsWith(`/concessions/${initialConcessions[0].id}`)) {
+      if (
+        method === 'PATCH' &&
+        input.endsWith(`/api/v1/admin/concessions/${initialConcessions[0].id}`)
+      ) {
         const body = JSON.parse(String(init?.body)) as Partial<Concession>;
         concessions = [
           { ...concessions[0], ...body, updatedAt: '2026-12-06T00:00:00Z' },
@@ -331,7 +337,7 @@ describe('ConcessionsPage', () => {
 
   it('hides write controls for staff and opens detail dialog in read-only mode', async () => {
     const fetchMock = vi.fn().mockImplementation((input: string) => {
-      if (input.endsWith(`/concessions/${initialConcessions[0].id}`)) {
+      if (input.endsWith(`/api/v1/admin/concessions/${initialConcessions[0].id}`)) {
         return Promise.resolve(jsonResponse({ success: true, data: initialConcessions[0] }));
       }
       return Promise.resolve(pageResponse(initialConcessions));

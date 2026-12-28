@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
-import { getErrorMessage, toFieldErrors } from '@/api/errors';
+import { getErrorMessage, messageForCode, toFieldErrors } from '@/api/errors';
+import { setAppLanguage } from '@/i18n';
 
 describe('getErrorMessage', () => {
   it('picks the message by error code', () => {
@@ -106,7 +107,7 @@ describe('getErrorMessage', () => {
       'This order was updated elsewhere. Reloading your latest bill.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.PRICE_CHANGED', 'Price changed'))).toBe(
-      'Prices changed since this bill was created. We reloaded your updated bill—please review the new total before paying.',
+      'Prices changed since this bill was created. We reloaded your updated bill. Please review the new total before paying.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.INVALID_STATUS', 'Invalid status'))).toBe(
       'This order can no longer be changed or paid in its current status. Reloading your bill.',
@@ -115,13 +116,13 @@ describe('getErrorMessage', () => {
       'This reservation has expired. Reloading your order status.',
     );
     expect(getErrorMessage(new ApiError(409, 'ORDER.PAYMENT_EXPIRED', 'Payment expired'))).toBe(
-      'This payment link has expired. Reloading your order status.',
+      'Checkout has closed. Reloading your order status.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.SALES_CLOSED', 'Closed'))).toBe(
       'Ticket sales for this screening have closed.',
     );
     expect(getErrorMessage(new ApiError(422, 'ORDER.INVALID_TOTAL', 'Zero total'))).toBe(
-      'Orders with a 0 ₫ total cannot proceed to online payment.',
+      'Check your bill. Online payment requires a total between 1 and 10,000,000 VND.',
     );
     expect(getErrorMessage(new ApiError(503, 'PAYMENT.PROVIDER_UNAVAILABLE', 'Down'))).toBe(
       'The service is temporarily unavailable. Please try again later.',
@@ -132,6 +133,40 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage(new ApiError(504, 'GATEWAY_TIMEOUT', 'Timeout'))).toBe(
       'The payment gateway timed out. Refresh your order status before trying again.',
     );
+  });
+
+  it('returns localized Vietnamese error messages including 429 retry seconds and fallback', async () => {
+    await setAppLanguage('vi');
+
+    expect(getErrorMessage(new ApiError(0, 'NETWORK_ERROR', 'raw'))).toBe(
+      'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.',
+    );
+    expect(getErrorMessage(new ApiError(401, 'UNAUTHORIZED', 'raw'))).toBe(
+      'Vui lòng đăng nhập để tiếp tục.',
+    );
+    expect(getErrorMessage(new ApiError(400, 'AUTH.INVALID_CREDENTIALS', 'raw'))).toBe(
+      'Email hoặc mật khẩu không đúng.',
+    );
+    expect(getErrorMessage(new ApiError(409, 'ORDER.EXPIRED', 'raw'))).toBe(
+      'Thời gian giữ ghế đã hết hạn. Đang tải lại trạng thái đơn hàng.',
+    );
+    expect(getErrorMessage(new ApiError(404, 'REFUND.NOT_FOUND', 'raw'))).toBe(
+      'Không tìm thấy yêu cầu hoàn tiền này.',
+    );
+    expect(
+      getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down', [], undefined, 1)),
+    ).toBe('Quá nhiều yêu cầu. Vui lòng thử lại sau 1 giây.');
+    expect(
+      getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down', [], undefined, 45)),
+    ).toBe('Quá nhiều yêu cầu. Vui lòng thử lại sau 45 giây.');
+    expect(getErrorMessage(new ApiError(429, 'TOO_MANY_REQUESTS', 'Slow down'))).toBe(
+      'Quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.',
+    );
+    expect(getErrorMessage(new Error('unexpected'))).toBe('Đã xảy ra lỗi. Vui lòng thử lại.');
+    expect(messageForCode('ORDER.CANCELLATION_CLOSED')).toBe(
+      'Đã quá thời hạn hủy đơn. Đang tải lại đơn hàng của bạn.',
+    );
+    expect(messageForCode('UNKNOWN_CODE')).toBeUndefined();
   });
 });
 

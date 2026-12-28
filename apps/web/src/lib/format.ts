@@ -1,70 +1,41 @@
-const TIME_ZONE = 'Asia/Ho_Chi_Minh';
+import { getAppLanguage, i18n, type AppLanguage } from '@/i18n';
 
-const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
-const date = new Intl.DateTimeFormat('vi-VN', {
-  timeZone: TIME_ZONE,
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-});
-const time = new Intl.DateTimeFormat('vi-VN', {
-  timeZone: TIME_ZONE,
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-const timeWithSeconds = new Intl.DateTimeFormat('vi-VN', {
-  timeZone: TIME_ZONE,
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
+export {
+  formatCurrency,
+  formatDate,
+  formatDateMinute,
+  formatDateTime,
+  formatTime,
+  parseReleaseYear,
+} from './format-core';
 
-/** 95000 → "95.000 ₫" */
-export const formatCurrency = (amount: number) => currency.format(amount);
-
-/** ISO string or Date → "20/12/2026" in Vietnam time. */
-export const formatDate = (value: string | Date) => date.format(new Date(value));
-
-/** ISO string or Date → "19:30" in Vietnam time. */
-export const formatTime = (value: string | Date) => time.format(new Date(value));
-
-/** ISO string or Date → "20/12/2026 19:30:45" in Vietnam time. */
-export const formatDateTime = (value: string | Date) => {
-  const parsed = new Date(value);
-  return `${date.format(parsed)} ${timeWithSeconds.format(parsed)}`;
-};
-
-/** Extracts the 4-digit release year from an ISO date (`"2026-06-15"` → `2026`). */
-export function parseReleaseYear(releaseDate: string | null | undefined): number | null {
-  if (!releaseDate) return null;
-  const match = /^(\d{4})/.exec(releaseDate);
-  return match ? Number(match[1]) : null;
-}
-
-/** (145, 2026) → "145 min · 2026"; omits missing parts cleanly. */
+/** Format movie runtime and release year, e.g. "145 min, 2026"; omits missing parts cleanly. */
 export const formatMovieMeta = (
   durationMinutes: number | null | undefined,
   releaseYear: number | null | undefined,
 ) => {
   const parts: string[] = [];
-  if (durationMinutes != null && durationMinutes > 0) parts.push(`${durationMinutes} min`);
+  if (durationMinutes != null && durationMinutes > 0) {
+    parts.push(i18n.t('{{minutes}} min', { ns: 'common', minutes: durationMinutes }));
+  }
   if (releaseYear != null && !Number.isNaN(releaseYear)) parts.push(String(releaseYear));
-  return parts.join(' · ');
+  return parts.join(', ');
 };
 
-const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
+const languageNamesByLocale: Record<AppLanguage, Intl.DisplayNames> = {
+  vi: new Intl.DisplayNames(['vi'], { type: 'language' }),
+  en: new Intl.DisplayNames(['en'], { type: 'language' }),
+};
 
 function languageName(code: string): string {
   try {
-    return languageNames.of(code) ?? code.toUpperCase();
+    return languageNamesByLocale[getAppLanguage()].of(code) ?? code.toUpperCase();
   } catch {
     return code.toUpperCase();
   }
 }
 
-/** Screening version/format → "2D · IMAX · English audio · Vietnamese subtitles". */
+/** Screening version/format, e.g. "2D, IMAX, English audio, Vietnamese subtitles". */
 export function formatScreeningVersion(version: {
   dimension: string;
   experience: string;
@@ -74,10 +45,18 @@ export function formatScreeningVersion(version: {
   const parts = [
     version.dimension,
     version.experience,
-    `${languageName(version.audioLanguageCode)} audio`,
+    i18n.t('{{language}} audio', {
+      ns: 'common',
+      language: languageName(version.audioLanguageCode),
+    }),
   ];
   if (version.subtitleLanguageCode) {
-    parts.push(`${languageName(version.subtitleLanguageCode)} subtitles`);
+    parts.push(
+      i18n.t('{{language}} subtitles', {
+        ns: 'common',
+        language: languageName(version.subtitleLanguageCode),
+      }),
+    );
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }

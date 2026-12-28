@@ -1,4 +1,5 @@
 import { MovieCardStatus, type MovieCard as CatalogMovie } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export type AgeRating = 'P' | 'K' | 'T13' | 'T16' | 'T18';
 
@@ -11,8 +12,8 @@ export function isAgeRating(value: string | null | undefined): value is AgeRatin
 export type MovieStatus = MovieCardStatus;
 
 export const MOVIE_STATUS_LABELS: Record<MovieStatus, string> = {
-  [MovieCardStatus.now_showing]: 'Now Showing',
-  [MovieCardStatus.coming_soon]: 'Coming Soon',
+  [MovieCardStatus.now_showing]: tKey('Now Showing'),
+  [MovieCardStatus.coming_soon]: tKey('Coming Soon'),
 };
 
 /** Public movie card returned by `GET /catalog/movies`. */

@@ -16,7 +16,7 @@ const SECURITY: Record<AuthMode, Security> = {
   authenticated: BEARER,
 };
 
-/** `/users` + `/:id` → `/users/{id}`; `/users` + `/` → `/users`. */
+/** `/admin/users` + `/:id` → `/admin/users/{id}`; `/admin/users` + `/` → `/admin/users`. */
 export function toOpenApiPath(prefix: string, path: string): string {
   const joined = `${prefix}${path}`.replace(/\/+$/, '') || '/';
   return joined.replace(/:(\w+)/g, '{$1}');
@@ -58,9 +58,9 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
       },
       responses: {
         [route.status ?? 200]: {
-          description: route.status === 202 ? 'Accepted' : route.response ? 'OK' : 'No content',
+          description: successDescription(route),
           headers: route.responseHeaders,
-          content: route.response && { 'application/json': { schema: route.response } },
+          content: successContent(route),
         },
         ...Object.fromEntries(errorStatusesOf(route).map((code) => [code, errorResponses[code]])),
       },
@@ -68,7 +68,18 @@ export function registerRoutes(registry: OpenAPIRegistry, group: RouteGroup) {
   }
 }
 
+function successDescription(route: Route): string {
+  if (route.status === 202) return 'Accepted';
+  return route.response || route.stream ? 'OK' : 'No content';
+}
+
+function successContent(route: Route) {
+  if (route.stream) return { 'text/event-stream': { schema: { type: 'string' as const } } };
+  return route.response && { 'application/json': { schema: route.response } };
+}
+
 function securityOf(route: Route): Security {
+  if (route.paymentCallback) return [{ [SECURITY_SCHEME.CALLBACK]: [] }];
   if (route.cookieAuth === 'required') return REFRESH_COOKIE_SECURITY;
   if (route.cookieAuth === 'optional') return [{}, ...REFRESH_COOKIE_SECURITY];
   return SECURITY[route.access.mode];

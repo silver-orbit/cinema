@@ -162,9 +162,9 @@ Khóa chính ghép ngăn gắn một sản phẩm hai lần vào cùng rạp. L�
 
 Cả ba route dùng `layouts:manage` (admin). Đường dẫn đầy đủ có tiền tố `/api/v1`. Lưới tối đa 30 hàng × 50 cột, tối đa 1.500 ghế. Editor dùng [các hằng và schema chung](../../packages/contracts/README.md#catalog) để kiểm tra trước khi gửi. API cắt khoảng trắng và viết hoa mã loại ghế trước khi kiểm tra giới hạn 32 ký tự.
 
-1. Vào editor, gọi `GET /rooms/:id/layout-draft`. Phòng tồn tại nhưng chưa có nháp trả 200 với `data.draft = null`. Nếu có, dùng `data.draft` để dựng lưới.
-2. Lưu bằng `PUT /rooms/:id/layout-draft`. Gửi toàn bộ ghế, mỗi ghế một ô neo. Lưới trống được phép lưu. Khi tạo mới, gửi cả hai trường kiểm tra draft bằng null. Khi sửa, dùng `expectedDraftId` và `expectedUpdatedAt` lấy từ `id` và `updatedAt` của bản đã đọc. Ví dụ dưới đây để trống hàng đầu, có ghế A01 tại x = 0 và ghế đôi A02 phủ x = 3–4.
-3. Sau khi lưu, dùng `data` làm bản mới nhất. ID ghế draft có thể đổi sau mỗi lần lưu. Nếu còn thay đổi trên form, lưu trước khi gọi `POST /rooms/:id/layout-draft/publish` với body chỉ gồm hai trường kiểm tra draft của lần lưu thành công gần nhất. API trả `data` là bản published. Tải lại draft sau publish.
+1. Vào editor, gọi `GET /admin/rooms/:id/layout-draft`. Phòng tồn tại nhưng chưa có nháp trả 200 với `data.draft = null`. Nếu có, dùng `data.draft` để dựng lưới.
+2. Lưu bằng `PUT /admin/rooms/:id/layout-draft`. Gửi toàn bộ ghế, mỗi ghế một ô neo. Lưới trống được phép lưu. Khi tạo mới, gửi cả hai trường kiểm tra draft bằng null. Khi sửa, dùng `expectedDraftId` và `expectedUpdatedAt` lấy từ `id` và `updatedAt` của bản đã đọc. Ví dụ dưới đây để trống hàng đầu, có ghế A01 tại x = 0 và ghế đôi A02 phủ x = 3–4.
+3. Sau khi lưu, dùng `data` làm bản mới nhất. ID ghế draft có thể đổi sau mỗi lần lưu. Nếu còn thay đổi trên form, lưu trước khi gọi `POST /admin/rooms/:id/layout-draft/publish` với body chỉ gồm hai trường kiểm tra draft của lần lưu thành công gần nhất. API trả `data` là bản published. Tải lại draft sau publish.
 
 ```json
 {

@@ -147,6 +147,7 @@ describe('visibility', () => {
     expect(page.data[0]).toMatchObject({
       id,
       showDate: '2099-01-02',
+      orderCreationDeadline: iso('2099-01-02T18:05:00+07:00'),
       isOnSale: true,
       phase: 'scheduled',
       cinema: { id: catalog.cinemaId, name: 'Cinema' },

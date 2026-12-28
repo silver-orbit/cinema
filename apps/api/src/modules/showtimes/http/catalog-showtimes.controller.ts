@@ -32,15 +32,16 @@ export class CatalogShowtimesController {
       fromMinute: timeFrom === undefined ? undefined : businessMinute(timeFrom),
       toMinute: timeTo === undefined ? undefined : businessMinute(timeTo, true),
     });
-    return PaginatedResponse.of({
+    const result = PaginatedResponse.of({
       ...page,
       items: page.items.map((show) => toShowtimePublicDto(show, now)),
     });
+    return { ...result, timestamp: now.toISOString() };
   }
 
   async get(id: string): Promise<CatalogShowtimeResponse> {
     const { item, now } = await this.showtimes.get(id);
-    return SuccessResponse.of(toShowtimePublicDto(item, now));
+    return { ...SuccessResponse.of(toShowtimePublicDto(item, now)), timestamp: now.toISOString() };
   }
 
   async publicPrices(showtimeId: string): Promise<PublicPricesResponse> {

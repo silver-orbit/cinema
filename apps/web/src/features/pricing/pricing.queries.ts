@@ -17,15 +17,16 @@ import type {
   ShowtimeSchedule,
 } from '@/api/generated/model';
 
-/** Every screening price preview query key has the shape `/showtimes/<id>/prices`. */
+/** Every screening price preview query key has the shape `/admin/showtimes/<id>/prices`. */
 export function invalidatePreviews(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     predicate: (q) =>
-      typeof q.queryKey[0] === 'string' && /^\/showtimes\/[^/]+\/prices$/.test(q.queryKey[0]),
+      typeof q.queryKey[0] === 'string' &&
+      /^\/admin\/showtimes\/[^/]+\/prices$/.test(q.queryKey[0]),
   });
 }
 
-/** List endpoints cap at 100 rows — walk pages until a short page. */
+/** List endpoints cap at 100 rows, so walk pages until a short page. */
 async function fetchAllPages<T>(
   load: (page: number, signal?: AbortSignal) => Promise<{ data: T[] }>,
   signal?: AbortSignal,

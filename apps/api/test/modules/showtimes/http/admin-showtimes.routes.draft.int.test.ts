@@ -3,14 +3,14 @@ import { useTestDb } from '@test/support/database';
 import { createCatalogFixture } from '@test/support/factories/catalog';
 import { makeCinemaRow } from '@test/support/factories/cinemas';
 import { makeUserRow } from '@test/support/factories/users';
-import { adminBearer, bearer, createTestApp } from '@test/support/helpers';
+import { adminBearer, createTestApp } from '@test/support/helpers';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const { db } = useTestDb();
 const app = createTestApp({ db });
-const path = '/api/v1/showtimes';
+const path = '/api/v1/admin/showtimes';
 const startAt = '2099-01-02T04:55:00+07:00';
 let token: string;
 let catalog: Awaited<ReturnType<typeof createCatalogFixture>>;
@@ -73,14 +73,13 @@ beforeEach(async () => {
   await db('seat_prices').insert({ price_list_id: id, seat_type_code: 'COUPLE', amount: 0 });
 });
 
-/** A manager account of `cinemaId`, signed in through the real login. */
-async function managerOf(cinemaId: string) {
+async function signInEmployee(role: 'manager' | 'staff', cinemaId: string) {
   const email = randomUUID() + '@example.com',
     password = 'first-password';
   await request(app)
-    .post('/api/v1/users')
+    .post('/api/v1/admin/users')
     .set('authorization', token)
-    .send({ email, fullName: 'Manager', role: 'manager', cinemaId, password })
+    .send({ email, fullName: 'Employee', role, cinemaId, password })
     .expect(201);
   const res = await request(app).post('/api/v1/auth/login').send({ email, password }).expect(200);
   return 'Bearer ' + String(res.body.data.accessToken);
@@ -117,7 +116,7 @@ async function otherCinemaScreening() {
   return { cinemaId: cinema.id, id };
 }
 
-describe('GET /showtimes', () => {
+describe('GET /admin/showtimes', () => {
   it('lists every status in a date range with names, in start order, at a fixed query cost', async () => {
     const late = await draft({ startAt: '2099-01-03T19:00:00+07:00' });
     const early = await draft();
@@ -179,10 +178,19 @@ describe('GET /showtimes', () => {
     expect(code(await list(query).expect(400))).toBe('VALIDATION');
   });
 
+  it('only serves the management schedule under /admin', async () => {
+    await list(range).expect(200);
+    const old = await request(app)
+      .get(`/api/v1/showtimes?${range}`)
+      .set('authorization', token)
+      .expect(404);
+    expect(code(old)).toBe('NOT_FOUND');
+  });
+
   it('shows staff and managers only their cinema and hides the rest as 404', async () => {
     const show = await draft();
     const other = await otherCinemaScreening();
-    const manager = await managerOf(catalog.cinemaId);
+    const manager = await signInEmployee('manager', catalog.cinemaId);
 
     const ids = async (query: string) =>
       ((await list(query, manager).expect(200)).body as PageBody).data.map((s) => s.id);
@@ -200,14 +208,17 @@ describe('GET /showtimes', () => {
     }
     expect(await db('showtimes').where({ id: other.id }).first()).toBeTruthy();
 
-    const staff = await bearer('staff');
+    const staff = await signInEmployee('staff', catalog.cinemaId);
+    await request(app).get(`${path}/${show.id}`).set('authorization', staff).expect(200);
+    await request(app).get(`${path}/${show.id}/prices`).set('authorization', staff).expect(200);
+    await request(app).get('/api/v1/admin/price-lists').set('authorization', manager).expect(403);
     await patch(show.id, { prerollMinutes: 5 }, staff).expect(403);
     await remove(show.id, staff).expect(403);
     await request(app).get(`${path}?${range}`).expect(401);
   });
 });
 
-describe('PATCH /showtimes/:id', () => {
+describe('PATCH /admin/showtimes/:id', () => {
   it('recalculates every time from the new start, preroll and current duration', async () => {
     const show = await draft({ salesOpenAt: '2098-12-30T05:00:00+07:00' });
     await db('movies').update({ duration_minutes: 100 });
@@ -297,7 +308,7 @@ describe('PATCH /showtimes/:id', () => {
   });
 });
 
-describe('DELETE /showtimes/:id', () => {
+describe('DELETE /admin/showtimes/:id', () => {
   it('deletes a draft, frees its slot and keeps the audit trail', async () => {
     const show = await draft();
     await remove(show.id).expect(204);

@@ -30,6 +30,6 @@ flowchart LR
 
 ## Payment và Notification
 
-[Payment](../../apps/payment/openapi.json) và [Notification](../../apps/notification/openapi.json) có spec OpenAPI 3.1 riêng. Mỗi khai báo route dùng chung cho Express và generator, gồm method, path, scope của service token, schema và status. Spec Payment ghi rõ các endpoint mock chỉ dùng cho development. Orval chỉ đọc spec Core.
+[Payment](../../apps/payment/openapi.json) và [Notification](../../apps/notification/openapi.json) có spec OpenAPI 3.1 riêng. Mỗi khai báo route dùng chung cho Express và generator, gồm method, path, scope của service token, schema và status. Spec Payment ghi rõ các endpoint mock chỉ dùng cho development. Orval chỉ đọc spec Core. Giữ `servers.url` là `/api/v1` cho cả ba spec. Khai báo [prefix theo bên gọi](api-contract.md#chọn-prefix-theo-bên-gọi) trong path của từng nhóm route để mock và endpoint nội bộ có thể dùng chung base. Khi Core có endpoint nội bộ, lọc các operation đó khỏi cả hai đầu ra React Query và Zod của Web.
 
 Chạy `npm run openapi:generate` và `npm run openapi:lint` trong app tương ứng, không cần kết nối DB hoặc credential. Ở gốc, `npm run openapi:check` sinh lại và so sánh các spec với Git. CI kiểm tra từng app liên quan.

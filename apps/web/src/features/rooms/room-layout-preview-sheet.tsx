@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import {
   useGetRoomLayout,
@@ -16,13 +17,14 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LayoutPreviewGrid } from '@/features/rooms/layout-preview-grid';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 
 const STATUS_LABEL: Record<RoomLayoutSummary['status'], string> = {
-  [RoomLayoutSummaryStatus.draft]: 'Draft',
-  [RoomLayoutSummaryStatus.published]: 'Published',
-  [RoomLayoutSummaryStatus.retired]: 'Retired',
+  [RoomLayoutSummaryStatus.draft]: tKey('Draft', 'admin'),
+  [RoomLayoutSummaryStatus.published]: tKey('Published', 'admin'),
+  [RoomLayoutSummaryStatus.retired]: tKey('Retired', 'admin'),
 };
 
 /**
@@ -38,17 +40,18 @@ export function RoomLayoutPreviewSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>
-            Layout versions — {room.name} ({room.code})
+            {t('Layout versions · {{name}} ({{code}})', { name: room.name, code: room.code })}
           </SheetTitle>
           <SheetDescription>
             {room.publishedLayout
-              ? `Currently on version ${room.publishedLayout.version}.`
-              : 'No published layout yet.'}
+              ? t('Currently on version {{version}}.', { version: room.publishedLayout.version })
+              : t('No published layout yet.')}
           </SheetDescription>
         </SheetHeader>
         {open ? <SheetBody room={room} /> : null}
@@ -58,6 +61,7 @@ export function RoomLayoutPreviewSheet({
 }
 
 function SheetBody({ room }: { room: Room }) {
+  const { t } = useTranslation('admin');
   const versionsQuery = useListRoomLayouts(room.id, { page: 1, limit: 100 });
   const versions = versionsQuery.data?.data ?? [];
 
@@ -80,7 +84,7 @@ function SheetBody({ room }: { room: Room }) {
       <div
         role="status"
         aria-busy="true"
-        aria-label="Loading layout versions"
+        aria-label={t('Loading layout versions')}
         className="space-y-3 px-4 pb-4"
       >
         <Skeleton className="h-10 w-full" />
@@ -100,19 +104,19 @@ function SheetBody({ room }: { room: Room }) {
             disabled={versionsQuery.isFetching}
             onClick={() => void versionsQuery.refetch()}
           >
-            Try again
+            {t('Try again')}
           </Button>
         </AlertDescription>
       </Alert>
     );
   }
   if (versions.length === 0) {
-    return <p className="px-4 text-sm text-muted-foreground">No layout versions yet.</p>;
+    return <p className="px-4 text-sm text-muted-foreground">{t('No layout versions yet.')}</p>;
   }
 
   return (
     <div className="flex flex-col gap-4 px-4 pb-6">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Layout versions">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t('Layout versions')}>
         {versions.map((v) => (
           <button
             key={v.id}
@@ -128,18 +132,21 @@ function SheetBody({ room }: { room: Room }) {
           >
             <span className="block font-semibold">v{v.version}</span>
             <span className="block">
-              {STATUS_LABEL[v.status]}
+              {t(STATUS_LABEL[v.status])}
               {v.publishedAt ? ` · ${formatDate(v.publishedAt)}` : ''}
             </span>
             <span className="block text-[11px]">
-              {v.seatCount} seats · capacity {v.capacity}
+              {t('{{seatCount}} seats · capacity {{capacity}}', {
+                seatCount: v.seatCount,
+                capacity: v.capacity,
+              })}
             </span>
           </button>
         ))}
       </div>
 
       {layoutQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading layout" className="space-y-2">
+        <div role="status" aria-busy="true" aria-label={t('Loading layout')} className="space-y-2">
           <Skeleton className="h-6 w-40" />
           <Skeleton className="h-48 w-full" />
         </div>
@@ -154,12 +161,12 @@ function SheetBody({ room }: { room: Room }) {
               disabled={layoutQuery.isFetching}
               onClick={() => void layoutQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
       ) : !layout || !layout.seats ? (
-        <p className="text-sm text-muted-foreground">This version has no seat data.</p>
+        <p className="text-sm text-muted-foreground">{t('This version has no seat data.')}</p>
       ) : (
         <LayoutPreviewGrid
           gridRows={layout.gridRows}
