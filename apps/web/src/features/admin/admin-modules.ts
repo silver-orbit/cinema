@@ -16,6 +16,10 @@ import {
   priceListNewRoute,
   pricingModule,
 } from '@/features/pricing/pricing.module';
+import {
+  reconciliationDetailRoute,
+  reconciliationsModule,
+} from '@/features/reconciliations/reconciliations.module';
 import { reportsModule } from '@/features/reports/reports.module';
 import { roomLayoutRoute } from '@/features/room-layouts/room-layout.route';
 import { cinemaRoomsRoute } from '@/features/rooms/rooms.route';
@@ -37,6 +41,7 @@ export const adminModules: AdminModule[] = [
   showtimesAdminModule,
   pricingModule,
   ordersModule,
+  reconciliationsModule,
   reportsModule,
 ];
 
@@ -54,6 +59,7 @@ export const adminRoutes: AdminRoute[] = [
   priceListNewRoute,
   priceListDetailRoute,
   orderDetailRoute,
+  reconciliationDetailRoute,
 ];
 
 /** Modules the role is allowed to open (drives the sidebar and overview). */
