@@ -61,10 +61,23 @@ expect(screen.getByRole('link', { name: 'Movies' })).toHaveAttribute('href', '/m
 | `*.int.test.ts` | `npm run test:int` | Chạy test cần hạ tầng. Chạy `npm run docker:infra` trước nếu dùng dịch vụ local |
 | `*.e2e.test.ts` (API) | `npm run test:e2e -w apps/api` | Chạy riêng e2e. Khi chưa có file, lệnh kết thúc thành công với thông báo không tìm thấy test. |
 | Như `npm test` | `npm run test:coverage` | Chạy unit test, in bảng coverage và lưu HTML trong `coverage/` của từng workspace |
+| `*.test.ts` và `*.int.test.ts` (API) | `npm run test:coverage:all` | Đo coverage gộp unit và integration của API, báo lỗi khi dưới ngưỡng. Cần Postgres và Redis như `test:int` |
 
 Các lệnh ở gốc chạy qua Turbo. Để chạy riêng một workspace, dùng `-w`, ví dụ `npm test -w apps/api`.
 
 Khi chạy test tích hợp trên máy, lấy `TEST_DATABASE_URL` từ `apps/api/.env.example` và điền vào `apps/api/.env` hoặc đặt qua env. `TEST_REDIS_URL` mặc định trỏ tới Redis local ở cổng 6379.
+
+## Coverage của API
+
+Phần đọc, ghi database chỉ chạy trong integration test, nên `npm run test:coverage` (chỉ unit) cho số thấp hơn thực tế. Số dùng để đánh giá là số của `npm run test:coverage:all`: chạy unit và integration trong cùng một lần đo, không tính e2e.
+
+- **Ngưỡng:** statements và lines phải từ 70%. Branches và functions chỉ in ra để tham khảo. `test:coverage` không có ngưỡng.
+- **Phạm vi:** mọi file trong `apps/api/src`, kể cả file chưa có test nào chạm tới. Hiện không loại file nào. File chỉ khai báo kiểu không có dòng lệnh nên không ảnh hưởng tới số.
+- **Báo cáo:** bảng trong terminal, HTML ở `apps/api/coverage/index.html` và số tổng ở `coverage-summary.json`. Trên CI, tải artifact `api-coverage`.
+
+Coverage cho biết code nào đã chạy trong test, không chứng minh kết quả đúng. Mỗi test vẫn phải kiểm tra kết quả hoặc lỗi nghiệp vụ, không viết test chỉ để tăng số.
+
+## Phạm vi hiện tại
 
 Luồng auth đã có test tích hợp và test API qua HTTP. Các sprint sau chỉ bổ sung hai loại test này cho luồng quan trọng khi cần.
 
