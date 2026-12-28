@@ -9,18 +9,10 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { Container, headerOffset } from '@/components/layout/container';
 import { Button } from '@/components/ui/button';
-import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
-
-const INFO_NAV = [
-  { to: '/about', label: tKey('About us') },
-  { to: '/terms', label: tKey('Terms of use') },
-  { to: '/privacy', label: tKey('Privacy policy') },
-  { to: '/support', label: tKey('Support') },
-] as const;
 
 function InfoPageShell({
   title,
@@ -31,46 +23,16 @@ function InfoPageShell({
   subtitle: string;
   children: ReactNode;
 }) {
-  const { t } = useTranslation(['public', 'common']);
-  const { pathname } = useLocation();
-
   return (
     <div className={cn(headerOffset, 'pb-16')}>
       <Container className="max-w-4xl space-y-8 py-8 sm:py-10">
-        <header className="space-y-4">
-          <nav
-            aria-label={t('Information pages', { ns: 'public' })}
-            className="flex flex-wrap gap-2"
-          >
-            {INFO_NAV.map((item) => {
-              const active = pathname === item.to;
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
-                    active
-                      ? 'border-primary/50 bg-primary/15 text-primary'
-                      : 'border-white/10 bg-surface text-muted-foreground hover:border-white/20 hover:text-foreground',
-                  )}
-                >
-                  {/* i18n-dynamic */}
-                  {t(item.label, { ns: 'common' })}
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              {title}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              {subtitle}
-            </p>
-          </div>
+        <header>
+          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            {title}
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+            {subtitle}
+          </p>
         </header>
 
         <div className="space-y-6">{children}</div>
@@ -375,7 +337,7 @@ export function SupportPage() {
             <MailIcon className="size-4 text-primary" aria-hidden="true" />
             {t('Support email', { ns: 'public' })}
           </div>
-          <p className="font-mono text-sm text-body-foreground">support@cva-cinema.vn</p>
+          <p className="font-mono text-sm text-body-foreground">support@cinova.io.vn</p>
         </div>
 
         <div className="space-y-1.5 rounded-2xl border border-white/10 bg-surface p-5">

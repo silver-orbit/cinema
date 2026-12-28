@@ -13,15 +13,17 @@ afterEach(async () => {
 });
 
 describe('Footer links and info pages', () => {
-  it('renders all four footer links with valid paths', () => {
-    renderWithProviders(<SiteFooter />);
+  it('renders all four footer links and highlights the active page link', () => {
+    renderWithProviders(<SiteFooter />, { path: '/support' });
     expect(screen.getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/about');
     expect(screen.getByRole('link', { name: 'Terms of use' })).toHaveAttribute('href', '/terms');
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
       'href',
       '/privacy',
     );
-    expect(screen.getByRole('link', { name: 'Support' })).toHaveAttribute('href', '/support');
+    const supportLink = screen.getByRole('link', { name: 'Support' });
+    expect(supportLink).toHaveAttribute('href', '/support');
+    expect(supportLink.className).toContain('text-primary');
   });
 
   it('renders all four info pages in English and Vietnamese', async () => {

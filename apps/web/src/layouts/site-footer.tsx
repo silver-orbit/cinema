@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { NavLink } from 'react-router';
 import logoUrl from '@/assets/logo.svg';
 import { Container } from '@/components/layout/container';
 import { tKey } from '@/i18n';
+import { cn } from '@/lib/cn';
 
 const footerLinks = [
   { to: '/about', label: tKey('About us') },
@@ -25,13 +26,18 @@ export function SiteFooter() {
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-body-foreground">
             {footerLinks.map((item) => (
               <li key={item.to}>
-                <Link
+                <NavLink
                   to={item.to}
-                  className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+                  className={({ isActive }) =>
+                    cn(
+                      'rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70',
+                      isActive ? 'font-semibold text-primary' : 'hover:text-foreground',
+                    )
+                  }
                 >
                   {/* i18n-dynamic */}
                   {t(item.label)}
-                </Link>
+                </NavLink>
               </li>
             ))}
           </ul>
