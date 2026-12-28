@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import {
   CloseReconciliationRequestResolution,
   CloseReconciliationRequestStatus,
@@ -6,6 +7,7 @@ import {
   type AdminReconciliationRowDtoStatus,
   type ListAdminReconciliationsParams,
 } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const RECONCILIATION_STATUSES = [
   ListAdminReconciliationsStatus.pending,
@@ -29,15 +31,15 @@ export const RECONCILIATION_STATUS_META: Record<
   { label: string; badgeClass: string }
 > = {
   pending: {
-    label: 'Pending',
+    label: tKey('Pending review', 'admin'),
     badgeClass: 'border-warning/35 bg-warning/15 text-warning',
   },
   resolved: {
-    label: 'Resolved',
+    label: tKey('Resolved', 'admin'),
     badgeClass: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
   },
   dismissed: {
-    label: 'Dismissed',
+    label: tKey('Dismissed', 'admin'),
     badgeClass: 'border-white/15 bg-white/10 text-muted-foreground',
   },
 };
@@ -47,16 +49,16 @@ export const RECONCILIATION_RESOLUTION_META: Record<
   { label: string; description: string }
 > = {
   refunded: {
-    label: 'Refunded',
-    description: 'Money was returned to the customer outside the system.',
+    label: tKey('Refunded', 'admin'),
+    description: tKey('Money was returned to the customer outside the system.', 'admin'),
   },
   customer_contacted: {
-    label: 'Customer contacted',
-    description: 'Admin contacted the customer and resolved the issue.',
+    label: tKey('Customer contacted', 'admin'),
+    description: tKey('Admin contacted the customer and resolved the issue.', 'admin'),
   },
   no_action: {
-    label: 'No action',
-    description: 'No refund or follow-up action was needed.',
+    label: tKey('No action', 'admin'),
+    description: tKey('No refund or follow-up action was needed.', 'admin'),
   },
 };
 
@@ -65,41 +67,51 @@ export const PAYMENT_ATTEMPT_STATUS_META: Record<
   { label: string; badgeClass: string }
 > = {
   pending: {
-    label: 'Pending',
+    label: tKey('Pending payment', 'admin'),
     badgeClass: 'border-warning/35 bg-warning/15 text-warning',
   },
   succeeded: {
-    label: 'Succeeded',
+    label: tKey('Succeeded', 'admin'),
     badgeClass: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
   },
   failed: {
-    label: 'Failed',
+    label: tKey('Failed', 'admin'),
     badgeClass: 'border-error/35 bg-destructive/15 text-error',
   },
   expired: {
-    label: 'Expired',
+    label: tKey('Expired', 'admin'),
     badgeClass: 'border-white/15 bg-white/10 text-muted-foreground',
   },
 };
 
 const REASON_LABELS: Record<string, string> = {
-  partial_amount: 'Underpaid (partial amount)',
-  partial_payment: 'Underpaid (partial payment)',
-  overpayment: 'Overpaid',
-  amount_mismatch: 'Amount mismatch',
-  unknown_order: 'Unmatched order',
-  payment_order_mismatch: 'Payment/order mismatch',
-  outside_payment_window: 'Outside payment window',
-  order_not_payable: 'Order not payable',
-  duplicate_settlement: 'Duplicate settlement',
-  missing_data: 'Missing payment data',
-  relay_failed: 'Callback relay failed',
+  payment_not_found: tKey('Payment record not found', 'admin'),
+  incomplete_event_data: tKey('Incomplete provider event data', 'admin'),
+  provider_ref_mismatch: tKey('Provider reference mismatch', 'admin'),
+  provider_ref_conflict: tKey('Provider reference conflict', 'admin'),
+  currency_mismatch: tKey('Currency mismatch', 'admin'),
+  partial_amount: tKey('Underpaid (partial amount)', 'admin'),
+  amount_mismatch: tKey('Amount mismatch', 'admin'),
+  in_progress: tKey('Payment still in progress', 'admin'),
+  unknown_provider_state: tKey('Unknown provider payment state', 'admin'),
+  unverified_non_payment: tKey('Unverified non-payment event', 'admin'),
+  already_succeeded: tKey('Payment already succeeded', 'admin'),
+  already_terminal: tKey('Payment already closed', 'admin'),
+  late_payment_after_succeeded: tKey('Late payment after order succeeded', 'admin'),
+  late_payment_after_terminal: tKey('Late payment after order closed', 'admin'),
+  paid_after_expiry: tKey('Paid after payment window expired', 'admin'),
+  multiple_receipts: tKey('Multiple payment receipts received', 'admin'),
+  core_review: tKey('Core flagged for manual review', 'admin'),
 };
 
-export function formatReconciliationReason(reason: string): string {
-  if (reason in REASON_LABELS) return REASON_LABELS[reason];
+export function formatReconciliationReason(reason: string, t: TFunction<'admin'>): string {
+  const key = REASON_LABELS[reason];
+  if (key) {
+    /* i18n-dynamic */
+    return t(key);
+  }
   const readable = reason.replaceAll('_', ' ').trim();
-  return readable ? readable[0].toUpperCase() + readable.slice(1) : 'Payment discrepancy';
+  return readable ? readable[0].toUpperCase() + readable.slice(1) : t('Payment discrepancy');
 }
 
 export type DiscrepancyInfo =
@@ -124,6 +136,12 @@ export function getDiscrepancyInfo(
   return { kind: 'exact' };
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidOrderUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
+
 export type ReconciliationsSearchState = {
   status: ListAdminReconciliationsStatus;
   orderId: string;
@@ -138,7 +156,8 @@ export function parseReconciliationsSearch(params: URLSearchParams): Reconciliat
     ? (rawStatus as ListAdminReconciliationsStatus)
     : ListAdminReconciliationsStatus.pending;
 
-  const orderId = (params.get('orderId') ?? '').trim();
+  const rawOrderId = (params.get('orderId') ?? '').trim();
+  const orderId = rawOrderId && isValidOrderUuid(rawOrderId) ? rawOrderId : '';
   const parsedPage = Number.parseInt(params.get('page') ?? '1', 10);
   const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 

@@ -1,10 +1,10 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminPaymentAttemptDto, AdminReconciliationDto } from '@/api/generated/model';
 import { ReconciliationDetailPage } from '@/features/reconciliations/reconciliation-detail-page';
-import { createTestQueryClient } from '../../render';
+import { setAppLanguage } from '@/i18n';
+import { renderWithProviders } from '../../render';
 
 const REC_ID = '3e1b7d40-9c0f-4b9e-8a55-7f0e2d4c6b10';
 const ORDER_ID = '2f1d9f53-5b8a-4d38-9d1c-6f3f0c7b9e21';
@@ -62,23 +62,22 @@ function renderDetail(fetchImpl: (url: string, init?: RequestInit) => Promise<Re
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  const router = createMemoryRouter(
-    [
-      { path: '/admin/reconciliations/:id', Component: ReconciliationDetailPage },
-      { path: '/admin/reconciliations', element: <div>Reconciliations List</div> },
-      { path: '/admin/orders/:id', element: <div>Order Detail</div> },
-    ],
-    { initialEntries: [`/admin/reconciliations/${REC_ID}`] },
+  const rendered = renderWithProviders(
+    <Routes>
+      <Route path="/admin/reconciliations/:id" element={<ReconciliationDetailPage />} />
+      <Route path="/admin/reconciliations" element={<div>Reconciliations List</div>} />
+      <Route path="/admin/orders/:id" element={<div>Order Detail</div>} />
+    </Routes>,
+    { path: `/admin/reconciliations/${REC_ID}` },
   );
-  const rendered = render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return { ...rendered, router, fetchMock };
+  return { ...rendered, fetchMock };
 }
 
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => {
+    await setAppLanguage('en');
+  });
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -118,7 +117,7 @@ describe('ReconciliationDetailPage', () => {
       receivedAmount: 150000,
       customerName: null,
       customerEmail: null,
-      reason: 'unknown_order',
+      reason: 'payment_not_found',
     });
     const closeBodies: unknown[] = [];
 
@@ -218,8 +217,9 @@ describe('ReconciliationDetailPage', () => {
     expect(screen.getByText(/already closed by Tran Minh Admin/)).toBeInTheDocument();
   });
 
-  it('shows Payment service unavailable message on 503 when closing', async () => {
+  it('shows Payment service unavailable message on 503 and timeout guidance on 504', async () => {
     const current = makeDetail();
+    let closeCalls = 0;
 
     renderDetail(async (url, init) => {
       if (url.includes(`/admin/orders/${ORDER_ID}/payments`)) {
@@ -231,10 +231,14 @@ describe('ReconciliationDetailPage', () => {
         });
       }
       if (init?.method === 'POST' && url.endsWith('/close')) {
-        return jsonRes(
-          { success: false, code: 'COMMON.SERVICE_UNAVAILABLE', message: 'Payment down' },
-          503,
-        );
+        closeCalls += 1;
+        if (closeCalls === 1) {
+          return jsonRes(
+            { success: false, code: 'COMMON.SERVICE_UNAVAILABLE', message: 'Payment down' },
+            503,
+          );
+        }
+        return jsonRes({ success: false, code: 'COMMON.TIMEOUT', message: 'Gateway timeout' }, 504);
       }
       return jsonRes({
         success: true,
@@ -248,11 +252,46 @@ describe('ReconciliationDetailPage', () => {
       target: { value: 'Refunded manually' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Close case' }));
-    const dialog = await screen.findByRole('dialog');
+    let dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm close' }));
 
     expect(
       await screen.findByText(/Payment service is temporarily unavailable \(503\)/),
     ).toBeInTheDocument();
+
+    // Note stays intact so admin can safely retry on 504.
+    fireEvent.click(screen.getByRole('button', { name: 'Close case' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm close' }));
+
+    expect(await screen.findByText(/The request timed out \(504\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Resolution note')).toHaveValue('Refunded manually');
+  });
+
+  it('renders Vietnamese detail labels when language is vi', async () => {
+    await act(async () => {
+      await setAppLanguage('vi');
+    });
+    const detail = makeDetail({ settledPaymentOutcome: 'refund_pending' });
+    renderDetail(async (url) => {
+      if (url.includes(`/admin/orders/${ORDER_ID}/payments`)) {
+        return jsonRes({
+          success: true,
+          message: 'OK',
+          timestamp: new Date().toISOString(),
+          data: ATTEMPTS,
+        });
+      }
+      return jsonRes({
+        success: true,
+        message: 'OK',
+        timestamp: new Date().toISOString(),
+        data: detail,
+      });
+    });
+
+    expect(await screen.findByText('Đối soát đơn K7M2P9XQ4T')).toBeInTheDocument();
+    expect(screen.getByText('Lượt thanh toán đã được hệ thống xử lý')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đóng hồ sơ' })).toBeInTheDocument();
   });
 });

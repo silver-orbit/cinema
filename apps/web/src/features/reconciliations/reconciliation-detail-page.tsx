@@ -10,6 +10,7 @@ import {
   RefreshCwIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -51,6 +52,7 @@ import {
 } from './reconciliations.helpers';
 
 export function ReconciliationDetailPage() {
+  const { t } = useTranslation('admin');
   const { id = '' } = useParams();
   const qc = useQueryClient();
 
@@ -92,24 +94,28 @@ export function ReconciliationDetailPage() {
   const [copiedEmail, setCopiedEmail] = useState(false);
 
   const handleCopyEmail = async (email: string) => {
+    if (!navigator.clipboard?.writeText) {
+      toast.error(t('Could not copy email.'));
+      return;
+    }
     try {
-      await navigator.clipboard?.writeText(email);
+      await navigator.clipboard.writeText(email);
       setCopiedEmail(true);
-      toast.success('Customer email copied.');
+      toast.success(t('Customer email copied.'));
       setTimeout(() => setCopiedEmail(false), 2000);
     } catch {
-      toast.error('Could not copy email.');
+      toast.error(t('Could not copy email.'));
     }
   };
 
   const handleOpenConfirm = () => {
     const trimmed = note.trim();
     if (!trimmed) {
-      setFormError('Enter a note describing how this case was handled.');
+      setFormError(t('Enter a note describing how this case was handled.'));
       return;
     }
     if (trimmed.length > 1000) {
-      setFormError('Note must be 1000 characters or fewer.');
+      setFormError(t('Note must be 1000 characters or fewer.'));
       return;
     }
     setFormError(null);
@@ -130,29 +136,39 @@ export function ReconciliationDetailPage() {
         },
       });
       setNote('');
-      toast.success('Reconciliation case closed.');
+      toast.success(t('Reconciliation case closed.'));
     } catch (error) {
       if (
         error instanceof ApiError &&
         (error.code === ErrorCode.RECONCILIATIONALREADY_CLOSED || error.status === 409)
       ) {
         const refreshed = await detailQuery.refetch();
+        void qc.invalidateQueries({ queryKey: getListAdminReconciliationsQueryKey() });
         const latest = refreshed.data?.data;
         const closedBy = latest?.resolvedBy
-          ? `This case was already closed by ${latest.resolvedBy}${latest.resolvedAt ? ` at ${formatDateTime(latest.resolvedAt)}` : ''}.`
-          : 'This reconciliation case was already closed by another admin.';
+          ? latest.resolvedAt
+            ? t('This case was already closed by {{name}} at {{time}}.', {
+                name: latest.resolvedBy,
+                time: formatDateTime(latest.resolvedAt),
+              })
+            : t('This case was already closed by {{name}}.', { name: latest.resolvedBy })
+          : t('This reconciliation case was already closed by another admin.');
         setAlreadyClosedNotice(closedBy);
         return;
       }
       if (error instanceof ApiError && error.status === 503) {
         setFormError(
-          'Payment service is temporarily unavailable (503). Your decision was not confirmed; try again in a moment.',
+          t(
+            'Payment service is temporarily unavailable (503). Your decision was not confirmed; try again in a moment.',
+          ),
         );
         return;
       }
       if (error instanceof ApiError && error.status === 504) {
         setFormError(
-          'The request timed out (504). Submit the same decision again to confirm without creating a duplicate audit entry.',
+          t(
+            'The request timed out (504). Submit the same decision again to confirm without creating a duplicate audit entry.',
+          ),
         );
         return;
       }
@@ -162,7 +178,7 @@ export function ReconciliationDetailPage() {
 
   if (detailQuery.isPending) {
     return (
-      <div className="max-w-3xl space-y-4" aria-label="Loading reconciliation details">
+      <div className="max-w-3xl space-y-4" aria-label={t('Loading reconciliation details')}>
         <Skeleton className="h-8 w-52" />
         <Skeleton className="h-44 w-full rounded-xl" />
         <Skeleton className="h-44 w-full rounded-xl" />
@@ -183,13 +199,13 @@ export function ReconciliationDetailPage() {
         <Button asChild variant="outline" size="sm">
           <Link to="/admin/reconciliations">
             <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
-            Back to reconciliations
+            {t('Back to reconciliations')}
           </Link>
         </Button>
         <Alert variant="info">
           <AlertCircleIcon aria-hidden="true" />
-          <AlertTitle>Reconciliation case not found</AlertTitle>
-          <AlertDescription>This reconciliation case does not exist.</AlertDescription>
+          <AlertTitle>{t('Reconciliation case not found')}</AlertTitle>
+          <AlertDescription>{t('This reconciliation case does not exist.')}</AlertDescription>
         </Alert>
       </div>
     );
@@ -201,24 +217,24 @@ export function ReconciliationDetailPage() {
         <Button asChild variant="outline" size="sm">
           <Link to="/admin/reconciliations">
             <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
-            Back to reconciliations
+            {t('Back to reconciliations')}
           </Link>
         </Button>
         <Alert variant="error">
           <AlertCircleIcon aria-hidden="true" />
           <AlertTitle>
             {isPaymentUnavailable
-              ? 'Payment service unavailable'
-              : 'Could not load reconciliation case'}
+              ? t('Payment service unavailable')
+              : t('Could not load reconciliation case')}
           </AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>
               {isPaymentUnavailable
-                ? 'The payment service did not respond (503). Wait a moment and try again.'
+                ? t('The payment service did not respond (503). Wait a moment and try again.')
                 : getErrorMessage(detailQuery.error)}
             </span>
             <Button variant="outline" size="sm" onClick={() => void detailQuery.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -229,6 +245,12 @@ export function ReconciliationDetailPage() {
   const statusMeta = RECONCILIATION_STATUS_META[detail.status];
   const discrepancy = getDiscrepancyInfo(detail.expectedAmount, detail.receivedAmount);
   const attempts = orderPaymentsQuery.data?.data ?? [];
+  /* i18n-dynamic */
+  const statusLabel = t(statusMeta.label);
+  /* i18n-dynamic */
+  const closeStatusLabel = t(RECONCILIATION_STATUS_META[closeStatus].label);
+  /* i18n-dynamic */
+  const closeResolutionLabel = t(RECONCILIATION_RESOLUTION_META[resolution].label);
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -236,7 +258,7 @@ export function ReconciliationDetailPage() {
         <Button asChild variant="outline" size="sm">
           <Link to="/admin/reconciliations">
             <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
-            Back to reconciliations
+            {t('Back to reconciliations')}
           </Link>
         </Button>
         <Button
@@ -252,7 +274,7 @@ export function ReconciliationDetailPage() {
             className={cn('mr-1.5 size-4', detailQuery.isFetching && 'animate-spin')}
             aria-hidden="true"
           />
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
@@ -264,30 +286,28 @@ export function ReconciliationDetailPage() {
               statusMeta.badgeClass,
             )}
           >
-            {statusMeta.label}
+            {statusLabel}
           </span>
           <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-xs font-medium text-soft-foreground">
-            {formatReconciliationReason(detail.reason)}
+            {formatReconciliationReason(detail.reason, t)}
           </span>
         </div>
         <h1 className="text-2xl font-semibold">
-          {detail.bookingCode ? (
-            <>
-              Reconciliation for <span className="font-mono">{detail.bookingCode}</span>
-            </>
-          ) : (
-            'Unmatched payment reconciliation'
-          )}
+          {detail.orderId
+            ? t('Reconciliation for {{code}}', {
+                code: detail.bookingCode ?? detail.orderId.slice(0, 8),
+              })
+            : t('Unmatched payment reconciliation')}
         </h1>
         <p className="font-mono text-xs text-muted-foreground">
-          Case ID: {detail.reconciliationId}
+          {t('Case ID: {{id}}', { id: detail.reconciliationId })}
         </p>
       </header>
 
       {alreadyClosedNotice ? (
         <Alert variant="warning">
           <AlertTriangleIcon aria-hidden="true" />
-          <AlertTitle>Case already closed</AlertTitle>
+          <AlertTitle>{t('Case already closed')}</AlertTitle>
           <AlertDescription>{alreadyClosedNotice}</AlertDescription>
         </Alert>
       ) : null}
@@ -295,11 +315,15 @@ export function ReconciliationDetailPage() {
       {detail.settledPaymentOutcome ? (
         <Alert variant="warning">
           <AlertTriangleIcon aria-hidden="true" />
-          <AlertTitle>Payment attempt already settled by Core</AlertTitle>
+          <AlertTitle>{t('Payment attempt already settled by Core')}</AlertTitle>
           <AlertDescription>
             {detail.settledPaymentOutcome === 'applied'
-              ? 'Core already applied a receipt on this payment attempt to the order. Verify carefully before issuing any external refund to avoid refunding twice.'
-              : 'Core already opened a refund request (refund_pending) for this payment attempt. Do not refund the customer a second time.'}
+              ? t(
+                  'Core already applied a receipt on this payment attempt to the order. Verify carefully before issuing any external refund to avoid refunding twice.',
+                )
+              : t(
+                  'Core already opened a refund request (refund_pending) for this payment attempt. Do not refund the customer a second time.',
+                )}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -312,32 +336,36 @@ export function ReconciliationDetailPage() {
           id="reconciliation-amounts-heading"
           className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
         >
-          Payment amounts
+          {t('Payment amounts')}
         </h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div className="rounded-lg border border-border bg-surface p-3.5">
-            <dt className="text-xs text-muted-foreground">Expected amount</dt>
+            <dt className="text-xs text-muted-foreground">{t('Expected amount')}</dt>
             <dd className="mt-1 text-lg font-bold tabular-nums">
               {detail.expectedAmount !== null ? formatCurrency(detail.expectedAmount) : '—'}
             </dd>
           </div>
           <div className="rounded-lg border border-border bg-surface p-3.5">
-            <dt className="text-xs text-muted-foreground">Received amount</dt>
+            <dt className="text-xs text-muted-foreground">{t('Received amount')}</dt>
             <dd className="mt-1 text-lg font-bold text-primary tabular-nums">
               {detail.receivedAmount !== null ? formatCurrency(detail.receivedAmount) : '—'}
             </dd>
           </div>
           <div className="rounded-lg border border-border bg-surface p-3.5">
-            <dt className="text-xs text-muted-foreground">Discrepancy</dt>
+            <dt className="text-xs text-muted-foreground">{t('Discrepancy')}</dt>
             <dd className="mt-1 text-sm font-semibold">
               {discrepancy.kind === 'underpaid' ? (
-                <span className="text-warning">Short by {formatCurrency(discrepancy.diff)}</span>
+                <span className="text-warning">
+                  {t('Short by {{amount}}', { amount: formatCurrency(discrepancy.diff) })}
+                </span>
               ) : discrepancy.kind === 'overpaid' ? (
-                <span className="text-sky-300">Over by {formatCurrency(discrepancy.diff)}</span>
+                <span className="text-sky-300">
+                  {t('Over by {{amount}}', { amount: formatCurrency(discrepancy.diff) })}
+                </span>
               ) : discrepancy.kind === 'exact' ? (
-                <span>Exact amount</span>
+                <span>{t('Exact amount')}</span>
               ) : (
-                <span className="text-muted-foreground">No expected amount</span>
+                <span className="text-muted-foreground">{t('No expected amount')}</span>
               )}
             </dd>
           </div>
@@ -345,17 +373,17 @@ export function ReconciliationDetailPage() {
 
         <dl className="grid gap-3 border-t border-border pt-4 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-xs text-muted-foreground">Provider reference</dt>
+            <dt className="text-xs text-muted-foreground">{t('Provider reference')}</dt>
             <dd className="font-mono">
               {detail.providerRefSuffix ? `•••• ${detail.providerRefSuffix}` : '—'}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Occurred at</dt>
+            <dt className="text-xs text-muted-foreground">{t('Occurred at')}</dt>
             <dd>{detail.occurredAt ? formatDateTime(detail.occurredAt) : '—'}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Case opened</dt>
+            <dt className="text-xs text-muted-foreground">{t('Case opened')}</dt>
             <dd>{formatDateTime(detail.createdAt)}</dd>
           </div>
         </dl>
@@ -369,32 +397,32 @@ export function ReconciliationDetailPage() {
           id="reconciliation-customer-heading"
           className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
         >
-          Customer & order
+          {t('Customer & order')}
         </h2>
         {detail.orderId ? (
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-muted-foreground">Booking code</dt>
+              <dt className="text-xs text-muted-foreground">{t('Booking code')}</dt>
               <dd className="mt-0.5 flex items-center gap-2">
                 <span className="font-mono font-semibold">{detail.bookingCode ?? '—'}</span>
                 <Button asChild variant="outline" size="sm" className="h-7 px-2 text-xs">
                   <Link to={`/admin/orders/${detail.orderId}`}>
-                    View order
+                    {t('View order')}
                     <ExternalLinkIcon className="ml-1 size-3" aria-hidden="true" />
                   </Link>
                 </Button>
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Cinema</dt>
+              <dt className="text-xs text-muted-foreground">{t('Cinema')}</dt>
               <dd className="mt-0.5">{detail.cinemaName ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Customer name</dt>
+              <dt className="text-xs text-muted-foreground">{t('Customer name')}</dt>
               <dd className="mt-0.5 font-medium">{detail.customerName ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Customer email</dt>
+              <dt className="text-xs text-muted-foreground">{t('Customer email')}</dt>
               <dd className="mt-0.5 flex flex-wrap items-center gap-2">
                 <span className="break-all font-mono">{detail.customerEmail ?? '—'}</span>
                 {detail.customerEmail ? (
@@ -403,7 +431,7 @@ export function ReconciliationDetailPage() {
                     variant="outline"
                     size="sm"
                     className="h-7 px-2 text-xs"
-                    aria-label="Copy customer email"
+                    aria-label={t('Copy customer email')}
                     onClick={() => void handleCopyEmail(detail.customerEmail!)}
                   >
                     {copiedEmail ? (
@@ -418,8 +446,9 @@ export function ReconciliationDetailPage() {
           </dl>
         ) : (
           <p className="rounded-lg border border-dashed border-border bg-surface/50 p-3.5 text-sm text-muted-foreground">
-            This payment could not be matched to any order. You can still investigate using the
-            provider reference and close this case below.
+            {t(
+              'This payment could not be matched to any order. You can still investigate using the provider reference and close this case below.',
+            )}
           </p>
         )}
       </section>
@@ -433,19 +462,22 @@ export function ReconciliationDetailPage() {
             id="reconciliation-attempts-heading"
             className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
           >
-            Order payment attempts
+            {t('Order payment attempts')}
           </h2>
           {orderPaymentsQuery.isPending ? (
-            <Skeleton className="h-20 w-full rounded-lg" aria-label="Loading payment attempts" />
+            <Skeleton
+              className="h-20 w-full rounded-lg"
+              aria-label={t('Loading payment attempts')}
+            />
           ) : orderPaymentsQuery.isError ? (
             <Alert variant="warning">
               <AlertCircleIcon aria-hidden="true" />
-              <AlertTitle>Could not load payment attempts</AlertTitle>
+              <AlertTitle>{t('Could not load payment attempts')}</AlertTitle>
               <AlertDescription className="flex flex-wrap items-center gap-3">
                 <span>
                   {orderPaymentsQuery.error instanceof ApiError &&
                   orderPaymentsQuery.error.status === 503
-                    ? 'Payment service is temporarily unavailable (503).'
+                    ? t('Payment service is temporarily unavailable (503).')
                     : getErrorMessage(orderPaymentsQuery.error)}
                 </span>
                 <Button
@@ -453,24 +485,24 @@ export function ReconciliationDetailPage() {
                   size="sm"
                   onClick={() => void orderPaymentsQuery.refetch()}
                 >
-                  Try again
+                  {t('Try again')}
                 </Button>
               </AlertDescription>
             </Alert>
           ) : attempts.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No payment attempts recorded for this order.
+              {t('No payment attempts recorded for this order.')}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[580px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-border bg-surface text-muted-foreground uppercase">
-                    <th className="px-3 py-2">Amount</th>
-                    <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Transfer note</th>
-                    <th className="px-3 py-2">Provider ref</th>
-                    <th className="px-3 py-2">Created</th>
+                    <th className="px-3 py-2">{t('Amount')}</th>
+                    <th className="px-3 py-2">{t('Status')}</th>
+                    <th className="px-3 py-2">{t('Transfer note')}</th>
+                    <th className="px-3 py-2">{t('Provider ref')}</th>
+                    <th className="px-3 py-2">{t('Created')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -488,7 +520,8 @@ export function ReconciliationDetailPage() {
                               meta.badgeClass,
                             )}
                           >
-                            {meta.label}
+                            {/* i18n-dynamic */}
+                            {t(meta.label)}
                           </span>
                         </td>
                         <td className="px-3 py-2 font-mono">{attempt.transferNote ?? '—'}</td>
@@ -518,17 +551,18 @@ export function ReconciliationDetailPage() {
               id="reconciliation-close-heading"
               className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
             >
-              Close reconciliation case
+              {t('Close reconciliation case')}
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Closing a case records the manual review outcome only. It does not change the order
-              status or trigger an automatic refund.
+              {t(
+                'Closing a case records the manual review outcome only. It does not change the order status or trigger an automatic refund.',
+              )}
             </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="close-status">Outcome status</Label>
+              <Label htmlFor="close-status">{t('Outcome status')}</Label>
               <Select
                 value={closeStatus}
                 onValueChange={(v) => setCloseStatus(v as CloseReconciliationRequestStatus)}
@@ -539,7 +573,8 @@ export function ReconciliationDetailPage() {
                 <SelectContent>
                   {CLOSE_STATUSES.map((s) => (
                     <SelectItem key={s} value={s}>
-                      {RECONCILIATION_STATUS_META[s].label}
+                      {/* i18n-dynamic */}
+                      {t(RECONCILIATION_STATUS_META[s].label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -547,7 +582,7 @@ export function ReconciliationDetailPage() {
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="close-resolution">Resolution</Label>
+              <Label htmlFor="close-resolution">{t('Resolution')}</Label>
               <Select
                 value={resolution}
                 onValueChange={(v) => setResolution(v as CloseReconciliationRequestResolution)}
@@ -558,7 +593,8 @@ export function ReconciliationDetailPage() {
                 <SelectContent>
                   {CLOSE_RESOLUTIONS.map((r) => (
                     <SelectItem key={r} value={r}>
-                      {RECONCILIATION_RESOLUTION_META[r].label}
+                      {/* i18n-dynamic */}
+                      {t(RECONCILIATION_RESOLUTION_META[r].label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -567,12 +603,14 @@ export function ReconciliationDetailPage() {
           </div>
 
           <div className="grid gap-1.5">
-            <Label htmlFor="close-note">Resolution note</Label>
+            <Label htmlFor="close-note">{t('Resolution note')}</Label>
             <textarea
               id="close-note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Describe how the discrepancy was resolved (e.g. transferred 200,000 VND back, ref FT...)"
+              placeholder={t(
+                'Describe how the discrepancy was resolved (e.g. transferred 200,000 VND back, ref FT...)',
+              )}
               rows={3}
               maxLength={1000}
               className="w-full rounded-lg border border-input bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
@@ -589,7 +627,7 @@ export function ReconciliationDetailPage() {
             {closeMutation.isPending ? (
               <Loader2Icon className="mr-1.5 size-4 animate-spin" aria-hidden="true" />
             ) : null}
-            Close case
+            {t('Close case')}
           </Button>
         </section>
       ) : (
@@ -598,25 +636,28 @@ export function ReconciliationDetailPage() {
           className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5"
         >
           <h2 id="reconciliation-closed-heading" className="text-sm font-semibold text-emerald-300">
-            Case closed ({statusMeta.label})
+            {t('Case closed ({{status}})', { status: statusLabel })}
           </h2>
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-muted-foreground">Resolution</dt>
+              <dt className="text-xs text-muted-foreground">{t('Resolution')}</dt>
               <dd className="font-medium">
-                {detail.resolution ? RECONCILIATION_RESOLUTION_META[detail.resolution].label : '—'}
+                {detail.resolution
+                  ? /* i18n-dynamic */
+                    t(RECONCILIATION_RESOLUTION_META[detail.resolution].label)
+                  : '—'}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Closed by</dt>
+              <dt className="text-xs text-muted-foreground">{t('Closed by')}</dt>
               <dd>{detail.resolvedBy ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Closed at</dt>
+              <dt className="text-xs text-muted-foreground">{t('Closed at')}</dt>
               <dd>{detail.resolvedAt ? formatDateTime(detail.resolvedAt) : '—'}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs text-muted-foreground">Note</dt>
+              <dt className="text-xs text-muted-foreground">{t('Note')}</dt>
               <dd className="whitespace-pre-wrap">{detail.note ?? '—'}</dd>
             </div>
           </dl>
@@ -626,10 +667,16 @@ export function ReconciliationDetailPage() {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Close this reconciliation case?"
-        description={`Mark this case as ${RECONCILIATION_STATUS_META[closeStatus].label} (${RECONCILIATION_RESOLUTION_META[resolution].label}). This does not modify the order or issue an automatic refund.`}
-        confirmLabel="Confirm close"
-        pendingLabel="Closing…"
+        title={t('Close this reconciliation case?')}
+        description={t(
+          'Mark this case as {{status}} ({{resolution}}). This does not modify the order or issue an automatic refund.',
+          {
+            status: closeStatusLabel,
+            resolution: closeResolutionLabel,
+          },
+        )}
+        confirmLabel={t('Confirm close')}
+        pendingLabel={t('Closing…')}
         onConfirm={handleConfirmClose}
       />
     </div>
