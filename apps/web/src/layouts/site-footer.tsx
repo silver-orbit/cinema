@@ -1,14 +1,15 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import logoUrl from '@/assets/logo.svg';
 import { Container } from '@/components/layout/container';
 import { tKey } from '@/i18n';
 
 const footerLinks = [
-  tKey('About us'),
-  tKey('Terms of use'),
-  tKey('Privacy policy'),
-  tKey('Support'),
-];
+  { to: '/about', label: tKey('About us') },
+  { to: '/terms', label: tKey('Terms of use') },
+  { to: '/privacy', label: tKey('Privacy policy') },
+  { to: '/support', label: tKey('Support') },
+] as const;
 
 export function SiteFooter() {
   const { t } = useTranslation();
@@ -22,8 +23,16 @@ export function SiteFooter() {
         </div>
         <nav aria-label={t('Footer')}>
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-body-foreground">
-            {footerLinks.map((label) => (
-              <li key={label}>{t(label)}</li>
+            {footerLinks.map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+                >
+                  {/* i18n-dynamic */}
+                  {t(item.label)}
+                </Link>
+              </li>
             ))}
           </ul>
         </nav>
