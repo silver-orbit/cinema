@@ -220,5 +220,7 @@
   "TV Movie": "Phim truyền hình",
   "Thriller": "Giật gân",
   "War": "Chiến tranh",
-  "Western": "Viễn Tây"
+  "Western": "Viễn Tây",
+  "This reconciliation case could not be found.": "Không tìm thấy hồ sơ đối soát này.",
+  "This reconciliation case has already been closed. Reloading the latest details.": "Hồ sơ đối soát này đã được đóng trước đó. Đang tải lại chi tiết mới nhất."
 }

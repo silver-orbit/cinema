@@ -255,6 +255,10 @@ const MESSAGES: Record<string, string> = {
   [ErrorCode.REFUNDTRANSFER_NOTE_MISMATCH]: tKey(
     'The transfer note does not match the payment record.',
   ),
+  [ErrorCode.RECONCILIATIONNOT_FOUND]: tKey('This reconciliation case could not be found.'),
+  [ErrorCode.RECONCILIATIONALREADY_CLOSED]: tKey(
+    'This reconciliation case has already been closed. Reloading the latest details.',
+  ),
 };
 
 const FALLBACK = tKey('Something went wrong. Please try again.');
