@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useGetCinema } from '@/api/generated/endpoints/cinemas/cinemas';
 import type { UserAdmin } from '@/api/generated/model';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,6 +25,7 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 function AssignedCinemaValue({ cinemaId }: { cinemaId: string | null }) {
+  const { t } = useTranslation('admin');
   const cinemaQuery = useGetCinema(cinemaId ?? '', {
     query: {
       enabled: Boolean(cinemaId),
@@ -33,7 +35,7 @@ function AssignedCinemaValue({ cinemaId }: { cinemaId: string | null }) {
   });
 
   if (!cinemaId) {
-    return <span className="text-muted-foreground">Not assigned</span>;
+    return <span className="text-muted-foreground">{t('Not assigned')}</span>;
   }
 
   const cinema = cinemaQuery.data?.data;
@@ -57,6 +59,7 @@ function AssignedCinemaValue({ cinemaId }: { cinemaId: string | null }) {
  * Intentionally excludes authentication credentials/providers and tokens.
  */
 export function UserDetailView({ user, actions, children }: UserDetailViewProps) {
+  const { t } = useTranslation('admin');
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -77,13 +80,13 @@ export function UserDetailView({ user, actions, children }: UserDetailViewProps)
           className="rounded-2xl border border-border bg-panel p-5"
         >
           <h2 id="user-profile-heading" className="text-base font-semibold text-foreground">
-            Profile
+            {t('Profile')}
           </h2>
           <dl className="mt-3">
-            <DetailRow label="Full name">
+            <DetailRow label={t('Full name')}>
               <span className="break-words">{user.fullName}</span>
             </DetailRow>
-            <DetailRow label="Email">
+            <DetailRow label={t('Email')}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="break-all">{user.email}</span>
                 <span
@@ -94,22 +97,22 @@ export function UserDetailView({ user, actions, children }: UserDetailViewProps)
                       : 'bg-warning/15 text-warning',
                   )}
                 >
-                  {user.emailVerified ? 'Verified' : 'Unverified'}
+                  {user.emailVerified ? t('Verified') : t('Unverified')}
                 </span>
               </div>
             </DetailRow>
-            <DetailRow label="Phone">
+            <DetailRow label={t('Phone')}>
               {user.phone ? (
                 <span className="tabular-nums">{user.phone}</span>
               ) : (
-                <span className="text-muted-foreground">Not provided</span>
+                <span className="text-muted-foreground">{t('Not provided')}</span>
               )}
             </DetailRow>
-            <DetailRow label="Date of birth">
+            <DetailRow label={t('Date of birth')}>
               {user.dateOfBirth ? (
                 <span className="tabular-nums">{formatDate(user.dateOfBirth)}</span>
               ) : (
-                <span className="text-muted-foreground">Not provided</span>
+                <span className="text-muted-foreground">{t('Not provided')}</span>
               )}
             </DetailRow>
           </dl>
@@ -120,27 +123,27 @@ export function UserDetailView({ user, actions, children }: UserDetailViewProps)
           className="rounded-2xl border border-border bg-panel p-5"
         >
           <h2 id="user-account-heading" className="text-base font-semibold text-foreground">
-            Account & assignment
+            {t('Account & assignment')}
           </h2>
           <dl className="mt-3">
-            <DetailRow label="Role">
+            <DetailRow label={t('Role')}>
               <UserRoleBadge role={user.role} />
             </DetailRow>
-            <DetailRow label="Status">
+            <DetailRow label={t('Status')}>
               <UserStatusBadge status={user.status} />
             </DetailRow>
-            <DetailRow label="Assigned cinema">
+            <DetailRow label={t('Assigned cinema')}>
               <AssignedCinemaValue cinemaId={user.cinemaId} />
             </DetailRow>
-            <DetailRow label="User ID">
+            <DetailRow label={t('User ID')}>
               <code className="font-mono text-xs break-all text-soft-foreground">{user.id}</code>
             </DetailRow>
-            <DetailRow label="Created">
+            <DetailRow label={t('Created')}>
               <span className="tabular-nums text-soft-foreground">
                 {formatDate(user.createdAt)} {formatTime(user.createdAt)} (UTC+7)
               </span>
             </DetailRow>
-            <DetailRow label="Last updated">
+            <DetailRow label={t('Last updated')}>
               <span className="tabular-nums text-soft-foreground">
                 {formatDate(user.updatedAt)} {formatTime(user.updatedAt)} (UTC+7)
               </span>

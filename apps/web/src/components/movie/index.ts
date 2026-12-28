@@ -1,4 +1,5 @@
 export { AgeBadge } from './age-badge';
+export { genreLabel } from './genre-label';
 export { GenreTag } from './genre-tag';
 export { HorizontalScroller } from './horizontal-scroller';
 export { MovieCard } from './movie-card';

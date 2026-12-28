@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CinemaReportItemDto,
@@ -11,6 +11,7 @@ import type {
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { ReportsPage } from '@/features/reports/reports-page';
 import { MOVIE_REPORT_PAGE_SIZE } from '@/features/reports/reports.search';
+import { setAppLanguage } from '@/i18n';
 import { renderWithProviders } from '../../render';
 import {
   adminUser,
@@ -712,5 +713,44 @@ describe('ReportsPage (#223 + #303)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('img', { name: /Revenue over 2 days/i })).toBeInTheDocument();
+  });
+
+  it('shows the report in Vietnamese and translates loaded charts and tables when the language changes', async () => {
+    await setAppLanguage('vi');
+    vi.stubGlobal('fetch', stubAllReportsFetch());
+    renderWithProviders(<ReportsPage />, {
+      path: '/admin/reports?from=2026-12-18&to=2026-12-19',
+    });
+
+    expect(await screen.findByText('+25% so với kỳ trước')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Báo cáo' })).toBeInTheDocument();
+    expect(screen.getByText('131 chỗ · +20% so với kỳ trước')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Doanh thu trong 2 ngày' })).toHaveTextContent('2 Tr');
+    const chartData = screen.getByRole('table', { name: 'Số liệu Doanh thu' });
+    expect(within(chartData).getByText('19/12/2026')).toBeInTheDocument();
+    expect(within(chartData).getByText('Không có suất chiếu')).toBeInTheDocument();
+    const byDay = screen.getByRole('table', { name: 'Doanh thu theo ngày' });
+    expect(within(byDay).getByRole('columnheader', { name: 'Vé đã bán' })).toBeInTheDocument();
+    const heatmap = await screen.findByRole('table', {
+      name: 'Tỉ lệ lấp đầy theo thứ và khung giờ',
+    });
+    expect(within(heatmap).getByText('T2')).toBeInTheDocument();
+    expect(within(heatmap).getByText('CN')).toBeInTheDocument();
+    expect(
+      within(heatmap).getByTitle('Tối Thứ Bảy: lấp đầy 62% (64 vé, 8 suất chiếu)'),
+    ).toBeInTheDocument();
+    const cinemaBars = await screen.findByRole('img', {
+      name: 'Biểu đồ thanh So sánh các rạp, 2 mục',
+    });
+    expect(cinemaBars).toHaveTextContent('71 vé · lấp đầy 28%');
+
+    await act(async () => {
+      await setAppLanguage('en');
+    });
+    expect(screen.getByRole('img', { name: 'Revenue over 2 days' })).toHaveTextContent('2M');
+    expect(within(byDay).getByRole('columnheader', { name: 'Tickets sold' })).toBeInTheDocument();
+    expect(within(byDay).getByText('No screenings')).toBeInTheDocument();
+    expect(cinemaBars).toHaveTextContent('71 tickets · 28% occupancy');
+    expect(within(heatmap).getByText('Mon')).toBeInTheDocument();
   });
 });

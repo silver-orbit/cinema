@@ -8,7 +8,7 @@ import { getErrorMessage } from '@/api/errors';
 import { useListCatalogMovies } from '@/api/generated/endpoints/movies/movies';
 import type { ListCatalogMoviesStatus } from '@/api/generated/model';
 import { Container, headerOffset } from '@/components/layout/container';
-import { MovieCard } from '@/components/movie';
+import { genreLabel, MovieCard } from '@/components/movie';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -36,13 +36,10 @@ const DEFAULT_SORT = '__default__';
 const SKELETON_COUNT = 10;
 
 const STATUS_TABS: { label: string; value?: ListCatalogMoviesStatus }[] = [
-  { label: tKey('All') },
-  { label: tKey('Now Showing') },
-  { label: tKey('Coming Soon') },
-].map((tab, index) => ({
-  ...tab,
-  value: index === 1 ? 'now_showing' : index === 2 ? 'coming_soon' : undefined,
-}));
+  { label: tKey('All', 'public') },
+  { label: tKey('Now Showing'), value: 'now_showing' },
+  { label: tKey('Coming Soon'), value: 'coming_soon' },
+];
 
 const SORT_OPTIONS: { label: string; value?: CatalogSort }[] = [
   { label: tKey('Default', 'public') },
@@ -181,8 +178,7 @@ export function MoviesPage() {
                   <SelectItem value={ALL}>{t('All genres')}</SelectItem>
                   {MOVIE_GENRES.map((g) => (
                     <SelectItem key={g} value={g}>
-                      {/* i18n-dynamic */}
-                      {t(g)}
+                      {genreLabel(g)}
                     </SelectItem>
                   ))}
                 </SelectContent>

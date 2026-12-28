@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShowtimeSchedule } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { ShowtimeDetailPage } from '@/features/showtimes-admin/showtime-detail-page';
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 import {
   adminUser,
@@ -277,5 +278,17 @@ describe('ShowtimeDetailPage', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/showtimes'));
     expect(calls.filter((c) => c.method === 'DELETE' && c.url === ST_URL)).toHaveLength(1);
+  });
+
+  it('shows the page and its confirm dialog in Vietnamese', async () => {
+    await i18n.changeLanguage('vi');
+    vi.stubGlobal('fetch', stubFetch(draftMap()));
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Stellar Odyssey' });
+    expect(screen.getByRole('link', { name: 'Về danh sách suất chiếu' })).toBeInTheDocument();
+    expect(screen.getByText('Room 1 · Sơ đồ v3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất bản' }));
+    expect(within(dialog()).getByText('Xuất bản suất chiếu này?')).toBeInTheDocument();
   });
 });

@@ -353,7 +353,7 @@ export function ScreeningSelector({
               className={cn(
                 'grid grid-cols-1 gap-3 sm:grid-cols-2',
                 filterCount === 3 && 'sm:grid-cols-3',
-                filterCount === 4 && 'sm:grid-cols-4',
+                filterCount === 4 && 'lg:grid-cols-4',
               )}
             >
               {!cinemaId && (

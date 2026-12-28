@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { getErrorMessage, toFieldErrors } from '@/api/errors';
@@ -70,6 +71,7 @@ function SeatTypeFormContent({
   seatType?: SeatType;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const isEdit = seatType !== undefined;
@@ -96,10 +98,10 @@ function SeatTypeFormContent({
     void invalidate();
   };
   const createMutation = useCreateSeatType({
-    mutation: { onSuccess: savedToast('Seat type created') },
+    mutation: { onSuccess: savedToast(t('Seat type created')) },
   });
   const updateMutation = useUpdateSeatType({
-    mutation: { onSuccess: savedToast('Seat type updated') },
+    mutation: { onSuccess: savedToast(t('Seat type updated')) },
   });
 
   const pending = createMutation.isPending || updateMutation.isPending;
@@ -122,7 +124,7 @@ function SeatTypeFormContent({
       }
       if (error instanceof ApiError && error.code === ErrorCode.SEAT_TYPEIN_USE) {
         setFormError(
-          'This seat type is used by room layouts or price lists. You can only change its name.',
+          t('This seat type is used by room layouts or price lists. You can only change its name.'),
         );
         return;
       }
@@ -179,11 +181,13 @@ function SeatTypeFormContent({
       }}
     >
       <DialogHeader>
-        <DialogTitle>{isEdit ? `Edit seat type ${seatType.code}` : 'New seat type'}</DialogTitle>
+        <DialogTitle>
+          {isEdit ? t('Edit seat type {{code}}', { code: seatType.code }) : t('New seat type')}
+        </DialogTitle>
         <DialogDescription>
           {isEdit
-            ? 'Code is fixed once created. Width or occupancy can change only while unused.'
-            : 'Define a sellable seat type used by room layouts.'}
+            ? t('Code is fixed once created. Width or occupancy can change only while unused.')
+            : t('Define a sellable seat type used by room layouts.')}
         </DialogDescription>
       </DialogHeader>
 
@@ -202,7 +206,7 @@ function SeatTypeFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Code <span className="text-required">*</span>
+                  {t('Code')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <Input
@@ -223,11 +227,11 @@ function SeatTypeFormContent({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  Name <span className="text-required">*</span>
+                  {t('Name')} <span className="text-required">*</span>
                 </FormLabel>
                 <FormControl>
                   <Input
-                    placeholder="VIP seat"
+                    placeholder={t('VIP seat')}
                     disabled={pending}
                     aria-required="true"
                     {...field}
@@ -240,8 +244,8 @@ function SeatTypeFormContent({
           <div className="grid grid-cols-2 gap-4">
             {(
               [
-                ['width', 'Width (cells)'],
-                ['maxOccupancy', 'Max occupancy (guests)'],
+                ['width', t('Width (cells)')],
+                ['maxOccupancy', t('Max occupancy (guests)')],
               ] as const
             ).map(([name, label]) => (
               <FormField
@@ -280,18 +284,18 @@ function SeatTypeFormContent({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={pending}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={pending || noChanges} aria-busy={pending || undefined}>
               {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
               {isEdit
                 ? pending
-                  ? 'Saving…'
-                  : 'Save changes'
+                  ? t('Saving…')
+                  : t('Save changes')
                 : pending
-                  ? 'Creating…'
-                  : 'Create seat type'}
+                  ? t('Creating…')
+                  : t('Create seat type')}
             </Button>
           </DialogFooter>
         </form>

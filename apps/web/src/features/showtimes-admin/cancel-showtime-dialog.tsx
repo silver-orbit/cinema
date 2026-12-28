@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, OctagonXIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
 import {
@@ -30,15 +31,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { tKey } from '@/i18n';
 
 const REASONS = [
-  'Projector failure',
-  'Room maintenance',
-  'Film delivery issue',
-  'Low demand',
-  'Other',
+  tKey('Projector failure', 'admin'),
+  tKey('Room maintenance', 'admin'),
+  tKey('Film delivery issue', 'admin'),
+  tKey('Low demand', 'admin'),
+  tKey('Other', 'admin'),
 ] as const;
-const OTHER = 'Other';
+const OTHER = tKey('Other', 'admin');
 
 export function CancelShowtimeDialog({
   open,
@@ -63,6 +65,7 @@ function Content({
   showtime: ShowtimeAdmin;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
   const [preset, setPreset] = useState<(typeof REASONS)[number]>(REASONS[0]);
   const [customReason, setCustomReason] = useState('');
@@ -72,12 +75,12 @@ function Content({
 
   const reason = preset === OTHER ? customReason.trim() : preset;
   const reasonError =
-    preset === OTHER && customReason.trim() === '' ? 'Describe the reason' : undefined;
+    preset === OTHER && customReason.trim() === '' ? t('Describe the reason') : undefined;
 
   const mutation = useCancelShowtime({
     mutation: {
       onSuccess: () => {
-        toast.success('Screening cancelled');
+        toast.success(t('Screening cancelled'));
         void queryClient.invalidateQueries({ queryKey: getListShowtimesQueryKey() });
         void queryClient.invalidateQueries({
           queryKey: getGetShowtimeQueryKey(showtime.id),
@@ -115,10 +118,11 @@ function Content({
       onInteractOutside={(e) => pending && e.preventDefault()}
     >
       <DialogHeader>
-        <DialogTitle>Cancel this screening?</DialogTitle>
+        <DialogTitle>{t('Cancel this screening?')}</DialogTitle>
         <DialogDescription>
-          The screening is kept in history and the room slot is freed. Screenings with sold or held
-          seats cannot be cancelled.
+          {t(
+            'The screening is kept in history and the room slot is freed. Screenings with sold or held seats cannot be cancelled.',
+          )}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
@@ -129,7 +133,7 @@ function Content({
           </Alert>
         )}
         <div className="grid gap-1.5">
-          <Label htmlFor="cancel-reason">Reason</Label>
+          <Label htmlFor="cancel-reason">{t('Reason')}</Label>
           <Select
             value={preset}
             onValueChange={(v) => setPreset(v as (typeof REASONS)[number])}
@@ -141,7 +145,7 @@ function Content({
             <SelectContent>
               {REASONS.map((r) => (
                 <SelectItem key={r} value={r}>
-                  {r}
+                  {t(r)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -149,23 +153,29 @@ function Content({
         </div>
         {preset === OTHER && (
           <div className="grid gap-1.5">
-            <Label htmlFor="cancel-reason-other">Describe the reason</Label>
+            <Label htmlFor="cancel-reason-other">{t('Describe the reason')}</Label>
             <Input
               id="cancel-reason-other"
+              aria-invalid={!!reasonError}
+              aria-describedby={reasonError ? 'cancel-reason-other-error' : undefined}
               maxLength={200}
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
               disabled={pending}
             />
-            {reasonError && <p className="text-xs text-error">{reasonError}</p>}
+            {reasonError && (
+              <p id="cancel-reason-other-error" className="text-xs text-error">
+                {reasonError}
+              </p>
+            )}
           </div>
         )}
         <div className="grid gap-1.5">
-          <Label htmlFor="cancel-note">Note (optional)</Label>
+          <Label htmlFor="cancel-note">{t('Note (optional)')}</Label>
           <Input
             id="cancel-note"
             maxLength={2000}
-            placeholder="Internal detail, kept with the screening"
+            placeholder={t('Internal detail, kept with the screening')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             disabled={pending}
@@ -175,7 +185,7 @@ function Content({
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="ghost" disabled={pending}>
-            Keep screening
+            {t('Keep screening')}
           </Button>
         </DialogClose>
         <Button
@@ -185,7 +195,7 @@ function Content({
           onClick={() => void submit()}
         >
           {pending && <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />}
-          Cancel screening
+          {t('Cancel screening')}
         </Button>
       </DialogFooter>
     </DialogContent>

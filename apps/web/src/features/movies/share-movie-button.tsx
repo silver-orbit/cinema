@@ -1,10 +1,12 @@
 import { Share2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 
 type ShareMovieButtonProps = { slug: string; title: string };
 
 export function ShareMovieButton({ slug, title }: ShareMovieButtonProps) {
+  const { t } = useTranslation('public');
   const share = async () => {
     const url = `${window.location.origin}/share/movies/${encodeURIComponent(slug)}`;
     if ('share' in navigator) {
@@ -19,16 +21,16 @@ export function ShareMovieButton({ slug, title }: ShareMovieButtonProps) {
     try {
       // `clipboard` is missing on insecure origins, which must also be reported.
       await navigator.clipboard.writeText(url);
-      toast.success('Share link copied.');
+      toast.success(t('Share link copied.'));
     } catch {
-      toast.error('Could not copy share link.', { description: url });
+      toast.error(t('Could not copy share link.'), { description: url });
     }
   };
 
   return (
     <Button size="lg" variant="secondary" onClick={() => void share()}>
       <Share2 aria-hidden />
-      Share
+      {t('Share')}
     </Button>
   );
 }

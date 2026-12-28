@@ -104,7 +104,7 @@ function AccountCardSkeleton({ label }: { label: string }) {
 }
 
 function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const queryClient = useQueryClient();
   const changeMutation = useChangePassword();
   const [formError, setFormError] = useState<string | null>(null);
@@ -266,7 +266,7 @@ function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
 }
 
 function SetPasswordViaEmailNotice() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const noticeHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -300,7 +300,7 @@ function SetPasswordViaEmailNotice() {
 }
 
 function PasswordSection() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [requested, setRequested] = useState(false);
   const optionsQuery = useGetPasswordOptions({ query: { enabled: requested } });
@@ -393,7 +393,7 @@ function ConfirmEmailStep({
   onCancel,
   onConfirmed,
 }: ConfirmEmailStepProps) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const queryClient = useQueryClient();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const requestMutation = useRequestEmailChange();
@@ -468,7 +468,7 @@ function ConfirmEmailStep({
           <AlertDescription className="min-w-0 break-words">
             <span>
               <Trans
-                ns="public"
+                ns="account"
                 i18nKey="We sent a 6-digit verification code to <email>{{email}}</email>."
                 values={{ email: pendingEmail }}
                 components={{ email: <span className="font-semibold text-foreground" /> }}
@@ -547,7 +547,7 @@ function ConfirmEmailStep({
 }
 
 function EmailSection({ me }: { me: Me }) {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const requestMutation = useRequestEmailChange();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
@@ -702,7 +702,7 @@ function EmailSection({ me }: { me: Me }) {
 }
 
 function DevicesSection() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const devicesHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -895,7 +895,7 @@ function DevicesSection() {
 }
 
 export function AccountSecurityPage() {
-  const { t } = useTranslation(['public', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const meQuery = useGetMe();
 
   return (

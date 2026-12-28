@@ -7,6 +7,7 @@ import type { CheckoutResponseData } from '@/api/generated/model';
 import { useSession, type SessionUser } from '@/features/auth/session';
 import { CheckoutPage } from '@/features/checkout/checkout-page';
 import { checkoutRedirector } from '@/features/checkout/checkout.navigation';
+import { setAppLanguage } from '@/i18n';
 import { createTestQueryClient } from '../../render';
 
 vi.mock('@/features/auth/session', () => ({
@@ -1680,4 +1681,30 @@ describe('CheckoutPage', () => {
     expect(await screen.findByText(/head straight to the screening room/i)).toBeInTheDocument();
     expect(screen.queryByText(/collect your tickets/i)).not.toBeInTheDocument();
   });
+});
+
+it('shows the bill, hold time and refund terms in Vietnamese', async () => {
+  await setAppLanguage('vi');
+  const bill = makeCheckout({
+    cancellationPolicy: {
+      refundable: true,
+      deadline: '2026-12-19T12:00:00.000Z',
+      refundPercent: 80,
+      refundAmount: 168000,
+    },
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => checkoutSuccess(bill)),
+  );
+  renderCheckout();
+  expect(await screen.findByRole('heading', { name: 'Kiểm tra hóa đơn' })).toBeInTheDocument();
+  expect(screen.getByText('Đang giữ ghế')).toBeInTheDocument();
+  expect(screen.getByRole('timer')).toHaveAccessibleName(/^Thời gian giữ ghế còn 0[34]:/);
+  expect(screen.getByRole('region', { name: 'Chính sách hủy vé' })).toHaveTextContent(
+    /Hủy trước 19\/12\/2026 19:00 \(giờ Việt Nam\) để được hoàn 80% \(168.000\s₫\)/,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Hủy đơn' }));
+  expect(await screen.findByRole('button', { name: 'Giữ đơn' })).toBeInTheDocument();
 });

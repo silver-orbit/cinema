@@ -1,5 +1,6 @@
 import { serverTime } from '@/lib/server-time';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ArrowLeft, X } from 'lucide-react';
@@ -20,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/session';
 import { BOOKING_ACTIONS } from '@/features/booking/booking.state';
+import { seatTypeLabel } from '@/features/booking/seat-type-label';
+import { removedSeatsMessage, type UnavailableSeats } from '@/features/booking/unavailable-seats';
 import { useBooking } from '@/features/booking/use-booking';
 import { seatTypeClasses } from '@/features/room-layouts/layout-grid';
 import { formatCurrency, formatDate, formatScreeningVersion, formatTime } from '@/lib/format';
@@ -36,6 +39,7 @@ import {
 } from './seat-map.rules';
 
 const EMPTY_SET = new Set<string>();
+const NO_LOST_SEATS: UnavailableSeats = { codes: [], unnamed: 0 };
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
@@ -48,7 +52,10 @@ function isGoneOrForbidden(error: unknown): boolean {
 function LegendSwatch({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn('inline-block size-3.5 rounded-sm border', className)} />
+      <span
+        aria-hidden="true"
+        className={cn('inline-block size-3.5 rounded-sm border', className)}
+      />
       {label}
     </span>
   );
@@ -64,6 +71,7 @@ export function SeatSelectionPage() {
 }
 
 function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | null }) {
+  const { t } = useTranslation('booking');
   const editMode = Boolean(orderId);
   const navigate = useNavigate();
   const { status: sessionStatus } = useSession();
@@ -133,7 +141,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   }, [editMode, editable, booking.seatIds, ownSeatIds, lostSeatIds]);
 
   const [maxHint, setMaxHint] = useState(false);
-  const [lostNotice, setLostNotice] = useState<string[]>([]);
+  const [lostNotice, setLostNotice] = useState<UnavailableSeats>(NO_LOST_SEATS);
   const now = serverTime(showtimeQuery);
 
   const effective = useMemo(
@@ -152,10 +160,11 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
     if (lost.length > 0) {
       const byId = new Map((seats?.seats ?? []).map((s) => [s.id, s]));
       const known = lost.map((sid) => byId.get(sid)?.seatCode).filter(Boolean) as string[];
-      const unknown = lost.length - known.length;
-      const parts = [...known, ...(unknown ? [`${unknown} seat${unknown === 1 ? '' : 's'}`] : [])];
       setLostSeatIds((prev) => new Set([...prev, ...lost]));
-      setLostNotice((prev) => [...prev, ...parts]);
+      setLostNotice((prev) => ({
+        codes: [...prev.codes, ...known],
+        unnamed: prev.unnamed + lost.length - known.length,
+      }));
     }
   }
 
@@ -209,29 +218,29 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
   // ---- loading / error states ------------------------------------------
   if (showtimeQuery.isPending) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-6 py-8">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-8 w-72" />
           <Skeleton className="h-5 w-56" />
           <Skeleton className="h-64 w-full max-w-2xl" />
         </Container>
-      </main>
+      </div>
     );
   }
 
   if (showtimeQuery.isError) {
     return (
-      <main className={headerOffset}>
+      <div className={headerOffset}>
         <Container className="space-y-4 py-8">
           {isNotFound(showtimeQuery.error) ? (
             <>
-              <h1 className="font-display text-2xl">This showtime is not available</h1>
+              <h1 className="font-display text-2xl">{t('This showtime is not available')}</h1>
               <p className="text-sm text-muted-foreground">
-                It may have ended or is no longer on sale.
+                {t('It may have ended or is no longer on sale.')}
               </p>
               <Button asChild variant="secondary">
-                <Link to="/showtimes">Browse showtimes</Link>
+                <Link to="/showtimes">{t('Browse showtimes')}</Link>
               </Button>
             </>
           ) : (
@@ -240,21 +249,21 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                 <AlertDescription>{getErrorMessage(showtimeQuery.error)}</AlertDescription>
               </Alert>
               <Button variant="secondary" onClick={() => showtimeQuery.refetch()}>
-                Try again
+                {t('Try again')}
               </Button>
             </>
           )}
         </Container>
-      </main>
+      </div>
     );
   }
 
   const movie = showtime!.movie;
   const summary = (
     <aside className="rounded-2xl border border-border bg-panel p-5">
-      <h2 className="mb-3 font-medium">Your selection</h2>
+      <h2 className="mb-3 font-medium">{t('Your selection')}</h2>
       {effective.size === 0 ? (
-        <p className="text-sm text-muted-foreground">Select seats on the map to continue.</p>
+        <p className="text-sm text-muted-foreground">{t('Select seats on the map to continue.')}</p>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap gap-1.5">
@@ -283,7 +292,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
               return (
                 <li key={code} className="flex justify-between gap-4">
                   <span>
-                    {code} × {count}
+                    {seatTypeLabel(code)} × {count}
                   </span>
                   <span>{formatCurrency(amount)}</span>
                 </li>
@@ -291,32 +300,32 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
             })}
           </ul>
           <div className="mt-3 flex justify-between border-t border-border pt-3 font-medium">
-            <span>Estimated total</span>
+            <span>{t('Estimated total')}</span>
             <span>{formatCurrency(total)}</span>
           </div>
           <p className="mt-2 text-xs text-subtle-foreground">
-            Estimated total. The final amount is confirmed when you continue to checkout.
+            {t('Estimated total. The final amount is confirmed when you continue to checkout.')}
           </p>
         </>
       )}
       <p className="mt-3 text-xs text-subtle-foreground">
-        You can select up to {MAX_ORDER_SEATS} seats per order.
+        {t('You can select up to {{max}} seats per order.', { max: MAX_ORDER_SEATS })}
       </p>
       <Button className="mt-4 w-full" disabled={!canContinue} onClick={onContinue}>
-        Continue
+        {t('Continue')}
       </Button>
     </aside>
   );
 
   return (
-    <main className={headerOffset}>
+    <div className={headerOffset}>
       <Container className="space-y-6 py-6 pb-24 md:pb-6">
         <div>
           <Link
             to={`/movies/${movie.slug}`}
             className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="size-4" /> Back to movie
+            <ArrowLeft className="size-4" /> {t('Back to movie')}
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <h1 className="font-display text-2xl">{movie.title}</h1>
@@ -331,29 +340,23 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         {editMode && !orderIdValid && (
           <Alert>
             <AlertDescription>
-              This edit link is invalid.{' '}
+              {t('This edit link is invalid.')}{' '}
               <Link to="/showtimes" className="font-medium underline">
-                Browse showtimes
+                {t('Browse showtimes')}
               </Link>
             </AlertDescription>
           </Alert>
         )}
 
-        {lostNotice.length > 0 && (
+        {(lostNotice.codes.length > 0 || lostNotice.unnamed > 0) && (
           <Alert variant="error">
             <AlertDescription className="flex items-center justify-between gap-3">
-              <span>
-                {lostNotice.length === 1 && lostNotice[0] === '1 seat'
-                  ? 'A seat is no longer available and was removed from your selection.'
-                  : lostNotice.length === 1
-                    ? `Seat ${lostNotice[0]} is no longer available and was removed from your selection.`
-                    : `Seats ${lostNotice.join(', ')} are no longer available and were removed from your selection.`}
-              </span>
+              <span>{removedSeatsMessage(t, lostNotice)}</span>
               <button
                 type="button"
-                aria-label="Dismiss"
+                aria-label={t('Dismiss')}
                 className="shrink-0 rounded p-1 hover:bg-white/10"
-                onClick={() => setLostNotice([])}
+                onClick={() => setLostNotice(NO_LOST_SEATS)}
               >
                 <X className="size-4" />
               </button>
@@ -364,12 +367,12 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         {editMode && orderQuery.isSuccess && !editable && (
           <Alert>
             <AlertDescription>
-              This order can no longer be changed.{' '}
+              {t('This order can no longer be changed.')}{' '}
               <Link
                 to={`/checkout/${encodeURIComponent(orderId ?? '')}`}
                 className="font-medium underline"
               >
-                Go to checkout
+                {t('Go to checkout')}
               </Link>
             </AlertDescription>
           </Alert>
@@ -377,12 +380,12 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         {editMode && orderQuery.isError && isGoneOrForbidden(orderQuery.error) && (
           <Alert>
             <AlertDescription>
-              This order can no longer be changed.{' '}
+              {t('This order can no longer be changed.')}{' '}
               <Link
                 to={`/checkout/${encodeURIComponent(orderId ?? '')}`}
                 className="font-medium underline"
               >
-                Go to checkout
+                {t('Go to checkout')}
               </Link>
             </AlertDescription>
           </Alert>
@@ -397,7 +400,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                 disabled={orderQuery.isFetching}
                 onClick={() => void orderQuery.refetch()}
               >
-                Try again
+                {t('Try again')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -405,15 +408,17 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
 
         {newOrderClosed && showtime!.isOnSale && (
           <Alert>
-            <AlertDescription>Online booking has closed for this showtime.</AlertDescription>
+            <AlertDescription>{t('Online booking has closed for this showtime.')}</AlertDescription>
           </Alert>
         )}
         {!showtime!.isOnSale && (
           <Alert>
             <AlertDescription>
               {showtime!.salesOpenAt && Date.parse(showtime!.salesOpenAt) > now
-                ? `Ticket sales open at ${formatDate(showtime!.salesOpenAt)} ${formatTime(showtime!.salesOpenAt)}.`
-                : 'Ticket sales are closed for this showtime.'}
+                ? t('Ticket sales open at {{time}}.', {
+                    time: `${formatDate(showtime!.salesOpenAt)} ${formatTime(showtime!.salesOpenAt)}`,
+                  })
+                : t('Ticket sales are closed for this showtime.')}
             </AlertDescription>
           </Alert>
         )}
@@ -429,9 +434,9 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                 {isNotFound(seatsQuery.error) ? (
                   <Alert>
                     <AlertDescription>
-                      This showtime is not available.{' '}
+                      {t('This showtime is not available.')}{' '}
                       <Link to="/showtimes" className="font-medium underline">
-                        Browse showtimes
+                        {t('Browse showtimes')}
                       </Link>
                     </AlertDescription>
                   </Alert>
@@ -441,7 +446,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                       <AlertDescription>{getErrorMessage(seatsQuery.error)}</AlertDescription>
                     </Alert>
                     <Button variant="secondary" onClick={() => seatsQuery.refetch()}>
-                      Try again
+                      {t('Try again')}
                     </Button>
                   </>
                 )}
@@ -452,9 +457,9 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                   (isNotFound(seatsQuery.error) ? (
                     <Alert className="mb-4">
                       <AlertDescription>
-                        This showtime is not available.{' '}
+                        {t('This showtime is not available.')}{' '}
                         <Link to="/showtimes" className="font-medium underline">
-                          Browse showtimes
+                          {t('Browse showtimes')}
                         </Link>
                       </AlertDescription>
                     </Alert>
@@ -468,7 +473,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                           disabled={seatsQuery.isFetching}
                           onClick={() => void seatsQuery.refetch()}
                         >
-                          Try again
+                          {t('Try again')}
                         </Button>
                       </AlertDescription>
                     </Alert>
@@ -479,11 +484,13 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                     <AlertDescription className="flex items-center justify-between gap-3">
                       <span>
                         {pricesQuery.error instanceof ApiError && pricesQuery.error.status === 422
-                          ? 'Ticket prices are not available for this showtime, so seats cannot be selected.'
+                          ? t(
+                              'Ticket prices are not available for this showtime, so seats cannot be selected.',
+                            )
                           : getErrorMessage(pricesQuery.error)}
                       </span>
                       <Button size="sm" variant="secondary" onClick={() => pricesQuery.refetch()}>
-                        Try again
+                        {t('Try again')}
                       </Button>
                     </AlertDescription>
                   </Alert>
@@ -492,7 +499,7 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                 {maxHint && (
                   <Alert className="mb-4">
                     <AlertDescription>
-                      You can select up to {MAX_ORDER_SEATS} seats per order.
+                      {t('You can select up to {{max}} seats per order.', { max: MAX_ORDER_SEATS })}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -501,8 +508,14 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                   <Alert variant="warning" className="mb-4">
                     <AlertDescription>
                       {orphanCodes.length === 1
-                        ? `Seat ${orphanCodes[0]} would be left empty on its own. Choose another seat or include ${orphanCodes[0]}.`
-                        : `Seats ${orphanCodes.join(', ')} would be left empty on their own. Choose other seats or include them.`}
+                        ? t(
+                            'Seat {{seat}} would be left empty on its own. Choose another seat or include {{seat}}.',
+                            { seat: orphanCodes[0] },
+                          )
+                        : t(
+                            'Seats {{seats}} would be left empty on their own. Choose other seats or include them.',
+                            { seats: orphanCodes.join(', ') },
+                          )}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -525,29 +538,31 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
                       className={seatTypeClasses(code)}
                       label={
                         prices.has(code)
-                          ? `${code}, ${formatCurrency(prices.get(code)!)}`
-                          : `${code}, not for sale`
+                          ? `${seatTypeLabel(code)}, ${formatCurrency(prices.get(code)!)}`
+                          : t('{{type}}, not for sale', { type: seatTypeLabel(code) })
                       }
                     />
                   ))}
-                  <LegendSwatch className={seatStateClasses('selected', '')} label="Selected" />
+                  <LegendSwatch
+                    className={seatStateClasses('selected', '')}
+                    label={t('Selected')}
+                  />
                   {editMode && editable && (
-                    <LegendSwatch className={seatStateClasses('own', '')} label="Your seat" />
+                    <LegendSwatch className={seatStateClasses('own', '')} label={t('Your seat')} />
                   )}
-                  <LegendSwatch className={seatStateClasses('held', '')} label="Held" />
-                  <LegendSwatch className={seatStateClasses('sold', '')} label="Sold" />
+                  <LegendSwatch className={seatStateClasses('held', '')} label={t('Held')} />
+                  <LegendSwatch className={seatStateClasses('sold', '')} label={t('Sold')} />
                   <LegendSwatch
                     className={seatStateClasses('unavailable', '')}
-                    label="Unavailable"
+                    label={t('Unavailable')}
                   />
                   <span className="text-xs text-muted-foreground">
-                    Available{' '}
-                    {
-                      seats!.seats.filter(
+                    {t('Available {{available}} / {{total}}', {
+                      available: seats!.seats.filter(
                         (s) => s.availability === 'available' && prices.has(s.seatTypeCode),
-                      ).length
-                    }{' '}
-                    / {seats!.seats.length}
+                      ).length,
+                      total: seats!.seats.length,
+                    })}
                   </span>
                 </div>
               </>
@@ -562,19 +577,19 @@ function SeatSelectionContent({ id, orderId }: { id: string; orderId: string | n
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">
-              {effective.size} seat{effective.size === 1 ? '' : 's'}, {formatCurrency(total)}
+              {t('{{count}} seat', { count: effective.size })}, {formatCurrency(total)}
             </p>
             <p className="truncate text-xs text-subtle-foreground">
               {effective.size === 0
-                ? `Up to ${MAX_ORDER_SEATS} seats per order`
-                : 'Estimated total'}
+                ? t('Up to {{max}} seats per order', { max: MAX_ORDER_SEATS })
+                : t('Estimated total')}
             </p>
           </div>
           <Button disabled={!canContinue} onClick={onContinue}>
-            Continue
+            {t('Continue')}
           </Button>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

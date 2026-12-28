@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getAppLanguage, type AppLanguage } from '@/i18n';
+import { formatDate } from '@/lib/format';
 import { niceMax } from './nice-max';
 
 export type ChartPoint = { date: string; value: number | null };
@@ -6,7 +9,7 @@ export type ChartPoint = { date: string; value: number | null };
 type TimeSeriesChartProps = {
   points: ChartPoint[];
   formatValue: (value: number) => string;
-  /** compact form for y-axis ticks — defaults to 1.2M / 40K style */
+  /** compact form for y-axis ticks — defaults to 1.2M / 40K style in the UI language */
   formatTick?: (value: number) => string;
   /** accessible name, e.g. "Revenue" */
   label: string;
@@ -18,11 +21,12 @@ const H = 220;
 const PAD = { top: 8, right: 16, bottom: 26, left: 60 };
 const MIN_LABEL_GAP = 56;
 
-const compact = new Intl.NumberFormat('en', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-});
-const defaultTick = (v: number) => compact.format(v);
+const compactOptions = { notation: 'compact', maximumFractionDigits: 1 } as const;
+const compactByLocale: Record<AppLanguage, Intl.NumberFormat> = {
+  vi: new Intl.NumberFormat('vi', compactOptions),
+  en: new Intl.NumberFormat('en', compactOptions),
+};
+const defaultTick = (v: number) => compactByLocale[getAppLanguage()].format(v);
 const PLOT_H = H - PAD.top - PAD.bottom;
 
 /** One viewBox unit per CSS pixel, so SVG text keeps its size at every screen width. */
@@ -40,6 +44,8 @@ function useMeasuredWidth() {
   return { ref, width };
 }
 
+/** Keeps the ISO date in English and shows '18/12/2026' in Vietnamese. */
+const fullDate = (date: string) => (getAppLanguage() === 'vi' ? formatDate(date) : date);
 const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 export function TimeSeriesChart({
@@ -49,6 +55,7 @@ export function TimeSeriesChart({
   label,
   variant = 'bar',
 }: TimeSeriesChartProps) {
+  const { t } = useTranslation('admin');
   const { ref, width } = useMeasuredWidth();
   const n = points.length;
   const band = Math.max(width - PAD.left - PAD.right, 0) / Math.max(n, 1);
@@ -82,28 +89,32 @@ export function TimeSeriesChart({
         width="100%"
         height={H}
         role="img"
-        aria-label={`${label} over ${n} days${allNull ? ', no screenings in this period' : ''}`}
+        aria-label={
+          allNull
+            ? t('{{label}} over {{count}} day, no screenings in this period', { label, count: n })
+            : t('{{label}} over {{count}} day', { label, count: n })
+        }
         className="text-foreground"
       >
-        {(allNull ? [] : ticks).map((t) => (
-          <g key={t}>
+        {(allNull ? [] : ticks).map((tick) => (
+          <g key={tick}>
             <line
               x1={PAD.left}
               x2={width - PAD.right}
-              y1={y(t)}
-              y2={y(t)}
+              y1={y(tick)}
+              y2={y(tick)}
               className="stroke-border"
-              strokeDasharray={t === 0 ? undefined : '2 4'}
+              strokeDasharray={tick === 0 ? undefined : '2 4'}
             />
             <text
               x={PAD.left - 6}
-              y={y(t)}
+              y={y(tick)}
               textAnchor="end"
               dominantBaseline="middle"
               className="fill-muted-foreground"
               fontSize="12"
             >
-              {formatTick(t)}
+              {formatTick(tick)}
             </text>
           </g>
         ))}
@@ -123,7 +134,7 @@ export function TimeSeriesChart({
                 className="stroke-muted-foreground/40"
                 strokeDasharray="3 3"
               >
-                <title>{`${p.date}: no screenings`}</title>
+                <title>{t('{{date}}: no screenings', { date: fullDate(p.date) })}</title>
               </rect>
             );
           }
@@ -140,7 +151,7 @@ export function TimeSeriesChart({
                   height={2}
                   className="fill-muted-foreground"
                 >
-                  <title>{`${p.date}: ${formatValue(0)}`}</title>
+                  <title>{`${fullDate(p.date)}: ${formatValue(0)}`}</title>
                 </rect>
               );
             }
@@ -155,7 +166,7 @@ export function TimeSeriesChart({
                 rx={2}
                 className="fill-primary"
               >
-                <title>{`${p.date}: ${formatValue(p.value)}`}</title>
+                <title>{`${fullDate(p.date)}: ${formatValue(p.value)}`}</title>
               </rect>
             );
           }
@@ -168,7 +179,7 @@ export function TimeSeriesChart({
                 r={3}
                 className="fill-primary"
               >
-                <title>{`${p.date}: ${formatValue(p.value)}`}</title>
+                <title>{`${fullDate(p.date)}: ${formatValue(p.value)}`}</title>
               </circle>
             </g>
           );
@@ -210,18 +221,18 @@ export function TimeSeriesChart({
             className="fill-muted-foreground"
             fontSize="12"
           >
-            No screenings in this period
+            {t('No screenings in this period')}
           </text>
         )}
       </svg>
 
       <div className="sr-only">
-        <table aria-label={`${label} data`}>
+        <table aria-label={t('{{label}} data', { label })}>
           <tbody>
             {points.map((p) => (
               <tr key={p.date}>
-                <td>{p.date}</td>
-                <td>{p.value === null ? 'No screenings' : formatValue(p.value)}</td>
+                <td>{fullDate(p.date)}</td>
+                <td>{p.value === null ? t('No screenings') : formatValue(p.value)}</td>
               </tr>
             ))}
           </tbody>
@@ -229,7 +240,9 @@ export function TimeSeriesChart({
       </div>
 
       {hasNull && (
-        <figcaption className="text-xs text-muted-foreground">Dashed = no screenings</figcaption>
+        <figcaption className="text-xs text-muted-foreground">
+          {t('Dashed = no screenings')}
+        </figcaption>
       )}
     </figure>
   );

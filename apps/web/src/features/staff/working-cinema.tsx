@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useWorkingCinema } from '@/features/staff/use-working-cinema';
 import {
   Select,
@@ -9,6 +10,7 @@ import {
 
 /** Cinema picker shown to admins; staff/managers never see a selector. */
 export function WorkingCinemaSelect() {
+  const { t } = useTranslation('staff');
   const { working, cinemas, cinemasQuery, select } = useWorkingCinema();
   if (working.mode !== 'select') return null;
 
@@ -19,8 +21,8 @@ export function WorkingCinemaSelect() {
         onValueChange={select}
         disabled={cinemasQuery.isLoading}
       >
-        <SelectTrigger aria-label="Working cinema">
-          <SelectValue placeholder="Choose a cinema" />
+        <SelectTrigger aria-label={t('Working cinema')}>
+          <SelectValue placeholder={t('Choose a cinema')} />
         </SelectTrigger>
         <SelectContent>
           {cinemas.map((c) => (
@@ -35,11 +37,14 @@ export function WorkingCinemaSelect() {
 }
 
 export function NoCinemaAssigned() {
+  const { t } = useTranslation('staff');
   return (
     <div className="max-w-lg rounded-2xl border border-border bg-card p-6">
-      <h1 className="text-lg font-semibold">No cinema assigned</h1>
+      <h1 className="text-lg font-semibold">{t('No cinema assigned')}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Your account is not linked to a cinema. Ask an admin to assign one before using this page.
+        {t(
+          'Your account is not linked to a cinema. Ask an admin to assign one before using this page.',
+        )}
       </p>
     </div>
   );

@@ -170,7 +170,7 @@ export function ReconciliationsPage() {
                   updateSearch({ orderId: '' });
                 }}
               >
-                {t('Clear')}
+                {t('Clear filter')}
               </Button>
             ) : null}
           </div>

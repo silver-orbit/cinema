@@ -1,8 +1,10 @@
+import type { TFunction } from 'i18next';
 import { can, DIMENSIONS, EXPERIENCES } from '@repo/contracts';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowLeftIcon, OctagonXIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -46,6 +48,7 @@ const ALL = '__all__';
 const FULL_LIST = { page: 1, limit: 100 };
 
 function VersionStatusBadge({ status }: { status: MovieVersion['status'] }) {
+  const { t } = useTranslation('admin');
   const active = status === MovieVersionStatus.active;
   return (
     <span
@@ -56,15 +59,21 @@ function VersionStatusBadge({ status }: { status: MovieVersion['status'] }) {
           : 'border-border bg-white/5 text-muted-foreground',
       )}
     >
-      {active ? 'Active' : 'Inactive'}
+      {active ? t('Active') : t('Inactive')}
     </span>
   );
 }
 
-const versionLabel = (v: MovieVersion) =>
-  `${v.dimension} · ${v.experience} · ${v.audioLanguageCode.toUpperCase()}${v.subtitleLanguageCode ? ` · sub ${v.subtitleLanguageCode.toUpperCase()}` : ''}`;
+function versionLabel(v: MovieVersion, t: TFunction<'admin'>) {
+  const parts = [v.dimension, v.experience, v.audioLanguageCode.toUpperCase()];
+  if (v.subtitleLanguageCode) {
+    parts.push(t('sub {{language}}', { language: v.subtitleLanguageCode.toUpperCase() }));
+  }
+  return parts.join(' · ');
+}
 
 export function MovieVersionsPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const { user } = useSession();
   const queryClient = useQueryClient();
@@ -115,8 +124,8 @@ export function MovieVersionsPage() {
       onSuccess: (res) => {
         toast.success(
           res.data.status === MovieVersionStatus.active
-            ? 'Version activated'
-            : 'Version deactivated',
+            ? t('Version activated')
+            : t('Version deactivated'),
         );
         invalidate();
       },
@@ -125,7 +134,7 @@ export function MovieVersionsPage() {
   const deleteMutation = useDeleteMovieVersion({
     mutation: {
       onSuccess: () => {
-        toast.success('Version deleted');
+        toast.success(t('Version deleted'));
         invalidate();
       },
     },
@@ -165,7 +174,7 @@ export function MovieVersionsPage() {
     } catch (error) {
       if (error instanceof ApiError && error.code === ErrorCode.MOVIE_VERSIONIN_USE) {
         toast.error(
-          "Screenings already use this version, so it can't be deleted. Deactivate it instead.",
+          t("Screenings already use this version, so it can't be deleted. Deactivate it instead."),
         );
       } else {
         rowError(error);
@@ -193,34 +202,34 @@ export function MovieVersionsPage() {
       {
         id: 'format',
         accessorFn: (v) => `${v.dimension} ${v.experience}`,
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Format" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Format')} />,
         cell: ({ row }) => `${row.original.dimension} · ${row.original.experience}`,
       },
       {
         accessorKey: 'audioLanguageCode',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Audio" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Audio')} />,
         cell: ({ row }) => (
           <span className="font-mono text-xs uppercase">{row.original.audioLanguageCode}</span>
         ),
       },
       {
         accessorKey: 'subtitleLanguageCode',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Subtitles" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Subtitles')} />,
         cell: ({ row }) =>
           row.original.subtitleLanguageCode ? (
             <span className="font-mono text-xs uppercase">{row.original.subtitleLanguageCode}</span>
           ) : (
-            <span className="text-muted-foreground">None</span>
+            <span className="text-muted-foreground">{t('None')}</span>
           ),
       },
       {
         accessorKey: 'status',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Status')} />,
         cell: ({ row }) => <VersionStatusBadge status={row.original.status} />,
       },
       {
         accessorKey: 'updatedAt',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Updated" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('Updated')} />,
         cell: ({ row }) => formatDate(row.original.updatedAt),
       },
     ];
@@ -236,7 +245,7 @@ export function MovieVersionsPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`Edit ${versionLabel(v)}`}
+                aria-label={t('Edit {{title}}', { title: versionLabel(v, t) })}
                 onClick={() => {
                   setEditing(v);
                   setDialogOpen(true);
@@ -247,16 +256,20 @@ export function MovieVersionsPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`${active ? 'Deactivate' : 'Activate'} ${versionLabel(v)}`}
+                aria-label={
+                  active
+                    ? t('Deactivate {{title}}', { title: versionLabel(v, t) })
+                    : t('Activate {{title}}', { title: versionLabel(v, t) })
+                }
                 disabled={toggleMutation.isPending}
                 onClick={() => handleToggle(v)}
               >
-                {active ? 'Deactivate' : 'Activate'}
+                {active ? t('Deactivate') : t('Activate')}
               </Button>
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`Delete ${versionLabel(v)}`}
+                aria-label={t('Delete {{title}}', { title: versionLabel(v, t) })}
                 onClick={() => setDeleting(v)}
               >
                 <Trash2Icon className="size-4" />
@@ -274,7 +287,7 @@ export function MovieVersionsPage() {
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="version-status" className="text-xs">
-          Status
+          {t('Status')}
         </Label>
         <Select
           value={query.status ?? ALL}
@@ -282,19 +295,19 @@ export function MovieVersionsPage() {
             update({ status: v === ALL ? undefined : (v as typeof query.status), page: 1 })
           }
         >
-          <SelectTrigger id="version-status" className="w-32">
+          <SelectTrigger id="version-status" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
-            <SelectItem value="active">Active</SelectItem>
-            <SelectItem value="inactive">Inactive</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
+            <SelectItem value="active">{t('Active')}</SelectItem>
+            <SelectItem value="inactive">{t('Inactive')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="version-dimension" className="text-xs">
-          Dimension
+          {t('Dimension')}
         </Label>
         <Select
           value={query.dimension ?? ALL}
@@ -302,11 +315,11 @@ export function MovieVersionsPage() {
             update({ dimension: v === ALL ? undefined : (v as typeof query.dimension), page: 1 })
           }
         >
-          <SelectTrigger id="version-dimension" className="w-32">
+          <SelectTrigger id="version-dimension" className="w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
             {DIMENSIONS.map((d) => (
               <SelectItem key={d} value={d}>
                 {d}
@@ -317,7 +330,7 @@ export function MovieVersionsPage() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="version-experience" className="text-xs">
-          Experience
+          {t('Experience')}
         </Label>
         <Select
           value={query.experience ?? ALL}
@@ -325,11 +338,11 @@ export function MovieVersionsPage() {
             update({ experience: v === ALL ? undefined : (v as typeof query.experience), page: 1 })
           }
         >
-          <SelectTrigger id="version-experience" className="w-36">
+          <SelectTrigger id="version-experience" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
+            <SelectItem value={ALL}>{t('All')}</SelectItem>
             {EXPERIENCES.map((x) => (
               <SelectItem key={x} value={x}>
                 {x}
@@ -346,7 +359,7 @@ export function MovieVersionsPage() {
             update({ status: undefined, dimension: undefined, experience: undefined, page: 1 })
           }
         >
-          Clear filters
+          {t('Clear filters')}
         </Button>
       )}
     </div>
@@ -359,12 +372,12 @@ export function MovieVersionsPage() {
           <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
             <Link to={`/admin/movies/${id}`}>
               <ArrowLeftIcon className="size-4" aria-hidden="true" />
-              Back to movie
+              {t('Back to movie')}
             </Link>
           </Button>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-tight">
-              {movie ? `Versions · ${movie.title}` : 'Movie versions'}
+              {movie ? t('Versions · {{title}}', { title: movie.title }) : t('Movie versions')}
             </h1>
             {movie && <MovieStatusBadge status={movie.status} />}
           </div>
@@ -377,23 +390,23 @@ export function MovieVersionsPage() {
             }}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
-            Add version
+            {t('Add version')}
           </Button>
         )}
       </div>
 
       {isNotFound ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground">Movie not found</h2>
+          <h2 className="text-lg font-bold text-foreground">{t('Movie not found')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This movie record does not exist or may have been deleted.
+            {t('This movie record does not exist or may have been deleted.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to="/admin/movies">Return to movies</Link>
+            <Link to="/admin/movies">{t('Return to movies')}</Link>
           </Button>
         </div>
       ) : movieQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading movie" className="space-y-4">
+        <div role="status" aria-busy="true" aria-label={t('Loading movie')} className="space-y-4">
           <Skeleton className="h-16 w-full rounded-xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
         </div>
@@ -409,7 +422,7 @@ export function MovieVersionsPage() {
               disabled={movieQuery.isFetching}
               onClick={() => void movieQuery.refetch()}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -417,21 +430,21 @@ export function MovieVersionsPage() {
         <>
           {!canManage && (
             <p className="text-sm text-muted-foreground">
-              You have read-only access to movie versions.
+              {t('You have read-only access to movie versions.')}
             </p>
           )}
           {filtersRow}
           <DataTable
             columns={columns}
             data={page?.data}
-            label="Movie versions"
+            label={t('Movie versions')}
             isLoading={listQuery.isLoading}
             error={listQuery.error}
             onRetry={() => void listQuery.refetch()}
             emptyMessage={
               hasFilters
-                ? 'No versions match your filters.'
-                : 'No versions yet. Add the first one to publish the movie.'
+                ? t('No versions match your filters.')
+                : t('No versions yet. Add the first one to publish the movie.')
             }
             pagination={{ pageIndex: query.page - 1, pageSize: PAGE_SIZE }}
             onPaginationChange={(p) => update({ page: p.pageIndex + 1 })}
@@ -457,9 +470,13 @@ export function MovieVersionsPage() {
               if (!open) setDeleting(undefined);
             }}
             variant="destructive"
-            title={`Delete version ${deleting ? versionLabel(deleting) : ''}?`}
-            description="This cannot be undone. Versions used by a screening cannot be deleted."
-            confirmLabel="Delete"
+            title={t('Delete version {{version}}?', {
+              version: deleting ? versionLabel(deleting, t) : '',
+            })}
+            description={t(
+              'This cannot be undone. Versions used by a screening cannot be deleted.',
+            )}
+            confirmLabel={t('Delete')}
             onConfirm={handleDelete}
           />
         </>

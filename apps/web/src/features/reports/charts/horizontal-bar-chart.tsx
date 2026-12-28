@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export type HorizontalBarItem = {
@@ -21,8 +22,9 @@ export function HorizontalBarChart({
   items,
   formatValue,
   isLoading = false,
-  emptyMessage = 'No data in this period',
+  emptyMessage,
 }: HorizontalBarChartProps) {
+  const { t } = useTranslation('admin');
   if (isLoading) {
     return (
       <div className="space-y-3 rounded-xl border border-white/10 bg-surface p-4" aria-busy="true">
@@ -39,7 +41,7 @@ export function HorizontalBarChart({
   if (items.length === 0) {
     return (
       <div className="rounded-xl border border-white/10 bg-surface p-6 text-center text-sm text-muted-foreground">
-        {emptyMessage}
+        {emptyMessage ?? t('No data in this period')}
       </div>
     );
   }
@@ -50,7 +52,7 @@ export function HorizontalBarChart({
     <figure className="rounded-xl border border-white/10 bg-surface p-4">
       <div
         role="img"
-        aria-label={`${label} bar chart with ${items.length} items`}
+        aria-label={t('{{label}} bar chart with {{count}} item', { label, count: items.length })}
         className="space-y-3"
       >
         {items.map((item) => {
@@ -77,12 +79,12 @@ export function HorizontalBarChart({
       </div>
 
       <div className="sr-only">
-        <table aria-label={`${label} chart data`}>
+        <table aria-label={t('{{label}} chart data', { label })}>
           <thead>
             <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Value</th>
-              <th scope="col">Details</th>
+              <th scope="col">{t('Item')}</th>
+              <th scope="col">{t('Value')}</th>
+              <th scope="col">{t('Details')}</th>
             </tr>
           </thead>
           <tbody>

@@ -30,7 +30,7 @@ describe('EmailsService', () => {
     expect(mailer.sent).toHaveLength(1);
     expect(mailer.sent[0]).toMatchObject({
       to: 'an@cinema.local',
-      subject: 'Verify your Cinema email address',
+      subject: 'Xác thực email tài khoản Cinema',
     });
     expect(mailer.sent[0]?.text).toContain('654321');
 
@@ -270,7 +270,7 @@ describe('EmailsService', () => {
 
     expect(result.id).toBe(repository.messages[0]?.id);
     expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0]?.subject).toBe('Your Cinema e-tickets (BK26DEC25B)');
+    expect(mailer.sent[0]?.subject).toBe('Vé điện tử Cinema của bạn (BK26DEC25B)');
     expect(mailer.sent[0]?.attachments).toHaveLength(2);
     expect(repository.messages[0]?.payload).toEqual({
       bookingCode: 'BK26DEC25B',

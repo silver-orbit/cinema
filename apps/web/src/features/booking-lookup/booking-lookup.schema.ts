@@ -20,11 +20,11 @@ export const lookupRequestFormSchema = z.object({
   email: z
     .string()
     .trim()
-    .min(1, tKey('Enter your email address.'))
+    .min(1, tKey('Enter your email address.', 'account'))
     .transform((value) => value.toLowerCase())
     .refine(
       (value) => bookingLookupSchema.shape.email.safeParse(value).success,
-      tKey('Enter a valid email address.'),
+      tKey('Enter a valid email address.', 'account'),
     ),
   bookingCode: z
     .string()
@@ -35,7 +35,7 @@ export const lookupRequestFormSchema = z.object({
     })
     .refine(
       (value) => value === '' || BOOKING_CODE_PATTERN.test(value),
-      tKey('Booking code must be 10 characters (A–Z excluding I, O and digits 2–9).'),
+      tKey('Booking code must be 10 characters (A–Z excluding I, O and digits 2–9).', 'account'),
     ),
 });
 
@@ -47,7 +47,7 @@ export const lookupVerifyFormSchema = z.object({
     .string()
     .refine(
       (value) => verifyBookingLookupSchema.shape.code.safeParse(value).success,
-      tKey('Enter the 6-digit verification code.'),
+      tKey('Enter the 6-digit verification code.', 'account'),
     ),
 });
 
@@ -85,7 +85,7 @@ export function getLookupOtpErrorMessage(error: unknown, fallback: string): stri
     if (error.status === 422 || error.code === 'AUTH.OTP_INVALID') {
       return i18n.t(
         'The verification code is invalid or expired. Check your email or request a new code.',
-        { ns: 'booking' },
+        { ns: 'account' },
       );
     }
   }

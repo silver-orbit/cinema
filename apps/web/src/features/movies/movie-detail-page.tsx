@@ -1,5 +1,6 @@
 import { can } from '@repo/contracts';
 import { ArrowLeftIcon, OctagonXIcon, RotateCwIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -14,6 +15,7 @@ import { MovieForm } from '@/features/movies/movie-form';
 import { sanitizeMoviesReturnTo } from '@/features/movies/admin-movies.search';
 
 export function MovieDetailPage() {
+  const { t } = useTranslation('admin');
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,11 +44,11 @@ export function MovieDetailPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 h-8 text-muted-foreground">
           <Link to={returnTo}>
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Back to movies
+            {t('Back to movies')}
           </Link>
         </Button>
         <h1 className="text-2xl font-extrabold tracking-tight">
-          {movie ? movie.title : 'Movie details'}
+          {movie ? movie.title : t('Movie details')}
         </h1>
         {movie?.originalTitle && movie.originalTitle !== movie.title ? (
           <p className="text-sm text-muted-foreground">{movie.originalTitle}</p>
@@ -55,16 +57,16 @@ export function MovieDetailPage() {
 
       {isNotFound ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground">Movie not found</h2>
+          <h2 className="text-lg font-bold text-foreground">{t('Movie not found')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This movie record does not exist or may have been deleted.
+            {t('This movie record does not exist or may have been deleted.')}
           </p>
           <Button asChild variant="outline" className="mt-4">
-            <Link to={returnTo}>Return to movies</Link>
+            <Link to={returnTo}>{t('Return to movies')}</Link>
           </Button>
         </div>
       ) : movieQuery.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Loading movie" className="space-y-4">
+        <div role="status" aria-busy="true" aria-label={t('Loading movie')} className="space-y-4">
           <Skeleton className="h-16 w-full rounded-xl" />
           <div className="grid gap-6 xl:grid-cols-3">
             <Skeleton className="h-96 w-full rounded-xl xl:col-span-2" />
@@ -84,7 +86,7 @@ export function MovieDetailPage() {
               onClick={() => void movieQuery.refetch()}
             >
               <RotateCwIcon className="size-3.5" aria-hidden="true" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>

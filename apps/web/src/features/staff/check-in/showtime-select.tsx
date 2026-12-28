@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -20,13 +21,14 @@ type ShowtimeSelectProps = {
 };
 
 export function ShowtimeSelect({ cinemaId, value, onChange }: ShowtimeSelectProps) {
+  const { t } = useTranslation('staff');
   const today = businessToday();
   const query = useAllShowtimes({ from: today, to: today, cinemaId });
   const showtimes = (query.data ?? []).filter((showtime) => showtime.status === 'published');
 
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor="checkin-showtime">Showtime</Label>
+      <Label htmlFor="checkin-showtime">{t('Showtime')}</Label>
       <Select
         value={value ?? ANY_SHOWTIME}
         onValueChange={(next) => onChange(next === ANY_SHOWTIME ? undefined : next)}
@@ -36,7 +38,7 @@ export function ShowtimeSelect({ cinemaId, value, onChange }: ShowtimeSelectProp
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ANY_SHOWTIME}>Any showtime today</SelectItem>
+          <SelectItem value={ANY_SHOWTIME}>{t('Any showtime today')}</SelectItem>
           {showtimes.map((showtime) => (
             <SelectItem key={showtime.id} value={showtime.id}>
               {formatTime(showtime.startAt)} {showtime.movie.title}, {showtime.room.name}
@@ -46,9 +48,9 @@ export function ShowtimeSelect({ cinemaId, value, onChange }: ShowtimeSelectProp
       </Select>
       {query.isError && (
         <p role="alert" className="flex items-center gap-2 text-sm text-error">
-          Could not load today's showtimes.
+          {t("Could not load today's showtimes.")}
           <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            Try again
+            {t('Try again')}
           </Button>
         </p>
       )}

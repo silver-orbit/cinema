@@ -21,7 +21,7 @@ export function BookingSummaryCard({
   /** Link text while the order can still be paid. */
   openLabel?: string;
 }) {
-  const { t } = useTranslation(['booking', 'common']);
+  const { t } = useTranslation(['account', 'common']);
   const statusBadge = getOrderStatusBadge(booking.status);
   const resolvedOpenLabel = openLabel ?? t('View booking details');
 
@@ -39,7 +39,7 @@ export function BookingSummaryCard({
             </Heading>
             <p className="text-xs text-muted-foreground">
               <Trans
-                ns="booking"
+                ns="account"
                 i18nKey="Booking code: <code>{{code}}</code>, placed {{createdAt}}"
                 values={{
                   code: booking.bookingCode,

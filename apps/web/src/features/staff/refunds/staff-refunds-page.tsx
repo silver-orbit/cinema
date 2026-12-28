@@ -1,6 +1,7 @@
 import { REFUND_SOURCES, REFUND_STATUSES } from '@repo/contracts';
 import { AlertCircleIcon, RefreshCwIcon, SearchIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { getErrorMessage } from '@/api/errors';
@@ -33,6 +34,7 @@ import {
 } from './refunds.helpers';
 
 export function StaffRefundsPage() {
+  const { t } = useTranslation('staff');
   const { user } = useSession();
   const { working, cinemaId, cinemaName } = useWorkingCinema();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -83,7 +85,7 @@ export function StaffRefundsPage() {
   if (working.mode === 'missing') {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">Refunds</h1>
+        <h1 className="text-2xl font-semibold">{t('Refunds')}</h1>
         <NoCinemaAssigned />
       </div>
     );
@@ -97,11 +99,13 @@ export function StaffRefundsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">Refunds</h1>
+          <h1 className="text-2xl font-semibold">{t('Refunds')}</h1>
           {isAdmin ? (
             <WorkingCinemaSelect />
           ) : cinemaName ? (
-            <span className="text-sm text-muted-foreground">at {cinemaName}</span>
+            <span className="text-sm text-muted-foreground">
+              {t('at {{name}}', { name: cinemaName })}
+            </span>
           ) : null}
         </div>
         <Button
@@ -114,13 +118,13 @@ export function StaffRefundsPage() {
             className={cn('mr-1.5 size-4', refundsQuery.isFetching && 'animate-spin')}
             aria-hidden="true"
           />
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="refunds-status">Status</Label>
+          <Label htmlFor="refunds-status">{t('Status')}</Label>
           <Select
             value={search.status}
             onValueChange={(value) => updateSearch({ status: value as StatusFilter })}
@@ -129,10 +133,11 @@ export function StaffRefundsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="all">{t('All statuses')}</SelectItem>
               {REFUND_STATUSES.map((status) => (
                 <SelectItem key={status} value={status}>
-                  {REFUND_STATUS_META[status].label}
+                  {/* i18n-dynamic */}
+                  {t(REFUND_STATUS_META[status].label)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -140,7 +145,7 @@ export function StaffRefundsPage() {
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="refunds-source">Source</Label>
+          <Label htmlFor="refunds-source">{t('Source')}</Label>
           <Select
             value={search.source}
             onValueChange={(value) => updateSearch({ source: value as SourceFilter })}
@@ -149,10 +154,11 @@ export function StaffRefundsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All sources</SelectItem>
+              <SelectItem value="all">{t('All sources')}</SelectItem>
               {REFUND_SOURCES.map((source) => (
                 <SelectItem key={source} value={source}>
-                  {REFUND_SOURCE_META[source].label}
+                  {/* i18n-dynamic */}
+                  {t(REFUND_SOURCE_META[source].label)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -167,18 +173,18 @@ export function StaffRefundsPage() {
           }}
         >
           <div className="grid min-w-44 flex-1 gap-1.5">
-            <Label htmlFor="refunds-search">Booking code</Label>
+            <Label htmlFor="refunds-search">{t('Booking code')}</Label>
             <Input
               id="refunds-search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="e.g. K7M2P9XQ4T"
+              placeholder={t('e.g. K7M2P9XQ4T')}
               autoComplete="off"
             />
           </div>
           <Button type="submit" size="sm" className="h-10">
             <SearchIcon className="mr-1.5 size-4" aria-hidden="true" />
-            Search
+            {t('Search')}
           </Button>
           {search.q ? (
             <Button
@@ -191,14 +197,14 @@ export function StaffRefundsPage() {
                 updateSearch({ q: '' });
               }}
             >
-              Clear
+              {t('Clear')}
             </Button>
           ) : null}
         </form>
       </div>
 
       {refundsQuery.isPending ? (
-        <div className="space-y-3" aria-label="Loading refunds">
+        <div role="status" className="space-y-3" aria-label={t('Loading refunds')}>
           <Skeleton className="h-14 w-full rounded-xl" />
           <Skeleton className="h-14 w-full rounded-xl" />
           <Skeleton className="h-14 w-full rounded-xl" />
@@ -206,29 +212,29 @@ export function StaffRefundsPage() {
       ) : isForbidden ? (
         <Alert variant="error">
           <AlertCircleIcon aria-hidden="true" />
-          <AlertTitle>Access denied</AlertTitle>
+          <AlertTitle>{t('Access denied')}</AlertTitle>
           <AlertDescription>
-            You do not have permission to view or process refund requests.
+            {t('You do not have permission to view or process refund requests.')}
           </AlertDescription>
         </Alert>
       ) : refundsQuery.isError ? (
         <Alert variant="error">
           <AlertCircleIcon aria-hidden="true" />
-          <AlertTitle>Could not load refunds</AlertTitle>
+          <AlertTitle>{t('Could not load refunds')}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>{getErrorMessage(refundsQuery.error)}</span>
             <Button variant="outline" size="sm" onClick={() => void refundsQuery.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-panel p-8 text-center">
-          <p className="text-sm font-medium text-foreground">No refund requests found</p>
+          <p className="text-sm font-medium text-foreground">{t('No refund requests found')}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {search.q || search.source !== 'all' || search.status !== 'requested'
-              ? 'Try adjusting your filters or clearing the booking code search.'
-              : 'There are currently no refund requests waiting for transfer.'}
+              ? t('Try adjusting your filters or clearing the booking code search.')
+              : t('There are currently no refund requests waiting for transfer.')}
           </p>
           {search.page > 1 && (
             <Button
@@ -237,7 +243,7 @@ export function StaffRefundsPage() {
               className="mt-4"
               onClick={() => updateSearch({ page: 1 })}
             >
-              Go to first page
+              {t('Go to first page')}
             </Button>
           )}
         </div>
@@ -247,13 +253,13 @@ export function StaffRefundsPage() {
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3">Booking</th>
-                  <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Account</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Created</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="px-4 py-3">{t('Booking')}</th>
+                  <th className="px-4 py-3">{t('Source')}</th>
+                  <th className="px-4 py-3">{t('Amount')}</th>
+                  <th className="px-4 py-3">{t('Account')}</th>
+                  <th className="px-4 py-3">{t('Status')}</th>
+                  <th className="px-4 py-3">{t('Created')}</th>
+                  <th className="px-4 py-3 text-right">{t('Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -269,11 +275,12 @@ export function StaffRefundsPage() {
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
                             sourceMeta.badgeClass,
                           )}
                         >
-                          {sourceMeta.label}
+                          {/* i18n-dynamic */}
+                          {t(sourceMeta.label)}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-semibold tabular-nums">
@@ -290,17 +297,18 @@ export function StaffRefundsPage() {
                             </p>
                           </div>
                         ) : (
-                          <span className="text-muted-foreground">Not provided</span>
+                          <span className="text-muted-foreground">{t('Not provided')}</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                            'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
                             statusMeta.badgeClass,
                           )}
                         >
-                          {statusMeta.label}
+                          {/* i18n-dynamic */}
+                          {t(statusMeta.label)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-muted-foreground tabular-nums">
@@ -311,9 +319,9 @@ export function StaffRefundsPage() {
                           <Link
                             to={`/staff/refunds/${row.refundId}`}
                             state={{ listSearch: location.search }}
-                            aria-label={`Open refund for ${row.bookingCode}`}
+                            aria-label={t('Open refund for {{code}}', { code: row.bookingCode })}
                           >
-                            Open
+                            {t('Open')}
                           </Link>
                         </Button>
                       </td>
@@ -327,7 +335,11 @@ export function StaffRefundsPage() {
           {meta && meta.totalPages > 1 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>
-                Page {meta.page} of {meta.totalPages} ({meta.total} total)
+                {t('Page {{page}} of {{totalPages}} ({{total}} total)', {
+                  page: meta.page,
+                  totalPages: meta.totalPages,
+                  total: meta.total,
+                })}
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -336,7 +348,7 @@ export function StaffRefundsPage() {
                   disabled={!meta.hasPreviousPage}
                   onClick={() => updateSearch({ page: search.page - 1 })}
                 >
-                  Previous
+                  {t('Previous')}
                 </Button>
                 <Button
                   variant="outline"
@@ -344,7 +356,7 @@ export function StaffRefundsPage() {
                   disabled={!meta.hasNextPage}
                   onClick={() => updateSearch({ page: search.page + 1 })}
                 >
-                  Next
+                  {t('Next')}
                 </Button>
               </div>
             </div>

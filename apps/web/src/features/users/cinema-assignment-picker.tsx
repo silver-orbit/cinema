@@ -10,6 +10,7 @@ import {
   XIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/errors';
 import { useListCinemas } from '@/api/generated/endpoints/cinemas/cinemas';
 import {
@@ -29,16 +30,17 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 
 const PICKER_PAGE_SIZE = 6;
 const ALL_STATUSES = '__all__';
 
 const STATUS_LABELS: Record<CinemaAdminStatus, string> = {
-  active: 'Active',
-  draft: 'Draft',
-  inactive: 'Inactive',
-  closed: 'Closed',
+  active: tKey('Active', 'admin'),
+  draft: tKey('Draft', 'admin'),
+  inactive: tKey('Inactive', 'admin'),
+  closed: tKey('Closed', 'admin'),
 };
 
 const STATUS_BADGE_CLASSES: Record<CinemaAdminStatus, string> = {
@@ -80,6 +82,7 @@ export function CinemaAssignmentPicker({
   invalid = false,
   id,
 }: CinemaAssignmentPickerProps) {
+  const { t } = useTranslation('admin');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [statusFilter, setStatusFilter] = useState<ListCinemasStatus | undefined>(undefined);
@@ -133,14 +136,14 @@ export function CinemaAssignmentPicker({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-primary">Selected cinema</span>
+              <span className="text-xs font-semibold text-primary">{t('Selected cinema')}</span>
               <span
                 className={cn(
                   'inline-flex items-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold',
                   STATUS_BADGE_CLASSES[selectedCinema.status],
                 )}
               >
-                {STATUS_LABELS[selectedCinema.status]}
+                {t(STATUS_LABELS[selectedCinema.status])}
               </span>
             </div>
             <p className="mt-0.5 text-sm font-semibold break-words text-foreground">
@@ -157,10 +160,10 @@ export function CinemaAssignmentPicker({
             size="sm"
             disabled={disabled}
             onClick={() => onSelect(null)}
-            aria-label="Clear selected cinema"
+            aria-label={t('Clear selected cinema')}
           >
             <XIcon className="size-4" aria-hidden="true" />
-            Clear
+            {t('Clear')}
           </Button>
         </div>
       ) : null}
@@ -173,8 +176,8 @@ export function CinemaAssignmentPicker({
           />
           <Input
             type="search"
-            aria-label="Search cinemas"
-            placeholder="Search by cinema name, slug, or address…"
+            aria-label={t('Search cinemas')}
+            placeholder={t('Search by cinema name, slug, or address…')}
             value={searchInput}
             disabled={disabled}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -193,20 +196,25 @@ export function CinemaAssignmentPicker({
             setPage(1);
           }}
         >
-          <SelectTrigger aria-label="Filter cinema status" className="h-10 sm:w-36">
+          <SelectTrigger aria-label={t('Filter cinema status')} className="h-10 sm:w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL_STATUSES}>All statuses</SelectItem>
-            <SelectItem value={ListCinemasStatus.active}>Active</SelectItem>
-            <SelectItem value={ListCinemasStatus.draft}>Draft</SelectItem>
-            <SelectItem value={ListCinemasStatus.inactive}>Inactive</SelectItem>
+            <SelectItem value={ALL_STATUSES}>{t('All statuses')}</SelectItem>
+            <SelectItem value={ListCinemasStatus.active}>{t('Active')}</SelectItem>
+            <SelectItem value={ListCinemasStatus.draft}>{t('Draft')}</SelectItem>
+            <SelectItem value={ListCinemasStatus.inactive}>{t('Inactive')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
       {cinemasQuery.isLoading ? (
-        <div role="status" aria-busy="true" aria-label="Loading cinemas" className="space-y-2 py-1">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={t('Loading cinemas')}
+          className="space-y-2 py-1"
+        >
           <Skeleton className="h-14 w-full rounded-lg" />
           <Skeleton className="h-14 w-full rounded-lg" />
           <Skeleton className="h-14 w-full rounded-lg" />
@@ -227,24 +235,24 @@ export function CinemaAssignmentPicker({
             onClick={() => void cinemasQuery.refetch()}
           >
             <RotateCwIcon className="size-4" aria-hidden="true" />
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : cinemas.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-6 text-center">
           <Building2Icon className="size-6 text-muted-foreground" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">
-            {hasFilters ? 'No cinemas match your search.' : 'No cinemas available.'}
+            {hasFilters ? t('No cinemas match your search.') : t('No cinemas available.')}
           </p>
           {hasFilters ? (
             <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-              Clear search
+              {t('Clear search')}
             </Button>
           ) : null}
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div role="radiogroup" aria-label="Assignable cinemas" className="grid gap-1.5">
+          <div role="radiogroup" aria-label={t('Assignable cinemas')} className="grid gap-1.5">
             {cinemas.map((cinema) => {
               const isSelected = value === cinema.id;
               const isClosed = cinema.status === CinemaAdminStatus.closed;
@@ -278,11 +286,11 @@ export function CinemaAssignmentPicker({
                           STATUS_BADGE_CLASSES[cinema.status],
                         )}
                       >
-                        {STATUS_LABELS[cinema.status]}
+                        {t(STATUS_LABELS[cinema.status])}
                       </span>
                       {isCurrent ? (
                         <span className="inline-flex items-center rounded-sm bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-soft-foreground">
-                          Current
+                          {t('Current')}
                         </span>
                       ) : null}
                     </div>
@@ -290,7 +298,9 @@ export function CinemaAssignmentPicker({
                       {formatAddress(cinema)}
                     </p>
                     {isClosed ? (
-                      <p className="text-xs text-error">Closed cinemas cannot be assigned.</p>
+                      <p className="text-xs text-error">
+                        {t('Closed cinemas cannot be assigned.')}
+                      </p>
                     ) : null}
                   </div>
                   <div
@@ -312,8 +322,11 @@ export function CinemaAssignmentPicker({
           {meta ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
               <span className="tabular-nums">
-                Page {meta.page} of {Math.max(1, meta.totalPages)} ({meta.total}{' '}
-                {meta.total === 1 ? 'cinema' : 'cinemas'})
+                {t('Page {{page}} of {{totalPages}} ({{count}} cinema)', {
+                  page: meta.page,
+                  totalPages: Math.max(1, meta.totalPages),
+                  count: meta.total,
+                })}
               </span>
               {meta.totalPages > 1 ? (
                 <div className="flex items-center gap-1.5">
@@ -326,7 +339,7 @@ export function CinemaAssignmentPicker({
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
                     <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
-                    Previous
+                    {t('Previous')}
                   </Button>
                   <Button
                     type="button"
@@ -336,7 +349,7 @@ export function CinemaAssignmentPicker({
                     disabled={disabled || !meta.hasNextPage || cinemasQuery.isFetching}
                     onClick={() => setPage((p) => p + 1)}
                   >
-                    Next
+                    {t('Next')}
                     <ChevronRightIcon className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>

@@ -1,14 +1,23 @@
 import { EXPERIENCES } from '@repo/contracts';
 import { z } from 'zod';
 import type { Room, UpdateRoomRequest } from '@/api/generated/model';
+import { tKey } from '@/i18n';
 
 export const roomFormSchema = z.object({
-  code: z.string().trim().min(1, 'Code is required').max(50, 'Use 50 characters or fewer'),
-  name: z.string().trim().min(1, 'Name is required').max(200, 'Use 200 characters or fewer'),
+  code: z
+    .string()
+    .trim()
+    .min(1, tKey('Code is required', 'admin'))
+    .max(50, tKey('Use 50 characters or fewer', 'admin')),
+  name: z
+    .string()
+    .trim()
+    .min(1, tKey('Name is required', 'admin'))
+    .max(200, tKey('Use 200 characters or fewer', 'admin')),
   experiences: z
     .array(z.enum(EXPERIENCES))
-    .min(1, 'Pick at least one experience')
-    .refine((xs) => new Set(xs).size === xs.length, 'Experiences must be unique'),
+    .min(1, tKey('Pick at least one experience', 'admin'))
+    .refine((xs) => new Set(xs).size === xs.length, tKey('Experiences must be unique', 'admin')),
   supports3D: z.boolean(),
 });
 

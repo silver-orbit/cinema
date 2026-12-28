@@ -2,6 +2,7 @@ import type { BankAccount } from '@repo/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircleIcon, ArrowLeftIcon, CheckIcon, CopyIcon, RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
@@ -16,6 +17,7 @@ import {
 } from '@/api/generated/endpoints/refunds/refunds';
 import {
   ErrorCode,
+  type AdminRefundDto,
   type AdminRefundResponse,
   type CompleteRefundRequest,
 } from '@/api/generated/model';
@@ -24,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getBankName } from '@/features/bookings/booking.helpers';
 import { staffRequest } from '@/features/staff/request-timeout';
+import { tKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatDateMinute, formatDateTime } from '@/lib/format';
 import { CompleteRefundDialog } from './complete-refund-dialog';
@@ -37,9 +40,34 @@ import {
 } from './refunds.helpers';
 import { ReportAccountDialog } from './report-account-dialog';
 
+const COPY_MESSAGES = {
+  amount: {
+    done: tKey('Amount copied.', 'staff'),
+    failed: tKey('Could not copy amount.', 'staff'),
+  },
+  accountNumber: {
+    done: tKey('Account number copied.', 'staff'),
+    failed: tKey('Could not copy account number.', 'staff'),
+  },
+  accountName: {
+    done: tKey('Account holder copied.', 'staff'),
+    failed: tKey('Could not copy account holder.', 'staff'),
+  },
+} as const;
+type CopyField = keyof typeof COPY_MESSAGES;
+
+const ORDER_STATUS_LABELS: Record<AdminRefundDto['order']['status'], string> = {
+  pending: tKey('pending', 'staff'),
+  pending_payment: tKey('pending payment', 'staff'),
+  paid: tKey('paid', 'staff'),
+  expired: tKey('expired', 'staff'),
+  cancelled: tKey('cancelled', 'staff'),
+};
+
 type Notice = { title: string; text: string; needsRefresh?: boolean };
 
 export function StaffRefundDetailPage() {
+  const { t } = useTranslation('staff');
   const { refundId = '' } = useParams();
   const qc = useQueryClient();
 
@@ -54,7 +82,7 @@ export function StaffRefundDetailPage() {
   const { state } = useLocation() as { state: { listSearch?: string } | null };
   const listHref = `/staff/refunds${state?.listSearch ?? ''}`;
 
-  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<CopyField | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dialog, setDialog] = useState<'complete' | 'report' | 'enter-account' | null>(null);
   const [seenAccount, setSeenAccount] = useState<RefundAccount | null>(null);
@@ -66,16 +94,16 @@ export function StaffRefundDetailPage() {
   const hasNewAccount =
     payableAccount !== null && seenAccount !== null && !isSameAccount(payableAccount, seenAccount);
 
-  const copyValue = async (field: string, value: string, label: string) => {
+  const copyValue = async (field: CopyField, value: string) => {
     try {
       await navigator.clipboard?.writeText(value);
       setCopiedField(field);
-      toast.success(`${label} copied.`);
+      toast.success(t(COPY_MESSAGES[field].done));
       setTimeout(() => {
         setCopiedField((prev) => (prev === field ? null : prev));
       }, 2000);
     } catch {
-      toast.error(`Could not copy ${label.toLowerCase()}.`);
+      toast.error(t(COPY_MESSAGES[field].failed));
     }
   };
 
@@ -97,8 +125,10 @@ export function StaffRefundDetailPage() {
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === ErrorCode.REFUNDINVALID_STATUS) {
         setNotice({
-          title: 'Refund already handled',
-          text: 'This refund was already updated, maybe by someone else. The latest status is shown below.',
+          title: t('Refund already handled'),
+          text: t(
+            'This refund was already updated, maybe by someone else. The latest status is shown below.',
+          ),
         });
       } else if (code !== ErrorCode.REFUNDACCOUNT_CHANGED) {
         throw error;
@@ -114,28 +144,33 @@ export function StaffRefundDetailPage() {
     } catch (error) {
       if (!isUncertain(error)) throw error;
       setNotice({
-        title: 'No response from server',
-        text: 'The action may already be recorded. Refresh the status before trying again, and do not transfer twice.',
+        title: t('No response from server'),
+        text: t(
+          'The action may already be recorded. Refresh the status before trying again, and do not transfer twice.',
+        ),
         needsRefresh: true,
       });
     }
   };
 
   const complete = (body: CompleteRefundRequest) =>
-    saveOnce(() => completeRefund(refundId, body, staffRequest()), 'Refund marked as completed.');
+    saveOnce(
+      () => completeRefund(refundId, body, staffRequest()),
+      t('Refund marked as completed.'),
+    );
 
   const reportWrongAccount = (reason: string) =>
     saveOnce(
       () => failRefund(refundId, { reason }, staffRequest()),
-      'Wrong account reported. The customer will be asked for another one.',
+      t('Wrong account reported. The customer will be asked for another one.'),
     );
 
   const enterAccount = (body: BankAccount & { transferNote: string }) =>
-    save(() => enterRefundAccount(refundId, body), 'Customer receiving account saved.');
+    save(() => enterRefundAccount(refundId, body), t('Customer receiving account saved.'));
 
   if (refundQuery.isPending) {
     return (
-      <div className="max-w-3xl space-y-4" aria-label="Loading refund details">
+      <div role="status" className="max-w-3xl space-y-4" aria-label={t('Loading refund details')}>
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-44 w-full rounded-xl" />
         <Skeleton className="h-40 w-full rounded-xl" />
@@ -175,7 +210,7 @@ export function StaffRefundDetailPage() {
             className={cn('mr-1.5 size-4', refundQuery.isFetching && 'animate-spin')}
             aria-hidden="true"
           />
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
@@ -187,7 +222,7 @@ export function StaffRefundDetailPage() {
               statusMeta.badgeClass,
             )}
           >
-            {statusMeta.label}
+            {t(statusMeta.label)}
           </span>
           <span
             className={cn(
@@ -195,13 +230,13 @@ export function StaffRefundDetailPage() {
               sourceMeta.badgeClass,
             )}
           >
-            {sourceMeta.shortLabel} ({refund.percent}%)
+            {t(sourceMeta.shortLabel)} ({refund.percent}%)
           </span>
         </div>
         <h1 className="text-2xl font-semibold">
-          Refund for booking <span className="font-mono">{refund.order.bookingCode}</span>
+          {t('Refund for booking')} <span className="font-mono">{refund.order.bookingCode}</span>
         </h1>
-        <p className="text-sm text-muted-foreground">{statusMeta.description}</p>
+        <p className="text-sm text-muted-foreground">{t(statusMeta.description)}</p>
       </header>
 
       {notice && (
@@ -217,7 +252,7 @@ export function StaffRefundDetailPage() {
                 onClick={() => void refresh()}
                 disabled={refundQuery.isFetching}
               >
-                Refresh status
+                {t('Refresh status')}
               </Button>
             )}
           </AlertDescription>
@@ -227,15 +262,19 @@ export function StaffRefundDetailPage() {
       {hasNewAccount && (
         <Alert variant="warning">
           <AlertCircleIcon aria-hidden="true" />
-          <AlertTitle>Receiving account changed</AlertTitle>
+          <AlertTitle>{t('Receiving account changed')}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>
-              The account was {getBankName(seenAccount.bankBin)}, ending in{' '}
-              {seenAccount.accountNumber.slice(-4)}, when you opened this refund. If you already
-              sent money there, check that transfer before sending again.
+              {t(
+                'The account was {{bank}}, ending in {{suffix}}, when you opened this refund. If you already sent money there, check that transfer before sending again.',
+                {
+                  bank: getBankName(seenAccount.bankBin),
+                  suffix: seenAccount.accountNumber.slice(-4),
+                },
+              )}
             </span>
             <Button variant="outline" size="sm" onClick={acceptNewAccount}>
-              Use the new account
+              {t('Use the new account')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -251,44 +290,47 @@ export function StaffRefundDetailPage() {
               id="refund-transfer-heading"
               className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
             >
-              Transfer amount (locked)
+              {t('Transfer amount (locked)')}
             </h2>
             <p className="mt-1 text-2xl font-bold text-primary tabular-nums">
               {formatCurrency(refund.amount)}
             </p>
             <p className="text-xs text-muted-foreground">
-              {refund.percent}% of {formatCurrency(refund.order.totalAmount)} (
-              {sourceMeta.shortLabel})
+              {t('{{percent}}% of {{amount}} ({{source}})', {
+                percent: refund.percent,
+                amount: formatCurrency(refund.order.totalAmount),
+                source: t(sourceMeta.shortLabel),
+              })}
             </p>
           </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void copyValue('amount', String(refund.amount), 'Amount')}
+            onClick={() => void copyValue('amount', String(refund.amount))}
           >
             {copiedField === 'amount' ? (
               <CheckIcon className="mr-1.5 size-3.5 text-success" aria-hidden="true" />
             ) : (
               <CopyIcon className="mr-1.5 size-3.5" aria-hidden="true" />
             )}
-            Copy amount
+            {t('Copy amount')}
           </Button>
         </div>
 
         <div className="space-y-3">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Receiving bank account
+            {t('Receiving bank account')}
           </h3>
           {refund.account ? (
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div className="rounded-lg border border-border bg-surface p-3">
-                <dt className="text-xs text-muted-foreground">Bank</dt>
+                <dt className="text-xs text-muted-foreground">{t('Bank')}</dt>
                 <dd className="mt-1 font-medium">{getBankName(refund.account.bankBin)}</dd>
               </div>
               <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-surface p-3">
                 <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Account number</dt>
+                  <dt className="text-xs text-muted-foreground">{t('Account number')}</dt>
                   <dd className="mt-1 break-all font-mono font-semibold">
                     {refund.account.accountNumber}
                   </dd>
@@ -297,10 +339,8 @@ export function StaffRefundDetailPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label="Copy account number"
-                  onClick={() =>
-                    void copyValue('accountNumber', refund.account!.accountNumber, 'Account number')
-                  }
+                  aria-label={t('Copy account number')}
+                  onClick={() => void copyValue('accountNumber', refund.account!.accountNumber)}
                 >
                   {copiedField === 'accountNumber' ? (
                     <CheckIcon className="size-3.5 text-success" aria-hidden="true" />
@@ -311,17 +351,15 @@ export function StaffRefundDetailPage() {
               </div>
               <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-surface p-3 sm:col-span-2">
                 <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Account holder</dt>
+                  <dt className="text-xs text-muted-foreground">{t('Account holder')}</dt>
                   <dd className="mt-1 font-semibold">{refund.account.accountName}</dd>
                 </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label="Copy account holder"
-                  onClick={() =>
-                    void copyValue('accountName', refund.account!.accountName, 'Account holder')
-                  }
+                  aria-label={t('Copy account holder')}
+                  onClick={() => void copyValue('accountName', refund.account!.accountName)}
                 >
                   {copiedField === 'accountName' ? (
                     <CheckIcon className="size-3.5 text-success" aria-hidden="true" />
@@ -333,14 +371,14 @@ export function StaffRefundDetailPage() {
             </dl>
           ) : (
             <p className="text-sm text-muted-foreground">
-              The customer has not provided a receiving bank account yet.
+              {t('The customer has not provided a receiving bank account yet.')}
             </p>
           )}
           {refund.status === 'awaiting_account' && (
             <div className="space-y-3 rounded-lg border border-dashed border-border bg-surface/50 p-4 text-sm">
               {refund.accountIssue && (
                 <p className="text-warning">
-                  Do not transfer. Reported issue: {refund.accountIssue}
+                  {t('Do not transfer. Reported issue: {{issue}}', { issue: refund.accountIssue })}
                 </p>
               )}
               <Button
@@ -349,7 +387,7 @@ export function StaffRefundDetailPage() {
                 size="sm"
                 onClick={() => setDialog('enter-account')}
               >
-                Enter account for customer
+                {t('Enter account for customer')}
               </Button>
             </div>
           )}
@@ -358,7 +396,7 @@ export function StaffRefundDetailPage() {
         {payableAccount && (
           <div className="flex flex-wrap gap-3 border-t border-border pt-4">
             <Button type="button" disabled={isLocked} onClick={() => setDialog('complete')}>
-              Refund
+              {t('Refund')}
             </Button>
             <Button
               type="button"
@@ -367,7 +405,7 @@ export function StaffRefundDetailPage() {
               disabled={isLocked}
               onClick={() => setDialog('report')}
             >
-              Report wrong account
+              {t('Report wrong account')}
             </Button>
           </div>
         )}
@@ -379,24 +417,24 @@ export function StaffRefundDetailPage() {
           className="space-y-3 rounded-xl border border-success/30 bg-success/10 p-5"
         >
           <h2 id="refund-result-heading" className="text-sm font-semibold text-success">
-            Transfer recorded
+            {t('Transfer recorded')}
           </h2>
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-muted-foreground">Transaction reference</dt>
+              <dt className="text-xs text-muted-foreground">{t('Transaction reference')}</dt>
               <dd className="font-mono font-medium">{refund.transactionRef ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Processed by</dt>
+              <dt className="text-xs text-muted-foreground">{t('Processed by')}</dt>
               <dd>{refund.processedBy ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Completed at</dt>
+              <dt className="text-xs text-muted-foreground">{t('Completed at')}</dt>
               <dd>{refund.completedAt ? formatDateTime(refund.completedAt) : '—'}</dd>
             </div>
             {refund.note ? (
               <div className="sm:col-span-2">
-                <dt className="text-xs text-muted-foreground">Internal note</dt>
+                <dt className="text-xs text-muted-foreground">{t('Internal note')}</dt>
                 <dd>{refund.note}</dd>
               </div>
             ) : null}
@@ -412,27 +450,29 @@ export function StaffRefundDetailPage() {
           id="refund-order-heading"
           className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
         >
-          Order details
+          {t('Order details')}
         </h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs text-muted-foreground">Movie</dt>
+            <dt className="text-xs text-muted-foreground">{t('Movie')}</dt>
             <dd className="font-medium">{refund.order.movieTitle}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Cinema</dt>
+            <dt className="text-xs text-muted-foreground">{t('Cinema')}</dt>
             <dd>{refund.order.cinemaName}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Showtime</dt>
+            <dt className="text-xs text-muted-foreground">{t('Showtime')}</dt>
             <dd>{formatDateMinute(refund.order.startAt)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Order status</dt>
-            <dd className="capitalize">{refund.order.status.replace('_', ' ')}</dd>
+            <dt className="text-xs text-muted-foreground">{t('Order status')}</dt>
+            <dd className="first-letter:uppercase">
+              {t(ORDER_STATUS_LABELS[refund.order.status])}
+            </dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Requested at</dt>
+            <dt className="text-xs text-muted-foreground">{t('Requested at')}</dt>
             <dd>{formatDateTime(refund.createdAt)}</dd>
           </div>
         </dl>
@@ -461,25 +501,27 @@ export function StaffRefundDetailPage() {
 }
 
 function BackLink({ to }: { to: string }) {
+  const { t } = useTranslation('staff');
   return (
     <Button asChild variant="outline" size="sm">
       <Link to={to}>
         <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
-        Back to refunds
+        {t('Back to refunds')}
       </Link>
     </Button>
   );
 }
 
 function LoadIssue({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation('staff');
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
     return (
       <Alert variant="info">
         <AlertCircleIcon aria-hidden="true" />
-        <AlertTitle>Refund not found</AlertTitle>
+        <AlertTitle>{t('Refund not found')}</AlertTitle>
         <AlertDescription>
-          This refund request does not exist or belongs to another cinema.
+          {t('This refund request does not exist or belongs to another cinema.')}
         </AlertDescription>
       </Alert>
     );
@@ -488,9 +530,9 @@ function LoadIssue({ error, onRetry }: { error: unknown; onRetry: () => void }) 
     return (
       <Alert variant="error">
         <AlertCircleIcon aria-hidden="true" />
-        <AlertTitle>Access denied</AlertTitle>
+        <AlertTitle>{t('Access denied')}</AlertTitle>
         <AlertDescription>
-          You do not have permission to view or process this refund request.
+          {t('You do not have permission to view or process this refund request.')}
         </AlertDescription>
       </Alert>
     );
@@ -498,11 +540,11 @@ function LoadIssue({ error, onRetry }: { error: unknown; onRetry: () => void }) 
   return (
     <Alert variant="error">
       <AlertCircleIcon aria-hidden="true" />
-      <AlertTitle>Could not load refund details</AlertTitle>
+      <AlertTitle>{t('Could not load refund details')}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center gap-3">
         <span>{getErrorMessage(error)}</span>
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Try again
+          {t('Try again')}
         </Button>
       </AlertDescription>
     </Alert>
