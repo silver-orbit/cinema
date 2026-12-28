@@ -263,5 +263,7 @@
   "This refund request has already been processed or updated. Reloading your order.": "Yêu cầu hoàn tiền này đã được xử lý hoặc cập nhật. Đang tải lại đơn hàng.",
   "The receiving account was updated elsewhere. Reloading the latest details.": "Thông tin tài khoản nhận tiền đã được cập nhật ở nơi khác. Đang tải lại thông tin mới nhất.",
   "The transfer note does not match the payment record.": "Nội dung chuyển khoản không khớp với giao dịch thanh toán.",
+  "This reconciliation case could not be found.": "Không tìm thấy hồ sơ đối soát này.",
+  "This reconciliation case has already been closed. Reloading the latest details.": "Hồ sơ đối soát này đã được đóng trước đó. Đang tải lại chi tiết mới nhất.",
   "Something went wrong. Please try again.": "Đã xảy ra lỗi. Vui lòng thử lại."
 }
