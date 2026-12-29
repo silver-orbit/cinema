@@ -43,7 +43,7 @@ describe('Footer links and info pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Support' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Look up booking' })).toHaveAttribute(
       'href',
-      '/bookings/lookup',
+      '/tickets',
     );
     supportView.unmount();
 
@@ -54,7 +54,7 @@ describe('Footer links and info pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Hỗ trợ' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Tra cứu đơn đặt vé' })).toHaveAttribute(
       'href',
-      '/bookings/lookup',
+      '/tickets',
     );
     supportVi.unmount();
   });

@@ -243,7 +243,7 @@ export function SiteHeader() {
     <header className="absolute inset-x-0 top-0 z-40 h-16 lg:h-[85px]">
       <div className="mx-auto flex h-full max-w-[1840px] items-center justify-between gap-3 px-4 sm:gap-6 md:px-6 lg:px-10">
         <div className="flex shrink-0 items-center gap-6">
-          <SiteLogo textClassName="hidden md:inline" />
+          <SiteLogo />
           <SearchForm className="hidden md:block" />
         </div>
         <nav aria-label={t('Primary')} className="hidden xl:block">
