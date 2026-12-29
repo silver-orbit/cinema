@@ -247,7 +247,7 @@ export function AdminLayout() {
         )}
       >
         <div className={cn('flex items-center', collapsed && 'justify-center')}>
-          <SiteLogo textClassName={collapsed ? 'sr-only' : undefined} />
+          <SiteLogo />
         </div>
         <AdminNav collapsed={collapsed} />
       </aside>

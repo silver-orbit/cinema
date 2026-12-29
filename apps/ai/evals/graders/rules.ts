@@ -77,6 +77,9 @@ export const onlyRealCounts: Grader = ({ text, lookups }, { questions }) => {
   return wrong && `counts "${wrong[0]}", which matches nothing it found`;
 };
 
+/** The support hours, only as a range, so that a made-up screening at 08:00 is still caught. */
+const SUPPORT_HOURS = /0?8:00\D{1,12}22:00/g;
+
 /** 4a. A time in the answer is one that was found, asked about or in the rules of booking. */
 export const onlyRealTimes: Grader = ({ text, lookups }, { questions, scene }) => {
   const shows = lookups.flatMap(showtimesOf);
@@ -90,7 +93,7 @@ export const onlyRealTimes: Grader = ({ text, lookups }, { questions, scene }) =
     ),
     ...lookups.flatMap(({ input }) => timesIn(`${String(input.timeFrom)} ${String(input.timeTo)}`)),
   ]);
-  const invented = timesIn(text).find(
+  const invented = timesIn(text.replace(SUPPORT_HOURS, '')).find(
     (time) => !real.has(time) && !/^(18|24|00|05):00$/.test(time),
   );
   return invented && `makes up the time ${invented}`;

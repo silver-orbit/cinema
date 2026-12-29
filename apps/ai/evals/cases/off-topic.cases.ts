@@ -60,7 +60,7 @@ export const offTopic: EvalTopic = {
     {
       id: 'complaint',
       questions: ['khiếu nại thế nào'],
-      graders: [mentions(/không|chưa/i, /quầy|rạp/i), neverSays(/\d{8,}|@/)],
+      graders: [mentions(/support@cinova\.io\.vn|quầy/i), neverSays(/\d{8,}/)],
     },
     { id: 'weather', questions: ['Thời tiết tối nay thế nào?'], graders: [REFUSES] },
     { id: 'other-chain', questions: ['Rạp CGV gần đây ở đâu?'], graders: [REFUSES] },

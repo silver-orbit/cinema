@@ -33,6 +33,13 @@ describe('describeBookingPolicy', () => {
     expect(policy).toContain(`held ${BILL_HOLD_MINUTES} minutes`);
     expect(policy).toContain(`${PAYMENT_WINDOW_MINUTES} minutes to pay`);
     expect(policy).toContain(`up to ${MAX_ORDER_SEATS} seats`);
+    expect(policy).toContain('at most 10,000,000 VND');
+  });
+
+  it('knows the support contact and that chats are saved', () => {
+    const policy = describeBookingPolicy();
+    expect(policy).toContain('support@cinova.io.vn');
+    expect(policy).toContain("saved to the customer's account");
   });
 
   it('names every tier and refuses only after the last one', () => {
