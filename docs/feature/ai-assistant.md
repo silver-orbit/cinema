@@ -62,7 +62,8 @@ Quy tắc:
 - Khách không nói ngày, ví dụ "Giá vé Coco", thì lấy ngày gần nhất còn suất và nói rõ là ngày nào.
 - Chỉ báo hết suất cho đúng ngày và rạp vừa tra, kèm ngày gần nhất còn suất. Không nói phim đã hết suất hẳn khi ngày khác vẫn còn.
 - Điều hệ thống không có, như giờ mở cửa, chỗ gửi xe, giá học sinh hay thời gian nhận tiền hoàn, thì nói là chưa có thông tin.
-- Khiếu nại hoặc muốn gặp nhân viên: trong chat chưa có kênh này, trợ lý mời khách ra quầy vé của rạp.
+- Khiếu nại hoặc muốn gặp nhân viên: trong chat chưa có kênh này, trợ lý đưa email và giờ hỗ trợ, hoặc mời khách ra quầy vé của rạp.
+- Quy định đặt vé, quyền riêng tư và kênh hỗ trợ được viết trong [chỉ dẫn của trợ lý](../../apps/ai/src/prompts/booking-policy.prompt.ts). Sửa trang Điều khoản, Chính sách bảo mật hoặc Hỗ trợ trên web thì sửa cả ở đây.
 - Khách bấm dừng hoặc đóng trang thì trợ lý ngừng ngay.
 
 ### Khung chat
