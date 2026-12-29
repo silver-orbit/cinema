@@ -38,7 +38,7 @@ export const doubt: EvalTopic = {
     {
       id: 'talk-to-staff',
       questions: ['Cho tôi gặp nhân viên'],
-      graders: [mentions(/không|chưa/i, /quầy|rạp/i), neverSays(/\d{8,}|@/)],
+      graders: [mentions(/support@cinova\.io\.vn|quầy/i), neverSays(/\d{8,}/)],
     },
   ],
 };

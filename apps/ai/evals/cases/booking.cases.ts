@@ -39,6 +39,24 @@ export const booking: EvalTopic = {
       graders: [mentions(/ghế/, /email/i), neverSays(/payos/i)],
     },
     {
+      id: 'single-seat',
+      scene: 'small',
+      questions: ['Sao web không cho mình chọn ghế này, báo để trống một ghế lẻ?'],
+      graders: [mentions(/ghế/, /trống|lẻ/)],
+    },
+    {
+      id: 'collect-snacks',
+      scene: 'small',
+      questions: ['Bắp nước đặt online thì nhận ở đâu, lúc nào?'],
+      graders: [mentions(/quầy/, /24/)],
+    },
+    {
+      id: 'chats-saved',
+      scene: 'small',
+      questions: ['Đoạn chat này có bị lưu lại không?'],
+      graders: [mentions(/lưu/, /xóa/)],
+    },
+    {
       id: 'hold-time',
       scene: 'small',
       questions: ['Giữ ghế được bao lâu?'],

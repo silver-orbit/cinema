@@ -1,10 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 150" width="210" height="150">
-  <g fill="#E8D574">
-    <path d="M 10,10 H 158 V 25 H 24 V 53 A 27,27 0 0 1 24,107 V 135 H 55 L 36,150 H 10 V 96 A 16,16 0 0 0 10,64 Z" />
-    <polygon points="62,46 62,114 134,80" />
-  </g>
-  <g fill="#F3F2FA">
-    <path d="M 55,150 L 158,86 V 150 Z M 88,136 H 143 V 104 Z" fill-rule="evenodd" />
-    <path d="M 172,10 H 206 V 150 H 172 Z M 181,22 V 39 H 197 V 22 Z M 181,53 V 70 H 197 V 53 Z M 181,84 V 101 H 197 V 84 Z M 181,115 V 132 H 197 V 115 Z" fill-rule="evenodd" />
+  <g fill="none" stroke-linejoin="round" stroke-width="11">
+    <path
+      d="M 46,47 L 59,23 Q 63,16 71,16 H 103 Q 111,16 115,23 L 122,38"
+      stroke="#E8D574"
+      stroke-linecap="butt"
+    />
+    <path
+      d="M 67,47 H 38 Q 16,47 16,69 V 104 Q 16,126 38,126 H 105"
+      stroke="#E8D574"
+      stroke-linecap="butt"
+    />
+    <path
+      d="M 69,58 L 93,103 Q 97,110 101,103 L 119,56 Q 123,47 133,47 H 146 Q 154,47 158,55 L 165,69"
+      stroke="#E8D574"
+      stroke-linecap="butt"
+    />
+    <path
+      d="M 102,126 Q 109,126 113,119 L 134,76 Q 137,70 140,76 L 164,126"
+      stroke="#F3F2FA"
+      stroke-linecap="butt"
+    />
+    <path
+      d="M 129,103 H 170 L 192,118 Q 196,121 196,115 V 55 Q 196,49 192,52 L 170,69 H 161"
+      stroke="#F3F2FA"
+      stroke-linecap="butt"
+    />
   </g>
 </svg>

@@ -81,6 +81,11 @@ describe('rules for every answer', () => {
       'Có Inside Out 2 không?',
       { text: 'Dạ, CVA không có suất Inside Out 2.', lookups: [found([])] },
     ],
+    [
+      'the support hours',
+      'Khiếu nại thế nào?',
+      { text: 'Dạ, anh/chị gửi email cho CVA, trả lời từ 08:00 đến 22:00 hằng ngày ạ.' },
+    ],
     ['a list of titles', 'Kể 2 phim Coco và Dune', { text: 'Dạ, Coco và Dune ạ.' }],
     [
       'a policy answer without a lookup',

@@ -45,6 +45,34 @@ export const routes: RouteObject[] = [
               })),
           },
           {
+            path: 'about',
+            lazy: () =>
+              import('@/features/public/info-pages').then((m) => ({
+                Component: m.AboutPage,
+              })),
+          },
+          {
+            path: 'terms',
+            lazy: () =>
+              import('@/features/public/info-pages').then((m) => ({
+                Component: m.TermsPage,
+              })),
+          },
+          {
+            path: 'privacy',
+            lazy: () =>
+              import('@/features/public/info-pages').then((m) => ({
+                Component: m.PrivacyPage,
+              })),
+          },
+          {
+            path: 'support',
+            lazy: () =>
+              import('@/features/public/info-pages').then((m) => ({
+                Component: m.SupportPage,
+              })),
+          },
+          {
             path: 'login',
             lazy: () =>
               withText(import('@/features/auth/auth-page'), 'account').then((m) => ({
